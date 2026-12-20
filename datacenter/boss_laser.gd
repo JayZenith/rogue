@@ -90,6 +90,11 @@ var _muzzle_flash: MeshInstance3D
 var _muzzle_mat: StandardMaterial3D
 var _lights: Array[OmniLight3D] = []
 var _sparks: GPUParticles3D
+var _flow_mi: MeshInstance3D
+var _flow_mat: ShaderMaterial
+var _tip_fire_mat: ShaderMaterial
+
+const EnergyFx = preload("res://effects_shared/energy_fx.gd")
 
 
 func _ready() -> void:
@@ -288,6 +293,25 @@ func _build() -> void:
 	_halo_mi.name = "BeamHalo"
 	_beam_root.add_child(_halo_mi)
 
+	# Turbulent plasma sheath that streams outward along the beam.
+	_flow_mat = EnergyFx.material(&"beam", {"color": Color(1.0, 0.22, 0.06), "intensity": 3.5, "flow": 22.0})
+	var flow_mesh := CylinderMesh.new()
+	flow_mesh.top_radius = GLOW_RADIUS * 1.5
+	flow_mesh.bottom_radius = GLOW_RADIUS * 1.5
+	flow_mesh.height = BEAM_LENGTH
+	flow_mesh.radial_segments = 24
+	flow_mesh.rings = 1
+	flow_mesh.cap_top = false
+	flow_mesh.cap_bottom = false
+	_flow_mi = MeshInstance3D.new()
+	_flow_mi.name = "BeamFlow"
+	_flow_mi.mesh = flow_mesh
+	_flow_mi.material_override = _flow_mat
+	_flow_mi.rotation.x = PI * 0.5
+	_flow_mi.position = Vector3(0.0, 0.0, BEAM_LENGTH * 0.5)
+	_flow_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_beam_root.add_child(_flow_mi)
+
 	_wash_mat = _make_fx_mat(Color(1.0, 0.34, 0.08), 0.34, 5.0, true, true)
 	_wash_mi = MeshInstance3D.new()
 	_wash_mi.name = "BeamFloorWash"
@@ -312,6 +336,19 @@ func _build() -> void:
 	_muzzle_flash.position = Vector3(0.0, 0.0, BEAM_LENGTH)
 	_muzzle_flash.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_beam_root.add_child(_muzzle_flash)
+	# Boiling impact fireball where the beam terminates.
+	_tip_fire_mat = EnergyFx.material(&"fireball", {"intensity": 4.0, "turbulence": 2.4,
+		"mid": Color(1.0, 0.3, 0.06), "cool": Color(0.5, 0.03, 0.01)})
+	var tip_fire := MeshInstance3D.new()
+	var tip_mesh := SphereMesh.new()
+	tip_mesh.radius = 1.0
+	tip_mesh.height = 2.0
+	tip_mesh.radial_segments = 24
+	tip_mesh.rings = 12
+	tip_fire.mesh = tip_mesh
+	tip_fire.material_override = _tip_fire_mat
+	tip_fire.scale = Vector3.ONE * 1.4
+	_muzzle_flash.add_child(tip_fire)
 
 	for lz in [7.0, 19.0, 33.0]:
 		var light := OmniLight3D.new()
@@ -552,6 +589,9 @@ func _update_fire_visuals(_k: float) -> void:
 	_muzzle_flash.scale = Vector3.ONE * (0.85 + 0.2 * flicker) * (0.35 + 0.65 * ignite)
 	for light in _lights:
 		light.light_energy = (17.0 + 7.0 * flicker) * (0.55 + 0.45 * ignite)
+	_flow_mat.set_shader_parameter(&"fade", ignite)
+	_flow_mi.scale = Vector3(glow_thick, 1.0, glow_thick)
+	_tip_fire_mat.set_shader_parameter(&"fade", ignite)
 
 
 func _enter_fade() -> void:
@@ -575,6 +615,8 @@ func _update_fade_visuals(k: float) -> void:
 	_core_mi.scale = Vector3(maxf(0.15, fade), 1.0, maxf(0.15, fade))
 	_glow_mi.scale = Vector3(maxf(0.15, fade), 1.0, maxf(0.15, fade))
 	_halo_mi.scale = Vector3(maxf(0.15, fade), 1.0, maxf(0.15, fade))
+	_flow_mat.set_shader_parameter(&"fade", fade)
+	_tip_fire_mat.set_shader_parameter(&"fade", fade)
 	for light in _lights:
 		light.light_energy = 22.0 * fade * 0.5
 	_emitter_orb.scale = Vector3.ONE * maxf(0.2, 1.2 * fade)
