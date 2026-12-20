@@ -17,6 +17,9 @@ const BossScript = preload("res://datacenter/datacenter_boss.gd")
 const ObstacleScript = preload("res://datacenter/destructible_obstacle.gd")
 const DebrisFieldScript = preload("res://datacenter/debris_field.gd")
 const ObjectiveHudScript = preload("res://datacenter/objective_hud.gd")
+const DirectorScript = preload("res://datacenter/overclock_director.gd")
+
+var director: Node = null
 const OBSTACLE_GROUP: StringName = &"destructible_obstacles"
 
 const HALL_HALF_WIDTH: float = 24.0
@@ -335,7 +338,11 @@ func _ready() -> void:
 	_build_lights()
 	_build_atmosphere()
 	_spawn_core()
+	director = DirectorScript.new()
+	director.name = "OverclockDirector"
+	add_child(director)
 	_spawn_boss()
+	director.attach_boss(boss)
 	_build_objective_hud()
 	set_process(true)
 
@@ -1497,6 +1504,8 @@ func _shake_player(amount: float) -> void:
 ## updates). Heats from cyan to red with core damage and flashes on every hit.
 func _process(delta: float) -> void:
 	_fx_time += delta
+	if director != null and (director.player == null or not is_instance_valid(director.player)):
+		director.attach_player(_find_player())
 	# Exponential decays/lerps keep every telegraph transition smooth (no pops).
 	_core_hit_pulse *= exp(-delta * 4.2)
 	if _core_hit_pulse < 0.002:

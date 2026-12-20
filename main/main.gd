@@ -53,6 +53,10 @@ func _ready() -> void:
 		_create_finish_overlay()
 	randomize()
 	Settings.apply_display_mode(get_window(), int(Settings.config_file.get_value("video", "display_mode")))
+	if OS.get_environment("ROGUE_BOSS_TEST") != "":
+		var harness: Node = load("res://tools/boss_test.gd").new()
+		add_child(harness)
+		return
 	go_to_main_menu()
 
 
