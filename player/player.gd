@@ -157,6 +157,7 @@ func _ready() -> void:
 	var head_bone: int = skeleton.find_bone("head.001")
 	if head_bone >= 0:
 		skeleton.set_bone_pose_scale(head_bone, Vector3(0.5, 1.0, 1.0))
+	_style_robot(skeleton)
 	if not multiplayer.is_server():
 		set_process(false)
 	# Fresh player instance always starts alive and at full hull.
@@ -1005,6 +1006,8 @@ func _update_damage_overlays(delta: float) -> void:
 	_invulnerability = maxf(0.0, _invulnerability - delta)
 	_hurt_voice_cd = maxf(0.0, _hurt_voice_cd - delta)
 	_damage_flash = maxf(0.0, _damage_flash - delta * 1.7)
+	if _robot_rim_mat != null:
+		_robot_rim_mat.set_shader_parameter(&"hit", _damage_flash)
 	if _damage_overlay != null:
 		_damage_overlay.color.a = clampf(_damage_flash * 0.15, 0.0, 0.2)
 	if _damage_vignette != null:
@@ -1208,6 +1211,60 @@ func _soften_dust_particles(particles: GPUParticles3D) -> void:
 		return
 	mat.albedo_texture = SoftParticleTexture.get_texture()
 	mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+
+
+const ROBOT_RIM_SHADER: String = """
+shader_type spatial;
+render_mode blend_add, unshaded, cull_back, depth_draw_never, shadows_disabled;
+uniform vec3 rim_color : source_color = vec3(0.25, 0.75, 1.0);
+uniform float rim_energy = 0.9;
+uniform float hit = 0.0;
+void fragment() {
+	float f = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 3.0);
+	float scan = 0.75 + 0.25 * sin(TIME * 3.0);
+	vec3 c = mix(rim_color, vec3(1.0, 0.35, 0.2), hit);
+	ALBEDO = c * f * rim_energy * scan;
+}
+"""
+
+var _robot_rim_mat: ShaderMaterial
+
+
+## Hero look for the player robot: darker gunmetal armour so the cyan
+## emissive trim pops, a glowing fresnel rim pass, and a soft body light.
+func _style_robot(skeleton: Skeleton3D) -> void:
+	var rim_shader := Shader.new()
+	rim_shader.code = ROBOT_RIM_SHADER
+	_robot_rim_mat = ShaderMaterial.new()
+	_robot_rim_mat.shader = rim_shader
+	for mi in skeleton.find_children("*", "MeshInstance3D", true, false):
+		var m := mi as MeshInstance3D
+		if m.mesh == null:
+			continue
+		for i in m.mesh.get_surface_count():
+			var src: Material = m.get_active_material(i)
+			if not (src is StandardMaterial3D):
+				continue
+			var mat := (src as StandardMaterial3D).duplicate() as StandardMaterial3D
+			mat.albedo_color = Color(0.62, 0.66, 0.76)
+			# Tint only the textured trim (multiply keeps the rest dark).
+			mat.emission_operator = BaseMaterial3D.EMISSION_OP_MULTIPLY
+			mat.emission = Color(0.45, 0.95, 1.0)
+			mat.emission_energy_multiplier = 3.0
+			mat.clearcoat_enabled = true
+			mat.clearcoat = 0.6
+			mat.clearcoat_roughness = 0.15
+			mat.next_pass = _robot_rim_mat
+			m.set_surface_override_material(i, mat)
+	var glow := OmniLight3D.new()
+	glow.name = "RobotGlow"
+	glow.light_color = Color(0.35, 0.8, 1.0)
+	glow.light_energy = 0.9
+	glow.omni_range = 3.2
+	glow.omni_attenuation = 1.6
+	glow.shadow_enabled = false
+	glow.position = Vector3(0.0, 1.1, 0.0)
+	add_child(glow)
 
 
 func _build_lock_on_reticle() -> void:
