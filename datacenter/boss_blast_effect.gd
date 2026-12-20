@@ -8,6 +8,7 @@ extends Node3D
 var radius: float = 21.0
 var ground_y: float = 0.0
 var duration: float = 1.25
+var scorch: bool = true
 
 var _t: float = 0.0
 var _shell: MeshInstance3D
@@ -204,7 +205,8 @@ func _process(delta: float) -> void:
 		# Needs the final global position assigned by the spawner.
 		_late_built = true
 		_build_smoke()
-		_spawn_scorch()
+		if scorch:
+			_spawn_scorch()
 	_t += delta
 	if _t < duration:
 		_update_fx(delta)

@@ -1914,6 +1914,8 @@ func _die() -> void:
 	if _hit_light != null:
 		glow_tween.tween_property(_hit_light, ^"light_energy", 0.0, 0.25)
 
+	_chain_death_explosions()
+
 	# Topple forward, then sink into the floor and clean up.
 	var tween := create_tween()
 	tween.set_parallel(true)
@@ -1924,6 +1926,39 @@ func _die() -> void:
 	tween.chain().tween_property(self, ^"position:y", position.y - RISE_DEPTH, 5.0)
 	tween.chain().tween_callback(queue_free)
 	set_physics_process(false)
+
+
+## Staggered fireballs bursting across the chassis as it collapses, ending in
+## one big reactor blast.
+func _chain_death_explosions() -> void:
+	var host: Node = _get_effect_parent()
+	if host == null:
+		return
+	var points: Array[Node3D] = [_torso, _head, _arm_l, _arm_r, _leg_l, _leg_r, _elbow_l, _elbow_r, _knee_l, _knee_r]
+	var tw := create_tween()
+	for i in 9:
+		tw.tween_interval(randf_range(0.12, 0.28))
+		var n: Node3D = points[i % points.size()]
+		tw.tween_callback(func() -> void:
+			if not is_instance_valid(n) or not is_instance_valid(host):
+				return
+			var fx: Node3D = BlastEffectScript.new()
+			fx.set("radius", randf_range(5.0, 8.0))
+			fx.set("duration", 0.8)
+			fx.set("ground_y", global_position.y + 0.2)
+			fx.set("scorch", false)
+			host.add_child(fx)
+			fx.global_position = n.global_position + Vector3(randf_range(-1.5, 1.5), randf_range(-1.0, 1.0), randf_range(-1.5, 1.5)))
+	tw.tween_interval(0.25)
+	tw.tween_callback(func() -> void:
+		if not is_instance_valid(host):
+			return
+		var fx: Node3D = BlastEffectScript.new()
+		fx.set("radius", 18.0)
+		fx.set("duration", 1.5)
+		fx.set("ground_y", global_position.y + 0.2)
+		host.add_child(fx)
+		fx.global_position = _torso.global_position)
 
 
 # ---------------------------------------------------------------------------

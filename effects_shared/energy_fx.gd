@@ -145,6 +145,34 @@ void fragment() {
 }
 """
 
+## Swirling plasma orb (charge shot): fresnel shell + spiralling bands.
+const ORB_SHADER: String = """
+shader_type spatial;
+render_mode blend_add, unshaded, cull_back, depth_draw_never, shadows_disabled;
+
+uniform vec3 color_a : source_color = vec3(0.3, 0.8, 1.0);
+uniform vec3 color_b : source_color = vec3(1.0, 0.6, 0.18);
+uniform float charge = 0.0; // 0..1 shifts colour + speed
+uniform float intensity = 4.0;
+uniform float fade = 1.0;
+
+varying vec3 lp;
+void vertex() { lp = VERTEX; }
+
+void fragment() {
+	float ndv = clamp(dot(NORMAL, VIEW), 0.0, 1.0);
+	float rim = pow(1.0 - ndv, 2.0);
+	vec3 p = normalize(lp);
+	float ang = atan(p.z, p.x);
+	float speed = 3.0 + charge * 9.0;
+	float bands = 0.5 + 0.5 * sin(ang * 3.0 + p.y * 7.0 - TIME * speed);
+	bands = pow(bands, 3.0);
+	vec3 col = mix(color_a, color_b, charge);
+	vec3 c = col * (rim * 1.2 + bands * 0.6) + vec3(1.0) * pow(ndv, 6.0) * (0.6 + charge);
+	ALBEDO = c * intensity * fade;
+}
+"""
+
 static var _cache: Dictionary = {}
 
 
@@ -157,6 +185,7 @@ static func material(code_name: StringName, params: Dictionary = {}) -> ShaderMa
 			&"fireball": sh.code = FIREBALL_SHADER
 			&"ground_ring": sh.code = GROUND_RING_SHADER
 			&"beam": sh.code = BEAM_SHADER
+			&"orb": sh.code = ORB_SHADER
 		_cache[code_name] = sh
 	var mat := ShaderMaterial.new()
 	mat.shader = sh
