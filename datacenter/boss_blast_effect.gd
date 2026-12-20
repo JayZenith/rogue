@@ -252,14 +252,14 @@ func _update_fx(_delta: float) -> void:
 
 	# Energy column: shoots up fast, thins out.
 	var pk: float = clampf(_t / 0.6, 0.0, 1.0)
-	var ph: float = 4.0 + 34.0 * (1.0 - pow(1.0 - pk, 3.0))
-	var pw: float = 3.2 * (1.0 - pk * 0.75)
+	var ph: float = radius * (0.18 + 1.5 * (1.0 - pow(1.0 - pk, 3.0)))
+	var pw: float = radius * 0.14 * (1.0 - pk * 0.75)
 	_pillar.scale = Vector3(pw, ph, pw)
 	_pillar.position.y = local_ground_y + ph * 0.5
 	_pillar_mat.set_shader_parameter(&"fade", pow(maxf(1.0 - pk, 0.0), 1.5))
 
 	# Big orange light washing over the hall.
-	_light.light_energy = 30.0 * pow(maxf(1.0 - k, 0.0), 2.2) + 2.0 * fade
+	_light.light_energy = minf(1.0, radius / 20.0) * 30.0 * pow(maxf(1.0 - k, 0.0), 2.2) + 2.0 * fade
 	_light.omni_range = radius * 2.6
 
 

@@ -31,6 +31,8 @@ var _explode_sfx_played: bool = false
 
 
 const EnergyFx = preload("res://effects_shared/energy_fx.gd")
+const FxHelpers = preload("res://datacenter/fx_helpers.gd")
+const BlastEffectScript = preload("res://datacenter/boss_blast_effect.gd")
 static var _boss_head_mesh: SphereMesh
 
 
@@ -100,6 +102,7 @@ func _apply_charge_visuals() -> void:
 	var t: float = _charge_tier_t()
 	if t <= 0.0:
 		return
+	_add_charged_head(t)
 	if omni_light != null:
 		omni_light.light_color = Color(0.42, 0.76, 1.0).lerp(Color(1.0, 0.72, 0.36), t)
 		omni_light.light_energy = 1.5 + 3.5 * t
@@ -321,6 +324,51 @@ func _spawn_impact_sparks(point: Vector3, normal: Vector3, collider: Object) -> 
 	fx.setup(col, _charge_tier_t(), normal)
 
 
+## Charged bolt: swirling plasma head + spark trail, growing with the tier.
+func _add_charged_head(t: float) -> void:
+	var head := MeshInstance3D.new()
+	head.name = "ChargedHead"
+	var sm := SphereMesh.new()
+	sm.radius = 0.5
+	sm.height = 1.0
+	sm.radial_segments = 16
+	sm.rings = 8
+	head.mesh = sm
+	head.material_override = EnergyFx.material(&"orb", {"charge": t, "intensity": 3.5 + 2.5 * t})
+	head.scale = Vector3.ONE * (0.22 + 0.32 * t)
+	head.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(head)
+	var trail := FxHelpers.make_sparks(int(18 + 30 * t), 0.35, Color(0.4, 0.85, 1.0).lerp(Color(1.0, 0.65, 0.2), t), 0.08 + 0.12 * t, 0.5, 2.0)
+	trail.name = "ChargedTrail"
+	trail.one_shot = false
+	trail.explosiveness = 0.0
+	var tpm := trail.process_material as ParticleProcessMaterial
+	tpm.spread = 180.0
+	tpm.gravity = Vector3.ZERO
+	add_child(trail)
+	trail.emitting = true
+
+
+## Impact burst for charged shots, scaled by tier (uses the boss blast FX).
+func _spawn_charged_burst(t: float) -> void:
+	var host: Node = get_parent()
+	if host == null or not is_inside_tree():
+		return
+	var fx: Node3D = BlastEffectScript.new()
+	fx.set("radius", 1.6 + 4.0 * t)
+	fx.set("duration", 0.45 + 0.35 * t)
+	fx.set("ground_y", global_position.y - 50.0)
+	fx.set("scorch", false)
+	host.add_child(fx)
+	fx.global_position = global_position
+	var head: Node = get_node_or_null(^"ChargedHead")
+	if head is Node3D:
+		(head as Node3D).visible = false
+	var trail: Node = get_node_or_null(^"ChargedTrail")
+	if trail is GPUParticles3D:
+		(trail as GPUParticles3D).emitting = false
+
+
 func _play_sfx(sfx_name: StringName, volume_db: float = 0.0, pitch: float = 1.0) -> void:
 	if not is_inside_tree():
 		return
@@ -345,6 +393,7 @@ func explode() -> void:
 		_tracer_root.visible = false
 	var t: float = _charge_tier_t()
 	if t > 0.0:
+		_spawn_charged_burst(t)
 		# Charged shots burst bigger: scale the pooled blast visuals up.
 		var blast: Node = get_node_or_null(^"Blast")
 		if blast is Node3D:

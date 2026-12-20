@@ -168,7 +168,7 @@ void fragment() {
 	float bands = 0.5 + 0.5 * sin(ang * 3.0 + p.y * 7.0 - TIME * speed);
 	bands = pow(bands, 3.0);
 	vec3 col = mix(color_a, color_b, charge);
-	vec3 c = col * (rim * 1.2 + bands * 0.6) + vec3(1.0) * pow(ndv, 6.0) * (0.6 + charge);
+	vec3 c = col * (rim * 1.2 + bands * 0.6) + vec3(1.0) * pow(ndv, 8.0) * (0.25 + 0.35 * charge);
 	ALBEDO = c * intensity * fade;
 }
 """

@@ -1529,6 +1529,12 @@ func _build_charge_hud() -> void:
 ## Persistent charge VFX anchored to the right-arm muzzle (ShootFrom), so it
 ## follows the procedural IK/aim in hip fire, F-aim, lock-on and mid-jump.
 ## Built once and reused via visibility/scale/energy updates (no node churn).
+var _charge_orb_fx: ShaderMaterial
+var _charge_flash_fx: ShaderMaterial
+var _charge_flash: MeshInstance3D
+var _charge_crackle: GPUParticles3D
+
+
 func _build_charge_fx() -> void:
 	if shoot_from == null:
 		return
@@ -1556,6 +1562,35 @@ func _build_charge_fx() -> void:
 	_charge_orb.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_charge_orb.visible = false
 	shoot_from.add_child(_charge_orb)
+	# Swirling plasma look (energy_fx orb shader) replaces the flat sphere.
+	_charge_orb_fx = EnergyFx.material(&"orb", {"intensity": 3.5})
+	_charge_orb.material_override = _charge_orb_fx
+	# Crackling sparks that spit off the orb once it nears full charge.
+	_charge_crackle = FxHelpers.make_sparks(14, 0.22, Color(0.5, 0.9, 1.0), 0.06, 2.5, 6.0)
+	_charge_crackle.one_shot = false
+	_charge_crackle.explosiveness = 0.0
+	(_charge_crackle.process_material as ParticleProcessMaterial).spread = 180.0
+	(_charge_crackle.process_material as ParticleProcessMaterial).gravity = Vector3.ZERO
+	(_charge_crackle.process_material as ParticleProcessMaterial).particle_flag_align_y = true
+	var cq := _charge_crackle.draw_pass_1 as QuadMesh
+	cq.size = Vector2(0.025, 0.22)
+	(cq.material as StandardMaterial3D).billboard_mode = BaseMaterial3D.BILLBOARD_FIXED_Y
+	(cq.material as StandardMaterial3D).albedo_color = Color(2.0, 3.0, 4.0, 1.0)
+	shoot_from.add_child(_charge_crackle)
+	# Muzzle release flash: a quick swelling plasma burst.
+	_charge_flash_fx = EnergyFx.material(&"orb", {"intensity": 5.0, "charge": 1.0})
+	var flash_mesh := SphereMesh.new()
+	flash_mesh.radius = 0.5
+	flash_mesh.height = 1.0
+	flash_mesh.radial_segments = 20
+	flash_mesh.rings = 10
+	_charge_flash = MeshInstance3D.new()
+	_charge_flash.name = "ChargeReleaseFlash"
+	_charge_flash.mesh = flash_mesh
+	_charge_flash.material_override = _charge_flash_fx
+	_charge_flash.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_charge_flash.visible = false
+	shoot_from.add_child(_charge_flash)
 
 	# Shrinking containment ring hugging the orb while it builds.
 	_charge_ring_mat = StandardMaterial3D.new()
@@ -1715,6 +1750,12 @@ func _update_charge_fx(delta: float) -> void:
 		if _charge_release_mat != null:
 			_charge_release_mat.albedo_color = Color(1.0, 0.9, 0.65, (1.0 - rk) * 0.7)
 			_charge_release_mat.emission_energy_multiplier = (3.5 + 3.0 * _charge_release_power) * (1.0 - rk)
+		if _charge_flash != null:
+			_charge_flash.visible = _charge_release_t > 0.0
+			var fs: float = (0.35 + 0.9 * _charge_release_power) * (0.4 + 0.6 * rk)
+			_charge_flash.scale = Vector3.ONE * fs
+			_charge_flash_fx.set_shader_parameter(&"fade", pow(1.0 - rk, 1.5))
+			_charge_flash_fx.set_shader_parameter(&"charge", _charge_release_power)
 		if _charge_release_t <= 0.0 and _charge_release_ring != null:
 			_charge_release_ring.visible = false
 	var active: bool = (charge_state == ChargeState.CHARGING or charge_state == ChargeState.FULL) and not _dead and not _menu_return_requested
@@ -1727,6 +1768,8 @@ func _update_charge_fx(delta: float) -> void:
 			_charge_light.light_energy = 0.0
 		if _charge_particles != null and _charge_particles.emitting:
 			_charge_particles.emitting = false
+		if _charge_crackle != null and _charge_crackle.emitting:
+			_charge_crackle.emitting = false
 		return
 	var p: float = clampf(charge_ratio, 0.0, 1.0)
 	var full: bool = charge_state == ChargeState.FULL
@@ -1742,6 +1785,16 @@ func _update_charge_fx(delta: float) -> void:
 		_charge_orb_mat.albedo_color = Color(col.r, col.g, col.b, 0.72 + 0.22 * pulse)
 		_charge_orb_mat.emission = col
 		_charge_orb_mat.emission_energy_multiplier = 4.0 + 4.0 * p + 3.0 * pulse
+	if _charge_orb_fx != null:
+		_charge_orb_fx.set_shader_parameter(&"charge", p)
+		_charge_orb_fx.set_shader_parameter(&"intensity", 2.0 + 1.6 * p + 1.0 * pulse)
+	if _charge_crackle != null:
+		var crackle_on: bool = p > 0.55
+		if _charge_crackle.emitting != crackle_on:
+			_charge_crackle.emitting = crackle_on
+		_charge_crackle.amount_ratio = clampf((p - 0.55) / 0.45 + 0.3 * pulse, 0.2, 1.0)
+		var cpm := _charge_crackle.process_material as ParticleProcessMaterial
+		cpm.color = col
 	if _charge_ring != null:
 		if not _charge_ring.visible:
 			_charge_ring.visible = true
