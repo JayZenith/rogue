@@ -1,0 +1,1302 @@
+class_name Player
+extends CharacterBody3D
+
+
+enum Animations {
+	JUMP_UP,
+	JUMP_DOWN,
+	STRAFE,
+	WALK,
+}
+
+const MOTION_INTERPOLATE_SPEED: float = 10.0
+const MOTION_BRAKE_RESPONSE: float = 15.0
+const MOTION_REVERSE_RESPONSE: float = 24.0
+const ROTATION_INTERPOLATE_SPEED: float = 10.0
+const BODY_LEAN_PITCH_MAX: float = 0.075
+const BODY_LEAN_ROLL_MAX: float = 0.13
+const BODY_LEAN_RESPONSE: float = 9.0
+
+const MIN_AIRBORNE_TIME: float = 0.1
+const JUMP_SPEED: float = 12.8
+const RISE_GRAVITY_MULT: float = 1.75
+const FALL_GRAVITY_MULT: float = 2.0
+const JUMP_BUFFER_TIME: float = 0.12
+const COYOTE_TIME: float = 0.11
+const AIR_CONTROL_SPEED: float = 7.2
+const AIR_CONTROL_RESPONSE: float = 7.0
+const STEP_INTERVAL: float = 0.25
+const FIRE_INTERVAL: float = 0.32
+const LAND_RING_TIME: float = 0.38
+const GUN_RAISE_RATE: float = 42.0
+const GUN_LOWER_RATE: float = 6.0
+const GUN_LINGER_TIME: float = 0.5
+const MANTLE_MAX_RISE: float = 1.15
+const MANTLE_MIN_RISE: float = 0.03
+const MANTLE_PROBE_DIST: float = 1.05
+const MANTLE_FORWARD_PAST: float = 0.38
+const MANTLE_DURATION: float = 0.20
+# Hip-fire cone half-angle (radians): wider than aimed fire, still tight enough to hit what you point at.
+const HIP_FIRE_SPREAD: float = 0.022
+const FxHelpers = preload("res://datacenter/fx_helpers.gd")
+const BulletScene: PackedScene = preload("res://player/bullet/bullet.tscn")
+const HipFireReticle = preload("res://player/hip_fire_reticle.gd")
+const LockOnReticle = preload("res://player/lock_on_reticle.gd")
+const RightArmModifier = preload("res://player/right_arm_modifier.gd")
+const SoftParticleTexture = preload("res://player/particle_soft_texture.gd")
+
+# Lightweight damage model (server-authoritative simulation, local HUD).
+const MAX_HEALTH: float = 100.0
+const REGULAR_HIT_DAMAGE: float = 9.0
+const RESPAWN_INVULNERABILITY: float = 1.5
+const KNOCKBACK_DAMPING: float = 5.0
+const HEALTH_BAR_WIDTH: float = 368.0
+const DEATH_MENU_DELAY: float = 2.1
+const LOW_HEALTH_FRACTION: float = 0.32
+const HURT_RESPONSE_COOLDOWN: float = 1.25
+
+var airborne_time: float = 100.0
+var health: float = MAX_HEALTH
+var max_health: float = MAX_HEALTH
+var deaths: int = 0
+var _knockback_velocity := Vector3.ZERO
+var _damage_flash: float = 0.0
+var _invulnerability: float = 0.0
+var _respawn_status_t: float = 0.0
+var _range_hint_t: float = 0.0
+var _range_hint_cd: float = 0.0
+var _dead: bool = false
+var _death_timer: float = 0.0
+var _menu_return_requested: bool = false
+var _hud_layer: CanvasLayer
+var _damage_overlay: ColorRect
+var _damage_vignette: TextureRect
+var _health_fill: ColorRect
+var _health_label: Label
+var _status_label: Label
+var _death_root: Control
+var _death_label: Label
+
+# Movement/combat feel state.
+var _jump_buffer_t: float = 0.0
+var _body_lean: Vector2 = Vector2.ZERO
+var _lean_prev_local_vel: Vector3 = Vector3.ZERO
+var _lean_prev_yaw: float = 0.0
+var _lean_yaw_ready: bool = false
+var _coyote_t: float = 0.0
+var _land_squash: float = 0.0
+var _step_timer: float = 0.0
+var _foot_dust: GPUParticles3D
+var _land_dust: GPUParticles3D
+var _land_ring: MeshInstance3D
+var _land_ring_mat: StandardMaterial3D
+var _land_ring_t: float = 0.0
+var _muzzle_light: OmniLight3D
+var _muzzle_light_t: float = 0.0
+var _hitmarker_root: Control
+var _hitmarker_bars: Array[ColorRect] = []
+var _hitmarker_t: float = 0.0
+var _hip_reticle: Control
+var _lock_reticle: Control
+
+# Hip-fire arm raise blend (walk blendspace y axis "gun": 0 lowered, 1 raised).
+var _gun_raise: float = 0.0
+var _gun_linger_t: float = 0.0
+var _hip_aim_weight: float = 0.0
+var _hurt_voice_cd: float = 0.0
+var _low_health_spoken: bool = false
+var _hip_fire_buffer_t: float = 0.0
+
+# Ledge/mantle assist state while airborne.
+var _mantle_support: StaticBody3D
+var _mantle_active: bool = false
+var _mantle_t: float = 0.0
+var _mantle_duration: float = MANTLE_DURATION
+var _mantle_start: Vector3 = Vector3.ZERO
+var _mantle_end: Vector3 = Vector3.ZERO
+
+var orientation := Transform3D()
+var root_motion := Transform3D()
+var motion := Vector2()
+
+@onready var initial_position: Vector3 = transform.origin
+
+@onready var player_input: PlayerInputSynchronizer = $InputSynchronizer
+@onready var animation_tree: AnimationTree = $AnimationTree
+@onready var player_model: Node3D = $PlayerModel
+@onready var shoot_from: Marker3D = player_model.get_node(^"Robot_Skeleton/Skeleton3D/GunBone/ShootFrom")
+@onready var crosshair: TextureRect = $Crosshair
+@onready var fire_cooldown: Timer = $FireCooldown
+
+@onready var sound_effects: Node = $SoundEffects
+@onready var sound_effect_jump: AudioStreamPlayer = sound_effects.get_node(^"Jump")
+@onready var sound_effect_land: AudioStreamPlayer = sound_effects.get_node(^"Land")
+@onready var sound_effect_shoot: AudioStreamPlayer = sound_effects.get_node(^"Shoot")
+@onready var sound_effect_step: AudioStreamPlayer = sound_effects.get_node_or_null(^"Step")
+
+@export var player_id: int = 1:
+	set(value):
+		player_id = value
+		$InputSynchronizer.set_multiplayer_authority(value)
+
+@export var current_animation := Animations.WALK
+
+
+func _ready() -> void:
+	if player_id == multiplayer.get_unique_id():
+		add_to_group(&"local_player")
+	# Pre-initialize orientation transform.
+	orientation = player_model.global_transform
+	orientation.origin = Vector3()
+	var skeleton: Skeleton3D = player_model.get_node(^"Robot_Skeleton/Skeleton3D")
+	var head_bone: int = skeleton.find_bone("head.001")
+	if head_bone >= 0:
+		skeleton.set_bone_pose_scale(head_bone, Vector3(0.5, 1.0, 1.0))
+	if not multiplayer.is_server():
+		set_process(false)
+	# Fresh player instance always starts alive and at full hull.
+	_dead = false
+	_death_timer = 0.0
+	_menu_return_requested = false
+	health = max_health
+	_invulnerability = 0.0
+	_jump_buffer_t = 0.0
+	_coyote_t = 0.0
+	_land_squash = 0.0
+	_step_timer = 0.08
+	_land_ring_t = 0.0
+	_muzzle_light_t = 0.0
+	_hitmarker_t = 0.0
+	_range_hint_t = 0.0
+	_range_hint_cd = 0.0
+	_body_lean = Vector2.ZERO
+	_lean_prev_local_vel = Vector3.ZERO
+	_lean_prev_yaw = 0.0
+	_lean_yaw_ready = false
+	_gun_raise = 0.0
+	_gun_linger_t = 0.0
+	_hip_aim_weight = 0.0
+	_hurt_voice_cd = 0.0
+	_low_health_spoken = false
+	_hip_fire_buffer_t = 0.0
+	_setup_right_arm_modifier(skeleton)
+	_mantle_active = false
+	_mantle_t = 0.0
+	# Smoother floor traversal across rack tops/seams while preserving walls.
+	floor_snap_length = 0.3
+	floor_max_angle = deg_to_rad(52.0)
+	if player_input.has_method(&"clear_lock_on"):
+		player_input.clear_lock_on()
+	if fire_cooldown != null:
+		fire_cooldown.wait_time = FIRE_INTERVAL
+	_build_health_hud()
+	_build_combat_hud()
+	_build_hip_reticle()
+	_build_lock_on_reticle()
+	_build_movement_fx()
+	_update_health_hud()
+
+
+func _exit_tree() -> void:
+	if player_input != null and is_instance_valid(player_input) and player_input.has_method(&"clear_lock_on"):
+		player_input.clear_lock_on()
+
+
+func _physics_process(delta: float) -> void:
+	# Damage timers / HUD feedback run on every peer (server + clients).
+	_update_damage_overlays(delta)
+	if _land_squash > 0.0:
+		_land_squash = maxf(0.0, _land_squash - delta * 8.0)
+	elif _land_squash < 0.0:
+		_land_squash = minf(0.0, _land_squash + delta * 9.0)
+	# Smooth hip-fire arm raise: quick ~0.15 s rise on firing/trigger, lingers
+	# ~0.5 s after release, then eases back down.
+	var shooting_now: bool = bool(player_input.get("shooting"))
+	if shooting_now:
+		_gun_linger_t = GUN_LINGER_TIME
+		_hip_fire_buffer_t = 0.16
+	else:
+		_gun_linger_t = maxf(0.0, _gun_linger_t - delta)
+		_hip_fire_buffer_t = maxf(0.0, _hip_fire_buffer_t - delta)
+	var gun_target: float = 1.0 if (shooting_now or _gun_linger_t > 0.0) else 0.0
+	var gun_rate: float = GUN_RAISE_RATE if gun_target > _gun_raise else GUN_LOWER_RATE
+	_gun_raise = lerpf(_gun_raise, gun_target, 1.0 - exp(-gun_rate * delta))
+	if absf(_gun_raise - gun_target) < 0.002:
+		_gun_raise = gun_target
+	# Procedural omnidirectional weight: ramps up quickly while hip-firing
+	# (ground or air, any movement direction) and stays engaged while holding
+	# F aim so the right arm/gun accurately follows the reticle in all pitch
+	# quadrants; eases out smoothly on release.
+	var aim_ik_active: bool = bool(player_input.get("aiming")) and not _dead
+	var hip_aim_target: float = 1.0 if aim_ik_active else (_gun_raise if not _dead else 0.0)
+	var hip_aim_rate: float = 30.0 if hip_aim_target > _hip_aim_weight else 12.0
+	_hip_aim_weight = lerpf(_hip_aim_weight, hip_aim_target, 1.0 - exp(-hip_aim_rate * delta))
+	if absf(_hip_aim_weight - hip_aim_target) < 0.002:
+		_hip_aim_weight = hip_aim_target
+	# Keep the walk blendspace value tracking every state (including airborne)
+	# so firing mid-jump/pre-landing already has the gun raised with no snap.
+	if animation_tree != null:
+		animation_tree["parameters/walk/blend_position"] = Vector2(clampf(motion.length(), 0.0, 1.0), clampf(_gun_raise, 0.0, 1.0))
+	if multiplayer.is_server():
+		apply_input(delta)
+	else:
+		animate(current_animation, delta)
+
+
+func _process(delta: float) -> void:
+	if _hitmarker_root != null:
+		if _hitmarker_t > 0.0:
+			_hitmarker_t = maxf(0.0, _hitmarker_t - delta)
+			_hitmarker_root.visible = true
+			_hitmarker_root.modulate.a = clampf(_hitmarker_t / 0.13, 0.0, 1.0)
+			var hs: float = 0.85 + 0.3 * (_hitmarker_t / 0.22)
+			_hitmarker_root.scale = Vector2(hs, hs)
+		elif _hitmarker_root.visible:
+			_hitmarker_root.visible = false
+	if _muzzle_light != null and _muzzle_light_t > 0.0:
+		_muzzle_light_t = maxf(0.0, _muzzle_light_t - delta * 11.0)
+		_muzzle_light.light_energy = _muzzle_light_t * 5.5
+	if _land_ring != null and _land_ring.visible:
+		_land_ring_t = maxf(0.0, _land_ring_t - delta)
+		var k: float = clampf(1.0 - _land_ring_t / LAND_RING_TIME, 0.0, 1.0)
+		_land_ring.scale = Vector3.ONE * (1.0 + k * 2.9)
+		_land_ring_mat.albedo_color = Color(0.55, 0.85, 1.0, (1.0 - k) * 0.4)
+		_land_ring_mat.emission_energy_multiplier = 2.8 * (1.0 - k)
+		if _land_ring_t <= 0.0:
+			_land_ring.visible = false
+
+
+func animate(anim: int, _delta: float) -> void:
+	current_animation = anim as Animations
+
+	if anim == Animations.JUMP_UP:
+		animation_tree["parameters/state/transition_request"] = "jump_up"
+
+	elif anim == Animations.JUMP_DOWN:
+		animation_tree["parameters/state/transition_request"] = "jump_down"
+
+	elif anim == Animations.STRAFE:
+		animation_tree["parameters/state/transition_request"] = "strafe"
+		# Change aim according to camera rotation.
+		animation_tree["parameters/aim/add_amount"] = player_input.get_aim_rotation()
+		# The animation's forward/backward axis is reversed.
+		animation_tree["parameters/strafe/blend_position"] = Vector2(motion.x, -motion.y)
+
+	elif anim == Animations.WALK:
+		# Aim to zero (no aiming while walking).
+		animation_tree["parameters/aim/add_amount"] = 0
+		# Change state to walk.
+		animation_tree["parameters/state/transition_request"] = "walk"
+		# Walk blendspace: x = speed (Idle -> running), y = "gun" raise.
+		# Firing drives y -> 1 smoothly: idle firing = Idlecombat (0,1),
+		# moving firing = running_gun (1,1); lowered back to Idle/running_nogun
+		# when not firing after the linger finishes.
+		var speed: float = clampf(motion.length(), 0.0, 1.0)
+		animation_tree["parameters/walk/blend_position"] = Vector2(speed, clampf(_gun_raise, 0.0, 1.0))
+
+
+func apply_input(delta: float) -> void:
+	if _dead or _menu_return_requested:
+		# Dead: freeze control and motion until the main menu takes over.
+		motion = Vector2.ZERO
+		velocity = Vector3.ZERO
+		_knockback_velocity = Vector3.ZERO
+		player_input.jumping = false
+		_mantle_active = false
+		_body_lean = Vector2.ZERO
+		_lean_prev_local_vel = Vector3.ZERO
+		_lean_yaw_ready = false
+		if player_model != null:
+			player_model.global_transform.basis = orientation.basis
+		return
+	if _mantle_active:
+		_update_mantle(delta)
+		return
+	# Frame-rate independent ground intent smoothing with snappier braking and
+	# direction reversal for agile strafing while preserving a little weight.
+	var target_input: Vector2 = player_input.motion
+	var motion_response: float = MOTION_INTERPOLATE_SPEED
+	if target_input.length_squared() < 0.01:
+		motion_response = MOTION_BRAKE_RESPONSE
+	elif motion.length_squared() > 0.001 and motion.dot(target_input) < 0.0:
+		motion_response = MOTION_REVERSE_RESPONSE
+	motion = motion.lerp(target_input, 1.0 - exp(-motion_response * delta))
+	if motion.length_squared() < 0.0004 and target_input.length_squared() < 0.0001:
+		motion = Vector2.ZERO
+
+	var camera_basis: Basis = player_input.get_camera_rotation_basis()
+	var camera_z: Vector3 = camera_basis.z
+	var camera_x: Vector3 = camera_basis.x
+
+	camera_z.y = 0
+	camera_z = camera_z.normalized()
+	camera_x.y = 0
+	camera_x = camera_x.normalized()
+
+	# Jump/in-air logic with jump buffering + coyote time.
+	if player_input.jumping:
+		_jump_buffer_t = JUMP_BUFFER_TIME
+		player_input.jumping = false
+	else:
+		_jump_buffer_t = maxf(0.0, _jump_buffer_t - delta)
+
+	airborne_time += delta
+	var was_on_floor: bool = is_on_floor()
+	if was_on_floor:
+		if airborne_time > 0.5 and _jump_buffer_t <= 0.0:
+			land.rpc()
+		airborne_time = 0
+		_coyote_t = COYOTE_TIME
+	else:
+		_coyote_t = maxf(0.0, _coyote_t - delta)
+
+	var on_air: bool = airborne_time > MIN_AIRBORNE_TIME
+
+	if not on_air and _jump_buffer_t > 0.0 and (was_on_floor or _coyote_t > 0.0):
+		velocity.y = JUMP_SPEED
+		on_air = true
+		# Increase airborne time so next frame on_air is still true
+		airborne_time = MIN_AIRBORNE_TIME
+		_jump_buffer_t = 0.0
+		_coyote_t = 0.0
+		jump.rpc()
+
+	if on_air:
+		if velocity.y > 0:
+			animate(Animations.JUMP_UP, delta)
+		else:
+			animate(Animations.JUMP_DOWN, delta)
+	elif player_input.aiming:
+		# Convert orientation to quaternions for interpolating rotation.
+		var q_from: Quaternion = orientation.basis.get_rotation_quaternion()
+		var q_to: Quaternion = player_input.get_camera_base_quaternion()
+		# Interpolate current rotation with desired one.
+		orientation.basis = Basis(q_from.slerp(q_to, delta * ROTATION_INTERPOLATE_SPEED))
+
+		# Change state to strafe.
+		animate(Animations.STRAFE, delta)
+
+		root_motion = Transform3D(animation_tree.get_root_motion_rotation(), animation_tree.get_root_motion_position())
+
+	else: # Not in air or aiming, idle.
+		# Convert orientation to quaternions for interpolating rotation.
+		var target: Vector3 = camera_x * motion.x + camera_z * motion.y
+		if target.length() > 0.001:
+			var q_from: Quaternion = orientation.basis.get_rotation_quaternion()
+			var q_to: Quaternion = Basis.looking_at(target).get_rotation_quaternion()
+			# Interpolate current rotation with desired one.
+			orientation.basis = Basis(q_from.slerp(q_to, delta * ROTATION_INTERPOLATE_SPEED))
+
+		animate(Animations.WALK, delta)
+
+		root_motion = Transform3D(animation_tree.get_root_motion_rotation(), animation_tree.get_root_motion_position())
+
+	# Aimed and hip fire both run here so shooting works while walking/idle/jumping too.
+	_try_shoot()
+
+	# Apply root motion to orientation.
+	orientation *= root_motion
+
+	var h_velocity: Vector3 = orientation.origin / delta
+	if not on_air:
+		# Grounded locomotion is root-motion driven; in the air, horizontal
+		# velocity persists across frames so air steering actually accumulates
+		# and running jumps preserve momentum.
+		velocity.x = h_velocity.x
+		velocity.z = h_velocity.z
+	# Gentle air steering so jump arcs stay responsive without changing ground feel.
+	if on_air and not _dead and player_input.motion.length_squared() > 0.003:
+		# Ground WALK movement uses -target via root motion, so match that sign
+		# here to keep forward air steering aligned with ground movement.
+		var air_target: Vector3 = -(camera_x * player_input.motion.x + camera_z * player_input.motion.y)
+		air_target.y = 0.0
+		if air_target.length_squared() > 0.0001:
+			if air_target.length() > 1.0:
+				air_target = air_target.normalized()
+			var desired_air: Vector3 = air_target * AIR_CONTROL_SPEED
+			var air_blend: float = 1.0 - exp(-AIR_CONTROL_RESPONSE * delta)
+			velocity.x = lerpf(velocity.x, desired_air.x, air_blend)
+			velocity.z = lerpf(velocity.z, desired_air.z, air_blend)
+	# External knockback from blasts decays smoothly and never touches input.
+	velocity.x += _knockback_velocity.x
+	velocity.z += _knockback_velocity.z
+	_knockback_velocity *= exp(-KNOCKBACK_DAMPING * delta)
+	if _knockback_velocity.length_squared() < 0.0009:
+		_knockback_velocity = Vector3.ZERO
+	var g_mult: float = RISE_GRAVITY_MULT if velocity.y > 0.0 else FALL_GRAVITY_MULT
+	velocity += get_gravity() * g_mult * delta
+	set_velocity(velocity)
+	set_up_direction(Vector3.UP)
+	move_and_slide()
+
+	orientation.origin = Vector3() # Clear accumulated root motion displacement (was applied to speed).
+	orientation = orientation.orthonormalized() # Orthonormalize orientation.
+
+	_apply_model_visual_basis(delta)
+
+	# Footstep dust + step audio while moving on the ground.
+	if is_on_floor() and not on_air and not _dead:
+		var planar_speed: float = Vector2(velocity.x - _knockback_velocity.x, velocity.z - _knockback_velocity.z).length()
+		if planar_speed > 1.4 and motion.length() > 0.22:
+			_step_timer -= delta
+			if _step_timer <= 0.0:
+				_step_timer = STEP_INTERVAL
+				_emit_footstep(planar_speed)
+		else:
+			_step_timer = minf(_step_timer, 0.1)
+	else:
+		_step_timer = minf(_step_timer, 0.08)
+
+	# Airborne ledge/mantle assist when pressing toward a reachable static top.
+	if not _mantle_active and not _dead and not is_on_floor():
+		_try_start_mantle(camera_x, camera_z)
+
+	# If we're below -40, respawn (teleport to the initial position).
+	if transform.origin.y < -40.0:
+		transform.origin = initial_position
+		velocity = Vector3.ZERO
+		_knockback_velocity = Vector3.ZERO
+		motion = Vector2.ZERO
+		_mantle_active = false
+		_range_hint_t = 0.0
+		_range_hint_cd = 0.0
+		_body_lean = Vector2.ZERO
+		_lean_prev_local_vel = Vector3.ZERO
+		_lean_yaw_ready = false
+		health = max_health
+		_invulnerability = maxf(_invulnerability, 0.6)
+		_hurt_voice_cd = 0.0
+		_low_health_spoken = false
+		_update_health_hud()
+
+
+## Applies subtle agile body lean (pitch on accel/brake, roll into strafing)
+## plus landing squash-stretch to the visual model basis. Frame-rate independent.
+func _apply_model_visual_basis(delta: float) -> void:
+	if player_model == null:
+		return
+	var local_vel: Vector3 = orientation.basis.inverse() * Vector3(velocity.x, 0.0, velocity.z)
+	if delta > 0.0001 and not _dead and not _menu_return_requested:
+		var local_accel: Vector3 = (local_vel - _lean_prev_local_vel) / delta
+		_lean_prev_local_vel = local_vel
+		var curr_yaw: float = orientation.basis.get_euler().y
+		var yaw_rate: float = 0.0
+		if not _lean_yaw_ready:
+			_lean_yaw_ready = true
+		else:
+			yaw_rate = angle_difference(_lean_prev_yaw, curr_yaw) / delta
+		_lean_prev_yaw = curr_yaw
+		var target_roll: float = clampf(yaw_rate * 0.032 - local_vel.x * 0.018, -BODY_LEAN_ROLL_MAX, BODY_LEAN_ROLL_MAX)
+		var target_lean := Vector2(
+			clampf(local_accel.z * 0.0085, -BODY_LEAN_PITCH_MAX, BODY_LEAN_PITCH_MAX),
+			target_roll)
+		_body_lean = _body_lean.lerp(target_lean, 1.0 - exp(-BODY_LEAN_RESPONSE * delta))
+		_body_lean.x = clampf(_body_lean.x, -BODY_LEAN_PITCH_MAX, BODY_LEAN_PITCH_MAX)
+		_body_lean.y = clampf(_body_lean.y, -BODY_LEAN_ROLL_MAX, BODY_LEAN_ROLL_MAX)
+	var visual_basis: Basis = orientation.basis * Basis(Vector3.RIGHT, _body_lean.x) * Basis(Vector3.BACK, _body_lean.y)
+	if _land_squash > 0.002 or _land_squash < -0.002:
+		var sq: float = clampf(_land_squash, -0.6, 1.0)
+		visual_basis = visual_basis * Basis.from_scale(Vector3(1.0 + 0.075 * sq, 1.0 - 0.12 * sq, 1.0 + 0.075 * sq))
+	player_model.global_transform.basis = visual_basis
+
+
+## Server-authoritative firing; works aimed or hip-firing (walk/idle/air).
+func _try_shoot() -> void:
+	var want_fire: bool = player_input.shooting or (_hip_fire_buffer_t > 0.0 and not player_input.aiming)
+	if not want_fire or fire_cooldown.time_left > 0.0:
+		return
+	var hip_fire: bool = not player_input.aiming
+	# Never let a hip-fire round leave from a lowered arm: wait the brief
+	# (~0.05 s) moment for the shooting arm to raise into its gun pose, and
+	# while airborne for the skeletal arm modifier to blend in as well.
+	if hip_fire and not _is_hip_arm_ready():
+		return
+	var shoot_origin: Vector3 = shoot_from.global_transform.origin
+	var shoot_dir: Vector3 = player_input.shoot_target - shoot_origin
+	if shoot_dir.length_squared() < 0.0001:
+		if player_input.camera_camera != null:
+			shoot_dir = -player_input.camera_camera.global_transform.basis.z
+		else:
+			shoot_dir = -player_model.global_transform.basis.z
+	shoot_dir = shoot_dir.normalized()
+	# Lock-on shots converge on the locked point (no hip-fire cone offset).
+	var locked_precision: bool = player_input.has_method(&"is_locked_on") and bool(player_input.call(&"is_locked_on"))
+	if hip_fire and not locked_precision:
+		shoot_dir = _apply_hip_fire_spread(shoot_dir)
+	var bullet: CharacterBody3D = BulletScene.instantiate()
+	bullet.set("shooter", self)
+	bullet.set("player_owned", true)
+	get_parent().add_child(bullet, true)
+	bullet.global_transform.origin = shoot_origin
+	# If we don't rotate the bullets there is no useful way to control the particles ..
+	bullet.look_at(shoot_origin + shoot_dir)
+	bullet.add_collision_exception_with(self)
+	_hip_fire_buffer_t = 0.0
+	shoot.rpc(hip_fire)
+
+
+func _is_hip_arm_ready() -> bool:
+	return _gun_raise >= 0.82 and _hip_aim_weight >= 0.72
+
+
+func get_hip_aim_weight() -> float:
+	return _hip_aim_weight
+
+
+func get_hip_aim_target() -> Vector3:
+	if player_input != null and is_instance_valid(player_input):
+		var t_val: Variant = player_input.get("shoot_target")
+		if t_val is Vector3:
+			var t_vec: Vector3 = t_val as Vector3
+			if t_vec.length_squared() > 0.01:
+				return t_vec
+		var cam_val: Variant = player_input.get("camera_camera")
+		if cam_val is Camera3D and (cam_val as Camera3D).is_inside_tree():
+			var cam: Camera3D = cam_val as Camera3D
+			return cam.global_position - cam.global_transform.basis.z * 100.0
+	if player_model != null:
+		return global_position - player_model.global_transform.basis.z * 100.0
+	return global_position + Vector3(0.0, 1.2, -100.0)
+
+
+func _apply_hip_fire_spread(dir: Vector3) -> Vector3:
+	if HIP_FIRE_SPREAD <= 0.0:
+		return dir
+	var up_axis := Vector3.UP
+	if absf(dir.dot(up_axis)) > 0.98:
+		up_axis = Vector3.RIGHT
+	var right := dir.cross(up_axis).normalized()
+	var up := right.cross(dir).normalized()
+	var angle: float = randf() * TAU
+	var radius: float = sqrt(randf()) * tan(HIP_FIRE_SPREAD)
+	return (dir + right * (cos(angle) * radius) + up * (sin(angle) * radius)).normalized()
+
+
+@rpc("call_local")
+func jump() -> void:
+	animate(Animations.JUMP_UP, 0.0)
+	_land_squash = -0.5
+	_emit_footstep(2.5, true)
+	sound_effect_jump.pitch_scale = randf_range(0.96, 1.05)
+	sound_effect_jump.play()
+
+
+@rpc("call_local")
+func land() -> void:
+	animate(Animations.JUMP_DOWN, 0.0)
+	_land_squash = 1.0
+	if player_input.has_method(&"add_landing_dip"):
+		player_input.add_landing_dip(0.16)
+	_emit_landing_fx()
+	sound_effect_land.pitch_scale = randf_range(0.92, 1.06)
+	sound_effect_land.play()
+
+
+@rpc("call_local")
+func shoot(hip_fire: bool = false) -> void:
+	_gun_linger_t = GUN_LINGER_TIME
+	var shoot_particle = $PlayerModel/Robot_Skeleton/Skeleton3D/GunBone/ShootFrom/ShootParticle
+	shoot_particle.restart()
+	shoot_particle.emitting = true
+	var muzzle_particle = $PlayerModel/Robot_Skeleton/Skeleton3D/GunBone/ShootFrom/MuzzleFlash
+	muzzle_particle.restart()
+	muzzle_particle.emitting = true
+	fire_cooldown.start()
+	_muzzle_light_t = 1.0
+	if player_input.has_method(&"add_fov_kick"):
+		player_input.add_fov_kick(-2.9 if hip_fire else -2.2)
+	if sound_effect_shoot != null:
+		sound_effect_shoot.pitch_scale = randf_range(0.96, 1.05)
+		sound_effect_shoot.play()
+	_play_sfx(&"player_shoot", -4.0, randf_range(0.97, 1.04))
+	add_camera_shake_trauma(0.5 if hip_fire else 0.35)
+	if _hip_reticle != null and _hip_reticle.has_method(&"pulse"):
+		_hip_reticle.call(&"pulse", 1.0 if hip_fire else 0.5)
+
+
+## Called by player-owned bullets after they impact a collider.
+func on_bullet_hit(collider: Object, _world_point: Vector3, lethal: bool) -> void:
+	if _hitmarker_root == null:
+		return
+	_hitmarker_t = 0.22
+	var col: Color = Color(1.0, 0.42, 0.22, 1.0) if lethal else Color(1.0, 1.0, 1.0, 1.0)
+	var is_core_hit: bool = collider != null and (collider.has_method(&"is_activated") or collider.has_method(&"get_damage_ratio") or String(collider.get_class()) == "StaticBody3D" and String(collider.name).to_lower().contains("core"))
+	if is_core_hit:
+		# Core hits get a cool cyan tick unless that hit activated/opened it.
+		col = Color(1.0, 0.72, 0.25, 1.0) if lethal else Color(0.62, 0.92, 1.0, 1.0)
+	for bar in _hitmarker_bars:
+		bar.color = col
+
+
+## Called by player-owned bullets when a boss/core shot is deflected for
+## being out of effective range (must fight up close).
+func on_shot_deflected(_world_point: Vector3 = Vector3.ZERO) -> void:
+	if _dead or _menu_return_requested:
+		return
+	if _range_hint_cd > 0.0:
+		return
+	_range_hint_cd = 0.25
+	_range_hint_t = 1.15
+	if _status_label != null:
+		_status_label.text = "OUT OF RANGE // MOVE CLOSER"
+
+
+func _emit_footstep(speed: float, small: bool = false) -> void:
+	if _foot_dust != null:
+		_foot_dust.global_position = global_position + Vector3(0.0, 0.06, 0.0)
+		_foot_dust.amount_ratio = 0.45 if small else clampf(speed / 6.6, 0.35, 1.0)
+		_foot_dust.restart()
+		_foot_dust.emitting = true
+	if not small and sound_effect_step != null and sound_effect_step.stream != null:
+		sound_effect_step.pitch_scale = randf_range(0.88, 1.12)
+		sound_effect_step.volume_db = -9.0
+		sound_effect_step.play()
+
+
+func _emit_landing_fx() -> void:
+	if _land_dust != null:
+		_land_dust.global_position = global_position + Vector3(0.0, 0.08, 0.0)
+		_land_dust.restart()
+		_land_dust.emitting = true
+	if _land_ring != null:
+		_land_ring.global_position = global_position + Vector3(0.0, 0.07, 0.0)
+		_land_ring.scale = Vector3.ONE
+		_land_ring.visible = true
+		_land_ring_t = LAND_RING_TIME
+		_land_ring_mat.albedo_color = Color(0.55, 0.85, 1.0, 0.4)
+		_land_ring_mat.emission_energy_multiplier = 2.8
+
+
+func _play_sfx(sfx_name: StringName, volume_db: float = 0.0, pitch: float = 1.0) -> void:
+	if not is_inside_tree():
+		return
+	var ga: Node = get_tree().root.get_node_or_null(^"GameAudio")
+	if ga != null and ga.has_method(&"play_sfx"):
+		ga.call(&"play_sfx", sfx_name, volume_db, pitch)
+
+
+## Defensive player-robot voice hook (GameAudio may be updated concurrently).
+func _play_player_response(line_name: StringName, volume_db: float = 0.0) -> void:
+	if not is_inside_tree():
+		return
+	var ga: Node = get_tree().root.get_node_or_null(^"GameAudio")
+	if ga != null and ga.has_method(&"play_player_response"):
+		ga.call(&"play_player_response", line_name, volume_db)
+
+
+@rpc("call_local")
+func hit() -> void:
+	# Regular enemy projectile hit (bullet.gd calls hit.rpc() with no args).
+	_apply_damage(REGULAR_HIT_DAMAGE, 0.55, 0.75)
+
+
+## Boss AOE blast damage with distance falloff, strong knockback, extra
+## camera shake and a heavy red flash. Called by the boss via call_local rpc.
+@rpc("call_local")
+func apply_blast_damage(base_damage: float, blast_origin: Vector3, blast_radius: float, knockback_strength: float = 20.0) -> void:
+	var to_self: Vector3 = global_position - blast_origin
+	to_self.y = 0.0
+	var dist: float = to_self.length()
+	if dist > blast_radius:
+		return
+	var ratio: float = clampf(dist / maxf(blast_radius, 0.001), 0.0, 1.0)
+	# Full damage near the center, still heavy (45%) at the edge of the ring.
+	var falloff: float = lerpf(1.0, 0.45, ratio)
+	var amount: float = base_damage * falloff
+	var dir: Vector3
+	if dist > 0.05:
+		dir = to_self / dist
+	else:
+		# Standing right inside the blast: pick a stable arbitrary direction.
+		dir = Vector3(sin(global_position.x * 12.9898 + 1.7), 0.0, cos(global_position.z * 78.233 + 0.3)).normalized()
+	var knockback: Vector3 = dir * (knockback_strength * falloff)
+	_apply_damage(
+		amount,
+		clampf(0.55 + 0.45 * falloff, 0.0, 1.0),
+		1.2 + 1.8 * falloff,
+		knockback,
+		4.5 * falloff)
+
+
+## Boss sweeping-laser hit: heavy single-hit damage, red flash, strong shake
+## and knockback along the sweep. Respects respawn invulnerability.
+@rpc("call_local")
+func apply_laser_damage(amount: float = 24.0, origin: Vector3 = Vector3.ZERO) -> void:
+	if amount <= 0.0 or _invulnerability > 0.0 or health <= 0.0:
+		return
+	var dir: Vector3 = global_position - origin
+	dir.y = 0.0
+	if dir.length_squared() < 0.0001:
+		dir = Vector3(0.0, 0.0, 1.0)
+	dir = dir.normalized()
+	_apply_damage(
+		amount,
+		1.0,
+		1.65,
+		dir * 16.0,
+		3.2)
+
+
+func _apply_damage(amount: float, flash: float, trauma: float, knockback: Vector3 = Vector3.ZERO, vertical_kick: float = 0.0) -> void:
+	if amount <= 0.0 or _invulnerability > 0.0 or health <= 0.0:
+		return
+	health = maxf(0.0, health - amount)
+	_damage_flash = clampf(maxf(_damage_flash, flash), 0.0, 1.0)
+	if knockback.length_squared() > 0.0001:
+		_knockback_velocity += Vector3(knockback.x, 0.0, knockback.z)
+	if vertical_kick > 0.0 and is_on_floor():
+		velocity.y = maxf(velocity.y, vertical_kick)
+	if trauma > 0.0:
+		add_camera_shake_trauma(trauma)
+		if player_input.has_method(&"add_fov_kick"):
+			player_input.add_fov_kick(-clampf(trauma * 1.6, 0.6, 3.0))
+	if health <= 0.0:
+		_handle_death()
+	else:
+		if _hurt_voice_cd <= 0.0:
+			_hurt_voice_cd = HURT_RESPONSE_COOLDOWN
+			_play_player_response(&"hurt", -1.0)
+		if not _low_health_spoken and health <= max_health * LOW_HEALTH_FRACTION:
+			_low_health_spoken = true
+			_play_player_response(&"low", 0.0)
+	_update_health_hud()
+
+
+func _handle_death() -> void:
+	if _dead:
+		return
+	_dead = true
+	_death_timer = DEATH_MENU_DELAY
+	deaths += 1
+	_low_health_spoken = false
+	_hurt_voice_cd = 0.0
+	_play_player_response(&"death", 0.0)
+	health = 0.0
+	velocity = Vector3.ZERO
+	_knockback_velocity = Vector3.ZERO
+	motion = Vector2.ZERO
+	orientation.origin = Vector3.ZERO
+	_mantle_active = false
+	_range_hint_t = 0.0
+	_range_hint_cd = 0.0
+	_body_lean = Vector2.ZERO
+	_lean_prev_local_vel = Vector3.ZERO
+	_lean_yaw_ready = false
+	if player_input.has_method(&"clear_lock_on"):
+		player_input.clear_lock_on()
+	_damage_flash = 1.0
+	_respawn_status_t = 0.0
+	if _hitmarker_root != null:
+		_hitmarker_root.visible = false
+	if _death_root != null:
+		_death_root.visible = true
+	if _status_label != null:
+		_status_label.text = ""
+	_update_health_hud()
+
+
+@rpc("call_local")
+func add_camera_shake_trauma(amount: float) -> void:
+	player_input.camera_camera.add_trauma(amount)
+
+
+func _build_health_hud() -> void:
+	_hud_layer = CanvasLayer.new()
+	_hud_layer.name = "HealthHUD"
+	_hud_layer.layer = 10
+	add_child(_hud_layer)
+
+	_damage_overlay = ColorRect.new()
+	_damage_overlay.name = "DamageOverlay"
+	_damage_overlay.color = Color(0.9, 0.06, 0.03, 0.0)
+	_damage_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_damage_overlay.anchor_left = 0.0
+	_damage_overlay.anchor_top = 0.0
+	_damage_overlay.anchor_right = 1.0
+	_damage_overlay.anchor_bottom = 1.0
+	_damage_overlay.offset_left = 0.0
+	_damage_overlay.offset_top = 0.0
+	_damage_overlay.offset_right = 0.0
+	_damage_overlay.offset_bottom = 0.0
+	_hud_layer.add_child(_damage_overlay)
+
+	# Red damage vignette (transparent center, saturated edges).
+	var vignette_grad := Gradient.new()
+	vignette_grad.offsets = PackedFloat32Array([0.0, 0.5, 1.0])
+	vignette_grad.colors = PackedColorArray([
+		Color(0.9, 0.02, 0.0, 0.0),
+		Color(0.9, 0.03, 0.0, 0.05),
+		Color(1.0, 0.02, 0.0, 0.74),
+	])
+	var vignette_tex := GradientTexture2D.new()
+	vignette_tex.gradient = vignette_grad
+	vignette_tex.fill = GradientTexture2D.FILL_RADIAL
+	vignette_tex.fill_from = Vector2(0.5, 0.5)
+	vignette_tex.fill_to = Vector2(1.0, 0.5)
+	vignette_tex.width = 256
+	vignette_tex.height = 256
+	_damage_vignette = TextureRect.new()
+	_damage_vignette.name = "DamageVignette"
+	_damage_vignette.texture = vignette_tex
+	_damage_vignette.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_damage_vignette.stretch_mode = TextureRect.STRETCH_SCALE
+	_damage_vignette.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_damage_vignette.modulate.a = 0.0
+	_damage_vignette.anchor_left = 0.0
+	_damage_vignette.anchor_top = 0.0
+	_damage_vignette.anchor_right = 1.0
+	_damage_vignette.anchor_bottom = 1.0
+	_damage_vignette.offset_left = 0.0
+	_damage_vignette.offset_top = 0.0
+	_damage_vignette.offset_right = 0.0
+	_damage_vignette.offset_bottom = 0.0
+	_hud_layer.add_child(_damage_vignette)
+
+	# Bottom-left hull panel: big readable label + thick color-coded bar.
+	var panel := ColorRect.new()
+	panel.name = "HealthPanel"
+	panel.color = Color(0.025, 0.045, 0.075, 0.86)
+	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	panel.anchor_left = 0.0
+	panel.anchor_top = 1.0
+	panel.anchor_right = 0.0
+	panel.anchor_bottom = 1.0
+	panel.offset_left = 26.0
+	panel.offset_top = -136.0
+	panel.offset_right = 430.0
+	panel.offset_bottom = -28.0
+	_hud_layer.add_child(panel)
+
+	var accent := ColorRect.new()
+	accent.name = "HealthPanelAccent"
+	accent.color = Color(0.18, 0.8, 0.78, 0.9)
+	accent.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	accent.position = Vector2(0.0, 0.0)
+	accent.size = Vector2(404.0, 4.0)
+	panel.add_child(accent)
+
+	_health_label = Label.new()
+	_health_label.name = "HealthLabel"
+	_health_label.position = Vector2(18.0, 10.0)
+	_health_label.size = Vector2(368.0, 34.0)
+	_health_label.add_theme_font_size_override(&"font_size", 24)
+	_health_label.add_theme_color_override(&"font_color", Color(0.92, 0.97, 1.0))
+	_health_label.add_theme_color_override(&"font_outline_color", Color(0.01, 0.02, 0.04, 0.9))
+	_health_label.add_theme_constant_override(&"outline_size", 4)
+	_health_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_health_label.text = "UNIT-07 HULL 100 / 100"
+	panel.add_child(_health_label)
+
+	var bar_bg := ColorRect.new()
+	bar_bg.name = "HealthBarBackground"
+	bar_bg.position = Vector2(16.0, 62.0)
+	bar_bg.size = Vector2(HEALTH_BAR_WIDTH + 4.0, 22.0)
+	bar_bg.color = Color(0.16, 0.24, 0.32, 0.96)
+	bar_bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	panel.add_child(bar_bg)
+
+	var bar_inner_bg := ColorRect.new()
+	bar_inner_bg.name = "HealthBarInnerBackground"
+	bar_inner_bg.position = Vector2(2.0, 2.0)
+	bar_inner_bg.size = Vector2(HEALTH_BAR_WIDTH, 18.0)
+	bar_inner_bg.color = Color(0.05, 0.08, 0.12, 0.98)
+	bar_inner_bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	bar_bg.add_child(bar_inner_bg)
+
+	_health_fill = ColorRect.new()
+	_health_fill.name = "HealthBarFill"
+	_health_fill.position = Vector2(18.0, 64.0)
+	_health_fill.size = Vector2(HEALTH_BAR_WIDTH, 18.0)
+	_health_fill.color = Color(0.25, 0.9, 0.6, 1.0)
+	_health_fill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	panel.add_child(_health_fill)
+
+	_status_label = Label.new()
+	_status_label.name = "StatusLabel"
+	_status_label.text = ""
+	_status_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_status_label.anchor_left = 0.0
+	_status_label.anchor_top = 0.22
+	_status_label.anchor_right = 1.0
+	_status_label.anchor_bottom = 0.22
+	_status_label.offset_left = 0.0
+	_status_label.offset_top = -24.0
+	_status_label.offset_right = 0.0
+	_status_label.offset_bottom = 24.0
+	_status_label.add_theme_font_size_override(&"font_size", 26)
+	_status_label.add_theme_color_override(&"font_color", Color(1.0, 0.42, 0.3, 1.0))
+	_status_label.add_theme_color_override(&"font_outline_color", Color(0.05, 0.02, 0.02, 0.9))
+	_status_label.add_theme_constant_override(&"outline_size", 6)
+	_status_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_hud_layer.add_child(_status_label)
+
+	# Full-screen death overlay shown briefly before returning to the menu.
+	_death_root = Control.new()
+	_death_root.name = "DeathOverlay"
+	_death_root.visible = false
+	_death_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_death_root.anchor_left = 0.0
+	_death_root.anchor_top = 0.0
+	_death_root.anchor_right = 1.0
+	_death_root.anchor_bottom = 1.0
+	_death_root.offset_left = 0.0
+	_death_root.offset_top = 0.0
+	_death_root.offset_right = 0.0
+	_death_root.offset_bottom = 0.0
+	_hud_layer.add_child(_death_root)
+
+	var death_dim := ColorRect.new()
+	death_dim.name = "DeathDim"
+	death_dim.color = Color(0.16, 0.01, 0.01, 0.72)
+	death_dim.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	death_dim.anchor_left = 0.0
+	death_dim.anchor_top = 0.0
+	death_dim.anchor_right = 1.0
+	death_dim.anchor_bottom = 1.0
+	death_dim.offset_left = 0.0
+	death_dim.offset_top = 0.0
+	death_dim.offset_right = 0.0
+	death_dim.offset_bottom = 0.0
+	_death_root.add_child(death_dim)
+
+	_death_label = Label.new()
+	_death_label.name = "DeathLabel"
+	_death_label.text = "UNIT-07 OFFLINE\nRETURNING TO MENU"
+	_death_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_death_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_death_label.anchor_left = 0.0
+	_death_label.anchor_top = 0.5
+	_death_label.anchor_right = 1.0
+	_death_label.anchor_bottom = 0.5
+	_death_label.offset_left = 0.0
+	_death_label.offset_top = -100.0
+	_death_label.offset_right = 0.0
+	_death_label.offset_bottom = 100.0
+	_death_label.add_theme_font_size_override(&"font_size", 56)
+	_death_label.add_theme_color_override(&"font_color", Color(1.0, 0.28, 0.2, 1.0))
+	_death_label.add_theme_color_override(&"font_outline_color", Color(0.04, 0.0, 0.0, 0.95))
+	_death_label.add_theme_constant_override(&"outline_size", 12)
+	_death_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_death_root.add_child(_death_label)
+
+
+func _update_damage_overlays(delta: float) -> void:
+	_invulnerability = maxf(0.0, _invulnerability - delta)
+	_hurt_voice_cd = maxf(0.0, _hurt_voice_cd - delta)
+	_damage_flash = maxf(0.0, _damage_flash - delta * 1.7)
+	if _damage_overlay != null:
+		_damage_overlay.color.a = clampf(_damage_flash * 0.15, 0.0, 0.2)
+	if _damage_vignette != null:
+		_damage_vignette.modulate.a = clampf(_damage_flash, 0.0, 1.0)
+	_range_hint_t = maxf(0.0, _range_hint_t - delta)
+	_range_hint_cd = maxf(0.0, _range_hint_cd - delta)
+	if _status_label != null:
+		if _respawn_status_t > 0.0:
+			_respawn_status_t = maxf(0.0, _respawn_status_t - delta)
+			if _status_label.text.is_empty():
+				_status_label.text = "SYSTEM REBOOT // RESPAWNING"
+		elif _range_hint_t > 0.0 and not _dead and not _menu_return_requested:
+			if _status_label.text != "OUT OF RANGE // MOVE CLOSER":
+				_status_label.text = "OUT OF RANGE // MOVE CLOSER"
+		elif not _status_label.text.is_empty():
+			_status_label.text = ""
+	if _dead and not _menu_return_requested:
+		_death_timer = maxf(0.0, _death_timer - delta)
+		if _death_label != null:
+			var pulse: float = 0.82 + 0.18 * sin(Time.get_ticks_msec() * 0.012)
+			_death_label.modulate = Color(1.0, 1.0, 1.0, pulse)
+		if _death_timer <= 0.0:
+			_menu_return_requested = true
+			_return_to_main_menu()
+
+
+func _return_to_main_menu() -> void:
+	if not is_inside_tree():
+		return
+	set_physics_process(false)
+	set_process_unhandled_input(false)
+	var handler: Node = _find_main_menu_handler()
+	if handler != null:
+		handler.call_deferred(&"go_to_main_menu")
+
+
+func _find_main_menu_handler() -> Node:
+	var node: Node = get_parent()
+	while node != null:
+		if node.has_method(&"go_to_main_menu"):
+			return node
+		node = node.get_parent()
+	if not is_inside_tree():
+		return null
+	var scene: Node = get_tree().current_scene
+	if scene != null:
+		var found: Node = _find_node_with_method(scene, &"go_to_main_menu")
+		if found != null:
+			return found
+		var parent_node: Node = scene.get_parent()
+		if parent_node != null:
+			found = _find_node_with_method(parent_node, &"go_to_main_menu")
+			if found != null:
+				return found
+	return null
+
+
+func _find_node_with_method(node: Node, method: StringName) -> Node:
+	if node.has_method(method):
+		return node
+	for child in node.get_children():
+		var found: Node = _find_node_with_method(child, method)
+		if found != null:
+			return found
+	return null
+
+
+func _update_health_hud() -> void:
+	var ratio: float = clampf(health / maxf(max_health, 1.0), 0.0, 1.0)
+	# Reset the low-hull callout once healed/respawned above the threshold.
+	if health > max_health * LOW_HEALTH_FRACTION:
+		_low_health_spoken = false
+	if _health_label != null:
+		_health_label.text = "UNIT-07 HULL %d / %d" % [int(ceil(health)), int(max_health)]
+	if _health_fill != null:
+		_health_fill.size = Vector2(HEALTH_BAR_WIDTH * ratio, 18.0)
+		# Green (healthy) -> amber (hurt) -> red (critical).
+		var col: Color
+		if ratio > 0.5:
+			col = Color(1.0, 0.72, 0.18).lerp(Color(0.25, 0.9, 0.6), (ratio - 0.5) / 0.5)
+		else:
+			col = Color(1.0, 0.2, 0.14).lerp(Color(1.0, 0.72, 0.18), ratio / 0.5)
+		_health_fill.color = col
+
+
+func _build_combat_hud() -> void:
+	_hitmarker_root = Control.new()
+	_hitmarker_root.name = "Hitmarker"
+	_hitmarker_root.visible = false
+	_hitmarker_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_hitmarker_root.anchor_left = 0.5
+	_hitmarker_root.anchor_top = 0.5
+	_hitmarker_root.anchor_right = 0.5
+	_hitmarker_root.anchor_bottom = 0.5
+	_hitmarker_root.offset_left = -22.0
+	_hitmarker_root.offset_top = -22.0
+	_hitmarker_root.offset_right = 22.0
+	_hitmarker_root.offset_bottom = 22.0
+	_hitmarker_root.pivot_offset = Vector2(22.0, 22.0)
+	_hud_layer.add_child(_hitmarker_root)
+	for i in 2:
+		var bar := ColorRect.new()
+		bar.name = "HitmarkerBar%d" % i
+		bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		bar.color = Color(1.0, 1.0, 1.0, 1.0)
+		bar.size = Vector2(30.0, 4.0)
+		bar.position = Vector2(7.0, 20.0)
+		bar.pivot_offset = Vector2(15.0, 2.0)
+		bar.rotation = PI * 0.25 if i == 0 else -PI * 0.25
+		_hitmarker_root.add_child(bar)
+		_hitmarker_bars.append(bar)
+
+
+func _setup_right_arm_modifier(skeleton: Skeleton3D) -> void:
+	if skeleton == null:
+		return
+	var ap: AnimationPlayer = player_model.get_node_or_null(^"AnimationPlayer") as AnimationPlayer
+	if ap == null:
+		return
+	var modifier := RightArmModifier.new()
+	modifier.name = "RightArmRaiseModifier"
+	skeleton.add_child(modifier)
+	modifier.setup(self, skeleton, ap)
+
+
+func _build_hip_reticle() -> void:
+	_hip_reticle = HipFireReticle.new()
+	_hip_reticle.name = "HipFireReticle"
+	_hud_layer.add_child(_hip_reticle)
+
+
+func _build_movement_fx() -> void:
+	_foot_dust = FxHelpers.make_dust(16, 0.48, Color(0.7, 0.84, 1.0), 0.26, 0.7, 2.6)
+	_foot_dust.name = "FootstepDust"
+	add_child(_foot_dust)
+	_soften_dust_particles(_foot_dust)
+
+	_land_dust = FxHelpers.make_dust(30, 0.68, Color(0.72, 0.86, 1.0), 0.46, 1.2, 4.4)
+	_land_dust.name = "LandingDust"
+	add_child(_land_dust)
+	_soften_dust_particles(_land_dust)
+
+	_land_ring_mat = StandardMaterial3D.new()
+	_land_ring_mat.albedo_color = Color(0.55, 0.85, 1.0, 0.4)
+	_land_ring_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	_land_ring_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	_land_ring_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	_land_ring_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_land_ring_mat.emission_enabled = true
+	_land_ring_mat.emission = Color(0.45, 0.8, 1.0)
+	_land_ring_mat.emission_energy_multiplier = 2.8
+	_land_ring_mat.disable_receive_shadows = true
+	var torus := TorusMesh.new()
+	torus.inner_radius = 0.55
+	torus.outer_radius = 0.68
+	torus.rings = 36
+	torus.ring_segments = 8
+	torus.material = _land_ring_mat
+	_land_ring = MeshInstance3D.new()
+	_land_ring.name = "LandingRing"
+	_land_ring.mesh = torus
+	_land_ring.visible = false
+	_land_ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(_land_ring)
+	_land_ring.top_level = true
+	_land_ring.global_position = global_position
+
+	if shoot_from != null:
+		_muzzle_light = OmniLight3D.new()
+		_muzzle_light.name = "MuzzleFlashLight"
+		_muzzle_light.light_color = Color(0.42, 0.76, 1.0)
+		_muzzle_light.light_energy = 0.0
+		_muzzle_light.omni_range = 9.0
+		_muzzle_light.omni_attenuation = 1.4
+		_muzzle_light.shadow_enabled = false
+		shoot_from.add_child(_muzzle_light)
+
+
+func _soften_dust_particles(particles: GPUParticles3D) -> void:
+	if particles == null:
+		return
+	var quad := particles.draw_pass_1 as QuadMesh
+	if quad == null:
+		return
+	var mat := quad.material as StandardMaterial3D
+	if mat == null:
+		return
+	mat.albedo_texture = SoftParticleTexture.get_texture()
+	mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+
+
+func _build_lock_on_reticle() -> void:
+	_lock_reticle = LockOnReticle.new()
+	_lock_reticle.name = "LockOnReticle"
+	_hud_layer.add_child(_lock_reticle)
+
+
+func _try_start_mantle(camera_x: Vector3, camera_z: Vector3) -> void:
+	if _dead or _mantle_active or not is_inside_tree():
+		return
+	var input_vec: Vector2 = player_input.motion
+	if input_vec.length_squared() < 0.04:
+		return
+	# Match actual ground movement direction (WALK root motion is -target).
+	var dir: Vector3 = -(camera_x * input_vec.x + camera_z * input_vec.y)
+	dir.y = 0.0
+	if dir.length_squared() < 0.0001:
+		return
+	dir = dir.normalized()
+	var world: World3D = get_world_3d()
+	if world == null:
+		return
+	var space: PhysicsDirectSpaceState3D = world.direct_space_state
+	if space == null:
+		return
+	var exclude: Array[RID] = [get_rid()]
+	var feet_y: float = global_position.y
+	# Probe for a solid wall/ledge in front at shin/knee heights.
+	var wall_hit: Dictionary = {}
+	for probe_h in [0.28, 0.85]:
+		var from: Vector3 = global_position + Vector3(0.0, probe_h, 0.0) + dir * 0.05
+		var to: Vector3 = global_position + Vector3(0.0, probe_h, 0.0) + dir * MANTLE_PROBE_DIST
+		var hit: Dictionary = space.intersect_ray(PhysicsRayQueryParameters3D.create(from, to, 1, exclude))
+		if not hit.is_empty():
+			var col: Variant = hit.get("collider")
+			if col is StaticBody3D:
+				wall_hit = hit
+				break
+	if wall_hit.is_empty():
+		return
+	var hit_pos: Variant = wall_hit.get("position", global_position)
+	if not (hit_pos is Vector3):
+		return
+	var wall_dist: float = Vector2((hit_pos as Vector3).x - global_position.x, (hit_pos as Vector3).z - global_position.z).length()
+	if wall_dist < 0.05 or wall_dist > MANTLE_PROBE_DIST:
+		return
+	var forward_dist: float = wall_dist + MANTLE_FORWARD_PAST
+	var probe_xz: Vector3 = global_position + dir * forward_dist
+	var top_from := Vector3(probe_xz.x, feet_y + MANTLE_MAX_RISE + 0.35, probe_xz.z)
+	var top_to := Vector3(probe_xz.x, feet_y - 0.25, probe_xz.z)
+	var top_hit: Dictionary = space.intersect_ray(PhysicsRayQueryParameters3D.create(top_from, top_to, 1, exclude))
+	if top_hit.is_empty():
+		return
+	var top_col: Variant = top_hit.get("collider")
+	if not (top_col is StaticBody3D):
+		return
+	var top_pos_val: Variant = top_hit.get("position", Vector3.ZERO)
+	var top_normal_val: Variant = top_hit.get("normal", Vector3.UP)
+	if not (top_pos_val is Vector3) or not (top_normal_val is Vector3):
+		return
+	var top_y: float = (top_pos_val as Vector3).y
+	var top_normal: Vector3 = top_normal_val as Vector3
+	if top_normal.y < 0.72:
+		return
+	var rise: float = top_y - feet_y
+	if rise < MANTLE_MIN_RISE or rise > MANTLE_MAX_RISE:
+		return
+	# Ensure headroom above the landing spot.
+	var head_from := Vector3(probe_xz.x, top_y + 0.12, probe_xz.z)
+	var head_to := head_from + Vector3(0.0, 2.1, 0.0)
+	var head_hit: Dictionary = space.intersect_ray(PhysicsRayQueryParameters3D.create(head_from, head_to, 1, exclude))
+	if not head_hit.is_empty():
+		return
+	_mantle_support = top_col
+	_mantle_active = true
+	_mantle_t = 0.0
+	_mantle_duration = MANTLE_DURATION
+	_mantle_start = global_position
+	_mantle_end = Vector3(probe_xz.x, top_y + 0.035, probe_xz.z)
+	velocity = Vector3.ZERO
+	_knockback_velocity = Vector3.ZERO
+	player_input.jumping = false
+	_jump_buffer_t = 0.0
+	airborne_time = 0.0
+
+
+func _update_mantle(delta: float) -> void:
+	if not is_instance_valid(_mantle_support) or not _mantle_support.is_inside_tree() or not _mantle_support.get_collision_layer_value(1):
+		_mantle_active = false
+		velocity = Vector3.ZERO
+		return
+	_mantle_t += delta
+	var k: float = clampf(_mantle_t / maxf(_mantle_duration, 0.01), 0.0, 1.0)
+	var prev: Vector3 = global_position
+	var next: Vector3
+	# Two-stage vault arc: rise vertically just clear of the ledge first (so
+	# the capsule never clips through the rack corner), then glide forward
+	# onto the top and settle. Both stages use smoothstep for zero velocity at
+	# the joins, so there is no pop or overshoot.
+	const LIFT_FRAC: float = 0.58
+	const CLEARANCE: float = 0.065
+	var y_high: float = _mantle_end.y + CLEARANCE
+	if k < LIFT_FRAC:
+		var k1: float = k / LIFT_FRAC
+		var e1: float = k1 * k1 * (3.0 - 2.0 * k1)
+		next = Vector3(_mantle_start.x, lerpf(_mantle_start.y, y_high, e1), _mantle_start.z)
+		next.y += sin(k1 * PI) * 0.02
+	else:
+		var k2: float = (k - LIFT_FRAC) / (1.0 - LIFT_FRAC)
+		var e2: float = k2 * k2 * (3.0 - 2.0 * k2)
+		var xz: Vector2 = Vector2(_mantle_start.x, _mantle_start.z).lerp(Vector2(_mantle_end.x, _mantle_end.z), e2)
+		next = Vector3(xz.x, lerpf(y_high, _mantle_end.y, e2), xz.y)
+	global_position = next
+	velocity = (next - prev) / maxf(delta, 0.0001)
+	_apply_model_visual_basis(delta)
+	if k >= 1.0:
+		_mantle_active = false
+		_mantle_t = 0.0
+		global_position = _mantle_end
+		velocity = Vector3.ZERO
+		airborne_time = 0.0
+		_coyote_t = COYOTE_TIME
+		_land_squash = 0.45
+		_emit_footstep(1.8, true)
+		if player_input.has_method(&"add_landing_dip"):
+			player_input.add_landing_dip(0.06)

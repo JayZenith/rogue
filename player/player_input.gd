@@ -1,0 +1,621 @@
+class_name PlayerInputSynchronizer
+extends MultiplayerSynchronizer
+
+const CAMERA_CONTROLLER_ROTATION_SPEED: float = 3.0
+const CAMERA_MOUSE_ROTATION_SPEED: float = 0.001
+# A minimum angle lower than or equal to -90 breaks movement if the player is looking upward.
+const CAMERA_X_ROT_MIN: float = deg_to_rad(-89.9)
+const CAMERA_X_ROT_MAX: float = deg_to_rad(70.0)
+
+const CAMERA_BOB_SPEED: float = 9.0
+const CAMERA_BOB_HEIGHT: float = 0.032
+
+# Lock-on tuning.
+const LOCK_MAX_RANGE: float = 70.0
+const LOCK_BREAK_RANGE: float = 92.0
+const LOCK_LOS_GRACE: float = 0.75
+const LOCK_CAMERA_SMOOTH_TIME: float = 0.16
+const LOCK_MANUAL_YAW_LIMIT: float = 0.22
+const LOCK_MANUAL_PITCH_LIMIT: float = 0.16
+const LOCK_MANUAL_DECAY: float = 2.4
+const SPRINT_FOV_KICK: float = -1.4
+const SPRINT_FOV_MIN_SPEED: float = 3.2
+const SPRINT_FOV_REF_SPEED: float = 6.6
+
+# Scroll input (wheel, touchpad pan/drag) accumulated in _input and applied in _process
+# so it works regardless of the current aim state or event timing.
+var _shoulder_ray := PhysicsRayQueryParameters3D.new()
+var _aim_ray := PhysicsRayQueryParameters3D.new()
+var _lock_los_ray := PhysicsRayQueryParameters3D.new()
+var _lock_los_exclude: Array[RID] = []
+var _pending_scroll := Vector2.ZERO
+var _wheel_pressed_mask: int = 0
+
+# Lightweight camera game-feel offsets layered on top of the animation player.
+var _base_fov: float = 75.0
+var _bob_phase: float = 0.0
+var _bob_offset: float = 0.0
+var _land_dip: float = 0.0
+var _fov_kick: float = 0.0
+var _sprint_fov: float = 0.0
+
+# Lock-on state (readable by player.gd and lock_on_reticle.gd).
+var lock_target: Node3D = null
+var locked_on: bool = false
+var lock_point: Vector3 = Vector3.ZERO
+var _lock_yaw_vel: float = 0.0
+var _lock_pitch_vel: float = 0.0
+var _lock_los_lost_t: float = 0.0
+var _lock_manual_offset: Vector2 = Vector2.ZERO
+var _cam_zero_forward: Vector3 = Vector3(0.0, 0.0, -1.0)
+
+# Synchronized controls
+@export var aiming: bool = false
+@export var shoot_target := Vector3()
+@export var motion := Vector2()
+@export var shooting: bool = false
+# This is handled via RPC for now
+@export var jumping: bool = false
+
+# Camera and effects
+@export var camera_animation: AnimationPlayer
+@export var crosshair: TextureRect
+@export var camera_base: Node3D
+@export var camera_rot: Node3D
+@export var camera_camera: Camera3D
+@export var color_rect: ColorRect
+
+
+func _ready() -> void:
+	_shoulder_ray.collision_mask = 1
+	_aim_ray.collision_mask = 0b11
+	_lock_los_ray.collision_mask = 1
+	_lock_los_exclude.resize(2)
+	_lock_los_ray.exclude = _lock_los_exclude
+	var pawn := get_parent() as CollisionObject3D
+	if pawn != null:
+		_aim_ray.exclude = [pawn.get_rid()]
+		_shoulder_ray.exclude = _aim_ray.exclude
+	if camera_camera != null:
+		_base_fov = camera_camera.fov
+		var arm: Node = camera_camera.get_parent()
+		if arm is Node3D:
+			var zero_fwd: Vector3 = (arm as Node3D).transform.basis.orthonormalized() * Vector3(0.0, 0.0, -1.0)
+			if zero_fwd.length_squared() > 0.0001:
+				_cam_zero_forward = zero_fwd.normalized()
+	if get_multiplayer_authority() == multiplayer.get_unique_id():
+		camera_camera.make_current()
+		Input.set_mouse_mode(Input.MOUSE_MODE_CAPTURED)
+	else:
+		set_process(false)
+		set_process_input(false)
+		color_rect.hide()
+
+
+func _process(delta: float) -> void:
+	motion = Vector2(
+			Input.get_action_strength(&"move_right") - Input.get_action_strength(&"move_left"),
+			Input.get_action_strength(&"move_back") - Input.get_action_strength(&"move_forward"))
+	if Input.is_action_just_pressed(&"lock_on"):
+		if _is_lock_active():
+			clear_lock_on()
+		else:
+			_try_acquire_lock_target()
+	_update_lock_state(delta)
+	var locked_now: bool = locked_on and _is_lock_active()
+
+	# Positive camera_rot.rotation.x pitches the view DOWN in this rig, so
+	# view_up must produce a NEGATIVE y move and view_down a positive one.
+	var camera_move := Vector2(
+			Input.get_action_strength(&"view_right") - Input.get_action_strength(&"view_left"),
+			Input.get_action_strength(&"view_down") - Input.get_action_strength(&"view_up"))
+	var camera_speed_this_frame: float = delta * CAMERA_CONTROLLER_ROTATION_SPEED
+	if aiming:
+		camera_speed_this_frame *= 0.5
+	if locked_now:
+		# Lock-on: critically-damped tracking keeps target centered; manual
+		# scroll/arrow/mouse look adds a small bounded offset that eases back.
+		var manual_look: Vector2 = _pending_scroll + camera_move * camera_speed_this_frame
+		_pending_scroll = Vector2.ZERO
+		_lock_manual_offset += manual_look
+		_lock_manual_offset.x = clampf(_lock_manual_offset.x, -LOCK_MANUAL_YAW_LIMIT, LOCK_MANUAL_YAW_LIMIT)
+		_lock_manual_offset.y = clampf(_lock_manual_offset.y, -LOCK_MANUAL_PITCH_LIMIT, LOCK_MANUAL_PITCH_LIMIT)
+		_lock_manual_offset *= exp(-LOCK_MANUAL_DECAY * delta)
+		_track_lock_camera(delta)
+	else:
+		_lock_manual_offset = Vector2.ZERO
+		if _pending_scroll != Vector2.ZERO:
+			rotate_camera(_pending_scroll)
+			_pending_scroll = Vector2.ZERO
+		rotate_camera(camera_move * camera_speed_this_frame)
+
+	# F (and any other aim binding) is strictly hold-to-aim; releasing stops aiming.
+	var current_aim: bool = Input.is_action_pressed(&"aim")
+
+	if aiming != current_aim:
+		aiming = current_aim
+		if aiming:
+			camera_animation.play("shoot")
+		else:
+			camera_animation.play("far")
+
+	if Input.is_action_just_pressed("jump"):
+		jump.rpc()
+
+	shooting = Input.is_action_pressed("shoot")
+	if locked_now and _is_lock_active():
+		# Aimed and hip shots under lock-on converge on the locked target point.
+		shoot_target = lock_point
+	else:
+		# Persistent center-reticle aim point: always tracked so omnidirectional
+		# hip-fire arm aiming, aiming shots and lingering gun poses all converge
+		# on what the reticle is actually pointing at.
+		var ch_pos: Vector2 = camera_camera.get_viewport().get_visible_rect().size * 0.5
+		var ray_from = camera_camera.project_ray_origin(ch_pos)
+		var ray_dir = camera_camera.project_ray_normal(ch_pos)
+
+		_aim_ray.from = ray_from
+		_aim_ray.to = ray_from + ray_dir * 1000.0
+		var col := camera_camera.get_world_3d().direct_space_state.intersect_ray(_aim_ray)
+		if col.is_empty():
+			shoot_target = ray_from + ray_dir * 1000.0
+		else:
+			shoot_target = col.position
+
+	# Fade out to black if falling out of the map. -17 is lower than
+	# the lowest valid position checked the map (which is a bit under -16).
+	# At 15 units below -17 (so -32), the screen turns fully black.
+	var player_transform: Transform3D = get_parent().global_transform
+	if player_transform.origin.y < -17.0:
+		color_rect.modulate.a = minf((-17.0 - player_transform.origin.y) / 15.0, 1.0)
+	else:
+		# Fade out the black ColorRect progressively after being teleported back.
+		color_rect.modulate.a *= 1.0 - delta * 4.0
+	_update_camera_feel(delta)
+
+
+# ---------------------------------------------------------------------------
+# Lock-on targeting / camera tracking / target ring
+# ---------------------------------------------------------------------------
+
+func is_locked_on() -> bool:
+	return locked_on and _is_lock_active()
+
+
+func _is_lock_active() -> bool:
+	return lock_target != null and is_instance_valid(lock_target) and locked_on
+
+
+func clear_lock_on() -> void:
+	lock_target = null
+	locked_on = false
+	lock_point = Vector3.ZERO
+	_lock_yaw_vel = 0.0
+	_lock_pitch_vel = 0.0
+	_lock_los_lost_t = 0.0
+	_lock_manual_offset = Vector2.ZERO
+	_pending_scroll = Vector2.ZERO
+
+
+func _exit_tree() -> void:
+	clear_lock_on()
+
+
+func _is_player_dead() -> bool:
+	var p: Node = get_parent()
+	if p == null:
+		return true
+	var dead_val: Variant = p.get("_dead")
+	var menu_val: Variant = p.get("_menu_return_requested")
+	return (dead_val is bool and dead_val) or (menu_val is bool and menu_val)
+
+
+func _assign_lock_target(node: Node3D, point: Vector3) -> void:
+	lock_target = node
+	lock_point = point
+	locked_on = true
+	_lock_yaw_vel = 0.0
+	_lock_pitch_vel = 0.0
+	_lock_los_lost_t = 0.0
+
+
+func _try_acquire_lock_target() -> bool:
+	if _is_player_dead():
+		return false
+	var picked: Dictionary = _select_lock_candidate(null)
+	var node_val: Variant = picked.get("node")
+	if node_val is Node3D:
+		_assign_lock_target(node_val as Node3D, picked.get("point", Vector3.ZERO))
+		return true
+	return false
+
+
+## Public target-cycle helper (acquires if unlocked, otherwise switches to the
+## next best valid candidate when one exists).
+func cycle_lock_target() -> bool:
+	if not _is_lock_active():
+		return _try_acquire_lock_target()
+	if _is_player_dead():
+		return false
+	var picked: Dictionary = _select_lock_candidate(lock_target)
+	var node_val: Variant = picked.get("node")
+	if node_val is Node3D:
+		_assign_lock_target(node_val as Node3D, picked.get("point", Vector3.ZERO))
+		return true
+	return false
+
+
+func _update_lock_state(delta: float) -> void:
+	if lock_target == null and not locked_on:
+		return
+	if _is_player_dead():
+		clear_lock_on()
+		return
+	if not _is_lock_active():
+		clear_lock_on()
+		return
+	if not _is_valid_lock_target(lock_target):
+		clear_lock_on()
+		return
+	var player_node: Node3D = get_parent() as Node3D
+	if player_node == null or not player_node.is_inside_tree():
+		clear_lock_on()
+		return
+	var lp: Vector3 = _lock_point_for(lock_target)
+	var dist: float = player_node.global_position.distance_to(lp)
+	if dist > LOCK_BREAK_RANGE:
+		clear_lock_on()
+		return
+	lock_point = lp
+	if _has_lock_line_of_sight(lock_target, lp):
+		_lock_los_lost_t = 0.0
+	else:
+		_lock_los_lost_t += delta
+		if _lock_los_lost_t >= LOCK_LOS_GRACE:
+			clear_lock_on()
+
+
+func _select_lock_candidate(exclude: Node3D) -> Dictionary:
+	var result := {"node": null, "point": Vector3.ZERO}
+	var player_body: Node = get_parent()
+	if not (player_body is Node3D) or not is_inside_tree():
+		return result
+	var cam: Camera3D = camera_camera
+	if cam == null or not cam.is_inside_tree():
+		return result
+	var vp_size: Vector2 = cam.get_viewport().get_visible_rect().size
+	if vp_size.x <= 1.0 or vp_size.y <= 1.0:
+		vp_size = Vector2(1920.0, 1080.0)
+	var center: Vector2 = vp_size * 0.5
+	var vp_diag: float = maxf(vp_size.length(), 1.0)
+	var best_score: float = INF
+	var best_node: Node3D = null
+	var best_point: Vector3 = Vector3.ZERO
+	for candidate in _collect_lock_candidates():
+		if candidate == exclude:
+			continue
+		if not _is_valid_lock_target(candidate):
+			continue
+		var n3: Node3D = candidate as Node3D
+		var lp: Vector3 = _lock_point_for(n3)
+		var dist: float = (player_body as Node3D).global_position.distance_to(lp)
+		if dist > LOCK_MAX_RANGE:
+			continue
+		if cam.is_position_behind(lp):
+			continue
+		if not cam.is_position_in_frustum(lp):
+			continue
+		if not _has_lock_line_of_sight(n3, lp):
+			continue
+		var screen: Vector2 = cam.unproject_position(lp)
+		var score: float = screen.distance_to(center) / vp_diag + dist * 0.004
+		if score < best_score:
+			best_score = score
+			best_node = n3
+			best_point = lp
+	if best_node != null:
+		result["node"] = best_node
+		result["point"] = best_point
+	return result
+
+
+func _collect_lock_candidates() -> Array:
+	var out: Array = []
+	if is_inside_tree():
+		var player_body: Node = get_parent()
+		_collect_lock_candidates_recursive(get_tree().root, out, player_body)
+	return out
+
+
+func _collect_lock_candidates_recursive(node: Node, out: Array, player_body: Node) -> void:
+	if node == null or node == player_body:
+		return
+	if _looks_like_lock_candidate(node):
+		out.append(node)
+		return
+	for child in node.get_children():
+		_collect_lock_candidates_recursive(child, out, player_body)
+
+
+func _looks_like_lock_candidate(node: Node) -> bool:
+	if not (node is Node3D):
+		return false
+	if node is Player:
+		return false
+	var nname: String = String(node.name).to_lower()
+	if nname.contains("core"):
+		return false
+	if node.has_method(&"is_alive") or node.has_method(&"get_lock_point"):
+		return true
+	if node.is_in_group(&"lock_on_targets") or node.is_in_group(&"enemies"):
+		return true
+	if node.has_method(&"hit") and node is CharacterBody3D and node.get("health") != null:
+		return true
+	return false
+
+
+func _is_valid_lock_target(node: Object) -> bool:
+	if node == null or not is_instance_valid(node):
+		return false
+	if not (node is Node3D):
+		return false
+	var n3: Node3D = node as Node3D
+	if not n3.is_inside_tree():
+		return false
+	if not _looks_like_lock_candidate(n3):
+		return false
+	if n3.has_method(&"is_alive"):
+		var alive_val: Variant = n3.call(&"is_alive")
+		if alive_val is bool and not alive_val:
+			return false
+	var dead_val: Variant = n3.get("dead")
+	if dead_val is bool and dead_val:
+		return false
+	var hp_val: Variant = n3.get("health")
+	if (hp_val is int or hp_val is float) and float(hp_val) <= 0.0:
+		return false
+	if not n3.is_visible_in_tree():
+		return false
+	return true
+
+
+func _lock_point_for(node: Node3D) -> Vector3:
+	if node == null or not is_instance_valid(node):
+		return Vector3.ZERO
+	if node.has_method(&"get_lock_point"):
+		var p_val: Variant = node.call(&"get_lock_point")
+		if p_val is Vector3:
+			return p_val as Vector3
+	return node.global_position + Vector3(0.0, _lock_local_height(node), 0.0)
+
+
+func _lock_local_height(node: Node3D) -> float:
+	for child in node.get_children():
+		if child is CollisionShape3D and (child as CollisionShape3D).shape != null:
+			var cs: CollisionShape3D = child as CollisionShape3D
+			var shape: Shape3D = cs.shape
+			var h: float = 0.0
+			if shape is CapsuleShape3D:
+				h = (shape as CapsuleShape3D).height
+			elif shape is CylinderShape3D:
+				h = (shape as CylinderShape3D).height
+			elif shape is BoxShape3D:
+				h = (shape as BoxShape3D).size.y
+			if h > 0.0:
+				return cs.position.y + h * 0.16
+	# Giant boss fallback without collision lookup.
+	if node.has_method(&"is_alive") or String(node.name).to_lower().contains("giantrobot"):
+		return 9.5
+	return 1.3
+
+
+func _has_lock_line_of_sight(target: Node3D, point: Vector3) -> bool:
+	var player_body: Node = get_parent()
+	if not (player_body is Node3D) or not player_body.is_inside_tree():
+		return false
+	var world: World3D = (player_body as Node3D).get_world_3d()
+	if world == null:
+		return false
+	var space: PhysicsDirectSpaceState3D = world.direct_space_state
+	if space == null:
+		return false
+	var from: Vector3 = (player_body as Node3D).global_position + Vector3(0.0, 1.5, 0.0)
+	# Reuse cached query/exclude array (no per-frame query allocation while locked).
+	_lock_los_exclude[0] = (player_body as CollisionObject3D).get_rid() if player_body is CollisionObject3D else RID()
+	_lock_los_exclude[1] = (target as CollisionObject3D).get_rid() if target is CollisionObject3D else RID()
+	_lock_los_ray.from = from
+	_lock_los_ray.to = point
+	_lock_los_ray.exclude = _lock_los_exclude
+	var hit: Dictionary = space.intersect_ray(_lock_los_ray)
+	if hit.is_empty():
+		return true
+	var collider: Variant = hit.get("collider")
+	if collider == target:
+		return true
+	if collider is Node and target is Node:
+		var cnode: Node = collider as Node
+		if cnode.is_ancestor_of(target) or target.is_ancestor_of(cnode):
+			return true
+	return false
+
+func _track_lock_camera(delta: float) -> void:
+	if camera_camera == null or camera_base == null or camera_rot == null:
+		return
+	if lock_target == null or not is_instance_valid(lock_target):
+		return
+	var cam_pos: Vector3 = camera_camera.global_position
+	var to_target: Vector3 = lock_point - cam_pos
+	if to_target.length_squared() < 0.0001:
+		return
+	to_target = to_target.normalized()
+	var owner_node: Node = get_parent()
+	var root_basis: Basis = Basis.IDENTITY
+	if owner_node is Node3D:
+		root_basis = (owner_node as Node3D).global_transform.basis.orthonormalized()
+	var d_local: Vector3 = (root_basis.inverse() * to_target).normalized()
+	var f0: Vector3 = _cam_zero_forward
+	var horiz: float = sqrt(d_local.x * d_local.x + d_local.z * d_local.z)
+	var yaw_des: float = camera_base.rotation.y
+	if horiz > 0.0001:
+		if f0.z >= 0.0:
+			yaw_des = atan2(d_local.x, d_local.z)
+		else:
+			yaw_des = atan2(-d_local.x, -d_local.z)
+	# Solve camera pitch around the spring-arm's fixed local X rotation.
+	var v: Vector3 = Basis(Vector3.UP, -yaw_des) * d_local
+	var theta0: float = atan2(f0.y, f0.z)
+	var theta_target: float = atan2(v.y, v.z)
+	var pitch_des: float = wrapf(theta0 - theta_target, -PI, PI)
+	pitch_des = clampf(pitch_des, CAMERA_X_ROT_MIN, CAMERA_X_ROT_MAX)
+
+	# Optional small manual offset while locked (scroll/arrow/mouse), decays
+	# back to exact centering. Positive x = look right, positive y = look down.
+	yaw_des = wrapf(yaw_des - _lock_manual_offset.x, -PI, PI)
+	pitch_des = clampf(pitch_des + _lock_manual_offset.y, CAMERA_X_ROT_MIN, CAMERA_X_ROT_MAX)
+
+	var yaw_res: Vector2 = _damp_angle(camera_base.rotation.y, yaw_des, _lock_yaw_vel, LOCK_CAMERA_SMOOTH_TIME, delta)
+	camera_base.rotation.y = yaw_res.x
+	_lock_yaw_vel = yaw_res.y
+	camera_base.orthonormalize()
+	var pitch_res: Vector2 = _damp(camera_rot.rotation.x, pitch_des, _lock_pitch_vel, LOCK_CAMERA_SMOOTH_TIME, delta)
+	camera_rot.rotation.x = clampf(pitch_res.x, CAMERA_X_ROT_MIN, CAMERA_X_ROT_MAX)
+	_lock_pitch_vel = pitch_res.y
+
+
+func _damp(current: float, target: float, vel: float, smooth_time: float, delta: float) -> Vector2:
+	var st: float = maxf(0.0001, smooth_time)
+	var omega: float = 2.0 / st
+	var x: float = omega * delta
+	var exp_factor: float = 1.0 / (1.0 + x + 0.48 * x * x + 0.235 * x * x * x)
+	var change: float = current - target
+	var temp: float = (vel + omega * change) * delta
+	var new_vel: float = (vel - omega * temp) * exp_factor
+	var new_val: float = target + (change + temp) * exp_factor
+	return Vector2(new_val, new_vel)
+
+
+func _damp_angle(current: float, target: float, vel: float, smooth_time: float, delta: float) -> Vector2:
+	var diff: float = angle_difference(current, target)
+	var res: Vector2 = _damp(0.0, diff, vel, smooth_time, delta)
+	return Vector2(wrapf(current + res.x, -PI, PI), res.y)
+
+
+func _update_camera_feel(delta: float) -> void:
+	var target_bob: float = 0.0
+	var sprint_target: float = 0.0
+	var p: Node = get_parent()
+	if p != null and p is CharacterBody3D:
+		var body := p as CharacterBody3D
+		var horizontal_speed: float = Vector2(body.velocity.x, body.velocity.z).length()
+		var dead: bool = bool(body.get("_dead"))
+		if body.is_on_floor() and not dead and horizontal_speed > 1.2:
+			var amp: float = clampf(horizontal_speed / SPRINT_FOV_REF_SPEED, 0.0, 1.0)
+			if aiming:
+				amp *= 0.45
+			_bob_phase += delta * CAMERA_BOB_SPEED * clampf(horizontal_speed / SPRINT_FOV_REF_SPEED, 0.35, 1.2)
+			target_bob = sin(_bob_phase * 2.0) * CAMERA_BOB_HEIGHT * amp
+		if body.is_on_floor() and not dead and horizontal_speed > SPRINT_FOV_MIN_SPEED:
+			sprint_target = SPRINT_FOV_KICK * clampf((horizontal_speed - SPRINT_FOV_MIN_SPEED) / maxf(SPRINT_FOV_REF_SPEED - SPRINT_FOV_MIN_SPEED, 0.1), 0.0, 1.0)
+			if aiming:
+				sprint_target *= 0.3
+	_bob_offset = lerpf(_bob_offset, target_bob, 1.0 - exp(-14.0 * delta))
+	_land_dip = lerpf(_land_dip, 0.0, 1.0 - exp(-8.5 * delta))
+	if camera_rot != null:
+		camera_rot.position.y = _bob_offset - _land_dip
+		# Let the existing aim animation supply its share of the shoulder offset.
+		var shoulder_x := minf(-0.95 - camera_camera.get_parent_node_3d().position.x, 0.0) if locked_on else 0.0
+		var offset := lerpf(camera_rot.position.x, shoulder_x, 1.0 - exp(-12.0 * delta))
+		if absf(offset) > 0.01:
+			var origin := camera_base.global_position
+			var side := camera_base.global_basis.x.normalized() * signf(offset)
+			_shoulder_ray.from = origin
+			_shoulder_ray.to = origin + side * (absf(offset) + 0.15)
+			var wall := camera_base.get_world_3d().direct_space_state.intersect_ray(_shoulder_ray)
+			if not wall.is_empty():
+				offset = signf(offset) * maxf(0.0, origin.distance_to(wall.position) - 0.15)
+		camera_rot.position.x = offset
+	_fov_kick = lerpf(_fov_kick, 0.0, 1.0 - exp(-13.0 * delta))
+	_sprint_fov = lerpf(_sprint_fov, sprint_target, 1.0 - exp(-5.5 * delta))
+	if camera_camera != null:
+		camera_camera.fov = _base_fov + _fov_kick + _sprint_fov
+
+## Called on landing/jump feedback (player.gd).
+func add_landing_dip(amount: float) -> void:
+	_land_dip = clampf(_land_dip + amount, -0.1, 0.42)
+
+
+## Subtle FOV punch on firing / taking damage (negative widens).
+func add_fov_kick(amount: float) -> void:
+	_fov_kick = clampf(_fov_kick + amount, -4.5, 2.0)
+
+
+func _input(input_event: InputEvent) -> void:
+	if input_event is InputEventMouseMotion:
+		var camera_speed_this_frame = CAMERA_MOUSE_ROTATION_SPEED
+		if aiming:
+			camera_speed_this_frame *= 0.75
+		var mouse_look: Vector2 = input_event.screen_relative * camera_speed_this_frame
+		if locked_on and _is_lock_active():
+			_lock_manual_offset += mouse_look
+		else:
+			rotate_camera(mouse_look)
+	elif input_event is InputEventMouseButton:
+		if input_event.button_index in [
+			MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN,
+			MOUSE_BUTTON_WHEEL_LEFT, MOUSE_BUTTON_WHEEL_RIGHT,
+		]:
+			var bit: int = 1 << input_event.button_index
+			if input_event.pressed:
+				_wheel_pressed_mask |= bit
+			elif _wheel_pressed_mask & bit:
+				# Release paired with the press we already handled.
+				_wheel_pressed_mask &= ~bit
+				return
+			# High-resolution touchpads send many events with a small factor.
+			# Mapping: positive move.x = look right, negative move.y = look up
+			# (positive camera_rot.rotation.x looks down in this camera rig).
+			var factor: float = clampf(input_event.factor, 0.2, 3.0) if input_event.factor > 0.0 else 1.0
+			match input_event.button_index:
+				MOUSE_BUTTON_WHEEL_UP:
+					_pending_scroll += Vector2(0.0, -0.12 * factor)
+				MOUSE_BUTTON_WHEEL_DOWN:
+					_pending_scroll += Vector2(0.0, 0.12 * factor)
+				MOUSE_BUTTON_WHEEL_LEFT:
+					_pending_scroll += Vector2(-0.12 * factor, 0.0)
+				MOUSE_BUTTON_WHEEL_RIGHT:
+					_pending_scroll += Vector2(0.12 * factor, 0.0)
+	elif input_event is InputEventPanGesture:
+		# Two-finger pan delta follows swipe direction: swiping up (negative y)
+		# looks up, swiping right (positive x) looks right.
+		_pending_scroll += Vector2(input_event.delta.x, input_event.delta.y) * 0.2
+	elif input_event is InputEventScreenDrag:
+		_pending_scroll += Vector2(input_event.relative.x, input_event.relative.y) * 0.15
+
+
+func rotate_camera(move: Vector2) -> void:
+	camera_base.rotate_y(-move.x)
+	# After relative transforms, camera needs to be renormalized.
+	camera_base.orthonormalize()
+	camera_rot.rotation.x = clampf(camera_rot.rotation.x + move.y, CAMERA_X_ROT_MIN, CAMERA_X_ROT_MAX)
+
+
+func get_aim_rotation() -> float:
+	var camera_x_rot: float = clampf(camera_rot.rotation.x, CAMERA_X_ROT_MIN, CAMERA_X_ROT_MAX)
+	# Change aim according to camera rotation.
+	if camera_x_rot >= 0.0: # Aim up.
+		return -camera_x_rot / CAMERA_X_ROT_MAX
+	else: # Aim down.
+		return camera_x_rot / CAMERA_X_ROT_MIN
+
+
+func get_camera_base_quaternion() -> Quaternion:
+	return camera_base.global_transform.basis.get_rotation_quaternion()
+
+
+func get_camera_rotation_basis() -> Basis:
+	return camera_rot.global_transform.basis
+
+
+@rpc("call_local")
+func jump() -> void:
+	jumping = true

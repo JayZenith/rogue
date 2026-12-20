@@ -1,0 +1,815 @@
+extends Node
+
+
+signal replace_main_scene
+
+const LEVEL_PATH: String = "res://level/level.tscn"
+
+var peer: MultiplayerPeer = OfflineMultiplayerPeer.new()
+
+var metalfx_supported: bool = RenderingServer.get_current_rendering_driver_name() == "metal"
+
+@onready var world_environment: WorldEnvironment = $WorldEnvironment
+
+@onready var ui: Control = $UI
+@onready var main: Control = ui.get_node(^"Main")
+@onready var play_button: Button = main.get_node(^"Play")
+@onready var settings_button: Button = main.get_node(^"Settings")
+@onready var quit_button: Button = main.get_node(^"Quit")
+
+@onready var online: Control = ui.get_node(^"Online")
+@onready var online_port: SpinBox = online.get_node(^"Port")
+@onready var online_address: LineEdit = online.get_node(^"Address")
+
+@onready var settings_menu: VBoxContainer = ui.get_node(^"Settings")
+@onready var settings_actions: HBoxContainer = settings_menu.get_node(^"Actions")
+@onready var settings_action_apply: Button = settings_actions.get_node(^"Apply")
+@onready var settings_action_cancel: Button = settings_actions.get_node(^"Cancel")
+
+@onready var display_mode_menu: HBoxContainer = settings_menu.get_node(^"DisplayMode")
+@onready var display_mode_windowed: Button = display_mode_menu.get_node(^"Windowed")
+@onready var display_mode_fullscreen: Button = display_mode_menu.get_node(^"Fullscreen")
+@onready var display_mode_exclusive_fullscreen: Button = display_mode_menu.get_node(^"ExclusiveFullscreen")
+
+@onready var vsync_menu: HBoxContainer = settings_menu.get_node(^"VSync")
+@onready var vsync_disabled: Button = vsync_menu.get_node(^"Disabled")
+@onready var vsync_enabled: Button = vsync_menu.get_node(^"Enabled")
+@onready var vsync_adaptive: Button = vsync_menu.get_node(^"Adaptive")
+@onready var vsync_mailbox: Button = vsync_menu.get_node(^"Mailbox")
+
+@onready var max_fps_menu: HBoxContainer = settings_menu.get_node(^"MaxFPS")
+@onready var max_fps_30: Button = max_fps_menu.get_node(^"30")
+@onready var max_fps_40: Button = max_fps_menu.get_node(^"40")
+@onready var max_fps_60: Button = max_fps_menu.get_node(^"60")
+@onready var max_fps_72: Button = max_fps_menu.get_node(^"72")
+@onready var max_fps_90: Button = max_fps_menu.get_node(^"90")
+@onready var max_fps_120: Button = max_fps_menu.get_node(^"120")
+@onready var max_fps_144: Button = max_fps_menu.get_node(^"144")
+@onready var max_fps_unlimited: Button = max_fps_menu.get_node(^"Unlimited")
+
+@onready var resolution_scale_menu: HBoxContainer = settings_menu.get_node(^"ResolutionScale")
+@onready var resolution_scale_ultra_performance: Button = resolution_scale_menu.get_node(^"UltraPerformance")
+@onready var resolution_scale_performance: Button = resolution_scale_menu.get_node(^"Performance")
+@onready var resolution_scale_balanced: Button = resolution_scale_menu.get_node(^"Balanced")
+@onready var resolution_scale_quality: Button = resolution_scale_menu.get_node(^"Quality")
+@onready var resolution_scale_ultra_quality: Button = resolution_scale_menu.get_node(^"UltraQuality")
+@onready var resolution_scale_native: Button = resolution_scale_menu.get_node(^"Native")
+
+@onready var scale_filter_menu: HBoxContainer = settings_menu.get_node(^"ScaleFilter")
+@onready var scale_filter_nearest: Button = scale_filter_menu.get_node(^"Nearest")
+@onready var scale_filter_bilinear: Button = scale_filter_menu.get_node(^"Bilinear")
+@onready var scale_filter_fsr1: Button = scale_filter_menu.get_node(^"FSR1")
+@onready var scale_filter_metalfx_spatial: Button = scale_filter_menu.get_node(^"MetalFXSpatial")
+@onready var scale_filter_fsr2: Button = scale_filter_menu.get_node(^"FSR2")
+@onready var scale_filter_metalfx_temporal: Button = scale_filter_menu.get_node(^"MetalFXTemporal")
+
+@onready var taa_menu: HBoxContainer = settings_menu.get_node(^"TAA")
+@onready var taa_disabled: Button = taa_menu.get_node(^"Disabled")
+@onready var taa_enabled: Button = taa_menu.get_node(^"Enabled")
+
+@onready var msaa_menu: HBoxContainer = settings_menu.get_node(^"MSAA")
+@onready var msaa_disabled: Button = msaa_menu.get_node(^"Disabled")
+@onready var msaa_2x: Button = msaa_menu.get_node(^"2X")
+@onready var msaa_4x: Button = msaa_menu.get_node(^"4X")
+@onready var msaa_8x: Button = msaa_menu.get_node(^"8X")
+
+@onready var screen_space_aa_menu: HBoxContainer = settings_menu.get_node(^"ScreenSpaceAA")
+@onready var screen_space_aa_disabled: Button = screen_space_aa_menu.get_node(^"Disabled")
+@onready var screen_space_aa_fxaa: Button = screen_space_aa_menu.get_node(^"FXAA")
+@onready var screen_space_aa_smaa: Button = screen_space_aa_menu.get_node(^"SMAA")
+
+@onready var shadow_mapping_menu: HBoxContainer = settings_menu.get_node(^"ShadowMapping")
+@onready var shadow_mapping_disabled: Button = shadow_mapping_menu.get_node(^"Disabled")
+@onready var shadow_mapping_enabled: Button = shadow_mapping_menu.get_node(^"Enabled")
+
+@onready var gi_type_menu: HBoxContainer = settings_menu.get_node(^"GIType")
+@onready var gi_lightmapgi: Button = gi_type_menu.get_node(^"LightmapGI")
+@onready var gi_voxelgi: Button = gi_type_menu.get_node(^"VoxelGI")
+@onready var gi_sdfgi: Button = gi_type_menu.get_node(^"SDFGI")
+
+@onready var gi_quality_menu: HBoxContainer = settings_menu.get_node(^"GIQuality")
+@onready var gi_disabled: Button = gi_quality_menu.get_node(^"Disabled")
+@onready var gi_low: Button = gi_quality_menu.get_node(^"Low")
+@onready var gi_high: Button = gi_quality_menu.get_node(^"High")
+
+@onready var ssao_menu: HBoxContainer = settings_menu.get_node(^"SSAO")
+@onready var ssao_disabled: Button = ssao_menu.get_node(^"Disabled")
+@onready var ssao_medium: Button = ssao_menu.get_node(^"Medium")
+@onready var ssao_high: Button = ssao_menu.get_node(^"High")
+
+@onready var ssil_menu: HBoxContainer = settings_menu.get_node(^"SSIL")
+@onready var ssil_disabled: Button = ssil_menu.get_node(^"Disabled")
+@onready var ssil_medium: Button = ssil_menu.get_node(^"Medium")
+@onready var ssil_high: Button = ssil_menu.get_node(^"High")
+
+@onready var bloom_menu: HBoxContainer = settings_menu.get_node(^"Bloom")
+@onready var bloom_disabled: Button = bloom_menu.get_node(^"Disabled")
+@onready var bloom_enabled: Button = bloom_menu.get_node(^"Enabled")
+
+@onready var volumetric_fog_menu: HBoxContainer = settings_menu.get_node(^"VolumetricFog")
+@onready var volumetric_fog_disabled: Button = volumetric_fog_menu.get_node(^"Disabled")
+@onready var volumetric_fog_enabled: Button = volumetric_fog_menu.get_node(^"Enabled")
+
+@onready var loading: HBoxContainer = ui.get_node(^"Loading")
+@onready var loading_progress: ProgressBar = loading.get_node(^"Progress")
+@onready var loading_done_timer: Timer = loading.get_node(^"DoneTimer")
+@onready var loading_dim: ColorRect = ui.get_node_or_null(^"LoadingDim")
+
+# Optional polish nodes (looked up defensively so the menu still runs without them).
+@onready var title_rect: TextureRect = get_node_or_null(^"TextureRect")
+@onready var tagline: Label = main.get_node_or_null(^"Tagline")
+@onready var menu_spotlight: SpotLight3D = get_node_or_null(^"SpotLight3D")
+@onready var settings_backdrop: Control = ui.get_node_or_null(^"SettingsBackdrop")
+@onready var settings_header: Label = ui.get_node_or_null(^"SettingsHeader")
+@onready var online_backdrop: Control = ui.get_node_or_null(^"OnlineBackdrop")
+@onready var online_header: Label = ui.get_node_or_null(^"OnlineHeader")
+
+const COMPACT_HOVER_SCALE: float = 1.025
+const MAIN_HOVER_SCALE: float = 1.045
+const BUTTON_ANIM_TIME: float = 0.16
+const BUTTON_PRESS_TIME: float = 0.09
+const PANEL_SHOW_TIME: float = 0.22
+const PANEL_HIDE_TIME: float = 0.14
+const PANEL_SLIDE: float = 22.0
+const MAIN_SLIDE: float = 26.0
+const ANIM_MAX_DELTA: float = 0.05
+
+var _is_headless: bool = false
+var _title_base_y: float = 0.0
+var _anim_time: float = 0.0
+var _button_tweens: Dictionary = {}
+var _panel_tweens: Dictionary = {}
+var _panel_base_offsets: Dictionary = {}
+var _loading_tween: Tween = null
+var _transitioning: bool = false
+var _level_loaded: bool = false
+var _displayed_progress: float = 0.0
+
+
+func _ready() -> void:
+	_is_headless = DisplayServer.get_name() == "headless"
+	# Cache base anchor offsets so screen transitions can slide without layout drift.
+	_cache_panel_base(main)
+	_cache_panel_base(settings_menu)
+	_cache_panel_base(online)
+	_cache_panel_base(settings_backdrop)
+	_cache_panel_base(settings_header)
+	_cache_panel_base(online_backdrop)
+	_cache_panel_base(online_header)
+
+	# Apply relevant settings directly.
+	Settings.apply_graphics_settings(get_window(), world_environment.environment, self)
+	# The menu has a single shadow-casting light; restore it if shadows were
+	# re-enabled after a previous run disabled them (level lights are untouched).
+	if bool(Settings.config_file.get_value("rendering", "shadow_mapping")) and menu_spotlight != null:
+		menu_spotlight.shadow_enabled = true
+
+	if title_rect != null:
+		_title_base_y = title_rect.position.y
+	_wire_button_feedback(ui)
+
+	# Keep the menu preview's head proportions consistent with the in-game player.
+	var menu_skeleton: Skeleton3D = $PlayerModel/Robot_Skeleton/Skeleton3D
+	var menu_head_bone: int = menu_skeleton.find_bone("head.001")
+	if menu_head_bone >= 0:
+		menu_skeleton.set_bone_pose_scale(menu_head_bone, Vector3(0.5, 1.0, 1.0))
+
+	if _is_headless:
+		_on_host_pressed.call_deferred()
+
+	play_button.grab_focus()
+
+	if not metalfx_supported:
+		scale_filter_metalfx_spatial.hide()
+		scale_filter_metalfx_temporal.hide()
+
+	for menu in [
+		display_mode_menu, vsync_menu, max_fps_menu, resolution_scale_menu, scale_filter_menu,
+		taa_menu, msaa_menu, screen_space_aa_menu, shadow_mapping_menu, gi_type_menu, gi_quality_menu,
+		ssao_menu, ssil_menu, bloom_menu, volumetric_fog_menu,
+	]:
+		_make_button_group(menu)
+
+
+func _process(delta: float) -> void:
+	_update_menu_animation(delta)
+	if not loading.visible or not _transitioning:
+		return
+	if _level_loaded:
+		# Ease the bar to 100% while the short "done" timer finishes.
+		_displayed_progress = lerpf(_displayed_progress, 100.0, 1.0 - exp(-18.0 * delta))
+		loading_progress.value = _displayed_progress
+		return
+	var progress: Array = []
+	var status: ResourceLoader.ThreadLoadStatus = ResourceLoader.load_threaded_get_status(LEVEL_PATH, progress)
+	if status == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
+		var target: float = clampf(float(progress[0]) * 100.0, 0.0, 100.0) if progress.size() > 0 else 0.0
+		_displayed_progress = lerpf(_displayed_progress, target, 1.0 - exp(-14.0 * delta))
+		loading_progress.value = _displayed_progress
+	elif status == ResourceLoader.THREAD_LOAD_LOADED:
+		_level_loaded = true
+		loading_done_timer.start()
+	else:
+		print("Error while loading level: " + str(status))
+		_fail_loading()
+
+
+func _update_menu_animation(delta: float) -> void:
+	if _is_headless:
+		return
+	# Clamp large frame deltas (alt-tab / window drag) so motion never jumps.
+	_anim_time = fmod(_anim_time + minf(delta, ANIM_MAX_DELTA), 3600.0)
+	if title_rect != null and main.visible:
+		var t: float = _anim_time
+		title_rect.position.y = _title_base_y + sin(t * 1.05) * 2.5
+		var glow: float = 0.95 + 0.05 * sin(t * 1.6)
+		title_rect.modulate = Color(glow * 0.97, glow, glow)
+	if tagline != null and main.visible and main.modulate.a > 0.02:
+		tagline.modulate.a = 0.74 + 0.22 * (0.5 + 0.5 * sin(_anim_time * 2.1))
+
+
+func _wire_button_feedback(root: Node) -> void:
+	if root is BaseButton:
+		var btn: BaseButton = root as BaseButton
+		btn.resized.connect(_update_button_pivot.bind(btn))
+		btn.mouse_entered.connect(_on_button_mouse_entered.bind(btn))
+		btn.mouse_exited.connect(_on_button_mouse_exited.bind(btn))
+		btn.focus_entered.connect(_on_button_focus_entered.bind(btn))
+		btn.focus_exited.connect(_on_button_focus_exited.bind(btn))
+		btn.button_down.connect(_on_button_down.bind(btn))
+		btn.button_up.connect(_on_button_up.bind(btn))
+	for child in root.get_children():
+		_wire_button_feedback(child)
+
+
+func _update_button_pivot(btn: BaseButton) -> void:
+	btn.pivot_offset = btn.size * 0.5
+
+
+func _on_button_mouse_entered(btn: BaseButton) -> void:
+	btn.set_meta(&"menu_hovered", true)
+	_animate_button(btn, true, false)
+
+
+func _on_button_mouse_exited(btn: BaseButton) -> void:
+	btn.set_meta(&"menu_hovered", false)
+	_animate_button(btn, btn.has_focus(), false)
+
+
+func _on_button_focus_entered(btn: BaseButton) -> void:
+	_animate_button(btn, true, false)
+
+
+func _on_button_focus_exited(btn: BaseButton) -> void:
+	_animate_button(btn, bool(btn.get_meta(&"menu_hovered", false)), false)
+
+
+func _on_button_down(btn: BaseButton) -> void:
+	_animate_button(btn, true, true)
+
+
+func _on_button_up(btn: BaseButton) -> void:
+	_animate_button(btn, bool(btn.get_meta(&"menu_hovered", false)) or btn.has_focus(), false)
+
+
+func _animate_button(btn: BaseButton, active: bool, pressed_down: bool) -> void:
+	if _is_headless or not is_instance_valid(btn):
+		return
+	# Skip redundant tweens when the target state is already active (e.g. a
+	# button that is both hovered and focused), avoiding restart jitter.
+	var state_key: int = 2 if pressed_down else (1 if active else 0)
+	if int(btn.get_meta(&"menu_anim_state", -1)) == state_key:
+		return
+	btn.set_meta(&"menu_anim_state", state_key)
+	if btn.pivot_offset == Vector2.ZERO:
+		btn.pivot_offset = btn.size * 0.5
+	var is_main_button: bool = btn.get_parent() == main
+	var target_scale := Vector2.ONE
+	var target_modulate := Color.WHITE
+	if pressed_down:
+		var down_scale: float = 0.97 if is_main_button else 0.98
+		target_scale = Vector2(down_scale, down_scale)
+		target_modulate = Color(0.84, 0.9, 0.96)
+	elif active:
+		var up_scale: float = MAIN_HOVER_SCALE if is_main_button else COMPACT_HOVER_SCALE
+		target_scale = Vector2(up_scale, up_scale)
+		target_modulate = Color(1.1, 1.16, 1.22) if is_main_button else Color(1.14, 1.14, 1.14)
+	var previous: Tween = _button_tweens.get(btn)
+	if previous != null and previous.is_valid():
+		previous.kill()
+	var duration: float = BUTTON_PRESS_TIME if pressed_down else BUTTON_ANIM_TIME
+	var tween: Tween = btn.create_tween().set_parallel(true)
+	tween.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	tween.tween_property(btn, "scale", target_scale, duration)
+	tween.tween_property(btn, "self_modulate", target_modulate, duration)
+	_button_tweens[btn] = tween
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event.is_action_pressed(&"ui_cancel"):
+		if _transitioning:
+			return  # Loading/game start is in progress; don't reopen the menu underneath.
+		if settings_menu.visible or online.visible:
+			_on_cancel_pressed()
+			get_viewport().set_input_as_handled()
+
+
+func _cache_panel_base(panel: Control) -> void:
+	if panel != null and not _panel_base_offsets.has(panel):
+		_panel_base_offsets[panel] = Vector2(panel.offset_left, panel.offset_right)
+
+
+## Fade + short horizontal slide for a screen (Main / Settings / Online).
+func _slide_panel(panel: Control, show_panel: bool, slide_dx: float, duration: float) -> void:
+	if panel == null:
+		return
+	_cache_panel_base(panel)
+	var base: Vector2 = _panel_base_offsets[panel]
+	var previous: Tween = _panel_tweens.get(panel)
+	if previous != null and previous.is_valid():
+		previous.kill()
+	if _is_headless:
+		panel.visible = show_panel
+		panel.modulate.a = 1.0
+		panel.offset_left = base.x
+		panel.offset_right = base.y
+		return
+	if show_panel:
+		var faded_out: bool = not panel.visible or panel.modulate.a <= 0.001
+		panel.visible = true
+		if faded_out:
+			panel.modulate.a = 0.0
+			panel.offset_left = base.x + slide_dx
+			panel.offset_right = base.y + slide_dx
+		# Reversals mid-tween continue smoothly from the current alpha/offset.
+		var tween: Tween = panel.create_tween().set_parallel(true)
+		tween.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+		tween.tween_property(panel, "modulate:a", 1.0, duration)
+		tween.tween_property(panel, "offset_left", base.x, duration)
+		tween.tween_property(panel, "offset_right", base.y, duration)
+		_panel_tweens[panel] = tween
+	else:
+		if not panel.visible:
+			return
+		var tween: Tween = panel.create_tween().set_parallel(true)
+		tween.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
+		tween.tween_property(panel, "modulate:a", 0.0, duration)
+		tween.tween_property(panel, "offset_left", base.x - slide_dx * 0.55, duration)
+		tween.tween_property(panel, "offset_right", base.y - slide_dx * 0.55, duration)
+		tween.finished.connect(_finish_panel_hide.bind(panel), CONNECT_ONE_SHOT)
+		_panel_tweens[panel] = tween
+
+
+func _finish_panel_hide(panel: Control) -> void:
+	if is_instance_valid(panel):
+		panel.visible = false
+
+
+## Fade-only helper for backdrops/headers that accompany a sliding screen.
+func _fade_panel(panel: Control, show_panel: bool, duration: float) -> void:
+	if panel == null:
+		return
+	var previous: Tween = _panel_tweens.get(panel)
+	if previous != null and previous.is_valid():
+		previous.kill()
+	if _is_headless:
+		panel.visible = show_panel
+		panel.modulate.a = 1.0
+		return
+	if show_panel:
+		if not panel.visible or panel.modulate.a <= 0.001:
+			panel.modulate.a = 0.0
+		panel.visible = true
+		var tween: Tween = panel.create_tween()
+		tween.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+		tween.tween_property(panel, "modulate:a", 1.0, duration)
+		_panel_tweens[panel] = tween
+	else:
+		if not panel.visible:
+			return
+		var tween: Tween = panel.create_tween()
+		tween.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN)
+		tween.tween_property(panel, "modulate:a", 0.0, duration)
+		tween.finished.connect(_finish_panel_hide.bind(panel), CONNECT_ONE_SHOT)
+		_panel_tweens[panel] = tween
+
+
+func _set_main_visible(show_main: bool) -> void:
+	if show_main:
+		_slide_panel(main, true, -MAIN_SLIDE, PANEL_SHOW_TIME)
+	else:
+		_slide_panel(main, false, -MAIN_SLIDE, PANEL_HIDE_TIME)
+
+
+func _set_settings_visible(show_settings: bool) -> void:
+	if show_settings:
+		_fade_panel(settings_backdrop, true, PANEL_SHOW_TIME)
+		_fade_panel(settings_header, true, PANEL_SHOW_TIME)
+		_slide_panel(settings_menu, true, PANEL_SLIDE, PANEL_SHOW_TIME)
+	else:
+		_fade_panel(settings_backdrop, false, PANEL_HIDE_TIME)
+		_fade_panel(settings_header, false, PANEL_HIDE_TIME)
+		_slide_panel(settings_menu, false, PANEL_SLIDE, PANEL_HIDE_TIME)
+
+
+func _set_online_visible(show_online: bool) -> void:
+	if show_online:
+		_fade_panel(online_backdrop, true, PANEL_SHOW_TIME)
+		_fade_panel(online_header, true, PANEL_SHOW_TIME)
+		_slide_panel(online, true, -PANEL_SLIDE, PANEL_SHOW_TIME)
+	else:
+		_fade_panel(online_backdrop, false, PANEL_HIDE_TIME)
+		_fade_panel(online_header, false, PANEL_HIDE_TIME)
+		_slide_panel(online, false, -PANEL_SLIDE, PANEL_HIDE_TIME)
+
+
+func _set_loading_visible(show_loading: bool) -> void:
+	if _loading_tween != null and _loading_tween.is_valid():
+		_loading_tween.kill()
+	if _is_headless:
+		_reset_loading_nodes()
+		return
+	if not show_loading:
+		_reset_loading_nodes()
+		return
+	loading.visible = true
+	loading.modulate.a = 0.0
+	if loading_dim != null:
+		loading_dim.visible = true
+		loading_dim.modulate.a = 0.0
+	var tween: Tween = create_tween().set_parallel(true)
+	tween.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+	tween.tween_property(loading, "modulate:a", 1.0, 0.2)
+	if loading_dim != null:
+		tween.tween_property(loading_dim, "modulate:a", 1.0, 0.24)
+	_loading_tween = tween
+
+
+func _reset_loading_nodes() -> void:
+	loading.visible = false
+	loading.modulate.a = 1.0
+	if loading_dim != null:
+		loading_dim.visible = false
+		loading_dim.modulate.a = 1.0
+
+
+func _make_button_group(common_parent: Node) -> void:
+	var group = ButtonGroup.new()
+	for btn in common_parent.get_children():
+		if not btn is BaseButton:
+			continue
+		btn.button_group = group
+
+
+func _on_loading_done_timer_timeout() -> void:
+	if not _transitioning:
+		return
+	multiplayer.multiplayer_peer = peer
+	var level: PackedScene = ResourceLoader.load_threaded_get(LEVEL_PATH)
+	if level == null:
+		_fail_loading()
+		return
+	emit_signal("replace_main_scene", level)
+
+
+func _on_play_pressed() -> void:
+	if _transitioning:
+		return
+	_transitioning = true
+	_level_loaded = false
+	_displayed_progress = 0.0
+	loading_progress.value = 0.0
+
+	if _is_headless:
+		# Deterministic immediate path for headless runs/tests.
+		var level: PackedScene = ResourceLoader.load(LEVEL_PATH, "", ResourceLoader.CACHE_MODE_REUSE)
+		if level == null:
+			print("Error while loading level")
+			_transitioning = false
+			_set_online_visible(false)
+			_set_main_visible(true)
+			return
+		emit_signal("replace_main_scene", level)
+		return
+
+	_set_loading_visible(true)
+	_set_main_visible(false)
+	_set_online_visible(false)
+	# Single worker thread (use_sub_threads=false) avoids cyclic-resource races on
+	# the large GLB imports and keeps the main thread's frame pacing stable.
+	var err: Error = ResourceLoader.load_threaded_request(LEVEL_PATH, "", false, ResourceLoader.CACHE_MODE_REUSE)
+	if err != OK:
+		# Threaded loading unavailable; fall back to a direct load.
+		var level: PackedScene = ResourceLoader.load(LEVEL_PATH, "", ResourceLoader.CACHE_MODE_REUSE)
+		if level == null:
+			print("Error while loading level")
+			_fail_loading()
+			return
+		emit_signal("replace_main_scene", level)
+
+
+func _fail_loading() -> void:
+	_transitioning = false
+	_level_loaded = false
+	_displayed_progress = 0.0
+	loading_progress.value = 0.0
+	_set_loading_visible(false)
+	_set_online_visible(false)
+	_set_main_visible(true)
+
+
+func _on_settings_pressed() -> void:
+	_set_main_visible(false)
+	_set_online_visible(false)
+	_set_settings_visible(true)
+	settings_action_cancel.grab_focus()
+
+	if (
+			Settings.config_file.get_value("video", "display_mode") == Window.MODE_WINDOWED
+			or Settings.config_file.get_value("video", "display_mode") == Window.MODE_MAXIMIZED
+	):
+		display_mode_windowed.button_pressed = true
+	elif Settings.config_file.get_value("video", "display_mode") == Window.MODE_FULLSCREEN:
+		display_mode_fullscreen.button_pressed = true
+	else:
+		display_mode_exclusive_fullscreen.button_pressed = true
+
+	if Settings.config_file.get_value("video", "vsync") == DisplayServer.VSYNC_DISABLED:
+		vsync_disabled.button_pressed = true
+	elif Settings.config_file.get_value("video", "vsync") == DisplayServer.VSYNC_ENABLED:
+		vsync_enabled.button_pressed = true
+	elif Settings.config_file.get_value("video", "vsync") == DisplayServer.VSYNC_ADAPTIVE:
+		vsync_adaptive.button_pressed = true
+	else:
+		vsync_mailbox.button_pressed = true
+
+	if Settings.config_file.get_value("video", "max_fps") == 30:
+		max_fps_30.button_pressed = true
+	elif Settings.config_file.get_value("video", "max_fps") == 40:
+		max_fps_40.button_pressed = true
+	elif Settings.config_file.get_value("video", "max_fps") == 60:
+		max_fps_60.button_pressed = true
+	elif Settings.config_file.get_value("video", "max_fps") == 72:
+		max_fps_72.button_pressed = true
+	elif Settings.config_file.get_value("video", "max_fps") == 90:
+		max_fps_90.button_pressed = true
+	elif Settings.config_file.get_value("video", "max_fps") == 120:
+		max_fps_120.button_pressed = true
+	elif Settings.config_file.get_value("video", "max_fps") == 144:
+		max_fps_144.button_pressed = true
+	else:
+		max_fps_unlimited.button_pressed = true
+
+	if is_equal_approx(Settings.config_file.get_value("video", "resolution_scale"), 1.0 / 3.0):
+		resolution_scale_ultra_performance.button_pressed = true
+	elif is_equal_approx(Settings.config_file.get_value("video", "resolution_scale"), 1.0 / 2.0):
+		resolution_scale_performance.button_pressed = true
+	elif is_equal_approx(Settings.config_file.get_value("video", "resolution_scale"), 1.0 / 1.7):
+		resolution_scale_balanced.button_pressed = true
+	elif is_equal_approx(Settings.config_file.get_value("video", "resolution_scale"), 1.0 / 1.5):
+		resolution_scale_quality.button_pressed = true
+	elif is_equal_approx(Settings.config_file.get_value("video", "resolution_scale"), 1.0 / 1.3):
+		resolution_scale_ultra_quality.button_pressed = true
+	else:
+		resolution_scale_native.button_pressed = true
+
+	if Settings.config_file.get_value("video", "scale_filter") == Viewport.SCALING_3D_MODE_NEAREST:
+		scale_filter_nearest.button_pressed = true
+	elif Settings.config_file.get_value("video", "scale_filter") == Viewport.SCALING_3D_MODE_BILINEAR:
+		scale_filter_bilinear.button_pressed = true
+	elif Settings.config_file.get_value("video", "scale_filter") == Viewport.SCALING_3D_MODE_FSR:
+		scale_filter_fsr1.button_pressed = true
+	elif Settings.config_file.get_value("video", "scale_filter") == Viewport.SCALING_3D_MODE_FSR2:
+		scale_filter_fsr2.button_pressed = true
+	elif Settings.config_file.get_value("video", "scale_filter") == Viewport.SCALING_3D_MODE_METALFX_SPATIAL:
+		scale_filter_metalfx_spatial.button_pressed = true
+	elif Settings.config_file.get_value("video", "scale_filter") == Viewport.SCALING_3D_MODE_METALFX_TEMPORAL:
+		scale_filter_metalfx_temporal.button_pressed = true
+	else:
+		if metalfx_supported:
+			scale_filter_metalfx_temporal.button_pressed = true
+		else:
+			scale_filter_fsr2.button_pressed = true
+
+	if Settings.config_file.get_value("rendering", "gi_type") == Settings.GIType.LIGHTMAP_GI:
+		gi_lightmapgi.button_pressed = true
+	elif Settings.config_file.get_value("rendering", "gi_type") == Settings.GIType.VOXEL_GI:
+		gi_voxelgi.button_pressed = true
+	elif Settings.config_file.get_value("rendering", "gi_type") == Settings.GIType.SDFGI:
+		gi_sdfgi.button_pressed = true
+
+	if Settings.config_file.get_value("rendering", "gi_quality") == Settings.GIQuality.DISABLED:
+		gi_disabled.button_pressed = true
+	elif Settings.config_file.get_value("rendering", "gi_quality") == Settings.GIQuality.LOW:
+		gi_low.button_pressed = true
+	elif Settings.config_file.get_value("rendering", "gi_quality") == Settings.GIQuality.HIGH:
+		gi_high.button_pressed = true
+
+	if not Settings.config_file.get_value("rendering", "taa"):
+		taa_disabled.button_pressed = true
+	else:
+		taa_enabled.button_pressed = true
+
+	if Settings.config_file.get_value("rendering", "msaa") == Viewport.MSAA_DISABLED:
+		msaa_disabled.button_pressed = true
+	elif Settings.config_file.get_value("rendering", "msaa") == Viewport.MSAA_2X:
+		msaa_2x.button_pressed = true
+	elif Settings.config_file.get_value("rendering", "msaa") == Viewport.MSAA_4X:
+		msaa_4x.button_pressed = true
+	elif Settings.config_file.get_value("rendering", "msaa") == Viewport.MSAA_8X:
+		msaa_8x.button_pressed = true
+
+	if Settings.config_file.get_value("rendering", "screen_space_aa") == Viewport.SCREEN_SPACE_AA_DISABLED:
+		screen_space_aa_disabled.button_pressed = true
+	elif Settings.config_file.get_value("rendering", "screen_space_aa") == Viewport.SCREEN_SPACE_AA_FXAA:
+		screen_space_aa_fxaa.button_pressed = true
+	elif Settings.config_file.get_value("rendering", "screen_space_aa") == Viewport.SCREEN_SPACE_AA_SMAA:
+		screen_space_aa_smaa.button_pressed = true
+
+	if not Settings.config_file.get_value("rendering", "shadow_mapping"):
+		shadow_mapping_disabled.button_pressed = true
+	else:
+		shadow_mapping_enabled.button_pressed = true
+
+	if Settings.config_file.get_value("rendering", "ssao_quality") == -1:
+		ssao_disabled.button_pressed = true
+	elif Settings.config_file.get_value("rendering", "ssao_quality") == RenderingServer.ENV_SSAO_QUALITY_MEDIUM:
+		ssao_medium.button_pressed = true
+	elif Settings.config_file.get_value("rendering", "ssao_quality") == RenderingServer.ENV_SSAO_QUALITY_HIGH:
+		ssao_high.button_pressed = true
+
+	if Settings.config_file.get_value("rendering", "ssil_quality") == -1:
+		ssil_disabled.button_pressed = true
+	elif Settings.config_file.get_value("rendering", "ssil_quality") == RenderingServer.ENV_SSIL_QUALITY_MEDIUM:
+		ssil_medium.button_pressed = true
+	elif Settings.config_file.get_value("rendering", "ssil_quality") == RenderingServer.ENV_SSIL_QUALITY_HIGH:
+		ssil_high.button_pressed = true
+
+	if not Settings.config_file.get_value("rendering", "bloom"):
+		bloom_disabled.button_pressed = true
+	else:
+		bloom_enabled.button_pressed = true
+
+	if not Settings.config_file.get_value("rendering", "volumetric_fog"):
+		volumetric_fog_disabled.button_pressed = true
+	else:
+		volumetric_fog_enabled.button_pressed = true
+
+
+func _on_quit_pressed() -> void:
+	get_tree().quit()
+
+
+func _on_apply_pressed() -> void:
+	# Commit and apply first so any window/resolution change happens while the
+	# settings panel is still fully opaque, then transition back to the main menu.
+	if display_mode_windowed.button_pressed:
+		Settings.config_file.set_value("video", "display_mode", Window.MODE_WINDOWED)
+	elif display_mode_fullscreen.button_pressed:
+		Settings.config_file.set_value("video", "display_mode", Window.MODE_FULLSCREEN)
+	elif display_mode_exclusive_fullscreen.button_pressed:
+		Settings.config_file.set_value("video", "display_mode", Window.MODE_EXCLUSIVE_FULLSCREEN)
+
+	if vsync_disabled.button_pressed:
+		Settings.config_file.set_value("video", "vsync", DisplayServer.VSYNC_DISABLED)
+	elif vsync_enabled.button_pressed:
+		Settings.config_file.set_value("video", "vsync", DisplayServer.VSYNC_ENABLED)
+	elif vsync_adaptive.button_pressed:
+		Settings.config_file.set_value("video", "vsync", DisplayServer.VSYNC_ADAPTIVE)
+	elif vsync_mailbox.button_pressed:
+		Settings.config_file.set_value("video", "vsync", DisplayServer.VSYNC_MAILBOX)
+
+	if max_fps_30.button_pressed:
+		Settings.config_file.set_value("video", "max_fps", 30)
+	elif max_fps_40.button_pressed:
+		Settings.config_file.set_value("video", "max_fps", 40)
+	elif max_fps_60.button_pressed:
+		Settings.config_file.set_value("video", "max_fps", 60)
+	elif max_fps_72.button_pressed:
+		Settings.config_file.set_value("video", "max_fps", 72)
+	elif max_fps_90.button_pressed:
+		Settings.config_file.set_value("video", "max_fps", 90)
+	elif max_fps_120.button_pressed:
+		Settings.config_file.set_value("video", "max_fps", 120)
+	elif max_fps_144.button_pressed:
+		Settings.config_file.set_value("video", "max_fps", 144)
+	elif max_fps_unlimited.button_pressed:
+		Settings.config_file.set_value("video", "max_fps", 0)
+
+	if resolution_scale_ultra_performance.button_pressed:
+		Settings.config_file.set_value("video", "resolution_scale", 1.0 / 3.0)
+	elif resolution_scale_performance.button_pressed:
+		Settings.config_file.set_value("video", "resolution_scale", 1.0 / 2.0)
+	elif resolution_scale_balanced.button_pressed:
+		Settings.config_file.set_value("video", "resolution_scale", 1.0 / 1.7)
+	elif resolution_scale_quality.button_pressed:
+		Settings.config_file.set_value("video", "resolution_scale", 1.0 / 1.5)
+	elif resolution_scale_ultra_quality.button_pressed:
+		Settings.config_file.set_value("video", "resolution_scale", 1.0 / 1.3)
+	elif resolution_scale_native.button_pressed:
+		Settings.config_file.set_value("video", "resolution_scale", 1.0)
+
+	if scale_filter_nearest.button_pressed:
+		Settings.config_file.set_value("video", "scale_filter", Viewport.SCALING_3D_MODE_NEAREST)
+	elif scale_filter_bilinear.button_pressed:
+		Settings.config_file.set_value("video", "scale_filter", Viewport.SCALING_3D_MODE_BILINEAR)
+	elif scale_filter_fsr1.button_pressed:
+		Settings.config_file.set_value("video", "scale_filter", Viewport.SCALING_3D_MODE_FSR)
+	elif scale_filter_fsr2.button_pressed:
+		Settings.config_file.set_value("video", "scale_filter", Viewport.SCALING_3D_MODE_FSR2)
+	elif scale_filter_metalfx_spatial.button_pressed:
+		Settings.config_file.set_value("video", "scale_filter", Viewport.SCALING_3D_MODE_METALFX_SPATIAL)
+	elif scale_filter_metalfx_temporal.button_pressed:
+		Settings.config_file.set_value("video", "scale_filter", Viewport.SCALING_3D_MODE_METALFX_TEMPORAL)
+
+	if gi_lightmapgi.button_pressed:
+		Settings.config_file.set_value("rendering", "gi_type", Settings.GIType.LIGHTMAP_GI)
+	elif gi_voxelgi.button_pressed:
+		Settings.config_file.set_value("rendering", "gi_type", Settings.GIType.VOXEL_GI)
+	elif gi_sdfgi.button_pressed:
+		Settings.config_file.set_value("rendering", "gi_type", Settings.GIType.SDFGI)
+
+	if gi_low.button_pressed:
+		Settings.config_file.set_value("rendering", "gi_quality", Settings.GIQuality.LOW)
+	elif gi_high.button_pressed:
+		Settings.config_file.set_value("rendering", "gi_quality", Settings.GIQuality.HIGH)
+	elif gi_disabled.button_pressed:
+		Settings.config_file.set_value("rendering", "gi_quality", Settings.GIQuality.DISABLED)
+
+	Settings.config_file.set_value("rendering", "taa", taa_enabled.button_pressed)
+
+	if msaa_disabled.button_pressed:
+		Settings.config_file.set_value("rendering", "msaa", Viewport.MSAA_DISABLED)
+	elif msaa_2x.button_pressed:
+		Settings.config_file.set_value("rendering", "msaa", Viewport.MSAA_2X)
+	elif msaa_4x.button_pressed:
+		Settings.config_file.set_value("rendering", "msaa", Viewport.MSAA_4X)
+	elif msaa_8x.button_pressed:
+		Settings.config_file.set_value("rendering", "msaa", Viewport.MSAA_8X)
+
+	if screen_space_aa_disabled.button_pressed:
+		Settings.config_file.set_value("rendering", "screen_space_aa", Viewport.SCREEN_SPACE_AA_DISABLED)
+	elif screen_space_aa_fxaa.button_pressed:
+		Settings.config_file.set_value("rendering", "screen_space_aa", Viewport.SCREEN_SPACE_AA_FXAA)
+	elif screen_space_aa_smaa.button_pressed:
+		Settings.config_file.set_value("rendering", "screen_space_aa", Viewport.SCREEN_SPACE_AA_SMAA)
+
+	Settings.config_file.set_value("rendering", "shadow_mapping", shadow_mapping_enabled.button_pressed)
+
+
+	if ssao_disabled.button_pressed:
+		Settings.config_file.set_value("rendering", "ssao_quality", -1)
+	elif ssao_medium.button_pressed:
+		Settings.config_file.set_value("rendering", "ssao_quality", RenderingServer.ENV_SSAO_QUALITY_MEDIUM)
+	elif ssao_high.button_pressed:
+		Settings.config_file.set_value("rendering", "ssao_quality", RenderingServer.ENV_SSAO_QUALITY_HIGH)
+
+	if ssil_disabled.button_pressed:
+		Settings.config_file.set_value("rendering", "ssil_quality", -1)
+	elif ssil_medium.button_pressed:
+		Settings.config_file.set_value("rendering", "ssil_quality", RenderingServer.ENV_SSIL_QUALITY_MEDIUM)
+	elif ssil_high.button_pressed:
+		Settings.config_file.set_value("rendering", "ssil_quality", RenderingServer.ENV_SSIL_QUALITY_HIGH)
+
+	Settings.config_file.set_value("rendering", "bloom", bloom_enabled.button_pressed)
+	Settings.config_file.set_value("rendering", "volumetric_fog", volumetric_fog_enabled.button_pressed)
+
+	# Apply relevant settings directly.
+	Settings.apply_graphics_settings(get_window(), world_environment.environment, self)
+	if bool(Settings.config_file.get_value("rendering", "shadow_mapping")) and menu_spotlight != null:
+		menu_spotlight.shadow_enabled = true
+
+	Settings.save_settings()
+
+	_set_settings_visible(false)
+	_set_main_visible(true)
+	play_button.grab_focus()
+
+
+func _on_cancel_pressed() -> void:
+	_set_settings_visible(false)
+	_set_online_visible(false)
+	_set_main_visible(true)
+	play_button.grab_focus()
+
+
+func _on_play_online_pressed() -> void:
+	_set_online_visible(true)
+	_set_main_visible(false)
+	var host_button: Button = online.get_node_or_null(^"Host") as Button
+	if host_button != null:
+		host_button.grab_focus()
+
+
+func _on_host_pressed() -> void:
+	peer = ENetMultiplayerPeer.new()
+	peer.create_server(int(online_port.value))
+	_on_play_pressed()
+	_set_online_visible(false)
+
+
+func _on_connect_pressed() -> void:
+	peer = ENetMultiplayerPeer.new()
+	peer.create_client(online_address.text, int(online_port.value))
+	_on_play_pressed()
+	_set_online_visible(false)
