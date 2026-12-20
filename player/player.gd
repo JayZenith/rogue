@@ -48,6 +48,7 @@ const TAP_BUFFER_TIME: float = 0.2
 const CHARGE_RELEASE_BUFFER: float = 0.35
 const CHARGE_RELEASE_RING_TIME: float = 0.24
 const FxHelpers = preload("res://datacenter/fx_helpers.gd")
+const EnergyFx = preload("res://effects_shared/energy_fx.gd")
 const BulletScene: PackedScene = preload("res://player/bullet/bullet.tscn")
 const HipFireReticle = preload("res://player/hip_fire_reticle.gd")
 const LockOnReticle = preload("res://player/lock_on_reticle.gd")
@@ -106,7 +107,11 @@ var _step_timer: float = 0.0
 var _foot_dust: GPUParticles3D
 var _land_dust: GPUParticles3D
 var _land_ring: MeshInstance3D
-var _land_ring_mat: StandardMaterial3D
+var _land_ring_mat: ShaderMaterial
+var _jump_burst: GPUParticles3D
+var _jump_ring: MeshInstance3D
+var _jump_ring_mat: ShaderMaterial
+var _jump_ring_t: float = 0.0
 var _land_ring_t: float = 0.0
 var _muzzle_light: OmniLight3D
 var _muzzle_light_t: float = 0.0
@@ -189,6 +194,7 @@ func _ready() -> void:
 	var head_bone: int = skeleton.find_bone("head.001")
 	if head_bone >= 0:
 		skeleton.set_bone_pose_scale(head_bone, Vector3(0.5, 1.0, 1.0))
+	_style_robot(skeleton)
 	if not multiplayer.is_server():
 		set_process(false)
 	# Fresh player instance always starts alive and at full hull.
@@ -308,11 +314,19 @@ func _process(delta: float) -> void:
 	if _land_ring != null and _land_ring.visible:
 		_land_ring_t = maxf(0.0, _land_ring_t - delta)
 		var k: float = clampf(1.0 - _land_ring_t / LAND_RING_TIME, 0.0, 1.0)
-		_land_ring.scale = Vector3.ONE * (1.0 + k * 2.9)
-		_land_ring_mat.albedo_color = Color(0.55, 0.85, 1.0, (1.0 - k) * 0.4)
-		_land_ring_mat.emission_energy_multiplier = 2.8 * (1.0 - k)
+		_land_ring.scale = Vector3.ONE * 2.6
+		_land_ring_mat.set_shader_parameter(&"ring_pos", 0.15 + 0.8 * (1.0 - pow(1.0 - k, 2.5)))
+		_land_ring_mat.set_shader_parameter(&"fade", pow(1.0 - k, 1.5))
 		if _land_ring_t <= 0.0:
 			_land_ring.visible = false
+	if _jump_ring != null and _jump_ring.visible:
+		_jump_ring_t = maxf(0.0, _jump_ring_t - delta)
+		var jk: float = clampf(1.0 - _jump_ring_t / 0.3, 0.0, 1.0)
+		_jump_ring.scale = Vector3.ONE * 1.6
+		_jump_ring_mat.set_shader_parameter(&"ring_pos", 0.2 + 0.75 * jk)
+		_jump_ring_mat.set_shader_parameter(&"fade", 1.0 - jk)
+		if _jump_ring_t <= 0.0:
+			_jump_ring.visible = false
 	_update_charge_fx(delta)
 
 
@@ -779,6 +793,14 @@ func jump() -> void:
 	animate(Animations.JUMP_UP, 0.0)
 	_land_squash = -0.5
 	_emit_footstep(2.5, true)
+	if _jump_burst != null:
+		_jump_burst.global_position = global_position + Vector3(0.0, 0.25, 0.0)
+		_jump_burst.restart()
+		_jump_burst.emitting = true
+	if _jump_ring != null:
+		_jump_ring.global_position = global_position + Vector3(0.0, 0.06, 0.0)
+		_jump_ring.visible = true
+		_jump_ring_t = 0.3
 	sound_effect_jump.pitch_scale = randf_range(0.96, 1.05)
 	sound_effect_jump.play()
 
@@ -892,8 +914,8 @@ func _emit_landing_fx() -> void:
 		_land_ring.scale = Vector3.ONE
 		_land_ring.visible = true
 		_land_ring_t = LAND_RING_TIME
-		_land_ring_mat.albedo_color = Color(0.55, 0.85, 1.0, 0.4)
-		_land_ring_mat.emission_energy_multiplier = 2.8
+		_land_ring_mat.set_shader_parameter(&"fade", 1.0)
+		_land_ring_mat.set_shader_parameter(&"ring_pos", 0.15)
 
 
 ## Defensive one-shot SFX hook. Returns true if the name was accepted; never
@@ -1230,6 +1252,8 @@ func _update_damage_overlays(delta: float) -> void:
 	_invulnerability = maxf(0.0, _invulnerability - delta)
 	_hurt_voice_cd = maxf(0.0, _hurt_voice_cd - delta)
 	_damage_flash = maxf(0.0, _damage_flash - delta * 1.7)
+	if _robot_rim_mat != null:
+		_robot_rim_mat.set_shader_parameter(&"hit", _damage_flash)
 	if _damage_overlay != null:
 		_damage_overlay.color.a = clampf(_damage_flash * 0.15, 0.0, 0.2)
 	if _damage_vignette != null:
@@ -1373,21 +1397,10 @@ func _build_movement_fx() -> void:
 	add_child(_land_dust)
 	_soften_dust_particles(_land_dust)
 
-	_land_ring_mat = StandardMaterial3D.new()
-	_land_ring_mat.albedo_color = Color(0.55, 0.85, 1.0, 0.4)
-	_land_ring_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	_land_ring_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-	_land_ring_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-	_land_ring_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	_land_ring_mat.emission_enabled = true
-	_land_ring_mat.emission = Color(0.45, 0.8, 1.0)
-	_land_ring_mat.emission_energy_multiplier = 2.8
-	_land_ring_mat.disable_receive_shadows = true
-	var torus := TorusMesh.new()
-	torus.inner_radius = 0.55
-	torus.outer_radius = 0.68
-	torus.rings = 36
-	torus.ring_segments = 8
+	# Landing shock: procedural cyan ground ring (energy_fx shader).
+	_land_ring_mat = EnergyFx.material(&"ground_ring", {"color": Color(0.35, 0.8, 1.0), "intensity": 3.0, "ring_width": 0.09, "fill": 0.4})
+	var torus := PlaneMesh.new()
+	torus.size = Vector2(2.0, 2.0)
 	torus.material = _land_ring_mat
 	_land_ring = MeshInstance3D.new()
 	_land_ring.name = "LandingRing"
@@ -1397,6 +1410,31 @@ func _build_movement_fx() -> void:
 	add_child(_land_ring)
 	_land_ring.top_level = true
 	_land_ring.global_position = global_position
+
+	# Take-off: boot-thruster spark burst downward + quick ring.
+	_jump_burst = FxHelpers.make_sparks(26, 0.32, Color(0.35, 0.75, 1.0), 0.18, 3.0, 9.0)
+	_jump_burst.name = "JumpBurst"
+	var jpm := _jump_burst.process_material as ParticleProcessMaterial
+	jpm.direction = Vector3(0.0, -1.0, 0.0)
+	jpm.spread = 55.0
+	jpm.gravity = Vector3(0.0, -4.0, 0.0)
+	jpm.particle_flag_align_y = true
+	var jquad := _jump_burst.draw_pass_1 as QuadMesh
+	jquad.size = Vector2(0.06, 0.55)
+	(jquad.material as StandardMaterial3D).billboard_mode = BaseMaterial3D.BILLBOARD_FIXED_Y
+	(jquad.material as StandardMaterial3D).albedo_color = Color(1.6, 2.6, 4.0, 1.0)
+	add_child(_jump_burst)
+	_jump_ring_mat = EnergyFx.material(&"ground_ring", {"color": Color(0.4, 0.85, 1.0), "intensity": 2.5, "ring_width": 0.12, "fill": 0.2})
+	var jplane := PlaneMesh.new()
+	jplane.size = Vector2(2.0, 2.0)
+	jplane.material = _jump_ring_mat
+	_jump_ring = MeshInstance3D.new()
+	_jump_ring.name = "JumpRing"
+	_jump_ring.mesh = jplane
+	_jump_ring.visible = false
+	_jump_ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(_jump_ring)
+	_jump_ring.top_level = true
 
 	if shoot_from != null:
 		_muzzle_light = OmniLight3D.new()
@@ -1420,6 +1458,60 @@ func _soften_dust_particles(particles: GPUParticles3D) -> void:
 		return
 	mat.albedo_texture = SoftParticleTexture.get_texture()
 	mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+
+
+const ROBOT_RIM_SHADER: String = """
+shader_type spatial;
+render_mode blend_add, unshaded, cull_back, depth_draw_never, shadows_disabled;
+uniform vec3 rim_color : source_color = vec3(0.25, 0.75, 1.0);
+uniform float rim_energy = 0.9;
+uniform float hit = 0.0;
+void fragment() {
+	float f = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 3.0);
+	float scan = 0.75 + 0.25 * sin(TIME * 3.0);
+	vec3 c = mix(rim_color, vec3(1.0, 0.35, 0.2), hit);
+	ALBEDO = c * f * rim_energy * scan;
+}
+"""
+
+var _robot_rim_mat: ShaderMaterial
+
+
+## Hero look for the player robot: darker gunmetal armour so the cyan
+## emissive trim pops, a glowing fresnel rim pass, and a soft body light.
+func _style_robot(skeleton: Skeleton3D) -> void:
+	var rim_shader := Shader.new()
+	rim_shader.code = ROBOT_RIM_SHADER
+	_robot_rim_mat = ShaderMaterial.new()
+	_robot_rim_mat.shader = rim_shader
+	for mi in skeleton.find_children("*", "MeshInstance3D", true, false):
+		var m := mi as MeshInstance3D
+		if m.mesh == null:
+			continue
+		for i in m.mesh.get_surface_count():
+			var src: Material = m.get_active_material(i)
+			if not (src is StandardMaterial3D):
+				continue
+			var mat := (src as StandardMaterial3D).duplicate() as StandardMaterial3D
+			mat.albedo_color = Color(0.62, 0.66, 0.76)
+			# Tint only the textured trim (multiply keeps the rest dark).
+			mat.emission_operator = BaseMaterial3D.EMISSION_OP_MULTIPLY
+			mat.emission = Color(0.45, 0.95, 1.0)
+			mat.emission_energy_multiplier = 3.0
+			mat.clearcoat_enabled = true
+			mat.clearcoat = 0.6
+			mat.clearcoat_roughness = 0.15
+			mat.next_pass = _robot_rim_mat
+			m.set_surface_override_material(i, mat)
+	var glow := OmniLight3D.new()
+	glow.name = "RobotGlow"
+	glow.light_color = Color(0.35, 0.8, 1.0)
+	glow.light_energy = 0.9
+	glow.omni_range = 3.2
+	glow.omni_attenuation = 1.6
+	glow.shadow_enabled = false
+	glow.position = Vector3(0.0, 1.1, 0.0)
+	add_child(glow)
 
 
 func _build_lock_on_reticle() -> void:

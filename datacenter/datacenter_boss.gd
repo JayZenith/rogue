@@ -55,6 +55,7 @@ const BulletScene: PackedScene = preload("res://player/bullet/bullet.tscn")
 const BlastEffectScript: Script = preload("res://datacenter/boss_blast_effect.gd")
 const LaserEffectScript: Script = preload("res://datacenter/boss_laser.gd")
 const FxHelpers = preload("res://datacenter/fx_helpers.gd")
+const BossVisuals = preload("res://datacenter/boss_visuals.gd")
 const HITS_TO_KILL: int = 40
 const HEALTH_BAR_SEGMENTS: int = 10
 
@@ -260,10 +261,13 @@ var _step_audio: AudioStreamPlayer3D
 var _blocker_shape: SphereShape3D
 var _blocker_query: PhysicsShapeQueryParameters3D
 
-var _body_mat: StandardMaterial3D
-var _armor_mat: StandardMaterial3D
-var _joint_mat: StandardMaterial3D
-var _cannon_mat: StandardMaterial3D
+var _body_mat: ShaderMaterial
+var _armor_mat: ShaderMaterial
+var _joint_mat: ShaderMaterial
+var _cannon_mat: ShaderMaterial
+var _chrome_mat: ShaderMaterial
+var _vent_mat: StandardMaterial3D
+var _armor_mats: Array[ShaderMaterial] = []
 var _eye_mat: StandardMaterial3D
 var _core_mat: StandardMaterial3D
 var _bar_on_mat: StandardMaterial3D
@@ -324,10 +328,18 @@ func _build() -> void:
 	col.position = Vector3.UP * capsule.height * 0.5
 	add_child(col)
 
-	_body_mat = _make_mat(Color(0.17, 0.19, 0.24), 0.3, 0.45)
-	_armor_mat = _make_mat(Color(0.63, 0.13, 0.10), 0.3, 0.4)
-	_joint_mat = _make_mat(Color(0.065, 0.075, 0.1), 0.35, 0.4)
-	_cannon_mat = _make_mat(Color(0.25, 0.27, 0.32), 0.35, 0.38)
+	_body_mat = BossVisuals.armor_material(Color(0.13, 0.145, 0.18), 0.6, 0.38, {
+		"panel_scale": 0.75, "seam_energy": 1.6, "rim_energy": 0.45})
+	_armor_mat = BossVisuals.armor_material(Color(0.55, 0.075, 0.05), 0.35, 0.32, {
+		"panel_scale": 0.55, "edge_color": Color(0.78, 0.74, 0.7), "rim_energy": 0.3})
+	_joint_mat = BossVisuals.armor_material(Color(0.045, 0.05, 0.065), 0.75, 0.3, {
+		"panel_scale": 1.6, "edge_wear": 0.5, "grime": 0.8, "seam_energy": 0.8, "rim_energy": 0.25})
+	_cannon_mat = BossVisuals.armor_material(Color(0.22, 0.23, 0.26), 0.8, 0.28, {
+		"panel_scale": 1.2, "stripe_amount": 0.0, "rim_energy": 0.4})
+	_chrome_mat = BossVisuals.armor_material(Color(0.7, 0.72, 0.76), 1.0, 0.12, {
+		"panel_scale": 0.01, "edge_wear": 0.0, "grime": 0.2, "rim_energy": 0.2})
+	_armor_mats = [_body_mat, _armor_mat, _joint_mat, _cannon_mat, _chrome_mat]
+	_vent_mat = _make_glow_mat(Color(1.0, 0.32, 0.08), 2.5)
 	_eye_mat = _make_glow_mat(Color(1.0, 0.18, 0.08), 0.05)
 	_core_mat = _make_glow_mat(Color(1.0, 0.45, 0.1), 0.05)
 	_bar_on_mat = _make_glow_mat(Color(1.0, 0.2, 0.08), 4.0)
@@ -388,6 +400,8 @@ func _build() -> void:
 	# Antenna.
 	_add_cylinder(0.1, 0.14, 2.2, Vector3(0.9, 1.75, -0.6), _cannon_mat, _head)
 	_add_sphere(0.22, Vector3(0.9, 2.9, -0.6), _eye_mat, _head)
+
+	_build_hull_details()
 
 	# ---- Arms with cannons (shoulder -> elbow pivots) ----
 	_arm_l = _build_arm(-4.35, "ArmL")
@@ -560,9 +574,8 @@ func _make_audio(path: String, unit_size: float) -> AudioStreamPlayer3D:
 
 func _add_box(size: Vector3, pos: Vector3, mat: Material, parent: Node = null) -> MeshInstance3D:
 	var mi := MeshInstance3D.new()
-	var mesh := BoxMesh.new()
-	mesh.size = size
-	mesh.material = mat
+	var mesh: ArrayMesh = BossVisuals.bevel_box(size)
+	mesh.surface_set_material(0, mat)
 	mi.mesh = mesh
 	mi.position = pos
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
@@ -578,8 +591,8 @@ func _add_cylinder(top_r: float, bottom_r: float, height: float, pos: Vector3, m
 	mesh.top_radius = top_r
 	mesh.bottom_radius = bottom_r
 	mesh.height = height
-	mesh.radial_segments = 18
-	mesh.rings = 2
+	mesh.radial_segments = 28
+	mesh.rings = 1
 	mesh.material = mat
 	mi.mesh = mesh
 	mi.position = pos
@@ -594,14 +607,77 @@ func _add_sphere(radius: float, pos: Vector3, mat: Material, parent: Node) -> Me
 	var mesh := SphereMesh.new()
 	mesh.radius = radius
 	mesh.height = radius * 2.0
-	mesh.radial_segments = 20
-	mesh.rings = 10
+	mesh.radial_segments = 28
+	mesh.rings = 14
 	mesh.material = mat
 	mi.mesh = mesh
 	mi.position = pos
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 	parent.add_child(mi)
 	return mi
+
+
+func _add_torus(inner_r: float, outer_r: float, pos: Vector3, mat: Material, parent: Node, rot: Vector3 = Vector3.ZERO) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	var mesh := TorusMesh.new()
+	mesh.inner_radius = inner_r
+	mesh.outer_radius = outer_r
+	mesh.rings = 32
+	mesh.ring_segments = 10
+	mesh.material = mat
+	mi.mesh = mesh
+	mi.position = pos
+	mi.rotation = rot
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(mi)
+	return mi
+
+
+## Extra hull greebles that sell the scale: layered plates, vents with hot
+## glowing slats, exhausts, sensor clusters and shoulder missile pods.
+func _build_hull_details() -> void:
+	var t := _torso
+	# Segmented abdomen plates under the chest.
+	for i in 3:
+		var w := 2.9 - float(i) * 0.35
+		_add_box(Vector3(w, 0.42, 0.7), Vector3(0.0, 0.55 - float(i) * 0.5, 1.35 - float(i) * 0.08), _joint_mat, t).rotation.x = 0.12
+	# Keel ridge above the reactor and collar guard behind the head.
+	_add_box(Vector3(0.7, 1.3, 0.5), Vector3(0.0, 3.45, 1.72), _armor_mat, t).rotation.x = -0.2
+	_add_box(Vector3(3.6, 1.5, 0.6), Vector3(0.0, 4.75, -1.25), _armor_mat, t).rotation.x = -0.35
+	# Reactor housing rings.
+	_add_torus(1.0, 1.32, Vector3(0.0, 2.1, 1.98), _cannon_mat, t, Vector3(PI * 0.5, 0.0, 0.0))
+	_add_torus(0.62, 0.7, Vector3(0.0, 2.1, 2.12), _core_mat, t, Vector3(PI * 0.5, 0.0, 0.0))
+	for side in [-1.0, 1.0]:
+		# Side vents: dark frame with glowing slats.
+		_add_box(Vector3(0.4, 2.6, 2.3), Vector3(2.72 * side, 1.7, -0.1), _joint_mat, t)
+		for k in 4:
+			_add_box(Vector3(0.12, 0.16, 2.0), Vector3(2.93 * side, 0.85 + float(k) * 0.55, -0.1), _vent_mat, t)
+		# Back exhaust stacks with glowing throats.
+		_add_cylinder(0.55, 0.7, 1.6, Vector3(1.2 * side, 3.0, -2.2), _cannon_mat, t, Vector3(PI * 0.5 + 0.35, 0.0, 0.0))
+		_add_cylinder(0.42, 0.42, 0.1, Vector3(1.2 * side, 3.28, -3.0), _vent_mat, t, Vector3(PI * 0.5 + 0.35, 0.0, 0.0))
+		# Shoulder layered plates + missile pods.
+		var pad_plate := _add_box(Vector3(2.6, 0.5, 2.6), Vector3(3.85 * side, 5.45, -0.1), _joint_mat, t)
+		pad_plate.rotation.z = -0.24 * side
+		var pod := _add_box(Vector3(1.5, 1.0, 1.9), Vector3(3.7 * side, 6.1, -0.35), _cannon_mat, t)
+		pod.rotation.z = -0.12 * side
+		for r in 2:
+			for c in 2:
+				_add_cylinder(0.17, 0.17, 0.08, Vector3(3.7 * side + (float(c) - 0.5) * 0.6, 6.1 + (float(r) - 0.5) * 0.45, 0.62), _vent_mat, t, Vector3(PI * 0.5, 0.0, 0.0))
+		# Glowing accent strip along the shoulder pad edge.
+		_add_box(Vector3(2.4, 0.1, 0.1), Vector3(3.8 * side, 3.55, 1.6), _core_mat, t).rotation.z = -0.24 * side
+
+	var h := _head
+	# Visor recess behind the eyes, angular cheek guards and a crest fin.
+	_add_box(Vector3(2.3, 0.62, 0.14), Vector3(0.0, 0.27, 0.98), _joint_mat, h)
+	for side in [-1.0, 1.0]:
+		var cheek := _add_box(Vector3(0.35, 1.4, 1.5), Vector3(1.35 * side, 0.0, 0.35), _armor_mat, h)
+		cheek.rotation.y = 0.25 * side
+		# Jaw vents.
+		for k in 3:
+			_add_box(Vector3(0.12, 0.08, 0.1), Vector3(0.3 * side + 0.18 * float(k) * side, -0.42, 1.0), _vent_mat, h)
+	_add_box(Vector3(0.28, 0.75, 2.0), Vector3(0.0, 1.25, -0.15), _armor_mat, h).rotation.x = 0.18
+	_add_cylinder(0.07, 0.1, 1.3, Vector3(-0.9, 1.4, -0.6), _cannon_mat, h)
+	_add_sphere(0.14, Vector3(-0.9, 2.08, -0.6), _eye_mat, h)
 
 
 func _build_leg(x: float, node_name: String) -> Node3D:
@@ -613,6 +689,11 @@ func _build_leg(x: float, node_name: String) -> Node3D:
 	_add_box(Vector3(1.9, 3.6, 2.1), Vector3(0.0, -1.85, 0.0), _body_mat, hip)
 	_add_box(Vector3(1.5, 0.62, 2.2), Vector3(0.0, -3.72, 0.1), _armor_mat, hip)
 	_add_cylinder(0.56, 0.56, 2.1, Vector3(0.0, -3.75, 0.0), _joint_mat, hip, Vector3(0.0, 0.0, PI * 0.5))
+	# Hip actuator disc + front thigh hydraulics.
+	_add_cylinder(0.85, 0.85, 2.3, Vector3(0.0, -0.1, 0.0), _joint_mat, hip, Vector3(0.0, 0.0, PI * 0.5))
+	_add_cylinder(0.3, 0.3, 1.5, Vector3(0.0, -1.2, 1.2), _joint_mat, hip)
+	_add_cylinder(0.16, 0.16, 1.6, Vector3(0.0, -2.5, 1.2), _chrome_mat, hip)
+	_add_box(Vector3(0.12, 2.6, 0.12), Vector3(1.0 * signf(x), -1.85, 0.6), _core_mat, hip)
 
 	# Knee pivot -> shin.
 	var knee := Node3D.new()
@@ -622,6 +703,14 @@ func _build_leg(x: float, node_name: String) -> Node3D:
 	_add_box(Vector3(1.75, 3.55, 2.0), Vector3(0.0, -1.82, 0.0), _body_mat, knee)
 	_add_box(Vector3(1.2, 2.2, 0.35), Vector3(0.0, -1.8, 1.05), _armor_mat, knee)
 	_add_cylinder(0.5, 0.5, 2.0, Vector3(0.0, -3.62, 0.0), _joint_mat, knee, Vector3(0.0, 0.0, PI * 0.5))
+	# Knee cap, calf pistons and shin vents.
+	var cap := _add_box(Vector3(1.45, 1.4, 0.9), Vector3(0.0, -0.1, 1.15), _armor_mat, knee)
+	cap.rotation.x = -0.25
+	for side in [-0.55, 0.55]:
+		_add_cylinder(0.24, 0.24, 1.4, Vector3(side, -1.0, -1.15), _joint_mat, knee)
+		_add_cylinder(0.13, 0.13, 1.5, Vector3(side, -2.3, -1.15), _chrome_mat, knee)
+	for k in 3:
+		_add_box(Vector3(0.9, 0.1, 0.1), Vector3(0.0, -2.9 - float(k) * 0.22, 1.02), _vent_mat, knee)
 
 	# Ankle pivot -> foot.
 	var ankle := Node3D.new()
@@ -630,6 +719,13 @@ func _build_leg(x: float, node_name: String) -> Node3D:
 	knee.add_child(ankle)
 	_add_box(Vector3(2.15, 0.95, 3.15), Vector3(0.0, -0.42, 0.42), _joint_mat, ankle)
 	_add_box(Vector3(2.25, 0.3, 0.8), Vector3(0.0, -0.5, 1.85), _armor_mat, ankle)
+	# Clawed toes, heel spur and ankle actuator.
+	for tx in [-0.75, 0.0, 0.75]:
+		var toe := _add_box(Vector3(0.6, 0.55, 1.2), Vector3(tx, -0.62, 2.45), _joint_mat, ankle)
+		toe.rotation.x = 0.15
+		_add_box(Vector3(0.4, 0.3, 0.5), Vector3(tx, -0.75, 3.1), _cannon_mat, ankle)
+	_add_box(Vector3(1.0, 0.6, 1.0), Vector3(0.0, -0.6, -1.35), _armor_mat, ankle)
+	_add_cylinder(0.62, 0.62, 1.9, Vector3(0.0, 0.0, 0.0), _cannon_mat, ankle, Vector3(0.0, 0.0, PI * 0.5))
 
 	if x < 0.0:
 		_knee_l = knee
@@ -649,6 +745,8 @@ func _build_arm(x: float, node_name: String) -> Node3D:
 	_add_box(Vector3(1.7, 3.1, 2.0), Vector3(0.0, -1.55, 0.0), _body_mat, shoulder)
 	_add_box(Vector3(1.95, 1.1, 2.2), Vector3(0.0, -0.35, 0.0), _armor_mat, shoulder)
 	_add_cylinder(0.75, 0.75, 1.8, Vector3(0.0, -3.2, 0.0), _joint_mat, shoulder, Vector3(0.0, 0.0, PI * 0.5))
+	_add_cylinder(0.95, 0.95, 2.1, Vector3(0.0, 0.0, 0.0), _cannon_mat, shoulder, Vector3(0.0, 0.0, PI * 0.5))
+	_add_cylinder(0.2, 0.2, 2.0, Vector3(0.0, -1.6, -1.1), _chrome_mat, shoulder)
 
 	# Elbow pivot -> forearm + cannon.
 	var elbow := Node3D.new()
@@ -661,6 +759,13 @@ func _build_arm(x: float, node_name: String) -> Node3D:
 	_add_cylinder(0.68, 0.76, 3.2, Vector3(0.0, -2.7, 1.05), _cannon_mat, elbow, Vector3(PI * 0.5, 0.0, 0.0))
 	_add_cylinder(0.46, 0.52, 2.8, Vector3(0.0, -2.7, 2.85), _joint_mat, elbow, Vector3(PI * 0.5, 0.0, 0.0))
 	_add_cylinder(0.4, 0.4, 0.22, Vector3(0.0, -2.7, 4.22), _eye_mat, elbow, Vector3(PI * 0.5, 0.0, 0.0))
+	# Cooling fins, muzzle brake, glowing heat strips and shoulder actuator.
+	for k in 4:
+		_add_cylinder(0.92, 0.92, 0.14, Vector3(0.0, -2.7, 0.2 + float(k) * 0.42), _joint_mat, elbow, Vector3(PI * 0.5, 0.0, 0.0))
+	_add_cylinder(0.62, 0.55, 0.5, Vector3(0.0, -2.7, 4.0), _cannon_mat, elbow, Vector3(PI * 0.5, 0.0, 0.0))
+	_add_torus(0.45, 0.58, Vector3(0.0, -2.7, 4.28), _vent_mat, elbow, Vector3(PI * 0.5, 0.0, 0.0))
+	for side in [-1.0, 1.0]:
+		_add_box(Vector3(0.1, 1.9, 0.12), Vector3(0.97 * side, -1.45, 0.9), _vent_mat, elbow)
 	var tip := Marker3D.new()
 	tip.name = "CannonTip"
 	tip.position = Vector3(0.0, -2.7, 4.45)
@@ -1448,6 +1553,13 @@ func _update_glow() -> void:
 	_eye_mat.emission_energy_multiplier = eye_energy
 	_core_mat.emission_energy_multiplier = core_energy
 	_eye_light.light_energy = light_energy
+	var hf: float = clampf(_hit_flash, 0.0, 1.0) * 0.6
+	var seam_k: float = lerpf(em_k, 1.0 + charge * 2.5, w)
+	for m in _armor_mats:
+		m.set_shader_parameter(&"hit_flash", hf)
+	_body_mat.set_shader_parameter(&"seam_energy", 1.0 * seam_k)
+	_joint_mat.set_shader_parameter(&"seam_energy", 0.45 * seam_k)
+	_vent_mat.emission_energy_multiplier = lerpf(0.6 + 2.0 * em_k, 2.5 + pulse + 6.0 * charge, w)
 	_muzzle_light.light_energy = _muzzle_t * 14.0
 	if _hit_light != null:
 		_hit_light.light_energy = clampf(_hit_flash, 0.0, 1.0) * 11.0
@@ -1793,10 +1905,16 @@ func _die() -> void:
 	glow_tween.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	glow_tween.tween_property(_eye_mat, ^"emission_energy_multiplier", 0.05, 0.7)
 	glow_tween.tween_property(_core_mat, ^"emission_energy_multiplier", 0.05, 0.7)
+	glow_tween.tween_property(_vent_mat, ^"emission_energy_multiplier", 0.0, 1.2)
+	glow_tween.tween_method(func(v: float) -> void:
+		_body_mat.set_shader_parameter(&"seam_energy", v)
+		_joint_mat.set_shader_parameter(&"seam_energy", v * 0.5), 1.6, 0.0, 1.4)
 	glow_tween.tween_property(_eye_light, ^"light_energy", 0.0, 0.6)
 	glow_tween.tween_property(_muzzle_light, ^"light_energy", 0.0, 0.25)
 	if _hit_light != null:
 		glow_tween.tween_property(_hit_light, ^"light_energy", 0.0, 0.25)
+
+	_chain_death_explosions()
 
 	# Topple forward, then sink into the floor and clean up.
 	var tween := create_tween()
@@ -1808,6 +1926,39 @@ func _die() -> void:
 	tween.chain().tween_property(self, ^"position:y", position.y - RISE_DEPTH, 5.0)
 	tween.chain().tween_callback(queue_free)
 	set_physics_process(false)
+
+
+## Staggered fireballs bursting across the chassis as it collapses, ending in
+## one big reactor blast.
+func _chain_death_explosions() -> void:
+	var host: Node = _get_effect_parent()
+	if host == null:
+		return
+	var points: Array[Node3D] = [_torso, _head, _arm_l, _arm_r, _leg_l, _leg_r, _elbow_l, _elbow_r, _knee_l, _knee_r]
+	var tw := create_tween()
+	for i in 9:
+		tw.tween_interval(randf_range(0.12, 0.28))
+		var n: Node3D = points[i % points.size()]
+		tw.tween_callback(func() -> void:
+			if not is_instance_valid(n) or not is_instance_valid(host):
+				return
+			var fx: Node3D = BlastEffectScript.new()
+			fx.set("radius", randf_range(5.0, 8.0))
+			fx.set("duration", 0.8)
+			fx.set("ground_y", global_position.y + 0.2)
+			fx.set("scorch", false)
+			host.add_child(fx)
+			fx.global_position = n.global_position + Vector3(randf_range(-1.5, 1.5), randf_range(-1.0, 1.0), randf_range(-1.5, 1.5)))
+	tw.tween_interval(0.25)
+	tw.tween_callback(func() -> void:
+		if not is_instance_valid(host):
+			return
+		var fx: Node3D = BlastEffectScript.new()
+		fx.set("radius", 18.0)
+		fx.set("duration", 1.5)
+		fx.set("ground_y", global_position.y + 0.2)
+		host.add_child(fx)
+		fx.global_position = _torso.global_position)
 
 
 # ---------------------------------------------------------------------------

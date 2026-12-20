@@ -96,9 +96,19 @@ void fragment() {
 	float rough = 0.24 + 0.26 * n + 0.14 * patch;
 	rough -= inlay * 0.25;
 	rough = mix(rough, 0.86, line);
+	// Bevelled tile edges: tilt the normal toward each tile's centre near
+	// its border so light catches the edges, plus slow wet-sheen streaks.
+	vec2 e = vec2(smoothstep(0.09, 0.0, f.x) - smoothstep(0.91, 1.0, f.x),
+			smoothstep(0.09, 0.0, f.y) - smoothstep(0.91, 1.0, f.y));
+	vec3 nrm_w = normalize(vec3(-e.x * 0.35, 1.0, -e.y * 0.35));
+	NORMAL = normalize((VIEW_MATRIX * vec4(nrm_w, 0.0)).xyz);
+	float wet = smoothstep(0.55, 0.85, hash21(floor(world_pos.xz * 0.09) + vec2(3.0, 11.0)));
+	wet *= 0.6 + 0.4 * sin(world_pos.x * 0.7 + world_pos.z * 0.35);
+	rough = mix(rough, 0.06, clamp(wet, 0.0, 1.0) * (1.0 - line));
+	col *= 1.0 - wet * 0.25;
 	ALBEDO = col;
 	METALLIC = mix(0.42, 0.08, line);
-	ROUGHNESS = clamp(rough, 0.12, 0.95);
+	ROUGHNESS = clamp(rough, 0.05, 0.95);
 }
 """
 
@@ -290,6 +300,7 @@ func _ready() -> void:
 	_flush_static_batches()
 	_build_signs()
 	_build_lights()
+	_build_atmosphere()
 	_spawn_core()
 	_spawn_boss()
 	_build_objective_hud()
@@ -315,8 +326,13 @@ func _create_environment() -> Environment:
 	env.ambient_light_color = Color(0.52, 0.66, 0.9)
 	env.ambient_light_energy = 1.55
 	env.tonemap_mode = Environment.TONE_MAPPER_ACES
-	env.tonemap_exposure = 1.12
-	env.tonemap_white = 6.0
+	env.tonemap_exposure = 1.08
+	env.tonemap_white = 7.0
+	# Gentle grade: a touch more contrast and saturation for the neon palette.
+	env.adjustment_enabled = true
+	env.adjustment_contrast = 1.14
+	env.adjustment_saturation = 1.08
+	env.adjustment_brightness = 1.0
 	# Glow: slightly tighter threshold so LEDs / core / muzzle flashes bloom cleanly.
 	env.glow_enabled = true
 	env.glow_intensity = 0.68
@@ -1184,6 +1200,100 @@ func _build_lights() -> void:
 	for z in [-28.0, 2.0, 32.0]:
 		_add_omni(Vector3(-15.5, 6.0, z), Color(0.25, 0.75, 1.0), 3.4, 26.0, 1.2)
 		_add_omni(Vector3(15.5, 6.0, z + 14.0), Color(1.0, 0.6, 0.25), 3.0, 26.0, 1.2)
+
+
+## Floating dust/data motes drifting through the whole hall plus soft
+## volumetric light shafts under the central ceiling strips.
+func _build_atmosphere() -> void:
+	var motes := GPUParticles3D.new()
+	motes.name = "AirMotes"
+	motes.amount = 1400
+	motes.lifetime = 14.0
+	motes.preprocess = 14.0
+	motes.local_coords = false
+	motes.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	motes.visibility_aabb = AABB(Vector3(-HALL_HALF_WIDTH, -2.0, -HALL_HALF_LENGTH), Vector3(HALL_HALF_WIDTH * 2.0, 26.0, HALL_HALF_LENGTH * 2.0))
+	var pm := ParticleProcessMaterial.new()
+	pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
+	pm.emission_box_extents = Vector3(HALL_HALF_WIDTH - 1.0, 11.0, HALL_HALF_LENGTH - 1.0)
+	pm.direction = Vector3(0.3, 0.2, -0.1)
+	pm.spread = 180.0
+	pm.initial_velocity_min = 0.05
+	pm.initial_velocity_max = 0.35
+	pm.gravity = Vector3(0.0, 0.015, 0.0)
+	pm.turbulence_enabled = true
+	pm.turbulence_noise_strength = 0.6
+	pm.turbulence_noise_scale = 6.0
+	pm.turbulence_influence_min = 0.02
+	pm.turbulence_influence_max = 0.06
+	pm.scale_min = 0.4
+	pm.scale_max = 1.0
+	var grad := Gradient.new()
+	grad.offsets = PackedFloat32Array([0.0, 0.2, 0.8, 1.0])
+	grad.colors = PackedColorArray([Color(1, 1, 1, 0), Color(1, 1, 1, 1), Color(1, 1, 1, 1), Color(1, 1, 1, 0)])
+	var ramp := GradientTexture1D.new()
+	ramp.gradient = grad
+	pm.color_ramp = ramp
+	motes.process_material = pm
+	var quad := QuadMesh.new()
+	quad.size = Vector2(0.05, 0.05)
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	mat.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	mat.vertex_color_use_as_albedo = true
+	mat.albedo_color = Color(0.55, 0.8, 1.2, 0.55)
+	mat.distance_fade_mode = BaseMaterial3D.DISTANCE_FADE_PIXEL_ALPHA
+	mat.distance_fade_min_distance = 0.5
+	mat.distance_fade_max_distance = 3.0
+	var g2 := Gradient.new()
+	g2.colors = PackedColorArray([Color(1, 1, 1, 1), Color(1, 1, 1, 0)])
+	var soft := GradientTexture2D.new()
+	soft.gradient = g2
+	soft.fill = GradientTexture2D.FILL_RADIAL
+	soft.fill_from = Vector2(0.5, 0.5)
+	soft.fill_to = Vector2(0.5, 0.0)
+	soft.width = 32
+	soft.height = 32
+	mat.albedo_texture = soft
+	quad.material = mat
+	motes.draw_pass_1 = quad
+	motes.position = Vector3(0.0, 11.5, 0.0)
+	add_child(motes)
+
+	# Fake light shafts: soft additive gradient prisms under ceiling strips.
+	var shaft_shader := Shader.new()
+	shaft_shader.code = """
+shader_type spatial;
+render_mode blend_add, unshaded, cull_disabled, depth_draw_never, shadows_disabled;
+uniform vec3 color : source_color = vec3(0.45, 0.7, 1.0);
+uniform float intensity = 0.03;
+void fragment() {
+	float ndv = abs(dot(NORMAL, VIEW));
+	float v = pow(UV.y, 1.6); // fade toward the floor
+	float edge = pow(ndv, 2.5);
+	ALBEDO = color * intensity * (1.0 - v) * edge;
+}
+"""
+	var shaft_mat := ShaderMaterial.new()
+	shaft_mat.shader = shaft_shader
+	var shaft_mesh := CylinderMesh.new()
+	shaft_mesh.top_radius = 0.6
+	shaft_mesh.bottom_radius = 3.2
+	shaft_mesh.height = 22.0
+	shaft_mesh.radial_segments = 20
+	shaft_mesh.rings = 1
+	shaft_mesh.cap_top = false
+	shaft_mesh.cap_bottom = false
+	shaft_mesh.material = shaft_mat
+	var xforms: Array = []
+	for x in [0.0]:
+		for i in 10:
+			var z: float = -58.0 + float(i) * 13.0
+			var b := Basis.IDENTITY.scaled(Vector3(1.0, 1.0, 3.2))
+			xforms.append(Transform3D(b, Vector3(x, CEILING_HEIGHT - 0.5 - 11.0, z)))
+	_add_multimesh(shaft_mesh, xforms, false, AABB(), "LightShafts")
 
 
 func _spawn_core() -> void:

@@ -30,6 +30,10 @@ var _explode_sfx_played: bool = false
 @onready var omni_light: OmniLight3D = $OmniLight3D
 
 
+const EnergyFx = preload("res://effects_shared/energy_fx.gd")
+static var _boss_head_mesh: SphereMesh
+
+
 func _ready() -> void:
 	# Hidden BulletCache instance in player.tscn is not a live projectile.
 	if name == &"BulletCache" and get_parent() is Player:
@@ -76,6 +80,20 @@ func _build_tracer() -> void:
 	else:
 		_tracer_root.add_child(_make_tracer_mesh(0.034, Color(1.0, 0.72, 0.32), 7.5, 0.9))
 		_tracer_root.add_child(_make_tracer_mesh(0.10, Color(1.0, 0.22, 0.08), 4.0, 0.34))
+		# Boiling plasma head on boss shots.
+		if _boss_head_mesh == null:
+			var sm := SphereMesh.new()
+			sm.radius = 0.16
+			sm.height = 0.32
+			sm.radial_segments = 16
+			sm.rings = 8
+			sm.material = EnergyFx.material(&"fireball", {"intensity": 5.0, "turbulence": 14.0,
+				"mid": Color(1.0, 0.38, 0.08), "cool": Color(0.8, 0.06, 0.02)})
+			_boss_head_mesh = sm
+		var head := MeshInstance3D.new()
+		head.mesh = _boss_head_mesh
+		head.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_tracer_root.add_child(head)
 
 
 func _apply_charge_visuals() -> void:
@@ -112,7 +130,9 @@ static func _build_tracer_resource(radius: float, color: Color, energy: float, a
 	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
 	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-	mat.albedo_color = Color(color.r, color.g, color.b, alpha)
+	# Unshaded ignores emission: push HDR albedo so tracers actually bloom.
+	var hdr: float = maxf(1.0, energy * 0.4)
+	mat.albedo_color = Color(color.r * hdr, color.g * hdr, color.b * hdr, alpha)
 	mat.emission_enabled = true
 	mat.emission = color
 	mat.emission_energy_multiplier = energy
