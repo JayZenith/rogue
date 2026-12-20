@@ -6,12 +6,19 @@ const TRACER_LENGTH: float = 2.4
 const PLAYER_BOSS_DAMAGE_RANGE: float = 18.0
 const PLAYER_CORE_DAMAGE_RANGE: float = 13.0
 
+const MAX_CHARGE_TIER: int = 5
+
 var time_alive: float = 5.0
 var hit: bool = false
 var bullet_speed: float = BULLET_VELOCITY
 var distance_travelled: float = 0.0
 var shooter: Node = null
 var player_owned: bool = true
+# Charged-shot power scaling (defaults keep every existing bullet a 1-hit weak
+# shot, including boss-owned projectiles). Set before add_child by the shooter.
+var charge_hits: int = 1
+var charge_ratio: float = 0.0
+var heavy: bool = false
 
 static var _tracer_meshes: Dictionary[float, CylinderMesh] = {}
 
@@ -36,9 +43,20 @@ func _ready() -> void:
 		# an angle actually dodges them, even though the visual mesh is scaled up.
 		if collision_shape != null:
 			collision_shape.scale = Vector3(0.42, 0.42, 0.42)
+	else:
+		_apply_charge_visuals()
 	if not multiplayer.is_server():
 		set_physics_process(false)
 		collision_shape.disabled = true
+
+
+## Charged-shot visual tier in 0..1 (0 = normal weak shot, 1 = full 5-hit shot).
+## Derived from the discrete hit tier so cached tracer resources stay bounded.
+func _charge_tier_t() -> float:
+	if not player_owned or charge_hits <= 1:
+		return 0.0
+	var tier: int = clampi(charge_hits, 1, MAX_CHARGE_TIER)
+	return float(tier - 1) / float(MAX_CHARGE_TIER - 1)
 
 
 func _build_tracer() -> void:
@@ -49,15 +67,35 @@ func _build_tracer() -> void:
 	add_child(_tracer_root)
 	# Hot cyan core + softer additive glow trail behind the projectile (+Z is behind).
 	if player_owned:
-		_tracer_root.add_child(_make_tracer_mesh(0.032, Color(0.72, 0.93, 1.0), 7.0, 0.85))
-		_tracer_root.add_child(_make_tracer_mesh(0.095, Color(0.16, 0.55, 1.0), 3.5, 0.30))
+		var t: float = _charge_tier_t()
+		var core_col: Color = Color(0.72, 0.93, 1.0).lerp(Color(1.0, 0.98, 0.9), t)
+		var glow_col: Color = Color(0.16, 0.55, 1.0).lerp(Color(1.0, 0.56, 0.16), t)
+		# Charged shots: thicker, longer, brighter (blue -> amber-gold/white).
+		_tracer_root.add_child(_make_tracer_mesh(0.032 * (1.0 + 1.1 * t), core_col, 7.0 + 5.0 * t, 0.85 + 0.1 * t))
+		_tracer_root.add_child(_make_tracer_mesh(0.095 * (1.0 + 0.9 * t), glow_col, 3.5 + 3.5 * t, 0.30 + 0.14 * t))
 	else:
 		_tracer_root.add_child(_make_tracer_mesh(0.034, Color(1.0, 0.72, 0.32), 7.5, 0.9))
 		_tracer_root.add_child(_make_tracer_mesh(0.10, Color(1.0, 0.22, 0.08), 4.0, 0.34))
 
 
+func _apply_charge_visuals() -> void:
+	var t: float = _charge_tier_t()
+	if t <= 0.0:
+		return
+	if omni_light != null:
+		omni_light.light_color = Color(0.42, 0.76, 1.0).lerp(Color(1.0, 0.72, 0.36), t)
+		omni_light.light_energy = 1.5 + 3.5 * t
+		omni_light.omni_range = 1.5 + 2.8 * t
+		omni_light.light_volumetric_fog_energy = 15.0 + 18.0 * t
+	# Compensate the mesh's 0.1 import scale so the bolt core visibly grows.
+	var core_mesh: Node = get_node_or_null(^"MeshInstance3D")
+	if core_mesh is Node3D:
+		(core_mesh as Node3D).scale = Vector3.ONE * 0.1 * (1.0 + 0.9 * t)
+
+
 func _make_tracer_mesh(radius: float, color: Color, energy: float, alpha: float) -> MeshInstance3D:
-	# The four barrel/trail profiles each have a distinct radius.
+	# Each projectile style / charge tier has a distinct radius, so the shared
+	# static cache stays bounded (weak, boss, and 4 charged tiers).
 	if not _tracer_meshes.has(radius):
 		_tracer_meshes[radius] = _build_tracer_resource(radius, color, energy, alpha)
 	var mi := MeshInstance3D.new()
@@ -125,16 +163,79 @@ func _physics_process(delta: float) -> void:
 			_spawn_impact_sparks(point, normal, collider)
 		else:
 			if collider and collider.has_method(&"hit"):
-				collider.hit.rpc()
+				_apply_impact_hits(collider)
 			var lethal: bool = _is_lethal_hit(collider)
 			if player_owned:
 				var resolved_shooter: Node = _resolve_shooter()
 				if resolved_shooter != null and resolved_shooter.has_method(&"on_bullet_hit"):
 					resolved_shooter.call(&"on_bullet_hit", collider, point, lethal)
+				_play_heavy_impact_sfx()
 			_spawn_impact_sparks(point, normal, collider)
 		collision_shape.disabled = true
 		explode.rpc()
 		hit = true
+
+
+## Applies this bullet's damage: 1 hit for weak/tap shots, or `charge_hits`
+## sequential `hit.rpc()` hits for charged shots, stopping as soon as the
+## target is destroyed/activated/dead so multi-hit loops never over-hit.
+func _apply_impact_hits(collider: Object) -> void:
+	var total: int = 1
+	if player_owned and charge_hits > 1:
+		total = clampi(charge_hits, 1, 8)
+	for i in total:
+		if i > 0 and _is_target_depleted(collider):
+			break
+		if collider == null or not is_instance_valid(collider) or not collider.has_method(&"hit"):
+			break
+		var target: Variant = collider
+		target.hit.rpc()
+
+
+## True once the collider can no longer take hits (core activated, boss/robot
+## dead, destructible destroyed, hits exhausted).
+func _is_target_depleted(collider: Object) -> bool:
+	if collider == null or not is_instance_valid(collider):
+		return true
+	if collider is Node and not (collider as Node).is_inside_tree():
+		return true
+	if collider.has_method(&"is_destroyed"):
+		var destroyed: Variant = collider.call(&"is_destroyed")
+		if destroyed is bool and destroyed:
+			return true
+	if collider.has_method(&"is_alive"):
+		var alive: Variant = collider.call(&"is_alive")
+		if alive is bool and not alive:
+			return true
+	if collider.has_method(&"get_damage_ratio"):
+		var ratio: Variant = collider.call(&"get_damage_ratio")
+		if (ratio is int or ratio is float) and float(ratio) >= 1.0:
+			return true
+	if collider.has_method(&"get_health"):
+		var hp: Variant = collider.call(&"get_health")
+		if (hp is int or hp is float) and float(hp) <= 0.0:
+			return true
+	var activated_val: Variant = collider.get("is_activated")
+	if activated_val is bool and activated_val:
+		return true
+	var health_val: Variant = collider.get("health")
+	if (health_val is int or health_val is float) and float(health_val) <= 0.0:
+		return true
+	var dead_val: Variant = collider.get("dead")
+	if dead_val is bool and dead_val:
+		return true
+	var hits_taken: Variant = collider.get("hits_taken")
+	var hits_required: Variant = collider.get("hits_required")
+	if (hits_taken is int or hits_taken is float) and (hits_required is int or hits_required is float):
+		if float(hits_taken) >= float(hits_required):
+			return true
+	return false
+
+
+func _play_heavy_impact_sfx() -> void:
+	if not player_owned or charge_hits < 4:
+		return
+	_play_sfx(&"big_explosion", -11.0 + 1.5 * clampf(charge_ratio, 0.0, 1.0), randf_range(0.92, 1.02))
 
 
 func _resolve_shooter() -> Node:
@@ -191,29 +292,52 @@ func _spawn_impact_sparks(point: Vector3, normal: Vector3, collider: Object) -> 
 	host.add_child(fx)
 	fx.global_position = point + normal * 0.05
 	var col: Color = Color(1.0, 0.55, 0.2)
-	if collider != null and (collider.has_method(&"is_activated") or collider.has_method(&"get_damage_ratio")):
+	var core_flavored: bool = false
+	if collider != null:
+		var act_val: Variant = collider.get("is_activated")
+		core_flavored = collider.has_method(&"get_damage_ratio") or (act_val is bool and bool(act_val)) or (String(collider.get_class()) == "StaticBody3D" and String(collider.name).to_lower().contains("core"))
+	if core_flavored:
 		col = Color(0.4, 0.85, 1.0)
-	fx.setup(col)
+	fx.setup(col, _charge_tier_t(), normal)
 
 
 func _play_sfx(sfx_name: StringName, volume_db: float = 0.0, pitch: float = 1.0) -> void:
 	if not is_inside_tree():
 		return
 	var ga: Node = get_tree().root.get_node_or_null(^"GameAudio")
-	if ga != null and ga.has_method(&"play_sfx"):
-		ga.call(&"play_sfx", sfx_name, volume_db, pitch)
+	if ga == null or not ga.has_method(&"play_sfx"):
+		return
+	# Defensive: never ask GameAudio for a name its SFX table doesn't expose
+	# (avoids unknown-sound warnings while audio hooks are reworked).
+	var scr: Script = ga.get_script() as Script
+	if scr != null:
+		var consts: Dictionary = scr.get_script_constant_map()
+		if consts.has("SFX_FILES"):
+			var files: Variant = consts["SFX_FILES"]
+			if files is Dictionary and not (files as Dictionary).has(sfx_name):
+				return
+	ga.call(&"play_sfx", sfx_name, volume_db, pitch)
 
 
 @rpc("call_local")
 func explode() -> void:
 	if _tracer_root != null:
 		_tracer_root.visible = false
+	var t: float = _charge_tier_t()
+	if t > 0.0:
+		# Charged shots burst bigger: scale the pooled blast visuals up.
+		var blast: Node = get_node_or_null(^"Blast")
+		if blast is Node3D:
+			(blast as Node3D).scale = Vector3.ONE * (1.0 + 0.9 * t)
+		var body: Node = get_node_or_null(^"BulletBody")
+		if body is Node3D:
+			(body as Node3D).scale = Vector3.ONE * (1.0 + 0.6 * t)
 	animation_player.play(&"explode")
 	if collision_shape != null:
 		collision_shape.disabled = true
 	if player_owned and not _explode_sfx_played:
 		_explode_sfx_played = true
-		_play_sfx(&"explosion", -9.0, randf_range(0.94, 1.08))
+		_play_sfx(&"explosion", -9.0 + 2.5 * t, randf_range(0.94, 1.08) - 0.2 * t)
 
 
 func destroy() -> void:
@@ -225,14 +349,23 @@ func destroy() -> void:
 class ImpactSparks extends Node3D:
 	var _t: float = 0.0
 	var _life: float = 0.28
+	var _power: float = 0.0
 	var _light: OmniLight3D
+	var _light_energy: float = 3.2
 	var _sparks: GPUParticles3D
+	var _ring: MeshInstance3D
+	var _ring_mat: StandardMaterial3D
+	var _ring_axis: Vector3 = Vector3.UP
 
-	func setup(color: Color) -> void:
+	func setup(color: Color, power: float = 0.0, normal: Vector3 = Vector3.UP) -> void:
 		var FxHelpers = preload("res://datacenter/fx_helpers.gd")
 		var SoftTex = preload("res://player/particle_soft_texture.gd")
-		_sparks = FxHelpers.make_sparks(16, 0.32, color, 0.12, 4.0, 13.0)
+		_power = clampf(power, 0.0, 1.0)
+		var spark_amount: int = 16 + int(round(28.0 * _power))
+		var spark_life: float = 0.32 + 0.16 * _power
+		_sparks = FxHelpers.make_sparks(spark_amount, spark_life, color, 0.12 + 0.32 * _power, 4.0 + 4.0 * _power, 13.0 + 13.0 * _power)
 		_sparks.name = "Sparks"
+		_sparks.scale = Vector3.ONE * (1.0 + 0.7 * _power)
 		var quad := _sparks.draw_pass_1 as QuadMesh
 		if quad != null:
 			var spark_mat := quad.material as StandardMaterial3D
@@ -242,17 +375,54 @@ class ImpactSparks extends Node3D:
 		add_child(_sparks)
 		_sparks.restart()
 		_sparks.emitting = true
+		_life = 0.28 + 0.16 * _power
 		_light = OmniLight3D.new()
-		_light.light_color = color
-		_light.light_energy = 3.2
-		_light.omni_range = 5.0
+		_light.light_color = color.lerp(Color(1.0, 0.94, 0.82), _power * 0.55)
+		_light_energy = 3.2 + 5.5 * _power
+		_light.light_energy = _light_energy
+		_light.omni_range = 5.0 + 3.0 * _power
 		_light.omni_attenuation = 1.5
 		_light.shadow_enabled = false
 		add_child(_light)
+		# Charged impacts add an expanding additive shock ring aligned to the surface.
+		if _power > 0.05:
+			_ring_axis = normal.normalized() if normal.length_squared() > 0.0001 else Vector3.UP
+			_ring_mat = StandardMaterial3D.new()
+			_ring_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+			_ring_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+			_ring_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+			_ring_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+			_ring_mat.albedo_color = Color(color.r, color.g, color.b, 0.7)
+			_ring_mat.emission_enabled = true
+			_ring_mat.emission = color
+			_ring_mat.emission_energy_multiplier = 4.0
+			_ring_mat.disable_receive_shadows = true
+			var torus := TorusMesh.new()
+			torus.inner_radius = 0.74
+			torus.outer_radius = 0.92
+			torus.rings = 28
+			torus.ring_segments = 6
+			torus.material = _ring_mat
+			_ring = MeshInstance3D.new()
+			_ring.name = "ShockRing"
+			_ring.mesh = torus
+			_ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			add_child(_ring)
+			if _ring_axis.dot(Vector3.UP) < -0.999:
+				_ring.basis = Basis(Vector3.RIGHT, PI)
+			else:
+				_ring.basis = Basis(Quaternion(Vector3.UP, _ring_axis))
+			_ring.scale = Vector3.ONE * 0.22
 
 	func _process(delta: float) -> void:
 		_t += delta
+		var k: float = clampf(_t / maxf(_life, 0.01), 0.0, 1.0)
 		if _light != null:
-			_light.light_energy = maxf(0.0, 3.2 * (1.0 - _t / _life))
+			_light.light_energy = maxf(0.0, _light_energy * (1.0 - k))
+		if _ring != null and _ring_mat != null:
+			var rs: float = 0.22 + (0.85 + 0.75 * _power) * k
+			_ring.scale = Vector3.ONE * rs
+			_ring_mat.albedo_color = Color(_ring_mat.emission.r, _ring_mat.emission.g, _ring_mat.emission.b, (1.0 - k) * 0.7)
+			_ring_mat.emission_energy_multiplier = (3.5 + 2.5 * _power) * (1.0 - k)
 		if _t >= _life:
 			queue_free()

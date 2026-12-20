@@ -38,12 +38,29 @@ const MANTLE_FORWARD_PAST: float = 0.38
 const MANTLE_DURATION: float = 0.20
 # Hip-fire cone half-angle (radians): wider than aimed fire, still tight enough to hit what you point at.
 const HIP_FIRE_SPREAD: float = 0.022
+# Tap-vs-charge shooting: hold past TAP_WINDOW to start charging; the charge
+# fills over CHARGE_TIME to CHARGE_MAX_HITS (a quick tap fires a 1-hit shot).
+const TAP_WINDOW: float = 0.12
+const CHARGE_TIME: float = 1.0
+const CHARGE_MIN_HITS: int = 2
+const CHARGE_MAX_HITS: int = 5
+const TAP_BUFFER_TIME: float = 0.2
+const CHARGE_RELEASE_BUFFER: float = 0.35
+const CHARGE_RELEASE_RING_TIME: float = 0.24
 const FxHelpers = preload("res://datacenter/fx_helpers.gd")
 const BulletScene: PackedScene = preload("res://player/bullet/bullet.tscn")
 const HipFireReticle = preload("res://player/hip_fire_reticle.gd")
 const LockOnReticle = preload("res://player/lock_on_reticle.gd")
+const ChargeHud = preload("res://player/charge_hud.gd")
 const RightArmModifier = preload("res://player/right_arm_modifier.gd")
 const SoftParticleTexture = preload("res://player/particle_soft_texture.gd")
+
+enum ChargeState {
+	IDLE,
+	PRESSED,
+	CHARGING,
+	FULL,
+}
 
 # Lightweight damage model (server-authoritative simulation, local HUD).
 const MAX_HEALTH: float = 100.0
@@ -106,6 +123,26 @@ var _hip_aim_weight: float = 0.0
 var _hurt_voice_cd: float = 0.0
 var _low_health_spoken: bool = false
 var _hip_fire_buffer_t: float = 0.0
+
+# Hold-to-charge shooting state (server-authoritative; HUD/FX read these).
+var charge_state: ChargeState = ChargeState.IDLE
+var charge_ratio: float = 0.0
+var charge_latched: bool = false
+var _charge_hold_t: float = 0.0
+var _pending_tap_t: float = 0.0
+var _pending_charge_t: float = 0.0
+var _pending_charge_ratio: float = 0.0
+var _charge_hud: Control
+var _charge_orb: MeshInstance3D
+var _charge_orb_mat: StandardMaterial3D
+var _charge_ring: MeshInstance3D
+var _charge_ring_mat: StandardMaterial3D
+var _charge_release_ring: MeshInstance3D
+var _charge_release_mat: StandardMaterial3D
+var _charge_release_t: float = 0.0
+var _charge_release_power: float = 0.0
+var _charge_particles: GPUParticles3D
+var _charge_light: OmniLight3D
 
 # Ledge/mantle assist state while airborne.
 var _mantle_support: StaticBody3D
@@ -179,6 +216,16 @@ func _ready() -> void:
 	_hurt_voice_cd = 0.0
 	_low_health_spoken = false
 	_hip_fire_buffer_t = 0.0
+	# Fresh player always starts uncharged and unlocked.
+	charge_state = ChargeState.IDLE
+	charge_ratio = 0.0
+	charge_latched = false
+	_charge_hold_t = 0.0
+	_pending_tap_t = 0.0
+	_pending_charge_t = 0.0
+	_pending_charge_ratio = 0.0
+	_charge_release_t = 0.0
+	_charge_release_power = 0.0
 	_setup_right_arm_modifier(skeleton)
 	_mantle_active = false
 	_mantle_t = 0.0
@@ -193,7 +240,9 @@ func _ready() -> void:
 	_build_combat_hud()
 	_build_hip_reticle()
 	_build_lock_on_reticle()
+	_build_charge_hud()
 	_build_movement_fx()
+	_build_charge_fx()
 	_update_health_hud()
 
 
@@ -264,6 +313,7 @@ func _process(delta: float) -> void:
 		_land_ring_mat.emission_energy_multiplier = 2.8 * (1.0 - k)
 		if _land_ring_t <= 0.0:
 			_land_ring.visible = false
+	_update_charge_fx(delta)
 
 
 func animate(anim: int, _delta: float) -> void:
@@ -306,9 +356,15 @@ func apply_input(delta: float) -> void:
 		_body_lean = Vector2.ZERO
 		_lean_prev_local_vel = Vector3.ZERO
 		_lean_yaw_ready = false
+		if charge_state != ChargeState.IDLE or charge_ratio > 0.0 or _pending_tap_t > 0.0 or _pending_charge_t > 0.0:
+			_cancel_charge(false)
 		if player_model != null:
 			player_model.global_transform.basis = orientation.basis
 		return
+	# Server-authoritative tap-vs-charge shooting runs every tick (walk/strafe/
+	# jump/idle, aiming or hip fire, mantling included so charge timing stays
+	# consistent).
+	_try_shoot(delta)
 	if _mantle_active:
 		_update_mantle(delta)
 		return
@@ -391,9 +447,6 @@ func apply_input(delta: float) -> void:
 
 		root_motion = Transform3D(animation_tree.get_root_motion_rotation(), animation_tree.get_root_motion_position())
 
-	# Aimed and hip fire both run here so shooting works while walking/idle/jumping too.
-	_try_shoot()
-
 	# Apply root motion to orientation.
 	orientation *= root_motion
 
@@ -453,6 +506,8 @@ func apply_input(delta: float) -> void:
 
 	# If we're below -40, respawn (teleport to the initial position).
 	if transform.origin.y < -40.0:
+		# Falling out of the map resets any charge (latches if still held).
+		_cancel_charge(false)
 		transform.origin = initial_position
 		velocity = Vector3.ZERO
 		_knockback_velocity = Vector3.ZERO
@@ -500,17 +555,134 @@ func _apply_model_visual_basis(delta: float) -> void:
 	player_model.global_transform.basis = visual_basis
 
 
-## Server-authoritative firing; works aimed or hip-firing (walk/idle/air).
-func _try_shoot() -> void:
-	var want_fire: bool = player_input.shooting or (_hip_fire_buffer_t > 0.0 and not player_input.aiming)
-	if not want_fire or fire_cooldown.time_left > 0.0:
+## Server-authoritative tap-vs-charge firing; works aimed or hip-firing
+## (walk/strafe/idle/jump). A quick TAP (released within TAP_WINDOW) fires the
+## normal weak 1-hit shot on release. HOLDING past TAP_WINDOW starts charging;
+## releasing fires a powerful shot scaled by the built-up charge (CHARGE_MIN_HITS
+## up to CHARGE_MAX_HITS at full). Holding at full keeps the shot ready until
+## release. Taking real damage cancels the charge and latches the button.
+func _try_shoot(delta: float = 1.0 / 60.0) -> void:
+	if player_input == null:
 		return
-	var hip_fire: bool = not player_input.aiming
+	var held: bool = player_input.shooting
+	# Latch: after damage cancels a held charge, require a release + fresh press.
+	if charge_latched and not held:
+		charge_latched = false
+	match charge_state:
+		ChargeState.IDLE:
+			if held and not charge_latched and not _dead and not _menu_return_requested:
+				charge_state = ChargeState.PRESSED
+				_charge_hold_t = 0.0
+				charge_ratio = 0.0
+				# A fresh press supersedes any buffered follow-up shot.
+				_pending_tap_t = 0.0
+				_pending_charge_t = 0.0
+				_pending_charge_ratio = 0.0
+		ChargeState.PRESSED:
+			if not held:
+				# Quick tap: weak shot fires on release (buffered until the
+				# normal cooldown / hip-arm raise allow it).
+				charge_state = ChargeState.IDLE
+				_charge_hold_t = 0.0
+				charge_ratio = 0.0
+				_queue_tap_shot()
+			else:
+				_charge_hold_t += delta
+				if _charge_hold_t >= TAP_WINDOW:
+					charge_state = ChargeState.CHARGING
+					charge_ratio = 0.0
+					_begin_charge_feedback()
+		ChargeState.CHARGING:
+			if not held:
+				_release_charged_shot()
+			else:
+				charge_ratio = minf(1.0, charge_ratio + delta / maxf(CHARGE_TIME, 0.01))
+				if charge_ratio >= 1.0:
+					charge_ratio = 1.0
+					charge_state = ChargeState.FULL
+					_on_charge_reached_full()
+		ChargeState.FULL:
+			if not held:
+				_release_charged_shot()
+	# Resolve buffered releases as soon as cooldown / arm readiness allow.
+	if _pending_tap_t > 0.0:
+		_pending_tap_t = maxf(0.0, _pending_tap_t - delta)
+		if charge_state == ChargeState.IDLE and not charge_latched and fire_cooldown.time_left <= 0.0 and _can_fire_now():
+			_pending_tap_t = 0.0
+			_fire_shot(false, 0.0)
+	if _pending_charge_t > 0.0:
+		_pending_charge_t = maxf(0.0, _pending_charge_t - delta)
+		if charge_state == ChargeState.IDLE and not charge_latched and fire_cooldown.time_left <= 0.0 and _can_fire_now():
+			var queued_ratio: float = clampf(_pending_charge_ratio, 0.0, 1.0)
+			_pending_charge_t = 0.0
+			_pending_charge_ratio = 0.0
+			_fire_shot(true, queued_ratio)
+
+
+## Public charge-state helpers (HUD / tests / debugging).
+func is_charging() -> bool:
+	return charge_state == ChargeState.CHARGING or charge_state == ChargeState.FULL
+
+
+func is_charge_full() -> bool:
+	return charge_state == ChargeState.FULL
+
+
+## Hit count for a charged release at `ratio` in 0..1 (tap = 1 hit, charged
+## releases are clamped to CHARGE_MIN_HITS..CHARGE_MAX_HITS).
+func get_charged_hits(ratio: float) -> int:
+	var r: float = clampf(ratio, 0.0, 1.0)
+	var span: float = float(CHARGE_MAX_HITS - CHARGE_MIN_HITS)
+	return clampi(CHARGE_MIN_HITS + int(round(r * span)), CHARGE_MIN_HITS, CHARGE_MAX_HITS)
+
+
+func _can_fire_now() -> bool:
+	if _dead or _menu_return_requested:
+		return false
+	if player_input.aiming:
+		return true
 	# Never let a hip-fire round leave from a lowered arm: wait the brief
 	# (~0.05 s) moment for the shooting arm to raise into its gun pose, and
 	# while airborne for the skeletal arm modifier to blend in as well.
-	if hip_fire and not _is_hip_arm_ready():
+	return _is_hip_arm_ready()
+
+
+func _queue_tap_shot() -> void:
+	# Keep the shooting arm raised/lingering while the buffered tap resolves.
+	_gun_linger_t = maxf(_gun_linger_t, GUN_LINGER_TIME)
+	_hip_fire_buffer_t = maxf(_hip_fire_buffer_t, 0.16)
+	_pending_tap_t = TAP_BUFFER_TIME
+
+
+func _begin_charge_feedback() -> void:
+	# Prefer the newer &"charge" hook if GameAudio exposes it, else laser_charge.
+	if not _play_sfx(&"charge", -10.0, 1.0):
+		_play_sfx(&"laser_charge", -9.0, 1.0)
+
+
+func _on_charge_reached_full() -> void:
+	# Subtle ready tick when the meter tops out (holding keeps it stabilized).
+	_play_sfx(&"hitmarker", -11.0, 0.72)
+
+
+func _release_charged_shot() -> void:
+	var ratio: float = clampf(charge_ratio, 0.0, 1.0)
+	charge_state = ChargeState.IDLE
+	_charge_hold_t = 0.0
+	charge_ratio = 0.0
+	_pending_tap_t = 0.0
+	# Buffer the release briefly so a still-running normal fire cooldown or the
+	# hip-arm raise never swallows a charged shot; it fires the moment it's ready.
+	_pending_charge_ratio = ratio
+	_pending_charge_t = CHARGE_RELEASE_BUFFER
+
+
+## Fires one player bullet. `charged` scales it via charge_hits/charge_ratio/
+## heavy; a tap (charged = false) is the existing 1-hit weak shot.
+func _fire_shot(charged: bool, ratio: float) -> void:
+	if fire_cooldown.time_left > 0.0 or not _can_fire_now():
 		return
+	var hip_fire: bool = not player_input.aiming
 	var shoot_origin: Vector3 = shoot_from.global_transform.origin
 	var shoot_dir: Vector3 = player_input.shoot_target - shoot_origin
 	if shoot_dir.length_squared() < 0.0001:
@@ -522,17 +694,46 @@ func _try_shoot() -> void:
 	# Lock-on shots converge on the locked point (no hip-fire cone offset).
 	var locked_precision: bool = player_input.has_method(&"is_locked_on") and bool(player_input.call(&"is_locked_on"))
 	if hip_fire and not locked_precision:
-		shoot_dir = _apply_hip_fire_spread(shoot_dir)
+		# Charged shots tighten the hip cone toward the reticle.
+		shoot_dir = _apply_hip_fire_spread(shoot_dir, 1.0 - 0.8 * clampf(ratio, 0.0, 1.0) if charged else 1.0)
+	var hits: int = get_charged_hits(ratio) if charged else 1
+	var rel_ratio: float = clampf(ratio, 0.0, 1.0) if charged else 0.0
 	var bullet: CharacterBody3D = BulletScene.instantiate()
 	bullet.set("shooter", self)
 	bullet.set("player_owned", true)
+	if charged:
+		bullet.set("charge_hits", hits)
+		bullet.set("charge_ratio", rel_ratio)
+		bullet.set("heavy", hits >= 4)
 	get_parent().add_child(bullet, true)
 	bullet.global_transform.origin = shoot_origin
 	# If we don't rotate the bullets there is no useful way to control the particles ..
 	bullet.look_at(shoot_origin + shoot_dir)
 	bullet.add_collision_exception_with(self)
 	_hip_fire_buffer_t = 0.0
-	shoot.rpc(hip_fire)
+	shoot.rpc(hip_fire, rel_ratio, charged, hits)
+
+
+## Immediately wipes any in-progress press/charge/held charged shot/buffered
+## release without firing. Called on real damage (latches the button until it
+## is released so it can't auto-recharge), death, fall respawn and menu return.
+func _cancel_charge(feedback: bool = false) -> void:
+	var held: bool = player_input != null and bool(player_input.get("shooting"))
+	var was_charging: bool = charge_state == ChargeState.CHARGING or charge_state == ChargeState.FULL
+	var shown_ratio: float = charge_ratio if was_charging else 0.0
+	charge_latched = held
+	charge_state = ChargeState.IDLE
+	charge_ratio = 0.0
+	_charge_hold_t = 0.0
+	_pending_tap_t = 0.0
+	_pending_charge_t = 0.0
+	_pending_charge_ratio = 0.0
+	_stop_charge_fx()
+	if feedback and was_charging and not _dead:
+		if _charge_hud != null and _charge_hud.has_method(&"on_charge_canceled"):
+			_charge_hud.call(&"on_charge_canceled", shown_ratio)
+		if not _play_sfx(&"laser_hit", -10.0, 1.35):
+			_play_sfx(&"hit", -9.0, 1.3)
 
 
 func _is_hip_arm_ready() -> bool:
@@ -559,8 +760,9 @@ func get_hip_aim_target() -> Vector3:
 	return global_position + Vector3(0.0, 1.2, -100.0)
 
 
-func _apply_hip_fire_spread(dir: Vector3) -> Vector3:
-	if HIP_FIRE_SPREAD <= 0.0:
+func _apply_hip_fire_spread(dir: Vector3, spread_scale: float = 1.0) -> Vector3:
+	var cone: float = HIP_FIRE_SPREAD * clampf(spread_scale, 0.0, 1.0)
+	if cone <= 0.0:
 		return dir
 	var up_axis := Vector3.UP
 	if absf(dir.dot(up_axis)) > 0.98:
@@ -568,7 +770,7 @@ func _apply_hip_fire_spread(dir: Vector3) -> Vector3:
 	var right := dir.cross(up_axis).normalized()
 	var up := right.cross(dir).normalized()
 	var angle: float = randf() * TAU
-	var radius: float = sqrt(randf()) * tan(HIP_FIRE_SPREAD)
+	var radius: float = sqrt(randf()) * tan(cone)
 	return (dir + right * (cos(angle) * radius) + up * (sin(angle) * radius)).normalized()
 
 
@@ -593,25 +795,52 @@ func land() -> void:
 
 
 @rpc("call_local")
-func shoot(hip_fire: bool = false) -> void:
+func shoot(hip_fire: bool = false, charge_ratio: float = 0.0, charged: bool = false, charge_hits: int = 1) -> void:
 	_gun_linger_t = GUN_LINGER_TIME
-	var shoot_particle = $PlayerModel/Robot_Skeleton/Skeleton3D/GunBone/ShootFrom/ShootParticle
+	var ratio: float = clampf(charge_ratio, 0.0, 1.0) if charged else 0.0
+	var heavy: bool = charged and charge_hits >= 4
+	_stop_charge_fx()
+	var shoot_particle: CPUParticles3D = $PlayerModel/Robot_Skeleton/Skeleton3D/GunBone/ShootFrom/ShootParticle
 	shoot_particle.restart()
 	shoot_particle.emitting = true
-	var muzzle_particle = $PlayerModel/Robot_Skeleton/Skeleton3D/GunBone/ShootFrom/MuzzleFlash
+	var muzzle_particle: CPUParticles3D = $PlayerModel/Robot_Skeleton/Skeleton3D/GunBone/ShootFrom/MuzzleFlash
+	# Charged shots flare wider/longer; taps restore the original 0.75 scale.
+	var flash_scale: float = 0.75 * (1.0 + 1.6 * ratio)
+	muzzle_particle.scale_amount_min = flash_scale
+	muzzle_particle.scale_amount_max = flash_scale
 	muzzle_particle.restart()
 	muzzle_particle.emitting = true
 	fire_cooldown.start()
-	_muzzle_light_t = 1.0
+	_muzzle_light_t = 1.0 + 1.3 * ratio
+	if _muzzle_light != null:
+		_muzzle_light.light_color = Color(0.42, 0.76, 1.0).lerp(Color(1.0, 0.82, 0.5), ratio)
+		_muzzle_light.omni_range = 9.0 + 4.0 * ratio
 	if player_input.has_method(&"add_fov_kick"):
-		player_input.add_fov_kick(-2.9 if hip_fire else -2.2)
+		if hip_fire:
+			player_input.add_fov_kick(-2.9 - 1.6 * ratio)
+		else:
+			player_input.add_fov_kick(-2.2 - 1.5 * ratio)
 	if sound_effect_shoot != null:
-		sound_effect_shoot.pitch_scale = randf_range(0.96, 1.05)
+		if charged:
+			sound_effect_shoot.pitch_scale = lerpf(0.86, 0.62, ratio)
+			sound_effect_shoot.volume_db = 2.0 * ratio
+		else:
+			sound_effect_shoot.pitch_scale = randf_range(0.96, 1.05)
+			sound_effect_shoot.volume_db = 0.0
 		sound_effect_shoot.play()
-	_play_sfx(&"player_shoot", -4.0, randf_range(0.97, 1.04))
-	add_camera_shake_trauma(0.5 if hip_fire else 0.35)
+	if charged:
+		_play_sfx(&"player_shoot", -3.5 + 2.0 * ratio, lerpf(0.9, 0.66, ratio))
+		if heavy:
+			_play_sfx(&"laser_fire", -12.0 + 5.0 * ratio, lerpf(0.95, 0.8, ratio))
+		add_camera_shake_trauma(0.5 + 0.5 * ratio if hip_fire else 0.38 + 0.45 * ratio)
+	else:
+		_play_sfx(&"player_shoot", -4.0, randf_range(0.97, 1.04))
+		add_camera_shake_trauma(0.5 if hip_fire else 0.35)
 	if _hip_reticle != null and _hip_reticle.has_method(&"pulse"):
-		_hip_reticle.call(&"pulse", 1.0 if hip_fire else 0.5)
+		var pulse_amt: float = (1.0 if hip_fire else 0.5) + (0.45 * ratio if charged else 0.0)
+		_hip_reticle.call(&"pulse", pulse_amt)
+	if charged:
+		_trigger_charge_release_flash(ratio, heavy)
 
 
 ## Called by player-owned bullets after they impact a collider.
@@ -667,12 +896,24 @@ func _emit_landing_fx() -> void:
 		_land_ring_mat.emission_energy_multiplier = 2.8
 
 
-func _play_sfx(sfx_name: StringName, volume_db: float = 0.0, pitch: float = 1.0) -> void:
+## Defensive one-shot SFX hook. Returns true if the name was accepted; never
+## asks GameAudio for a sound its SFX_FILES table doesn't list (so concurrent
+## audio changes can't spam unknown-sound warnings).
+func _play_sfx(sfx_name: StringName, volume_db: float = 0.0, pitch: float = 1.0) -> bool:
 	if not is_inside_tree():
-		return
+		return false
 	var ga: Node = get_tree().root.get_node_or_null(^"GameAudio")
-	if ga != null and ga.has_method(&"play_sfx"):
-		ga.call(&"play_sfx", sfx_name, volume_db, pitch)
+	if ga == null or not ga.has_method(&"play_sfx"):
+		return false
+	var scr: Script = ga.get_script() as Script
+	if scr != null:
+		var consts: Dictionary = scr.get_script_constant_map()
+		if consts.has("SFX_FILES"):
+			var files: Variant = consts["SFX_FILES"]
+			if files is Dictionary and not (files as Dictionary).has(sfx_name):
+				return false
+	ga.call(&"play_sfx", sfx_name, volume_db, pitch)
+	return true
 
 
 ## Defensive player-robot voice hook (GameAudio may be updated concurrently).
@@ -740,6 +981,10 @@ func apply_laser_damage(amount: float = 24.0, origin: Vector3 = Vector3.ZERO) ->
 func _apply_damage(amount: float, flash: float, trauma: float, knockback: Vector3 = Vector3.ZERO, vertical_kick: float = 0.0) -> void:
 	if amount <= 0.0 or _invulnerability > 0.0 or health <= 0.0:
 		return
+	# Any real damage interrupts a charge / held charged shot immediately: no
+	# shot fires, the meter drops, and the button must be released + pressed
+	# again before a new charge can begin.
+	_cancel_charge(true)
 	health = maxf(0.0, health - amount)
 	_damage_flash = clampf(maxf(_damage_flash, flash), 0.0, 1.0)
 	if knockback.length_squared() > 0.0001:
@@ -766,6 +1011,7 @@ func _handle_death() -> void:
 	if _dead:
 		return
 	_dead = true
+	_cancel_charge(false)
 	_death_timer = DEATH_MENU_DELAY
 	deaths += 1
 	_low_health_spoken = false
@@ -1013,6 +1259,7 @@ func _update_damage_overlays(delta: float) -> void:
 func _return_to_main_menu() -> void:
 	if not is_inside_tree():
 		return
+	_cancel_charge(false)
 	set_physics_process(false)
 	set_process_unhandled_input(false)
 	var handler: Node = _find_main_menu_handler()
@@ -1179,6 +1426,250 @@ func _build_lock_on_reticle() -> void:
 	_lock_reticle = LockOnReticle.new()
 	_lock_reticle.name = "LockOnReticle"
 	_hud_layer.add_child(_lock_reticle)
+
+
+func _build_charge_hud() -> void:
+	_charge_hud = ChargeHud.new()
+	_charge_hud.name = "ChargeHUD"
+	_hud_layer.add_child(_charge_hud)
+
+
+## Persistent charge VFX anchored to the right-arm muzzle (ShootFrom), so it
+## follows the procedural IK/aim in hip fire, F-aim, lock-on and mid-jump.
+## Built once and reused via visibility/scale/energy updates (no node churn).
+func _build_charge_fx() -> void:
+	if shoot_from == null:
+		return
+	# Plasma orb that grows/swells at the muzzle while charging.
+	_charge_orb_mat = StandardMaterial3D.new()
+	_charge_orb_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_charge_orb_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	_charge_orb_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	_charge_orb_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	_charge_orb_mat.albedo_color = Color(0.45, 0.85, 1.0, 0.8)
+	_charge_orb_mat.emission_enabled = true
+	_charge_orb_mat.emission = Color(0.45, 0.85, 1.0)
+	_charge_orb_mat.emission_energy_multiplier = 4.5
+	_charge_orb_mat.disable_receive_shadows = true
+	_charge_orb_mat.disable_ambient_light = true
+	var orb_mesh := SphereMesh.new()
+	orb_mesh.radius = 0.5
+	orb_mesh.height = 1.0
+	orb_mesh.radial_segments = 16
+	orb_mesh.rings = 8
+	orb_mesh.material = _charge_orb_mat
+	_charge_orb = MeshInstance3D.new()
+	_charge_orb.name = "ChargeOrb"
+	_charge_orb.mesh = orb_mesh
+	_charge_orb.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_charge_orb.visible = false
+	shoot_from.add_child(_charge_orb)
+
+	# Shrinking containment ring hugging the orb while it builds.
+	_charge_ring_mat = StandardMaterial3D.new()
+	_charge_ring_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_charge_ring_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	_charge_ring_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	_charge_ring_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	_charge_ring_mat.albedo_color = Color(0.45, 0.85, 1.0, 0.7)
+	_charge_ring_mat.emission_enabled = true
+	_charge_ring_mat.emission = Color(0.45, 0.85, 1.0)
+	_charge_ring_mat.emission_energy_multiplier = 3.5
+	_charge_ring_mat.disable_receive_shadows = true
+	var charge_ring_mesh := TorusMesh.new()
+	charge_ring_mesh.inner_radius = 0.8
+	charge_ring_mesh.outer_radius = 1.0
+	charge_ring_mesh.rings = 28
+	charge_ring_mesh.ring_segments = 6
+	charge_ring_mesh.material = _charge_ring_mat
+	_charge_ring = MeshInstance3D.new()
+	_charge_ring.name = "ChargeRing"
+	_charge_ring.mesh = charge_ring_mesh
+	_charge_ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_charge_ring.visible = false
+	shoot_from.add_child(_charge_ring)
+
+	# One-shot expanding shock ring on charged release (reused every shot).
+	_charge_release_mat = StandardMaterial3D.new()
+	_charge_release_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_charge_release_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	_charge_release_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	_charge_release_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	_charge_release_mat.albedo_color = Color(1.0, 0.9, 0.65, 0.7)
+	_charge_release_mat.emission_enabled = true
+	_charge_release_mat.emission = Color(1.0, 0.82, 0.5)
+	_charge_release_mat.emission_energy_multiplier = 4.0
+	_charge_release_mat.disable_receive_shadows = true
+	var release_mesh := TorusMesh.new()
+	release_mesh.inner_radius = 0.78
+	release_mesh.outer_radius = 1.0
+	release_mesh.rings = 32
+	release_mesh.ring_segments = 6
+	release_mesh.material = _charge_release_mat
+	_charge_release_ring = MeshInstance3D.new()
+	_charge_release_ring.name = "ChargeReleaseRing"
+	_charge_release_ring.mesh = release_mesh
+	_charge_release_ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_charge_release_ring.visible = false
+	shoot_from.add_child(_charge_release_ring)
+
+	# Converging energy motes pulled into the muzzle while charging.
+	_charge_particles = _make_charge_particles()
+	_charge_particles.name = "ChargeConvergeParticles"
+	shoot_from.add_child(_charge_particles)
+
+	# Local muzzle glow while charging (energy driven from _update_charge_fx).
+	_charge_light = OmniLight3D.new()
+	_charge_light.name = "ChargeMuzzleLight"
+	_charge_light.light_color = Color(0.45, 0.82, 1.0)
+	_charge_light.light_energy = 0.0
+	_charge_light.omni_range = 5.0
+	_charge_light.omni_attenuation = 1.4
+	_charge_light.shadow_enabled = false
+	shoot_from.add_child(_charge_light)
+
+
+func _make_charge_particles() -> GPUParticles3D:
+	var p := GPUParticles3D.new()
+	p.amount = 22
+	p.lifetime = 0.4
+	p.one_shot = false
+	p.emitting = false
+	p.local_coords = true
+	p.randomness = 0.5
+	p.fixed_fps = 0
+	p.preprocess = 0.4
+	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var pm := ParticleProcessMaterial.new()
+	pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_SPHERE
+	pm.emission_sphere_radius = 0.85
+	pm.direction = Vector3(0.0, 0.0, -1.0)
+	pm.spread = 180.0
+	pm.initial_velocity_min = 0.1
+	pm.initial_velocity_max = 0.5
+	pm.radial_accel_min = -6.0
+	pm.radial_accel_max = -6.0
+	pm.gravity = Vector3.ZERO
+	pm.scale_min = 0.35
+	pm.scale_max = 0.9
+	pm.color = Color(0.55, 0.88, 1.0, 0.9)
+	var grad := Gradient.new()
+	grad.offsets = PackedFloat32Array([0.0, 0.25, 0.8, 1.0])
+	grad.colors = PackedColorArray([
+		Color(0.4, 0.75, 1.0, 0.0),
+		Color(0.55, 0.9, 1.0, 0.85),
+		Color(1.0, 0.95, 0.85, 0.9),
+		Color(1.0, 0.95, 0.85, 0.0),
+	])
+	var ramp := GradientTexture1D.new()
+	ramp.gradient = grad
+	pm.color_ramp = ramp
+	p.process_material = pm
+	var quad := QuadMesh.new()
+	quad.size = Vector2(0.12, 0.12)
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	mat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+	mat.billboard_keep_scale = true
+	mat.vertex_color_use_as_albedo = true
+	mat.albedo_color = Color(0.7, 0.92, 1.0, 0.8)
+	mat.albedo_texture = SoftParticleTexture.get_texture()
+	mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	mat.disable_receive_shadows = true
+	quad.material = mat
+	p.draw_pass_1 = quad
+	return p
+
+
+func _charge_color_for(p: float) -> Color:
+	var cyan := Color(0.35, 0.9, 1.0)
+	var amber := Color(1.0, 0.7, 0.2)
+	var white := Color(1.0, 0.96, 0.86)
+	if p < 0.62:
+		return cyan.lerp(amber, clampf(p / 0.62, 0.0, 1.0))
+	return amber.lerp(white, clampf((p - 0.62) / 0.38, 0.0, 1.0))
+
+
+func _stop_charge_fx() -> void:
+	if _charge_orb != null and _charge_orb.visible:
+		_charge_orb.visible = false
+	if _charge_ring != null and _charge_ring.visible:
+		_charge_ring.visible = false
+	if _charge_light != null and _charge_light.light_energy > 0.0:
+		_charge_light.light_energy = 0.0
+	if _charge_particles != null and _charge_particles.emitting:
+		_charge_particles.emitting = false
+
+
+func _trigger_charge_release_flash(ratio: float, _heavy: bool) -> void:
+	_charge_release_power = clampf(ratio, 0.0, 1.0)
+	_charge_release_t = CHARGE_RELEASE_RING_TIME
+	if _charge_release_ring != null:
+		_charge_release_ring.scale = Vector3.ONE * 0.16
+		_charge_release_ring.visible = true
+
+
+func _update_charge_fx(delta: float) -> void:
+	# Charged-release shock ring decays independently of the charge state.
+	if _charge_release_t > 0.0:
+		_charge_release_t = maxf(0.0, _charge_release_t - delta)
+		var rk: float = 1.0 - clampf(_charge_release_t / CHARGE_RELEASE_RING_TIME, 0.0, 1.0)
+		if _charge_release_ring != null:
+			var rs: float = 0.16 + (0.36 + 0.5 * _charge_release_power) * rk
+			_charge_release_ring.scale = Vector3(rs, rs, rs)
+			_charge_release_ring.visible = true
+		if _charge_release_mat != null:
+			_charge_release_mat.albedo_color = Color(1.0, 0.9, 0.65, (1.0 - rk) * 0.7)
+			_charge_release_mat.emission_energy_multiplier = (3.5 + 3.0 * _charge_release_power) * (1.0 - rk)
+		if _charge_release_t <= 0.0 and _charge_release_ring != null:
+			_charge_release_ring.visible = false
+	var active: bool = (charge_state == ChargeState.CHARGING or charge_state == ChargeState.FULL) and not _dead and not _menu_return_requested
+	if not active:
+		if _charge_orb != null and _charge_orb.visible:
+			_charge_orb.visible = false
+		if _charge_ring != null and _charge_ring.visible:
+			_charge_ring.visible = false
+		if _charge_light != null and _charge_light.light_energy > 0.0:
+			_charge_light.light_energy = 0.0
+		if _charge_particles != null and _charge_particles.emitting:
+			_charge_particles.emitting = false
+		return
+	var p: float = clampf(charge_ratio, 0.0, 1.0)
+	var full: bool = charge_state == ChargeState.FULL
+	var now_ms: int = Time.get_ticks_msec()
+	var pulse: float = 0.5 + 0.5 * sin(now_ms * 0.011) if full else 0.0
+	var col: Color = _charge_color_for(p)
+	if _charge_orb != null:
+		if not _charge_orb.visible:
+			_charge_orb.visible = true
+		var os: float = 0.07 + 0.30 * p + 0.045 * pulse
+		_charge_orb.scale = Vector3(os, os, os)
+	if _charge_orb_mat != null:
+		_charge_orb_mat.albedo_color = Color(col.r, col.g, col.b, 0.72 + 0.22 * pulse)
+		_charge_orb_mat.emission = col
+		_charge_orb_mat.emission_energy_multiplier = 4.0 + 4.0 * p + 3.0 * pulse
+	if _charge_ring != null:
+		if not _charge_ring.visible:
+			_charge_ring.visible = true
+		var crs: float = lerpf(0.42, 0.16, p) + 0.02 * pulse
+		_charge_ring.scale = Vector3(crs, crs, crs)
+		_charge_ring.rotation = Vector3(0.35 * p, float(now_ms) * 0.0045 * (1.0 + p), 0.0)
+	if _charge_ring_mat != null:
+		_charge_ring_mat.albedo_color = Color(col.r, col.g, col.b, 0.55 + 0.25 * pulse)
+		_charge_ring_mat.emission = col
+		_charge_ring_mat.emission_energy_multiplier = 3.0 + 3.0 * p + 2.0 * pulse
+	if _charge_light != null:
+		_charge_light.light_color = col
+		_charge_light.light_energy = (1.0 + 3.2 * p) * (0.9 + 0.1 * pulse)
+		_charge_light.omni_range = 4.5 + 4.0 * p
+	if _charge_particles != null:
+		if not _charge_particles.emitting:
+			_charge_particles.restart()
+			_charge_particles.emitting = true
+		_charge_particles.amount_ratio = clampf(0.35 + 0.65 * p + 0.1 * pulse, 0.0, 1.0)
+		_charge_particles.speed_scale = 0.8 + 1.5 * p + 0.3 * pulse
 
 
 func _try_start_mantle(camera_x: Vector3, camera_z: Vector3) -> void:
