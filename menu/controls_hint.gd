@@ -17,15 +17,23 @@ const OUTLINE_SIZE: int = 3
 
 ## [keycap, description, accent]
 const ITEMS: Array = [
+	# Keyboard + mouse/touchpad.
 	["WASD", "MOVE", false],
-	["SPACE", "JUMP", false],
+	["SPACE", "JUMP · HOLD = HIGH JUMP", false],
 	["F", "HOLD TO AIM", false],
-	["E", "SHOOT · HIP + AIMED", false],
-	["Q", "LOCK-ON TOGGLE", true],
+	["E", "SHOOT · TAP / HOLD = CHARGE", false],
+	["Q / LMB", "LOCK-ON TOGGLE", true],
 	["ARROWS / SCROLLPAD", "LOOK / AIM", false],
 	["SCROLLPAD + F", "ADJUST AIM", false],
 	["ESC", "QUIT", false],
 	["ALT+ENTER", "FULLSCREEN", false],
+	# Controller (gamepad).
+	["L / R STICK", "MOVE / LOOK / AIM", false],
+	["PAD B / A / Y", "JUMP · HOLD = HIGH JUMP", false],
+	["PAD RT / RB", "SHOOT · TAP / HOLD = CHARGE", false],
+	["PAD LT / LB", "HOLD TO AIM", false],
+	["PAD R3", "LOCK-ON TOGGLE", true],
+	["PAD A / B", "CONFIRM / BACK", false],
 ]
 
 const KEY_COLOR := Color(0.86, 0.95, 1.0, 0.96)

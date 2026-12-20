@@ -23,6 +23,17 @@ const RISE_GRAVITY_MULT: float = 1.75
 const FALL_GRAVITY_MULT: float = 2.0
 const JUMP_BUFFER_TIME: float = 0.12
 const COYOTE_TIME: float = 0.11
+# Hold-to-charge high jump: releasing jump before JUMP_TAP_WINDOW fires the
+# normal tap jump; holding past it charges over JUMP_CHARGE_TIME to a launch
+# that scales smoothly from 1.0x to JUMP_CHARGE_MAX_MULT x JUMP_SPEED.
+const JUMP_TAP_WINDOW: float = 0.10
+const JUMP_CHARGE_TIME: float = 0.85
+const JUMP_CHARGE_MAX_MULT: float = 1.55
+const JUMP_CHARGE_DIP: float = 0.075
+# Directional charged jump: held movement input turns the high jump into a
+# rocket-assisted flight in that direction (full charge launch speed + thrust).
+const JUMP_CHARGE_FLIGHT_SPEED: float = 15.0
+const STUCK_RECOVERY_TIME: float = 1.1
 const AIR_CONTROL_SPEED: float = 7.2
 const AIR_CONTROL_RESPONSE: float = 7.0
 const STEP_INTERVAL: float = 0.25
@@ -53,10 +64,19 @@ const BulletScene: PackedScene = preload("res://player/bullet/bullet.tscn")
 const HipFireReticle = preload("res://player/hip_fire_reticle.gd")
 const LockOnReticle = preload("res://player/lock_on_reticle.gd")
 const ChargeHud = preload("res://player/charge_hud.gd")
+const BossHealthHud = preload("res://player/boss_health_hud.gd")
+const JumpChargeHud = preload("res://player/jump_charge_hud.gd")
 const RightArmModifier = preload("res://player/right_arm_modifier.gd")
 const SoftParticleTexture = preload("res://player/particle_soft_texture.gd")
 
 enum ChargeState {
+	IDLE,
+	PRESSED,
+	CHARGING,
+	FULL,
+}
+
+enum JumpChargeState {
 	IDLE,
 	PRESSED,
 	CHARGING,
@@ -137,7 +157,37 @@ var _charge_hold_t: float = 0.0
 var _pending_tap_t: float = 0.0
 var _pending_charge_t: float = 0.0
 var _pending_charge_ratio: float = 0.0
+# Hold-to-charge high jump state (server-authoritative; HUD/FX read these).
+var jump_charge_state: JumpChargeState = JumpChargeState.IDLE
+var jump_charge_ratio: float = 0.0
+var jump_charge_latched: bool = false
+var _jump_hold_t: float = 0.0
+var _jump_charge_dir: Vector3 = Vector3.ZERO
+var _jump_flight_t: float = 0.0
+var _jump_flight_speed: float = 0.0
+var _jump_flame_particles: GPUParticles3D
+var _jump_trail_particles: GPUParticles3D
+var _jump_flame_light: OmniLight3D
+var _jump_brace: float = 0.0
+var _air_jump_power: float = 0.0
+var _stuck_anchor: Vector3 = Vector3.ZERO
+var _stuck_t: float = 0.0
+var _stuck_has_anchor: bool = false
+var _stuck_overlap_cd: float = 0.0
+var _stuck_overlap_t: float = 0.0
+var _jump_ring_dur: float = 0.3
+var _jump_ring_power: float = 0.0
+var _jump_ring_start: float = 0.2
+var _land_ring_scale: float = 2.6
+var _jump_base_db: float = 0.0
+var _land_base_db: float = 0.0
+var _jump_charge_hud: Control
+var _jump_charge_ring: MeshInstance3D
+var _jump_charge_ring_mat: ShaderMaterial
+var _jump_charge_particles: GPUParticles3D
+var _jump_charge_light: OmniLight3D
 var _charge_hud: Control
+var _boss_health_hud: Control
 var _charge_orb: MeshInstance3D
 var _charge_orb_mat: StandardMaterial3D
 var _charge_ring: MeshInstance3D
@@ -162,6 +212,8 @@ var root_motion := Transform3D()
 var motion := Vector2()
 
 @onready var initial_position: Vector3 = transform.origin
+var _last_safe_position: Vector3 = Vector3.ZERO
+var _last_safe_valid: bool = false
 
 @onready var player_input: PlayerInputSynchronizer = $InputSynchronizer
 @onready var animation_tree: AnimationTree = $AnimationTree
@@ -232,6 +284,26 @@ func _ready() -> void:
 	_pending_charge_ratio = 0.0
 	_charge_release_t = 0.0
 	_charge_release_power = 0.0
+	# Fresh player always starts with no high-jump charge in progress.
+	jump_charge_state = JumpChargeState.IDLE
+	jump_charge_ratio = 0.0
+	jump_charge_latched = false
+	_jump_hold_t = 0.0
+	_jump_charge_dir = Vector3.ZERO
+	_jump_flight_t = 0.0
+	_jump_flight_speed = 0.0
+	_last_safe_position = initial_position
+	_last_safe_valid = true
+	_stuck_t = 0.0
+	_stuck_has_anchor = false
+	_jump_brace = 0.0
+	_air_jump_power = 0.0
+	_jump_ring_dur = 0.3
+	_jump_ring_power = 0.0
+	_jump_ring_start = 0.2
+	_land_ring_scale = 2.6
+	_jump_base_db = sound_effect_jump.volume_db if sound_effect_jump != null else 0.0
+	_land_base_db = sound_effect_land.volume_db if sound_effect_land != null else 0.0
 	_setup_right_arm_modifier(skeleton)
 	_mantle_active = false
 	_mantle_t = 0.0
@@ -247,8 +319,12 @@ func _ready() -> void:
 	_build_hip_reticle()
 	_build_lock_on_reticle()
 	_build_charge_hud()
+	_build_jump_charge_hud()
+	_build_boss_health_hud()
 	_build_movement_fx()
 	_build_charge_fx()
+	_build_jump_charge_fx()
+	_build_jump_flight_fx()
 	_update_health_hud()
 
 
@@ -260,6 +336,7 @@ func _exit_tree() -> void:
 func _physics_process(delta: float) -> void:
 	# Damage timers / HUD feedback run on every peer (server + clients).
 	_update_damage_overlays(delta)
+	_jump_flight_t = maxf(0.0, _jump_flight_t - delta)
 	if _land_squash > 0.0:
 		_land_squash = maxf(0.0, _land_squash - delta * 8.0)
 	elif _land_squash < 0.0:
@@ -310,24 +387,26 @@ func _process(delta: float) -> void:
 			_hitmarker_root.visible = false
 	if _muzzle_light != null and _muzzle_light_t > 0.0:
 		_muzzle_light_t = maxf(0.0, _muzzle_light_t - delta * 11.0)
-		_muzzle_light.light_energy = _muzzle_light_t * 5.5
+		_muzzle_light.light_energy = _muzzle_light_t * 3.4
 	if _land_ring != null and _land_ring.visible:
 		_land_ring_t = maxf(0.0, _land_ring_t - delta)
 		var k: float = clampf(1.0 - _land_ring_t / LAND_RING_TIME, 0.0, 1.0)
-		_land_ring.scale = Vector3.ONE * 2.6
+		_land_ring.scale = Vector3.ONE * _land_ring_scale
 		_land_ring_mat.set_shader_parameter(&"ring_pos", 0.15 + 0.8 * (1.0 - pow(1.0 - k, 2.5)))
 		_land_ring_mat.set_shader_parameter(&"fade", pow(1.0 - k, 1.5))
 		if _land_ring_t <= 0.0:
 			_land_ring.visible = false
 	if _jump_ring != null and _jump_ring.visible:
 		_jump_ring_t = maxf(0.0, _jump_ring_t - delta)
-		var jk: float = clampf(1.0 - _jump_ring_t / 0.3, 0.0, 1.0)
-		_jump_ring.scale = Vector3.ONE * 1.6
-		_jump_ring_mat.set_shader_parameter(&"ring_pos", 0.2 + 0.75 * jk)
+		var jk: float = clampf(1.0 - _jump_ring_t / maxf(_jump_ring_dur, 0.01), 0.0, 1.0)
+		_jump_ring.scale = Vector3.ONE * (1.6 + 0.75 * _jump_ring_power)
+		_jump_ring_mat.set_shader_parameter(&"ring_pos", _jump_ring_start + 0.75 * jk)
 		_jump_ring_mat.set_shader_parameter(&"fade", 1.0 - jk)
 		if _jump_ring_t <= 0.0:
 			_jump_ring.visible = false
 	_update_charge_fx(delta)
+	_update_jump_flight_fx(delta)
+	_update_jump_charge_fx(delta)
 
 
 func animate(anim: int, _delta: float) -> void:
@@ -372,6 +451,12 @@ func apply_input(delta: float) -> void:
 		_lean_yaw_ready = false
 		if charge_state != ChargeState.IDLE or charge_ratio > 0.0 or _pending_tap_t > 0.0 or _pending_charge_t > 0.0:
 			_cancel_charge(false)
+		_cancel_jump_charge()
+		_jump_brace = 0.0
+		_jump_flight_t = 0.0
+		_jump_charge_dir = Vector3.ZERO
+		_stuck_t = 0.0
+		_stuck_has_anchor = false
 		if player_model != null:
 			player_model.global_transform.basis = orientation.basis
 		return
@@ -403,18 +488,34 @@ func apply_input(delta: float) -> void:
 	camera_x.y = 0
 	camera_x = camera_x.normalized()
 
-	# Jump/in-air logic with jump buffering + coyote time.
-	if player_input.jumping:
-		_jump_buffer_t = JUMP_BUFFER_TIME
+	# Remember the direction held while charging a high jump so releasing it
+	# launches like a rocket in that direction.
+	if jump_charge_state != JumpChargeState.IDLE and player_input.motion.length_squared() > 0.003:
+		var held_dir: Vector3 = -(camera_x * player_input.motion.x + camera_z * player_input.motion.y)
+		held_dir.y = 0.0
+		if held_dir.length_squared() > 0.0001:
+			_jump_charge_dir = held_dir.normalized()
+
+	# Jump/in-air logic: tap-vs-hold high jump on the ground, with the existing
+	# jump buffering + coyote time kept for presses made in the air.
+	var jump_held: bool = _is_jump_held()
+	var jump_pressed: bool = bool(player_input.jumping)
+	if jump_pressed:
 		player_input.jumping = false
-	else:
-		_jump_buffer_t = maxf(0.0, _jump_buffer_t - delta)
+	# Latch: after a charge is interrupted (walked off a ledge, death, respawn,
+	# mantle...) the held button must be released before a new charge can start.
+	if jump_charge_latched and not jump_held:
+		jump_charge_latched = false
 
 	airborne_time += delta
 	var was_on_floor: bool = is_on_floor()
 	if was_on_floor:
-		if airborne_time > 0.5 and _jump_buffer_t <= 0.0:
-			land.rpc()
+		var land_power: float = _air_jump_power
+		_air_jump_power = 0.0
+		_jump_flight_t = 0.0
+		_jump_flight_speed = 0.0
+		if airborne_time > 0.5 and _jump_buffer_t <= 0.0 and jump_charge_state == JumpChargeState.IDLE:
+			land.rpc(land_power)
 		airborne_time = 0
 		_coyote_t = COYOTE_TIME
 	else:
@@ -422,14 +523,78 @@ func apply_input(delta: float) -> void:
 
 	var on_air: bool = airborne_time > MIN_AIRBORNE_TIME
 
-	if not on_air and _jump_buffer_t > 0.0 and (was_on_floor or _coyote_t > 0.0):
-		velocity.y = JUMP_SPEED
-		on_air = true
-		# Increase airborne time so next frame on_air is still true
-		airborne_time = MIN_AIRBORNE_TIME
+	if jump_charge_state != JumpChargeState.IDLE:
+		# Ground charge in progress. Never buffer a second jump while charging.
 		_jump_buffer_t = 0.0
-		_coyote_t = 0.0
-		jump.rpc()
+		if not was_on_floor:
+			# Lost the floor mid-hold (walked off a ledge): cancel safely, no
+			# auto-launch, and require a fresh press.
+			_cancel_jump_charge()
+		else:
+			match jump_charge_state:
+				JumpChargeState.PRESSED:
+					if not jump_held:
+						# Quick tap: fires the unchanged normal jump on release.
+						_finish_jump_charge()
+						_launch_jump(0.0)
+						on_air = true
+					else:
+						_jump_hold_t += delta
+						if _jump_hold_t >= JUMP_TAP_WINDOW:
+							jump_charge_state = JumpChargeState.CHARGING
+							jump_charge_ratio = 0.0
+							_begin_jump_charge_feedback()
+				JumpChargeState.CHARGING:
+					if not jump_held:
+						var release_ratio: float = clampf(jump_charge_ratio, 0.0, 1.0)
+						var release_dir: Vector3 = _jump_charge_dir
+						_finish_jump_charge()
+						_launch_jump(release_ratio, release_dir)
+						on_air = true
+					else:
+						jump_charge_ratio = minf(1.0, jump_charge_ratio + delta / maxf(JUMP_CHARGE_TIME, 0.01))
+						if jump_charge_ratio >= 1.0:
+							jump_charge_ratio = 1.0
+							jump_charge_state = JumpChargeState.FULL
+							_on_jump_charge_full()
+				JumpChargeState.FULL:
+					# Holding at full keeps the launch ready until release.
+					if not jump_held:
+						var full_dir: Vector3 = _jump_charge_dir
+						_finish_jump_charge()
+						_launch_jump(1.0, full_dir)
+						on_air = true
+	elif jump_pressed and not jump_charge_latched and was_on_floor:
+		# Fresh ground press: wait for release to tell a tap from a hold.
+		jump_charge_state = JumpChargeState.PRESSED
+		_jump_hold_t = 0.0
+		jump_charge_ratio = 0.0
+		_jump_buffer_t = 0.0
+		if not jump_held:
+			# Press + release sampled in the same tick: resolve as a tap.
+			_finish_jump_charge()
+			_launch_jump(0.0)
+			on_air = true
+	else:
+		if jump_pressed:
+			# Press in the air: unchanged jump buffer (normal jump on landing
+			# or within coyote time); holding in the air never charges.
+			_jump_buffer_t = JUMP_BUFFER_TIME
+		else:
+			_jump_buffer_t = maxf(0.0, _jump_buffer_t - delta)
+		if not on_air and _jump_buffer_t > 0.0 and (was_on_floor or _coyote_t > 0.0):
+			_jump_buffer_t = 0.0
+			_coyote_t = 0.0
+			_launch_jump(0.0)
+			on_air = true
+
+	# Subtle crouch camera dip while charging (released/decays smoothly).
+	if player_input.has_method(&"set_charge_dip"):
+		if jump_charge_state == JumpChargeState.CHARGING or jump_charge_state == JumpChargeState.FULL:
+			var vis: float = 1.0 if jump_charge_state == JumpChargeState.FULL else clampf(jump_charge_ratio, 0.0, 1.0)
+			player_input.set_charge_dip(JUMP_CHARGE_DIP * (0.35 + 0.65 * vis))
+		else:
+			player_input.set_charge_dip(0.0)
 
 	if on_air:
 		if velocity.y > 0:
@@ -480,8 +645,16 @@ func apply_input(delta: float) -> void:
 		if air_target.length_squared() > 0.0001:
 			if air_target.length() > 1.0:
 				air_target = air_target.normalized()
-			var desired_air: Vector3 = air_target * AIR_CONTROL_SPEED
-			var air_blend: float = 1.0 - exp(-AIR_CONTROL_RESPONSE * delta)
+			var air_speed: float = AIR_CONTROL_SPEED
+			var air_resp: float = AIR_CONTROL_RESPONSE
+			if _jump_flight_t > 0.0:
+				# Rocket flight keeps most of its launch momentum while still
+				# allowing gentle mid-air steering in the held direction.
+				var cur_h: float = Vector2(velocity.x, velocity.z).length()
+				air_speed = maxf(AIR_CONTROL_SPEED, minf(cur_h, JUMP_CHARGE_FLIGHT_SPEED))
+				air_resp *= 0.55
+			var desired_air: Vector3 = air_target * air_speed
+			var air_blend: float = 1.0 - exp(-air_resp * delta)
 			velocity.x = lerpf(velocity.x, desired_air.x, air_blend)
 			velocity.z = lerpf(velocity.z, desired_air.z, air_blend)
 	# External knockback from blasts decays smoothly and never touches input.
@@ -495,6 +668,18 @@ func apply_input(delta: float) -> void:
 	set_velocity(velocity)
 	set_up_direction(Vector3.UP)
 	move_and_slide()
+
+	# Bonking a ceiling should drop cleanly instead of slowly grinding past it.
+	if is_on_ceiling() and velocity.y > 0.0:
+		velocity.y = 0.0
+
+	# Remember the last real grounded spot (after move_and_slide so floor state
+	# is fresh) for fall-out respawns in either world.
+	if is_on_floor() and not _dead and global_position.y > -20.0:
+		_last_safe_position = global_position
+		_last_safe_valid = true
+
+	_update_stuck_safety(delta)
 
 	orientation.origin = Vector3() # Clear accumulated root motion displacement (was applied to speed).
 	orientation = orientation.orthonormalized() # Orthonormalize orientation.
@@ -522,7 +707,16 @@ func apply_input(delta: float) -> void:
 	if transform.origin.y < -40.0:
 		# Falling out of the map resets any charge (latches if still held).
 		_cancel_charge(false)
-		transform.origin = initial_position
+		_cancel_jump_charge()
+		player_input.jumping = false
+		_air_jump_power = 0.0
+		_jump_buffer_t = 0.0
+		_jump_flight_t = 0.0
+		_jump_flight_speed = 0.0
+		_jump_charge_dir = Vector3.ZERO
+		_stuck_t = 0.0
+		_stuck_has_anchor = false
+		transform.origin = _last_safe_position if _last_safe_valid else initial_position
 		velocity = Vector3.ZERO
 		_knockback_velocity = Vector3.ZERO
 		motion = Vector2.ZERO
@@ -562,10 +756,26 @@ func _apply_model_visual_basis(delta: float) -> void:
 		_body_lean = _body_lean.lerp(target_lean, 1.0 - exp(-BODY_LEAN_RESPONSE * delta))
 		_body_lean.x = clampf(_body_lean.x, -BODY_LEAN_PITCH_MAX, BODY_LEAN_PITCH_MAX)
 		_body_lean.y = clampf(_body_lean.y, -BODY_LEAN_ROLL_MAX, BODY_LEAN_ROLL_MAX)
+	# Ground crouch/brace while charging a high jump (eases out on release).
+	var brace_target: float = 0.0
+	if not _dead and not _menu_return_requested:
+		if jump_charge_state == JumpChargeState.CHARGING or jump_charge_state == JumpChargeState.FULL:
+			brace_target = 1.0 if jump_charge_state == JumpChargeState.FULL else 0.35 + 0.65 * clampf(jump_charge_ratio, 0.0, 1.0)
+	if delta > 0.0001:
+		_jump_brace = lerpf(_jump_brace, brace_target, 1.0 - exp(-15.0 * delta))
+		if absf(_jump_brace - brace_target) < 0.002:
+			_jump_brace = brace_target
 	var visual_basis: Basis = orientation.basis * Basis(Vector3.RIGHT, _body_lean.x) * Basis(Vector3.BACK, _body_lean.y)
 	if _land_squash > 0.002 or _land_squash < -0.002:
 		var sq: float = clampf(_land_squash, -0.6, 1.0)
 		visual_basis = visual_basis * Basis.from_scale(Vector3(1.0 + 0.075 * sq, 1.0 - 0.12 * sq, 1.0 + 0.075 * sq))
+	if _jump_brace > 0.002:
+		var br: float = clampf(_jump_brace, 0.0, 1.0)
+		var br_pulse: float = 0.0
+		if jump_charge_state == JumpChargeState.FULL:
+			br_pulse = 0.5 + 0.5 * sin(Time.get_ticks_msec() * 0.014)
+		var brace_scale := Vector3(1.0 + 0.055 * br, 1.0 - 0.13 * br + 0.018 * br_pulse * br, 1.0 + 0.055 * br)
+		visual_basis = visual_basis * Basis(Vector3.RIGHT, -0.085 * br) * Basis.from_scale(brace_scale)
 	player_model.global_transform.basis = visual_basis
 
 
@@ -788,32 +998,68 @@ func _apply_hip_fire_spread(dir: Vector3, spread_scale: float = 1.0) -> Vector3:
 	return (dir + right * (cos(angle) * radius) + up * (sin(angle) * radius)).normalized()
 
 
+## Take-off FX/sound. `power` 0..1 is the high-jump charge ratio (0 = the
+## original normal jump; optional so existing jump.rpc() callers stay valid).
 @rpc("call_local")
-func jump() -> void:
+func jump(power: float = 0.0) -> void:
+	var p: float = clampf(power, 0.0, 1.0)
 	animate(Animations.JUMP_UP, 0.0)
-	_land_squash = -0.5
-	_emit_footstep(2.5, true)
+	_land_squash = -0.5 - 0.22 * p
+	_emit_footstep(2.5 + 2.2 * p, true)
 	if _jump_burst != null:
 		_jump_burst.global_position = global_position + Vector3(0.0, 0.25, 0.0)
+		_jump_burst.speed_scale = 1.0 + 0.35 * p
 		_jump_burst.restart()
 		_jump_burst.emitting = true
 	if _jump_ring != null:
 		_jump_ring.global_position = global_position + Vector3(0.0, 0.06, 0.0)
 		_jump_ring.visible = true
-		_jump_ring_t = 0.3
-	sound_effect_jump.pitch_scale = randf_range(0.96, 1.05)
+		_jump_ring_dur = 0.3 + 0.12 * p
+		_jump_ring_t = _jump_ring_dur
+		_jump_ring_power = p
+		_jump_ring_start = 0.2 - 0.08 * p
+	if _jump_ring_mat != null:
+		_jump_ring_mat.set_shader_parameter(&"color", Color(0.4, 0.85, 1.0).lerp(Color(1.0, 0.86, 0.55), p))
+		_jump_ring_mat.set_shader_parameter(&"intensity", 2.5 + 0.7 * p)
+		_jump_ring_mat.set_shader_parameter(&"ring_width", 0.12 - 0.03 * p)
+	sound_effect_jump.pitch_scale = randf_range(0.96, 1.05) - 0.22 * p
+	sound_effect_jump.volume_db = _jump_base_db + 1.5 * p
 	sound_effect_jump.play()
+	if p > 0.02:
+		# Charged high jump ignites the foot thrusters and flies under power.
+		_jump_flight_t = maxf(_jump_flight_t, 1.15 + 0.75 * p)
+		if _jump_flame_particles != null:
+			_jump_flame_particles.restart()
+			_jump_flame_particles.emitting = true
+		if _jump_trail_particles != null:
+			_jump_trail_particles.restart()
+			_jump_trail_particles.emitting = true
+	if p > 0.12:
+		# Heavier, sweeping booster whoosh layered over the regular jump SFX.
+		_play_sfx(&"whoosh", -9.0 + 4.0 * p, lerpf(0.92, 0.7, p))
+		if p > 0.85:
+			_play_sfx(&"laser_fire", -14.0, 0.56)
+	if p > 0.05 and player_input != null and player_input.camera_camera != null:
+		player_input.camera_camera.add_trauma(0.22 * p)
 
 
+## Landing FX/sound. `power` 0..1 scales the impact from the last launch
+## (0 = the original normal landing; optional so land.rpc() stays valid).
 @rpc("call_local")
-func land() -> void:
+func land(power: float = 0.0) -> void:
+	var p: float = clampf(power, 0.0, 1.0)
 	animate(Animations.JUMP_DOWN, 0.0)
 	_land_squash = 1.0
 	if player_input.has_method(&"add_landing_dip"):
-		player_input.add_landing_dip(0.16)
-	_emit_landing_fx()
-	sound_effect_land.pitch_scale = randf_range(0.92, 1.06)
+		player_input.add_landing_dip(0.16 + 0.14 * p)
+	_emit_landing_fx(p)
+	sound_effect_land.pitch_scale = randf_range(0.92, 1.06) - 0.15 * p
+	sound_effect_land.volume_db = _land_base_db + 2.5 * p
 	sound_effect_land.play()
+	if p > 0.2:
+		_play_sfx(&"whoosh", -12.0 + 4.0 * p, lerpf(0.9, 0.68, p))
+		if p > 0.45 and player_input != null and player_input.camera_camera != null:
+			player_input.camera_camera.add_trauma(0.18 * p)
 
 
 @rpc("call_local")
@@ -827,16 +1073,16 @@ func shoot(hip_fire: bool = false, charge_ratio: float = 0.0, charged: bool = fa
 	shoot_particle.emitting = true
 	var muzzle_particle: CPUParticles3D = $PlayerModel/Robot_Skeleton/Skeleton3D/GunBone/ShootFrom/MuzzleFlash
 	# Charged shots flare wider/longer; taps restore the original 0.75 scale.
-	var flash_scale: float = 0.75 * (1.0 + 1.6 * ratio)
+	var flash_scale: float = 0.75 * (1.0 + 0.85 * ratio)
 	muzzle_particle.scale_amount_min = flash_scale
 	muzzle_particle.scale_amount_max = flash_scale
 	muzzle_particle.restart()
 	muzzle_particle.emitting = true
 	fire_cooldown.start()
-	_muzzle_light_t = 1.0 + 1.3 * ratio
+	_muzzle_light_t = 0.85 + 0.65 * ratio
 	if _muzzle_light != null:
 		_muzzle_light.light_color = Color(0.42, 0.76, 1.0).lerp(Color(1.0, 0.82, 0.5), ratio)
-		_muzzle_light.omni_range = 9.0 + 4.0 * ratio
+		_muzzle_light.omni_range = 8.0 + 2.5 * ratio
 	if player_input.has_method(&"add_fov_kick"):
 		if hip_fire:
 			player_input.add_fov_kick(-2.9 - 1.6 * ratio)
@@ -904,18 +1150,25 @@ func _emit_footstep(speed: float, small: bool = false) -> void:
 		sound_effect_step.play()
 
 
-func _emit_landing_fx() -> void:
+func _emit_landing_fx(power: float = 0.0) -> void:
+	var p: float = clampf(power, 0.0, 1.0)
 	if _land_dust != null:
 		_land_dust.global_position = global_position + Vector3(0.0, 0.08, 0.0)
+		_land_dust.speed_scale = 1.0 + 0.8 * p
 		_land_dust.restart()
 		_land_dust.emitting = true
 	if _land_ring != null:
 		_land_ring.global_position = global_position + Vector3(0.0, 0.07, 0.0)
-		_land_ring.scale = Vector3.ONE
+		_land_ring_scale = 2.6 + 0.9 * p
+		_land_ring.scale = Vector3.ONE * _land_ring_scale
 		_land_ring.visible = true
 		_land_ring_t = LAND_RING_TIME
 		_land_ring_mat.set_shader_parameter(&"fade", 1.0)
 		_land_ring_mat.set_shader_parameter(&"ring_pos", 0.15)
+		_land_ring_mat.set_shader_parameter(&"intensity", 2.0 + 0.7 * p)
+		_land_ring_mat.set_shader_parameter(&"fill", 0.14 + 0.08 * p)
+		_land_ring_mat.set_shader_parameter(&"ring_width", 0.075 - 0.02 * p)
+		_land_ring_mat.set_shader_parameter(&"color", Color(0.35, 0.8, 1.0).lerp(Color(1.0, 0.84, 0.5), p))
 
 
 ## Defensive one-shot SFX hook. Returns true if the name was accepted; never
@@ -1034,6 +1287,8 @@ func _handle_death() -> void:
 		return
 	_dead = true
 	_cancel_charge(false)
+	_cancel_jump_charge()
+	_jump_brace = 0.0
 	_death_timer = DEATH_MENU_DELAY
 	deaths += 1
 	_low_health_spoken = false
@@ -1284,6 +1539,9 @@ func _return_to_main_menu() -> void:
 	if not is_inside_tree():
 		return
 	_cancel_charge(false)
+	_cancel_jump_charge()
+	_jump_brace = 0.0
+	player_input.jumping = false
 	set_physics_process(false)
 	set_process_unhandled_input(false)
 	var handler: Node = _find_main_menu_handler()
@@ -1398,7 +1656,7 @@ func _build_movement_fx() -> void:
 	_soften_dust_particles(_land_dust)
 
 	# Landing shock: procedural cyan ground ring (energy_fx shader).
-	_land_ring_mat = EnergyFx.material(&"ground_ring", {"color": Color(0.35, 0.8, 1.0), "intensity": 3.0, "ring_width": 0.09, "fill": 0.4})
+	_land_ring_mat = EnergyFx.material(&"ground_ring", {"color": Color(0.35, 0.8, 1.0), "intensity": 2.2, "ring_width": 0.075, "fill": 0.16})
 	var torus := PlaneMesh.new()
 	torus.size = Vector2(2.0, 2.0)
 	torus.material = _land_ring_mat
@@ -1520,10 +1778,108 @@ func _build_lock_on_reticle() -> void:
 	_hud_layer.add_child(_lock_reticle)
 
 
+func _build_boss_health_hud() -> void:
+	_boss_health_hud = BossHealthHud.new()
+	_boss_health_hud.name = "BossHealthHUD"
+	_hud_layer.add_child(_boss_health_hud)
+
+
 func _build_charge_hud() -> void:
 	_charge_hud = ChargeHud.new()
 	_charge_hud.name = "ChargeHUD"
 	_hud_layer.add_child(_charge_hud)
+
+
+func _build_jump_charge_hud() -> void:
+	_jump_charge_hud = JumpChargeHud.new()
+	_jump_charge_hud.name = "JumpChargeHUD"
+	_hud_layer.add_child(_jump_charge_hud)
+
+
+# ---------------------------------------------------------------------------
+# Hold-to-charge high jump helpers (state machine lives in apply_input)
+# ---------------------------------------------------------------------------
+
+func is_jump_charging() -> bool:
+	return jump_charge_state == JumpChargeState.CHARGING or jump_charge_state == JumpChargeState.FULL
+
+
+func is_jump_charge_full() -> bool:
+	return jump_charge_state == JumpChargeState.FULL
+
+
+## Launch speed for a charged high jump at `ratio` 0..1 (1.0 = normal jump).
+func get_charged_jump_speed(ratio: float) -> float:
+	return JUMP_SPEED * lerpf(1.0, JUMP_CHARGE_MAX_MULT, clampf(ratio, 0.0, 1.0))
+
+
+func _is_jump_held() -> bool:
+	if player_input == null:
+		return false
+	var held_val: Variant = player_input.get("jump_held")
+	if held_val is bool:
+		return held_val
+	return bool(player_input.get("jumping"))
+
+
+## Shared launch path for normal taps, buffered air jumps and charged high
+## jumps. `power` 0..1 scales vertical speed and take-off FX/sound.
+func _launch_jump(power: float = 0.0, launch_dir: Vector3 = Vector3.ZERO) -> void:
+	var p: float = clampf(power, 0.0, 1.0)
+	velocity.y = get_charged_jump_speed(p)
+	if p > 0.02 and launch_dir.length_squared() > 0.0001:
+		var d: Vector3 = Vector3(launch_dir.x, 0.0, launch_dir.z).normalized()
+		var target_h: float = JUMP_CHARGE_FLIGHT_SPEED * p
+		var cur_h: Vector3 = Vector3(velocity.x, 0.0, velocity.z)
+		var along: float = cur_h.dot(d)
+		if along < target_h:
+			velocity += d * (target_h - along)
+		_jump_flight_speed = maxf(target_h, Vector2(velocity.x, velocity.z).length())
+		_jump_flight_t = maxf(_jump_flight_t, 1.25 + 0.65 * p)
+	# Keep airborne_time above MIN_AIRBORNE_TIME so next frame is still "in air".
+	airborne_time = MIN_AIRBORNE_TIME
+	_jump_buffer_t = 0.0
+	_coyote_t = 0.0
+	_air_jump_power = p
+	jump.rpc(p)
+
+
+func _finish_jump_charge() -> void:
+	jump_charge_state = JumpChargeState.IDLE
+	jump_charge_ratio = 0.0
+	_jump_hold_t = 0.0
+	_jump_charge_dir = Vector3.ZERO
+	_stop_jump_charge_fx()
+	if player_input != null and player_input.has_method(&"set_charge_dip"):
+		player_input.set_charge_dip(0.0)
+
+
+## Wipes any ground high-jump charge without launching (walked off a ledge,
+## death, fall respawn, menu return, mantle). Latches while the button is still
+## held so a new charge needs a release + fresh press.
+func _cancel_jump_charge() -> void:
+	if player_input == null:
+		return
+	jump_charge_latched = _is_jump_held()
+	jump_charge_state = JumpChargeState.IDLE
+	jump_charge_ratio = 0.0
+	_jump_hold_t = 0.0
+	_jump_charge_dir = Vector3.ZERO
+	_stop_jump_charge_fx()
+	if player_input.has_method(&"set_charge_dip"):
+		player_input.set_charge_dip(0.0)
+
+
+func _begin_jump_charge_feedback() -> void:
+	# Prefer the newer &"charge" hook if GameAudio exposes it, else laser_charge
+	# (pitched up + quieter so it reads as a distinct ground charge).
+	if not _play_sfx(&"charge", -15.0, 1.35):
+		_play_sfx(&"laser_charge", -13.0, 1.45)
+
+
+func _on_jump_charge_full() -> void:
+	# Soft ready tick when the high jump tops out (holding keeps it ready).
+	_play_sfx(&"hitmarker", -10.0, 0.6)
 
 
 ## Persistent charge VFX anchored to the right-arm muzzle (ShootFrom), so it
@@ -1578,7 +1934,7 @@ func _build_charge_fx() -> void:
 	(cq.material as StandardMaterial3D).albedo_color = Color(2.0, 3.0, 4.0, 1.0)
 	shoot_from.add_child(_charge_crackle)
 	# Muzzle release flash: a quick swelling plasma burst.
-	_charge_flash_fx = EnergyFx.material(&"orb", {"intensity": 5.0, "charge": 1.0})
+	_charge_flash_fx = EnergyFx.material(&"orb", {"intensity": 2.8, "charge": 1.0})
 	var flash_mesh := SphereMesh.new()
 	flash_mesh.radius = 0.5
 	flash_mesh.height = 1.0
@@ -1622,10 +1978,10 @@ func _build_charge_fx() -> void:
 	_charge_release_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	_charge_release_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
 	_charge_release_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-	_charge_release_mat.albedo_color = Color(1.0, 0.9, 0.65, 0.7)
+	_charge_release_mat.albedo_color = Color(1.0, 0.9, 0.65, 0.55)
 	_charge_release_mat.emission_enabled = true
 	_charge_release_mat.emission = Color(1.0, 0.82, 0.5)
-	_charge_release_mat.emission_energy_multiplier = 4.0
+	_charge_release_mat.emission_energy_multiplier = 2.6
 	_charge_release_mat.disable_receive_shadows = true
 	var release_mesh := TorusMesh.new()
 	release_mesh.inner_radius = 0.78
@@ -1734,7 +2090,7 @@ func _trigger_charge_release_flash(ratio: float, _heavy: bool) -> void:
 	_charge_release_power = clampf(ratio, 0.0, 1.0)
 	_charge_release_t = CHARGE_RELEASE_RING_TIME
 	if _charge_release_ring != null:
-		_charge_release_ring.scale = Vector3.ONE * 0.16
+		_charge_release_ring.scale = Vector3.ONE * 0.14
 		_charge_release_ring.visible = true
 
 
@@ -1744,15 +2100,15 @@ func _update_charge_fx(delta: float) -> void:
 		_charge_release_t = maxf(0.0, _charge_release_t - delta)
 		var rk: float = 1.0 - clampf(_charge_release_t / CHARGE_RELEASE_RING_TIME, 0.0, 1.0)
 		if _charge_release_ring != null:
-			var rs: float = 0.16 + (0.36 + 0.5 * _charge_release_power) * rk
+			var rs: float = 0.14 + (0.22 + 0.34 * _charge_release_power) * rk
 			_charge_release_ring.scale = Vector3(rs, rs, rs)
 			_charge_release_ring.visible = true
 		if _charge_release_mat != null:
-			_charge_release_mat.albedo_color = Color(1.0, 0.9, 0.65, (1.0 - rk) * 0.7)
-			_charge_release_mat.emission_energy_multiplier = (3.5 + 3.0 * _charge_release_power) * (1.0 - rk)
+			_charge_release_mat.albedo_color = Color(1.0, 0.9, 0.65, (1.0 - rk) * 0.55)
+			_charge_release_mat.emission_energy_multiplier = (2.2 + 1.8 * _charge_release_power) * (1.0 - rk)
 		if _charge_flash != null:
 			_charge_flash.visible = _charge_release_t > 0.0
-			var fs: float = (0.35 + 0.9 * _charge_release_power) * (0.4 + 0.6 * rk)
+			var fs: float = (0.22 + 0.40 * _charge_release_power) * (0.55 + 0.45 * rk)
 			_charge_flash.scale = Vector3.ONE * fs
 			_charge_flash_fx.set_shader_parameter(&"fade", pow(1.0 - rk, 1.5))
 			_charge_flash_fx.set_shader_parameter(&"charge", _charge_release_power)
@@ -1815,6 +2171,152 @@ func _update_charge_fx(delta: float) -> void:
 			_charge_particles.emitting = true
 		_charge_particles.amount_ratio = clampf(0.35 + 0.65 * p + 0.1 * pulse, 0.0, 1.0)
 		_charge_particles.speed_scale = 0.8 + 1.5 * p + 0.3 * pulse
+
+
+# ---------------------------------------------------------------------------
+# High-jump charge VFX: persistent nodes anchored under the player's feet.
+# ---------------------------------------------------------------------------
+
+func _build_jump_charge_fx() -> void:
+	# Ground energy ring that tightens and brightens as the jump charges.
+	_jump_charge_ring_mat = EnergyFx.material(&"ground_ring", {
+		"color": Color(0.35, 0.9, 1.0),
+		"intensity": 2.0,
+		"ring_width": 0.08,
+		"fill": 0.2,
+		"ring_pos": 0.85,
+		"fade": 0.0,
+	})
+	var ring_plane := PlaneMesh.new()
+	ring_plane.size = Vector2(2.2, 2.2)
+	ring_plane.material = _jump_charge_ring_mat
+	_jump_charge_ring = MeshInstance3D.new()
+	_jump_charge_ring.name = "JumpChargeRing"
+	_jump_charge_ring.mesh = ring_plane
+	_jump_charge_ring.visible = false
+	_jump_charge_ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(_jump_charge_ring)
+	_jump_charge_ring.top_level = true
+	_jump_charge_ring.global_position = global_position
+
+	# Rising energy motes around the feet while charging.
+	_jump_charge_particles = _make_jump_charge_particles()
+	_jump_charge_particles.name = "JumpChargeParticles"
+	_jump_charge_particles.position = Vector3(0.0, 0.08, 0.0)
+	add_child(_jump_charge_particles)
+
+	# Local glow growing around the feet.
+	_jump_charge_light = OmniLight3D.new()
+	_jump_charge_light.name = "JumpChargeLight"
+	_jump_charge_light.light_color = Color(0.35, 0.9, 1.0)
+	_jump_charge_light.light_energy = 0.0
+	_jump_charge_light.omni_range = 5.0
+	_jump_charge_light.omni_attenuation = 1.5
+	_jump_charge_light.shadow_enabled = false
+	_jump_charge_light.position = Vector3(0.0, 0.45, 0.0)
+	add_child(_jump_charge_light)
+
+
+func _make_jump_charge_particles() -> GPUParticles3D:
+	var p := GPUParticles3D.new()
+	p.amount = 28
+	p.lifetime = 0.45
+	p.one_shot = false
+	p.emitting = false
+	p.local_coords = false
+	p.randomness = 0.5
+	p.fixed_fps = 0
+	p.preprocess = 0.3
+	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var pm := ParticleProcessMaterial.new()
+	pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_RING
+	pm.emission_ring_axis = Vector3.UP
+	pm.emission_ring_height = 0.04
+	pm.emission_ring_radius = 0.95
+	pm.emission_ring_inner_radius = 0.4
+	pm.direction = Vector3.UP
+	pm.spread = 16.0
+	pm.initial_velocity_min = 1.0
+	pm.initial_velocity_max = 2.4
+	pm.gravity = Vector3(0.0, 3.0, 0.0)
+	pm.scale_min = 0.35
+	pm.scale_max = 0.85
+	pm.color = Color(0.55, 0.88, 1.0, 0.9)
+	var grad := Gradient.new()
+	grad.offsets = PackedFloat32Array([0.0, 0.25, 0.8, 1.0])
+	grad.colors = PackedColorArray([
+		Color(0.4, 0.75, 1.0, 0.0),
+		Color(0.55, 0.9, 1.0, 0.85),
+		Color(1.0, 0.95, 0.85, 0.9),
+		Color(1.0, 0.95, 0.85, 0.0),
+	])
+	var ramp := GradientTexture1D.new()
+	ramp.gradient = grad
+	pm.color_ramp = ramp
+	p.process_material = pm
+	var quad := QuadMesh.new()
+	quad.size = Vector2(0.11, 0.11)
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	mat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+	mat.billboard_keep_scale = true
+	mat.vertex_color_use_as_albedo = true
+	mat.albedo_color = Color(0.7, 0.92, 1.0, 0.8)
+	mat.albedo_texture = SoftParticleTexture.get_texture()
+	mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	mat.disable_receive_shadows = true
+	quad.material = mat
+	p.draw_pass_1 = quad
+	return p
+
+
+func _stop_jump_charge_fx() -> void:
+	if _jump_charge_ring != null and _jump_charge_ring.visible:
+		_jump_charge_ring.visible = false
+	if _jump_charge_light != null and _jump_charge_light.light_energy > 0.0:
+		_jump_charge_light.light_energy = 0.0
+	if _jump_charge_particles != null and _jump_charge_particles.emitting:
+		_jump_charge_particles.emitting = false
+
+
+func _update_jump_charge_fx(_delta: float) -> void:
+	var active: bool = (jump_charge_state == JumpChargeState.CHARGING or jump_charge_state == JumpChargeState.FULL) and not _dead and not _menu_return_requested
+	if not active:
+		_stop_jump_charge_fx()
+		return
+	var p: float = clampf(jump_charge_ratio, 0.0, 1.0)
+	var full: bool = jump_charge_state == JumpChargeState.FULL
+	var now_ms: int = Time.get_ticks_msec()
+	var pulse: float = 0.5 + 0.5 * sin(now_ms * 0.012) if full else 0.0
+	var col: Color = _charge_color_for(p)
+	if _jump_charge_ring != null:
+		if not _jump_charge_ring.visible:
+			_jump_charge_ring.visible = true
+		_jump_charge_ring.global_position = global_position + Vector3(0.0, 0.06, 0.0)
+		var rs: float = lerpf(1.0, 0.8, p) + 0.03 * sin(now_ms * 0.011) + 0.025 * pulse
+		_jump_charge_ring.scale = Vector3(rs, 1.0, rs)
+	if _jump_charge_ring_mat != null:
+		_jump_charge_ring_mat.set_shader_parameter(&"color", col)
+		_jump_charge_ring_mat.set_shader_parameter(&"ring_pos", lerpf(0.84, 0.5, p) + 0.03 * pulse)
+		_jump_charge_ring_mat.set_shader_parameter(&"ring_width", lerpf(0.045, 0.085, p) + 0.02 * pulse)
+		_jump_charge_ring_mat.set_shader_parameter(&"fill", 0.06 + 0.2 * p)
+		_jump_charge_ring_mat.set_shader_parameter(&"fade", 0.55 + 0.35 * p + 0.2 * pulse)
+		_jump_charge_ring_mat.set_shader_parameter(&"intensity", 1.4 + 1.6 * p + 0.7 * pulse)
+	if _jump_charge_light != null:
+		_jump_charge_light.light_color = col
+		_jump_charge_light.light_energy = (0.5 + 1.3 * p) * (0.9 + 0.1 * pulse)
+		_jump_charge_light.omni_range = 3.5 + 2.0 * p
+	if _jump_charge_particles != null:
+		if not _jump_charge_particles.emitting:
+			_jump_charge_particles.restart()
+			_jump_charge_particles.emitting = true
+		_jump_charge_particles.amount_ratio = clampf(0.35 + 0.65 * p + 0.15 * pulse, 0.0, 1.0)
+		_jump_charge_particles.speed_scale = 0.8 + 1.4 * p + 0.35 * pulse
+		var jpm := _jump_charge_particles.process_material as ParticleProcessMaterial
+		if jpm != null:
+			jpm.color = col
 
 
 func _try_start_mantle(camera_x: Vector3, camera_z: Vector3) -> void:
@@ -1893,6 +2395,8 @@ func _try_start_mantle(camera_x: Vector3, camera_z: Vector3) -> void:
 	_knockback_velocity = Vector3.ZERO
 	player_input.jumping = false
 	_jump_buffer_t = 0.0
+	_air_jump_power = 0.0
+	_cancel_jump_charge()
 	airborne_time = 0.0
 
 
@@ -1936,3 +2440,253 @@ func _update_mantle(delta: float) -> void:
 		_emit_footstep(1.8, true)
 		if player_input.has_method(&"add_landing_dip"):
 			player_input.add_landing_dip(0.06)
+
+
+# ---------------------------------------------------------------------------
+# Charged high-jump rocket thruster fire FX (persistent pooled nodes).
+# ---------------------------------------------------------------------------
+
+func _build_jump_flight_fx() -> void:
+	var flames := GPUParticles3D.new()
+	flames.name = "JumpThrusterFlames"
+	flames.amount = 96
+	flames.lifetime = 0.36
+	flames.one_shot = false
+	flames.explosiveness = 0.0
+	flames.randomness = 0.35
+	flames.local_coords = false
+	flames.emitting = false
+	flames.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	flames.position = Vector3(0.0, 0.20, 0.0)
+	var pm := ParticleProcessMaterial.new()
+	# Ring emission around both legs/thrusters so jets read as twin rocket
+	# flames from behind instead of one small puff hidden by the torso.
+	pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_RING
+	pm.emission_ring_axis = Vector3.UP
+	pm.emission_ring_height = 0.06
+	pm.emission_ring_radius = 0.34
+	pm.emission_ring_inner_radius = 0.16
+	pm.direction = Vector3(0.0, -1.0, 0.0)
+	pm.spread = 11.0
+	pm.initial_velocity_min = 8.0
+	pm.initial_velocity_max = 14.0
+	pm.gravity = Vector3(0.0, 1.2, 0.0)
+	pm.damping_min = 1.4
+	pm.damping_max = 2.8
+	pm.scale_min = 0.6
+	pm.scale_max = 1.55
+	var grad := Gradient.new()
+	grad.offsets = PackedFloat32Array([0.0, 0.18, 0.5, 0.82, 1.0])
+	grad.colors = PackedColorArray([
+		Color(1.0, 0.98, 0.86, 0.95),
+		Color(1.0, 0.78, 0.35, 0.9),
+		Color(1.0, 0.36, 0.08, 0.72),
+		Color(0.45, 0.16, 0.06, 0.34),
+		Color(0.2, 0.05, 0.02, 0.0),
+	])
+	var ramp := GradientTexture1D.new()
+	ramp.gradient = grad
+	pm.color_ramp = ramp
+	flames.process_material = pm
+	var quad := QuadMesh.new()
+	quad.size = Vector2(0.32, 0.32)
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	mat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+	mat.billboard_keep_scale = true
+	mat.vertex_color_use_as_albedo = true
+	mat.albedo_color = Color(1.0, 0.82, 0.62, 0.9)
+	mat.albedo_texture = SoftParticleTexture.get_texture()
+	mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	mat.disable_receive_shadows = true
+	quad.material = mat
+	flames.draw_pass_1 = quad
+	add_child(flames)
+	_jump_flame_particles = flames
+
+	# World-space ember/smoke trail left behind along the flight path.
+	var trail := GPUParticles3D.new()
+	trail.name = "JumpThrusterTrail"
+	trail.amount = 64
+	trail.lifetime = 0.42
+	trail.one_shot = false
+	trail.explosiveness = 0.0
+	trail.randomness = 0.6
+	trail.local_coords = false
+	trail.emitting = false
+	trail.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	trail.position = Vector3(0.0, 0.42, 0.0)
+	var tpm := ParticleProcessMaterial.new()
+	tpm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_SPHERE
+	tpm.emission_sphere_radius = 0.28
+	tpm.direction = Vector3(0.0, 0.2, 0.0)
+	tpm.spread = 180.0
+	tpm.initial_velocity_min = 0.1
+	tpm.initial_velocity_max = 0.5
+	tpm.gravity = Vector3(0.0, 0.55, 0.0)
+	tpm.damping_min = 0.6
+	tpm.damping_max = 1.2
+	tpm.scale_min = 0.45
+	tpm.scale_max = 1.0
+	var tgrad := Gradient.new()
+	tgrad.offsets = PackedFloat32Array([0.0, 0.2, 0.6, 1.0])
+	tgrad.colors = PackedColorArray([
+		Color(1.0, 0.9, 0.68, 0.36),
+		Color(1.0, 0.62, 0.24, 0.32),
+		Color(1.0, 0.3, 0.08, 0.16),
+		Color(0.3, 0.08, 0.02, 0.0),
+	])
+	var tramp := GradientTexture1D.new()
+	tramp.gradient = tgrad
+	tpm.color_ramp = tramp
+	trail.process_material = tpm
+	var tquad := QuadMesh.new()
+	tquad.size = Vector2(0.24, 0.24)
+	var tmat := StandardMaterial3D.new()
+	tmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	tmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	tmat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	tmat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+	tmat.billboard_keep_scale = true
+	tmat.vertex_color_use_as_albedo = true
+	tmat.albedo_color = Color(1.0, 0.74, 0.5, 0.62)
+	tmat.albedo_texture = SoftParticleTexture.get_texture()
+	tmat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	tmat.disable_receive_shadows = true
+	tquad.material = tmat
+	trail.draw_pass_1 = tquad
+	add_child(trail)
+	_jump_trail_particles = trail
+
+	_jump_flame_light = OmniLight3D.new()
+	_jump_flame_light.name = "JumpThrusterLight"
+	_jump_flame_light.light_color = Color(1.0, 0.55, 0.24)
+	_jump_flame_light.light_energy = 0.0
+	_jump_flame_light.omni_range = 8.5
+	_jump_flame_light.omni_attenuation = 1.4
+	_jump_flame_light.shadow_enabled = false
+	_jump_flame_light.position = Vector3(0.0, 0.45, 0.0)
+	add_child(_jump_flame_light)
+
+
+func _update_jump_flight_fx(_delta: float) -> void:
+	var active: bool = _jump_flight_t > 0.0 and not _dead and not _menu_return_requested
+	if _jump_flame_particles != null:
+		if active:
+			if not _jump_flame_particles.emitting:
+				_jump_flame_particles.restart()
+				_jump_flame_particles.emitting = true
+			_jump_flame_particles.amount_ratio = clampf(0.55 + 0.45 * _air_jump_power, 0.3, 1.0)
+		elif _jump_flame_particles.emitting:
+			_jump_flame_particles.emitting = false
+	if _jump_trail_particles != null:
+		if active:
+			if not _jump_trail_particles.emitting:
+				_jump_trail_particles.restart()
+				_jump_trail_particles.emitting = true
+			_jump_trail_particles.amount_ratio = clampf(0.5 + 0.4 * _air_jump_power, 0.3, 1.0)
+		elif _jump_trail_particles.emitting:
+			_jump_trail_particles.emitting = false
+	if _jump_flame_light != null:
+		if active:
+			var flicker: float = 0.82 + 0.18 * sin(Time.get_ticks_msec() * 0.045)
+			_jump_flame_light.light_energy = (4.6 + 2.2 * _air_jump_power) * flicker
+			_jump_flame_light.omni_range = 8.4 + 3.0 * _air_jump_power
+		elif _jump_flame_light.light_energy > 0.0:
+			_jump_flame_light.light_energy = 0.0
+
+
+## Updates the fall-respawn point (e.g. after entering the original-world map)
+## so falling out never teleports the player back to a previous world.
+func set_respawn_position(pos: Vector3) -> void:
+	initial_position = pos
+	_last_safe_position = pos
+	_last_safe_valid = true
+	_stuck_t = 0.0
+	_stuck_has_anchor = false
+
+
+## Safety net for wedged/clipped jumping: if airborne and making essentially
+## no progress for over a second (e.g. caught inside station geometry or a
+## ceiling), gently return to the last safe ground spot in the current world.
+func _update_stuck_safety(delta: float) -> void:
+	if _dead or _menu_return_requested or _mantle_active:
+		_stuck_t = 0.0
+		_stuck_has_anchor = false
+		_stuck_overlap_t = 0.0
+		return
+	# Deep-overlap probe (catches being wedged in walls/floors even while grounded).
+	_stuck_overlap_cd -= delta
+	if _stuck_overlap_cd <= 0.0:
+		_stuck_overlap_cd = 0.15
+		if _is_embedded_in_geometry():
+			_stuck_overlap_t += 0.15
+			if _stuck_overlap_t >= 0.45:
+				_recover_from_stuck()
+				return
+		else:
+			_stuck_overlap_t = 0.0
+	if is_on_floor():
+		_stuck_t = 0.0
+		_stuck_has_anchor = false
+		return
+	if not _stuck_has_anchor:
+		_stuck_anchor = global_position
+		_stuck_has_anchor = true
+		_stuck_t = 0.0
+		return
+	if global_position.distance_to(_stuck_anchor) > 0.35:
+		_stuck_anchor = global_position
+		_stuck_t = 0.0
+		return
+	_stuck_t += delta
+	if _stuck_t >= STUCK_RECOVERY_TIME:
+		_recover_from_stuck()
+
+
+func _is_embedded_in_geometry() -> bool:
+	if not is_inside_tree() or not is_physics_processing():
+		return false
+	var world: World3D = get_world_3d()
+	if world == null:
+		return false
+	var space: PhysicsDirectSpaceState3D = world.direct_space_state
+	if space == null:
+		return false
+	var probe := CapsuleShape3D.new()
+	probe.radius = 0.28
+	probe.height = 1.5
+	var query := PhysicsShapeQueryParameters3D.new()
+	query.shape = probe
+	query.transform = Transform3D(Basis.IDENTITY, global_position + Vector3(0.0, 0.86, 0.0))
+	query.collision_mask = 1
+	query.exclude = [get_rid()]
+	return not space.intersect_shape(query, 2).is_empty()
+
+
+func _recover_from_stuck() -> void:
+	_stuck_t = 0.0
+	_stuck_has_anchor = false
+	_stuck_overlap_t = 0.0
+	_stuck_overlap_cd = 0.0
+	var target: Vector3 = _last_safe_position if _last_safe_valid else initial_position
+	if target.distance_to(global_position) < 0.5:
+		target.y += 0.65
+	_cancel_charge(false)
+	_cancel_jump_charge()
+	_jump_flight_t = 0.0
+	_jump_flight_speed = 0.0
+	_jump_charge_dir = Vector3.ZERO
+	_mantle_active = false
+	if player_input != null:
+		player_input.jumping = false
+	_jump_buffer_t = 0.0
+	velocity = Vector3.ZERO
+	_knockback_velocity = Vector3.ZERO
+	motion = Vector2.ZERO
+	global_position = target
+	if has_method(&"reset_physics_interpolation"):
+		reset_physics_interpolation()
+	_invulnerability = maxf(_invulnerability, 0.25)

@@ -36,6 +36,8 @@ var _base_fov: float = 75.0
 var _bob_phase: float = 0.0
 var _bob_offset: float = 0.0
 var _land_dip: float = 0.0
+var _charge_dip: float = 0.0
+var _charge_dip_target: float = 0.0
 var _fov_kick: float = 0.0
 var _sprint_fov: float = 0.0
 
@@ -56,6 +58,8 @@ var _cam_zero_forward: Vector3 = Vector3(0.0, 0.0, -1.0)
 @export var shooting: bool = false
 # This is handled via RPC for now
 @export var jumping: bool = false
+# Hold state for the tap-vs-charge high jump (synced like `shooting`).
+@export var jump_held: bool = false
 
 # Camera and effects
 @export var camera_animation: AnimationPlayer
@@ -139,6 +143,7 @@ func _process(delta: float) -> void:
 		else:
 			camera_animation.play("far")
 
+	jump_held = Input.is_action_pressed("jump")
 	if Input.is_action_just_pressed("jump"):
 		jump.rpc()
 
@@ -520,8 +525,9 @@ func _update_camera_feel(delta: float) -> void:
 				sprint_target *= 0.3
 	_bob_offset = lerpf(_bob_offset, target_bob, 1.0 - exp(-14.0 * delta))
 	_land_dip = lerpf(_land_dip, 0.0, 1.0 - exp(-8.5 * delta))
+	_charge_dip = lerpf(_charge_dip, _charge_dip_target, 1.0 - exp(-11.0 * delta))
 	if camera_rot != null:
-		camera_rot.position.y = _bob_offset - _land_dip
+		camera_rot.position.y = _bob_offset - _land_dip - _charge_dip
 		# Let the existing aim animation supply its share of the shoulder offset.
 		var shoulder_x := minf(-0.95 - camera_camera.get_parent_node_3d().position.x, 0.0) if locked_on else 0.0
 		var offset := lerpf(camera_rot.position.x, shoulder_x, 1.0 - exp(-12.0 * delta))
@@ -542,6 +548,11 @@ func _update_camera_feel(delta: float) -> void:
 ## Called on landing/jump feedback (player.gd).
 func add_landing_dip(amount: float) -> void:
 	_land_dip = clampf(_land_dip + amount, -0.1, 0.42)
+
+
+## Subtle crouch/brace camera dip while charging a high jump (player.gd).
+func set_charge_dip(amount: float) -> void:
+	_charge_dip_target = clampf(amount, 0.0, 0.1)
 
 
 ## Subtle FOV punch on firing / taking damage (negative widens).
@@ -619,3 +630,7 @@ func get_camera_rotation_basis() -> Basis:
 @rpc("call_local")
 func jump() -> void:
 	jumping = true
+	# Optimistically treat the press as held until a release sync arrives, so
+	# a press RPC that beats the first `jump_held` sync never degrades a hold
+	# into a tap jump (a real quick release still resolves as a normal tap).
+	jump_held = true

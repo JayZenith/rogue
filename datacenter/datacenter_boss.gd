@@ -56,7 +56,7 @@ const BlastEffectScript: Script = preload("res://datacenter/boss_blast_effect.gd
 const LaserEffectScript: Script = preload("res://datacenter/boss_laser.gd")
 const FxHelpers = preload("res://datacenter/fx_helpers.gd")
 const BossVisuals = preload("res://datacenter/boss_visuals.gd")
-const HITS_TO_KILL: int = 40
+const HITS_TO_KILL: int = 34
 const HEALTH_BAR_SEGMENTS: int = 10
 
 const RISE_TIME: float = 2.8
@@ -107,8 +107,8 @@ const VOICE_LEN_RAGE: float = 2.5
 const VOICE_LEN_DEATH: float = 4.5
 const VOICE_LASER_MIN_GAP: float = 18.0
 const VOICE_BLAST_MIN_GAP: float = 10.0
-const VOICE_HURT_THRESHOLD: int = 24 # 60% of HITS_TO_KILL
-const VOICE_RAGE_THRESHOLD: int = 10 # 25% of HITS_TO_KILL
+const VOICE_HURT_THRESHOLD: int = 20 # ~60% of HITS_TO_KILL
+const VOICE_RAGE_THRESHOLD: int = 9 # ~25% of HITS_TO_KILL
 
 # Motion tuning.
 const YAW_SMOOTH_TIME: float = 0.30
@@ -488,11 +488,11 @@ func _build() -> void:
 	_step_audio = _make_audio("res://enemies/red_robot/audio/hit.wav", 34.0)
 
 	# Reusable FX nodes (persistent, restarted on events) for frame pacing.
-	_foot_dust = FxHelpers.make_dust(26, 0.95, Color(0.62, 0.74, 0.9), 0.85, 1.0, 3.6)
+	_foot_dust = FxHelpers.make_dust(28, 1.0, Color(0.66, 0.78, 0.94), 0.85, 1.0, 3.6)
 	_foot_dust.name = "BossFootDust"
 	# Giant feet need a much wider dust bloom than the base particle sizes.
-	_foot_dust.scale = Vector3.ONE * (RIG_SCALE * 1.45)
-	_foot_dust.speed_scale = 1.25
+	_foot_dust.scale = Vector3.ONE * (RIG_SCALE * 1.75)
+	_foot_dust.speed_scale = 1.35
 	add_child(_foot_dust)
 	_hit_sparks = FxHelpers.make_sparks(36, 0.55, Color(1.0, 0.58, 0.22), 1.1, 7.0, 20.0)
 	_hit_sparks.scale = Vector3.ONE * (RIG_SCALE * 1.15)
@@ -1525,12 +1525,18 @@ func _update_glow() -> void:
 	var em_core: float = 1.0 + 3.0 * em_k
 	var em_light: float = 2.5 * em_k * em_flicker
 
-	# Combat profile.
+	# Combat profile + escalating battle-damage heat. At full integrity the
+	# armor circuitry idles comparatively clean; as hits accumulate the seams,
+	# vents, optics and reactor run hotter and flicker (rage below ~25% hp).
 	var pulse: float = 0.5 + 0.5 * sin(_t * 6.0)
 	var charge_flicker: float = 0.75 + 0.25 * sin(_t * 36.0)
-	var ac_eye: float = 6.5 + 2.0 * pulse + _hit_flash * 5.0 + _fight_pulse() + 4.5 * charge * charge_flicker
-	var ac_core: float = 4.0 + 1.5 * pulse + _hit_flash * 5.0 + 7.5 * charge * charge_flicker
-	var ac_light: float = 2.6 + 0.8 * pulse + _hit_flash * 3.0 + 2.0 * charge
+	var hp_ratio: float = clampf(float(health) / float(maxi(HITS_TO_KILL, 1)), 0.0, 1.0)
+	var damage_heat: float = clampf((1.0 - hp_ratio) * 1.35, 0.0, 1.0)
+	var rage: float = clampf((1.0 - hp_ratio - 0.55) / 0.45, 0.0, 1.0)
+	var rage_flicker: float = 1.0 + 0.10 * rage * sin(_t * 23.0)
+	var ac_eye: float = (6.5 + 2.0 * pulse + _hit_flash * 5.0 + _fight_pulse() + 4.5 * charge * charge_flicker + 3.6 * damage_heat) * rage_flicker
+	var ac_core: float = (4.0 + 1.5 * pulse + _hit_flash * 5.0 + 7.5 * charge * charge_flicker + 5.5 * damage_heat) * rage_flicker
+	var ac_light: float = (2.6 + 0.8 * pulse + _hit_flash * 3.0 + 2.0 * charge + 1.4 * damage_heat) * rage_flicker
 
 	# Smoothly hand over from the emergence profile to combat once ACTIVE.
 	var w: float = clampf(_active_blend, 0.0, 1.0)
@@ -1545,6 +1551,12 @@ func _update_glow() -> void:
 		var core_col: Color = base_core_col.lerp(Color(1.0, 0.9, 0.8), hit_t)
 		var eye_ac: Color = eye_col.lerp(Color(1.0, 0.78, 0.28), clampf(charge * 0.85, 0.0, 1.0))
 		var core_ac: Color = core_col.lerp(Color(1.0, 0.86, 0.4), charge)
+		# Damaged / enraged optics run hotter (gold -> white-hot); charge still
+		# pushes toward the blast yellow-white.
+		var heat_eye: Color = Color(1.0, 0.62, 0.22).lerp(Color(1.0, 0.94, 0.78), rage)
+		var heat_core: Color = Color(1.0, 0.58, 0.16).lerp(Color(1.0, 0.88, 0.5), rage)
+		eye_ac = eye_ac.lerp(heat_eye, clampf(damage_heat * 0.42, 0.0, 1.0))
+		core_ac = core_ac.lerp(heat_core, clampf(damage_heat * 0.46, 0.0, 1.0))
 		_eye_mat.emission = base_eye_col.lerp(eye_ac, w)
 		_core_mat.emission = base_core_col.lerp(core_ac, w)
 	else:
@@ -1554,12 +1566,16 @@ func _update_glow() -> void:
 	_core_mat.emission_energy_multiplier = core_energy
 	_eye_light.light_energy = light_energy
 	var hf: float = clampf(_hit_flash, 0.0, 1.0) * 0.6
-	var seam_k: float = lerpf(em_k, 1.0 + charge * 2.5, w)
+	var seam_base: float = 0.62 + 0.58 * damage_heat + 0.12 * rage
+	var seam_k: float = lerpf(em_k, seam_base + charge * 2.2, w)
 	for m in _armor_mats:
 		m.set_shader_parameter(&"hit_flash", hf)
-	_body_mat.set_shader_parameter(&"seam_energy", 1.0 * seam_k)
-	_joint_mat.set_shader_parameter(&"seam_energy", 0.45 * seam_k)
-	_vent_mat.emission_energy_multiplier = lerpf(0.6 + 2.0 * em_k, 2.5 + pulse + 6.0 * charge, w)
+	_body_mat.set_shader_parameter(&"seam_energy", 0.95 * seam_k)
+	_joint_mat.set_shader_parameter(&"seam_energy", 0.42 * seam_k)
+	_vent_mat.emission_energy_multiplier = lerpf(0.6 + 2.0 * em_k, (1.55 + 0.7 * pulse + 4.2 * damage_heat + 5.2 * charge) * rage_flicker, w)
+	# Chest integrity lights shift from crimson to hot amber as the chassis is
+	# worn down (purely visual; the screen HUD owns the detailed readout).
+	_bar_on_mat.emission = Color(1.0, 0.2, 0.08).lerp(Color(1.0, 0.46, 0.12), clampf(damage_heat * 0.7, 0.0, 1.0))
 	_muzzle_light.light_energy = _muzzle_t * 14.0
 	if _hit_light != null:
 		_hit_light.light_energy = clampf(_hit_flash, 0.0, 1.0) * 11.0
@@ -1916,13 +1932,35 @@ func _die() -> void:
 
 	_chain_death_explosions()
 
-	# Topple forward, then sink into the floor and clean up.
+	# Collapse away from the player so the 25 m chassis never topples over the
+	# third-person camera (which used to black out the screen during the hold
+	# and sink phases). If the player is behind the boss, fall forward instead;
+	# near the hall end walls the lean angle eases off so limbs stay in-bounds.
+	var fall_sign: float = -1.0
+	if player != null and is_instance_valid(player) and player is Node3D:
+		var to_p_local: Vector3 = global_transform.basis.inverse() * ((player as Node3D).global_position - global_position)
+		if to_p_local.z < -0.5:
+			fall_sign = 1.0
+	var fwd_w: Vector3 = global_transform.basis.z
+	fwd_w.y = 0.0
+	fwd_w = fwd_w.normalized()
+	# A full flat topple lands the chassis below the third-person silhouette (or
+	# over the camera); a heavy ~45 degree back-lean keeps the collapsing torso
+	# readable above the player silhouette while still settling away from them.
+	var fall_angle: float = 0.78
+	var fall_dz: float = fwd_w.z * fall_sign
+	if absf(fall_dz) > 0.05:
+		var z_bound: float = 66.0 if fall_dz > 0.0 else -66.0
+		var reach_z: float = clampf((z_bound - global_position.z) / fall_dz, 5.0, 25.0)
+		fall_angle = clampf(asin(clampf(reach_z / 25.0, 0.2, 1.0)), 0.4, 0.78)
+
+	# Collapse, settle with fire/smoke, then sink into the floor and clean up.
 	var tween := create_tween()
 	tween.set_parallel(true)
 	tween.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
-	tween.tween_property(_rig, ^"rotation:x", 1.25, 1.9)
-	tween.tween_property(_rig, ^"position:y", -1.2, 1.9)
-	tween.chain().tween_interval(3.0)
+	tween.tween_property(_rig, ^"rotation:x", fall_angle * fall_sign, 1.7)
+	tween.tween_property(_rig, ^"position:y", -1.9, 1.7)
+	tween.chain().tween_interval(1.55)
 	tween.chain().tween_property(self, ^"position:y", position.y - RISE_DEPTH, 5.0)
 	tween.chain().tween_callback(queue_free)
 	set_physics_process(false)
@@ -1934,29 +1972,38 @@ func _chain_death_explosions() -> void:
 	var host: Node = _get_effect_parent()
 	if host == null:
 		return
-	var points: Array[Node3D] = [_torso, _head, _arm_l, _arm_r, _leg_l, _leg_r, _elbow_l, _elbow_r, _knee_l, _knee_r]
+	var points: Array[Node3D] = [_torso, _head, _arm_l, _arm_r, _knee_l]
 	var tw := create_tween()
-	for i in 9:
-		tw.tween_interval(randf_range(0.12, 0.28))
-		var n: Node3D = points[i % points.size()]
+	for i in points.size():
+		tw.tween_interval(randf_range(0.16, 0.27))
+		var n: Node3D = points[i]
 		tw.tween_callback(func() -> void:
 			if not is_instance_valid(n) or not is_instance_valid(host):
 				return
+			# Lightweight secondary bursts: no stacked pillars/smoke, dim light
+			# and fewer sparks so the collapse stays readable and keeps frame
+			# pacing strong on integrated GPUs.
 			var fx: Node3D = BlastEffectScript.new()
-			fx.set("radius", randf_range(5.0, 8.0))
-			fx.set("duration", 0.8)
+			fx.set("radius", randf_range(2.8, 4.4))
+			fx.set("duration", randf_range(0.55, 0.65))
 			fx.set("ground_y", global_position.y + 0.2)
 			fx.set("scorch", false)
+			fx.set("pillar", false)
+			fx.set("smoke", false)
+			fx.set("light_mult", 0.16)
+			fx.set("sparks_scale", 0.32)
 			host.add_child(fx)
-			fx.global_position = n.global_position + Vector3(randf_range(-1.5, 1.5), randf_range(-1.0, 1.0), randf_range(-1.5, 1.5)))
-	tw.tween_interval(0.25)
+			fx.global_position = n.global_position + Vector3(randf_range(-1.2, 1.2), randf_range(-0.8, 0.8), randf_range(-1.2, 1.2)))
+	tw.tween_interval(0.22)
 	tw.tween_callback(func() -> void:
-		if not is_instance_valid(host):
+		if not is_instance_valid(host) or not is_instance_valid(_torso):
 			return
 		var fx: Node3D = BlastEffectScript.new()
-		fx.set("radius", 18.0)
-		fx.set("duration", 1.5)
+		fx.set("radius", 13.5)
+		fx.set("duration", 1.25)
 		fx.set("ground_y", global_position.y + 0.2)
+		fx.set("scorch", false)
+		fx.set("light_mult", 0.95)
 		host.add_child(fx)
 		fx.global_position = _torso.global_position)
 

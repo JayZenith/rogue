@@ -7,6 +7,10 @@ extends Node3D
 
 signal core_activated()
 signal boss_spawned(boss: Node3D)
+## Emitted once when the spawned giant robot is genuinely killed (boss.died
+## while the boss is actually dead). The level uses this to unlock the sealed
+## far-wall door into the original research-station sector.
+signal boss_defeated()
 
 const CoreScript = preload("res://datacenter/datacenter_core.gd")
 const BossScript = preload("res://datacenter/datacenter_boss.gd")
@@ -21,6 +25,11 @@ const CEILING_HEIGHT: float = 32.0
 const CORE_HITS_REQUIRED: int = 10
 const CORE_POSITION: Vector3 = Vector3(0.0, 0.0, -52.0)
 const PLAYER_SPAWN_POSITION: Vector3 = Vector3(0.0, 0.1, 62.0)
+## Sealed far-wall doorway (behind the core / boss arena) leading to the
+## original-sector portal chamber. Datacenter shell leaves this hole open so
+## level/legacy_portal.gd can mount its door + corridor behind it.
+const LEGACY_DOOR_HALF_WIDTH: float = 4.0
+const LEGACY_DOOR_HEIGHT: float = 10.0
 
 const RACK_ROWS_X: Array[float] = [-21.0, -15.5, -10.0, 10.0, 15.5, 21.0]
 const RACK_BAYS: Array[float] = [15.0, 15.0, 25.0] # bays per block (1.5 m each)
@@ -232,6 +241,26 @@ void fragment() {
 }
 """
 
+## Core energy beam: tall additive volumetric-style column rising from the
+## Genesis Core machine to the ceiling, tinted by the telegraph halo colour.
+## Cheap single mesh + fragment math; fades smoothly at both ends.
+const CORE_BEAM_SHADER: String = """
+shader_type spatial;
+render_mode blend_add, unshaded, cull_disabled, depth_draw_never, shadows_disabled;
+uniform vec3 color : source_color = vec3(0.2, 0.75, 1.0);
+uniform float intensity = 0.0;
+uniform float flow_speed = 0.6;
+void fragment() {
+	float ndv = abs(dot(normalize(NORMAL), normalize(VIEW)));
+	float soft = pow(clamp(ndv, 0.0, 1.0), 2.4);
+	float h = UV.y;
+	float vfade = smoothstep(0.0, 0.14, h) * (1.0 - smoothstep(0.84, 1.0, h));
+	float bands = 0.74 + 0.26 * sin(h * 24.0 - TIME * flow_speed * 5.0 + UV.x * 12.566);
+	float spine = 0.62 + 0.38 * pow(clamp(ndv, 0.0, 1.0), 5.0);
+	ALBEDO = color * intensity * soft * vfade * bands * spine;
+}
+"""
+
 var environment: Environment
 var core: StaticBody3D
 var objective_hud: CanvasLayer
@@ -239,6 +268,7 @@ var debris_field: Node3D
 var boss: CharacterBody3D
 var core_was_activated: bool = false
 var boss_was_spawned: bool = false
+var boss_was_defeated: bool = false
 var pillars_retracting: bool = false
 var pillars_retracted: bool = false
 
@@ -263,6 +293,9 @@ var _core_halo_mat: StandardMaterial3D
 var _activation_wave: MeshInstance3D
 var _activation_wave_mat: StandardMaterial3D
 var _core_rim_light: OmniLight3D
+var _core_beam: MeshInstance3D
+var _core_beam_mat: ShaderMaterial
+var _beam_intensity: float = 0.0
 var _core_hit_pulse: float = 0.0
 var _fx_time: float = 0.0
 var _halo_ratio: float = 0.0
@@ -518,10 +551,28 @@ func _build_shell() -> void:
 		wall.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 		# Side wall collision spans floor to above the ceiling (tall hall).
 		_add_static_box(Vector3(0.8, CEILING_HEIGHT + 2.0, wall_len), Vector3(side * (HALL_HALF_WIDTH + 0.4), CEILING_HEIGHT * 0.5, 0.0))
-	for end_z in [-1.0, 1.0]:
-		var end_wall := _add_box(Vector3(HALL_HALF_WIDTH * 2.0 + 0.6, CEILING_HEIGHT, 0.6), Vector3(0.0, CEILING_HEIGHT * 0.5, end_z * (HALL_HALF_LENGTH - 0.3)), _wall_mat)
-		end_wall.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-		_add_static_box(Vector3(HALL_HALF_WIDTH * 2.0 + 0.8, CEILING_HEIGHT + 2.0, 0.8), Vector3(0.0, CEILING_HEIGHT * 0.5, end_z * (HALL_HALF_LENGTH + 0.4)))
+	# Entrance (+Z) end wall stays solid.
+	var near_z: float = HALL_HALF_LENGTH - 0.3
+	var entry_wall := _add_box(Vector3(HALL_HALF_WIDTH * 2.0 + 0.6, CEILING_HEIGHT, 0.6), Vector3(0.0, CEILING_HEIGHT * 0.5, near_z), _wall_mat)
+	entry_wall.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	_add_static_box(Vector3(HALL_HALF_WIDTH * 2.0 + 0.8, CEILING_HEIGHT + 2.0, 0.8), Vector3(0.0, CEILING_HEIGHT * 0.5, HALL_HALF_LENGTH + 0.4))
+	# Far (-Z) end wall is split around the sealed legacy-sector doorway
+	# (opening x +-LEGACY_DOOR_HALF_WIDTH, y 0..LEGACY_DOOR_HEIGHT).
+	var far_vis_z: float = -(HALL_HALF_LENGTH - 0.3)
+	var far_col_z: float = -(HALL_HALF_LENGTH + 0.4)
+	var side_vis_w: float = (HALL_HALF_WIDTH - LEGACY_DOOR_HALF_WIDTH) + 0.3
+	var side_vis_cx: float = LEGACY_DOOR_HALF_WIDTH + side_vis_w * 0.5
+	var side_col_w: float = (HALL_HALF_WIDTH + 0.4) - LEGACY_DOOR_HALF_WIDTH
+	var side_col_cx: float = LEGACY_DOOR_HALF_WIDTH + side_col_w * 0.5
+	var top_vis_h: float = CEILING_HEIGHT - LEGACY_DOOR_HEIGHT
+	var top_col_h: float = (CEILING_HEIGHT + 2.0) - LEGACY_DOOR_HEIGHT
+	for side in [-1.0, 1.0]:
+		var side_wall := _add_box(Vector3(side_vis_w, CEILING_HEIGHT, 0.6), Vector3(side * side_vis_cx, CEILING_HEIGHT * 0.5, far_vis_z), _wall_mat)
+		side_wall.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+		_add_static_box(Vector3(side_col_w, CEILING_HEIGHT + 2.0, 0.8), Vector3(side * side_col_cx, CEILING_HEIGHT * 0.5, far_col_z))
+	var top_wall := _add_box(Vector3(LEGACY_DOOR_HALF_WIDTH * 2.0, top_vis_h, 0.6), Vector3(0.0, LEGACY_DOOR_HEIGHT + top_vis_h * 0.5, far_vis_z), _wall_mat)
+	top_wall.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	_add_static_box(Vector3(LEGACY_DOOR_HALF_WIDTH * 2.0, top_col_h, 0.8), Vector3(0.0, LEGACY_DOOR_HEIGHT + top_col_h * 0.5, far_col_z))
 
 	# ---- Ceiling (visual + collision so debris / future traversal stay inside) ----
 	_add_box(Vector3(HALL_HALF_WIDTH * 2.0 + 0.6, 0.5, wall_len + 0.6), Vector3(0.0, CEILING_HEIGHT + 0.15, 0.0), _ceiling_mat)
@@ -1147,6 +1198,27 @@ func _build_core_fx() -> void:
 	add_child(_activation_wave)
 
 
+	# Tall core energy beam rising from the machine toward the ceiling: makes the
+	# Genesis Core read as the hall's focal beacon from spawn and telegraphs hits.
+	_core_beam_mat = _shader_material(CORE_BEAM_SHADER, {"color": Color(0.2, 0.75, 1.0), "intensity": 0.0, "flow_speed": 0.6})
+	_core_beam = MeshInstance3D.new()
+	_core_beam.name = "CoreEnergyBeam"
+	var beam_mesh := CylinderMesh.new()
+	beam_mesh.top_radius = 0.55
+	beam_mesh.bottom_radius = 1.75
+	beam_mesh.height = 18.4
+	beam_mesh.radial_segments = 24
+	beam_mesh.rings = 1
+	beam_mesh.cap_top = false
+	beam_mesh.cap_bottom = false
+	beam_mesh.material = _core_beam_mat
+	_core_beam.mesh = beam_mesh
+	_core_beam.position = Vector3(0.0, 12.8 + 9.2, cz)
+	_core_beam.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_core_beam.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+	add_child(_core_beam)
+
+
 func _add_label(text: String, pos: Vector3, rot_y: float, pixel_size: float, color: Color, font_size: int = 72) -> Label3D:
 	var label := Label3D.new()
 	label.text = text
@@ -1168,13 +1240,15 @@ func _build_signs() -> void:
 	# (between the far pillar pair) from both spawn and core-bay approaches, and
 	# to sit well above the 25 m boss silhouette.
 	_add_label("GENESIS CORE // CONTAINMENT SECTOR 07", Vector3(0.0, 21.0, -HALL_HALF_LENGTH + 0.65), 0.0, 0.022, Color(0.35, 0.82, 1.0))
-	_add_label("GENESIS CORE", Vector3(0.0, 26.0, -HALL_HALF_LENGTH + 0.65), 0.0, 0.026, Color(0.5, 0.88, 1.0), 96)
+	_add_label("GENESIS CORE", Vector3(0.0, 26.0, -HALL_HALF_LENGTH + 0.65), 0.0, 0.0235, Color(0.5, 0.88, 1.0), 96)
 	# Side-wall signs float 0.25 m in front of the structural ribs so no glyphs
 	# are clipped by the protruding ribs.
 	_add_label("HYPERION DATACENTER // HALL A", Vector3(-HALL_HALF_WIDTH + 1.5, 11.2, -24.0), PI * 0.5, 0.026, Color(0.35, 0.78, 1.0))
 	_add_label("NODE CLUSTER // 1,024 RACKS ONLINE", Vector3(HALL_HALF_WIDTH - 1.5, 11.2, 12.0), -PI * 0.5, 0.026, Color(0.35, 0.78, 1.0))
 	_add_label("EMERGENCY EXIT SEALED", Vector3(0.0, 13.5, HALL_HALF_LENGTH - 0.65), PI, 0.028, Color(1.0, 0.5, 0.18))
-	_add_label("CAUTION // GENESIS CORE BAY", Vector3(0.0, 7.6, -HALL_HALF_LENGTH + 0.65), 0.0, 0.022, Color(1.0, 0.55, 0.15))
+	# Shifted off-centre so the sealed legacy-sector doorway (and its own
+	# labels mounted by level/legacy_portal.gd) sits cleanly in the centre bay.
+	_add_label("CAUTION // GENESIS CORE BAY", Vector3(-15.4, 9.2, -HALL_HALF_LENGTH + 0.65), 0.0, 0.022, Color(1.0, 0.55, 0.15))
 
 
 func _add_omni(pos: Vector3, color: Color, energy: float, light_range: float, attenuation: float = 1.2) -> OmniLight3D:
@@ -1287,12 +1361,13 @@ void fragment() {
 	shaft_mesh.cap_top = false
 	shaft_mesh.cap_bottom = false
 	shaft_mesh.material = shaft_mat
+	# Single central nave row (10 additive prisms) keeps the cathedral depth cue
+	# while limiting transparent overdraw on integrated GPUs.
 	var xforms: Array = []
-	for x in [0.0]:
-		for i in 10:
-			var z: float = -58.0 + float(i) * 13.0
-			var b := Basis.IDENTITY.scaled(Vector3(1.0, 1.0, 3.2))
-			xforms.append(Transform3D(b, Vector3(x, CEILING_HEIGHT - 0.5 - 11.0, z)))
+	for i in 10:
+		var z: float = -58.0 + float(i) * 13.0
+		var b := Basis.IDENTITY.scaled(Vector3(1.0, 1.0, 3.2))
+		xforms.append(Transform3D(b, Vector3(0.0, CEILING_HEIGHT - 0.5 - 11.0, z)))
 	_add_multimesh(shaft_mesh, xforms, false, AABB(), "LightShafts")
 
 
@@ -1324,6 +1399,38 @@ func _spawn_boss() -> void:
 	boss.set("projectile_parent", self)
 	boss.position = CORE_POSITION + Vector3(0.0, -18.0, 0.0)
 	add_child(boss)
+	if boss.has_signal(&"died"):
+		boss.connect(&"died", _on_boss_died)
+
+
+## True only after the giant robot has genuinely died (not while dormant,
+## emerging, or merely because a raw signal was poked).
+func _on_boss_died() -> void:
+	if boss_was_defeated:
+		return
+	if boss != null and is_instance_valid(boss):
+		var dead_flag: Variant = boss.get(&"_dead")
+		var state_value: Variant = boss.get(&"state")
+		var actually_dead: bool = dead_flag == true
+		if not actually_dead and typeof(state_value) == TYPE_INT:
+			# datacenter_boss.gd State.DEAD == 3
+			actually_dead = int(state_value) == 3
+		if not actually_dead:
+			return
+	boss_was_defeated = true
+	boss_defeated.emit()
+
+
+func is_boss_defeated() -> bool:
+	return boss_was_defeated
+
+
+func is_boss_alive() -> bool:
+	if boss == null or not is_instance_valid(boss):
+		return false
+	if boss.has_method(&"is_alive"):
+		return bool(boss.call(&"is_alive"))
+	return not boss_was_defeated
 
 
 func _on_core_hit_taken(hits_taken: int, hits_required: int) -> void:
@@ -1418,6 +1525,18 @@ func _process(delta: float) -> void:
 	_core_halo_mat.emission = _halo_color
 	_core_halo_mat.albedo_color = _halo_color.darkened(0.6)
 	_core_halo_mat.emission_energy_multiplier = maxf(_halo_energy, 0.15)
+	if _core_beam_mat != null:
+		var beam_target: float = 0.0
+		if core != null and is_instance_valid(core):
+			if core_was_activated:
+				# Faint red backlight behind the risen boss, flaring on death/impacts.
+				beam_target = 0.11 + _core_hit_pulse * 1.1
+			else:
+				beam_target = 0.2 + _halo_ratio * 0.62 + _core_hit_pulse * 0.7
+		beam_target *= 0.9 + 0.1 * sin(_fx_time * (2.2 + _halo_ratio * 4.2))
+		_beam_intensity = lerpf(_beam_intensity, beam_target, 1.0 - exp(-delta * 9.0))
+		_core_beam_mat.set_shader_parameter(&"color", _halo_color.lerp(Color(0.78, 0.93, 1.0), 0.16))
+		_core_beam_mat.set_shader_parameter(&"intensity", _beam_intensity)
 	if _core_rim_light != null and is_instance_valid(_core_rim_light):
 		_core_rim_light.light_color = _halo_color.lerp(Color(0.55, 0.8, 1.0), 0.22)
 		_core_rim_light.light_energy = 6.5 + _halo_ratio * 1.6 + _core_hit_pulse * 2.6 + 0.4 * sin(_fx_time * pulse_speed)

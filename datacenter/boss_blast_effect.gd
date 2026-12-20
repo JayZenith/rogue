@@ -9,6 +9,12 @@ var radius: float = 21.0
 var ground_y: float = 0.0
 var duration: float = 1.25
 var scorch: bool = true
+# Optional lighter variants (used by the boss's staggered death bursts) so
+# small secondary bursts don't stack full pillars/smoke/lights.
+var pillar: bool = true
+var smoke: bool = true
+var light_mult: float = 1.0
+var sparks_scale: float = 1.0
 
 var _t: float = 0.0
 var _shell: MeshInstance3D
@@ -61,7 +67,7 @@ func _make_ring_mesh(mat: StandardMaterial3D) -> TorusMesh:
 
 
 func _build() -> void:
-	_shell_mat = EnergyFx.material(&"shock", {"color": Color(1.0, 0.5, 0.16), "intensity": 5.0, "noise_scale": 2.2})
+	_shell_mat = EnergyFx.material(&"shock", {"color": Color(1.0, 0.5, 0.16), "intensity": 4.4, "noise_scale": 2.2})
 	var shell_mesh := SphereMesh.new()
 	shell_mesh.radius = 1.0
 	shell_mesh.height = 2.0
@@ -74,7 +80,7 @@ func _build() -> void:
 	_shell.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(_shell)
 
-	_flash_mat = EnergyFx.material(&"fireball", {"intensity": 6.0, "turbulence": 1.6})
+	_flash_mat = EnergyFx.material(&"fireball", {"intensity": 4.8, "turbulence": 1.6})
 	var flash_mesh := SphereMesh.new()
 	flash_mesh.radius = 1.0
 	flash_mesh.height = 2.0
@@ -120,20 +126,21 @@ func _build() -> void:
 	add_child(_ring_inner)
 
 	# Vertical energy column punching up from the blast.
-	_pillar_mat = EnergyFx.material(&"beam", {"color": Color(1.0, 0.45, 0.12), "intensity": 4.0, "flow": -14.0})
-	var col := CylinderMesh.new()
-	col.top_radius = 0.6
-	col.bottom_radius = 1.0
-	col.height = 1.0
-	col.radial_segments = 24
-	col.rings = 1
-	col.cap_top = false
-	col.cap_bottom = false
-	col.material = _pillar_mat
-	_pillar = MeshInstance3D.new()
-	_pillar.mesh = col
-	_pillar.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(_pillar)
+	if pillar:
+		_pillar_mat = EnergyFx.material(&"beam", {"color": Color(1.0, 0.45, 0.12), "intensity": 3.2, "flow": -14.0})
+		var col := CylinderMesh.new()
+		col.top_radius = 0.6
+		col.bottom_radius = 1.0
+		col.height = 1.0
+		col.radial_segments = 24
+		col.rings = 1
+		col.cap_top = false
+		col.cap_bottom = false
+		col.material = _pillar_mat
+		_pillar = MeshInstance3D.new()
+		_pillar.mesh = col
+		_pillar.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(_pillar)
 
 
 	_light = OmniLight3D.new()
@@ -147,7 +154,7 @@ func _build() -> void:
 
 	_sparks = GPUParticles3D.new()
 	_sparks.name = "BlastSparks"
-	_sparks.amount = 220
+	_sparks.amount = maxi(24, int(round(220.0 * clampf(sparks_scale, 0.1, 1.5))))
 	_sparks.lifetime = 0.95
 	_sparks.one_shot = true
 	_sparks.explosiveness = 0.92
@@ -204,15 +211,21 @@ func _process(delta: float) -> void:
 	if not _late_built:
 		# Needs the final global position assigned by the spawner.
 		_late_built = true
-		_build_smoke()
+		if smoke:
+			_build_smoke()
 		if scorch:
 			_spawn_scorch()
 	_t += delta
 	if _t < duration:
 		_update_fx(delta)
-	elif _t < duration + 2.6:
+	elif _t < duration + 0.85:
+		# Ring/fireball finished; let the short smoke/spark tail clear, then
+		# free promptly so encounters never accumulate dormant FX nodes.
 		for c in [_shell, _shell2, _flash, _ring_outer, _ring_inner, _pillar, _light]:
-			c.visible = false
+			if c != null:
+				c.visible = false
+		if _smoke != null:
+			_smoke.emitting = false
 	else:
 		queue_free()
 
@@ -235,7 +248,7 @@ func _update_fx(_delta: float) -> void:
 	var flash_radius: float = 2.0 + 7.5 * (1.0 - pow(1.0 - fk, 2.0))
 	_flash.scale = Vector3.ONE * flash_radius
 	_flash_mat.set_shader_parameter(&"fade", pow(maxf(1.0 - fk, 0.0), 1.3))
-	_flash_mat.set_shader_parameter(&"intensity", 3.0 + 6.0 * pow(maxf(1.0 - fk, 0.0), 2.0))
+	_flash_mat.set_shader_parameter(&"intensity", 2.2 + 4.6 * pow(maxf(1.0 - fk, 0.0), 2.0))
 
 	# Ground shock fronts.
 	var local_ground_y: float = ground_y + 0.08 - global_position.y
@@ -251,23 +264,24 @@ func _update_fx(_delta: float) -> void:
 	_ring_inner_mat.set_shader_parameter(&"fade", pow(maxf(1.0 - k_inner, 0.0), 1.8))
 
 	# Energy column: shoots up fast, thins out.
-	var pk: float = clampf(_t / 0.6, 0.0, 1.0)
-	var ph: float = radius * (0.18 + 1.5 * (1.0 - pow(1.0 - pk, 3.0)))
-	var pw: float = radius * 0.14 * (1.0 - pk * 0.75)
-	_pillar.scale = Vector3(pw, ph, pw)
-	_pillar.position.y = local_ground_y + ph * 0.5
-	_pillar_mat.set_shader_parameter(&"fade", pow(maxf(1.0 - pk, 0.0), 1.5))
+	if _pillar != null:
+		var pk: float = clampf(_t / 0.6, 0.0, 1.0)
+		var ph: float = radius * (0.18 + 1.3 * (1.0 - pow(1.0 - pk, 3.0)))
+		var pw: float = radius * 0.105 * (1.0 - pk * 0.75)
+		_pillar.scale = Vector3(pw, ph, pw)
+		_pillar.position.y = local_ground_y + ph * 0.5
+		_pillar_mat.set_shader_parameter(&"fade", pow(maxf(1.0 - pk, 0.0), 1.5))
 
 	# Big orange light washing over the hall.
-	_light.light_energy = minf(1.0, radius / 20.0) * 30.0 * pow(maxf(1.0 - k, 0.0), 2.2) + 2.0 * fade
+	_light.light_energy = (minf(1.0, radius / 20.0) * 30.0 * pow(maxf(1.0 - k, 0.0), 2.2) + 2.0 * fade) * light_mult
 	_light.omni_range = radius * 2.6
 
 
 func _build_smoke() -> void:
 	_smoke = GPUParticles3D.new()
 	_smoke.name = "BlastSmoke"
-	_smoke.amount = 48
-	_smoke.lifetime = 2.4
+	_smoke.amount = 40
+	_smoke.lifetime = 1.9
 	_smoke.one_shot = true
 	_smoke.explosiveness = 0.95
 	_smoke.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
