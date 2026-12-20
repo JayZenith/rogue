@@ -52,7 +52,7 @@ void fragment() {
 	col += (h(dot(floor(SCREEN_UV * vec2(320.0, 180.0)), vec2(1.0, 57.0)) + TIME) - 0.5) * 0.08 * glitch;
 	// Danger: red pulse that breathes in from the edges.
 	float edge = smoothstep(0.32, 0.78, r);
-	col = mix(col, vec3(0.9, 0.05, 0.03), edge * danger * (0.25 + 0.15 * sin(TIME * 7.0)));
+	col = mix(col, vec3(0.9, 0.05, 0.03), edge * edge * danger * (0.16 + 0.08 * sin(TIME * 7.0)));
 	// Overclock: electric cyan rim.
 	col += vec3(0.1, 0.7, 1.0) * edge * edge * overclock * (0.45 + 0.2 * sin(TIME * 22.0));
 	col = mix(col, vec3(1.0), flash);
@@ -107,7 +107,7 @@ var _oc_label: Label
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_load_brain()
-	if DisplayServer.get_name() != "headless":
+	if DisplayServer.get_name() != "headless" and OS.get_environment("ROGUE_NO_POST") == "":
 		_build_ui()
 
 
@@ -484,9 +484,9 @@ func _update_ui(real_dt: float) -> void:
 	if player != null and is_instance_valid(player):
 		var hp: Variant = player.get(&"health")
 		if typeof(hp) == TYPE_FLOAT:
-			danger = clampf(1.0 - float(hp) / 35.0, 0.0, 1.0)
+			danger = clampf(1.0 - float(hp) / 30.0, 0.0, 1.0)
 	if _phase2:
-		danger = maxf(danger, 0.25)
+		danger = maxf(danger, 0.3)
 	_post_mat.set_shader_parameter("aberration", _ab)
 	_post_mat.set_shader_parameter("glitch", _glitch)
 	_post_mat.set_shader_parameter("slowmo", _slowfx)
