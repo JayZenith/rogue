@@ -10,13 +10,15 @@ extends CharacterBody3D
 ##   joint pivots (hip -> knee -> ankle, shoulder -> elbow) and a floating
 ##   head pivot. Every joint channel is a critically damped spring tracking a
 ##   gait target, so there are no abrupt pose snaps between states.
-## - Stride phase advances from the *actual* measured ground speed (scaled by
-##   stride length) and gait amplitude blends smoothly with speed, so it never
-##   moonwalks when blocked or twitches when stopping.
+## - Feet are planted in world space and stepped to where the body is heading;
+##   two-bone IK solves the legs, so soles never slide while walking,
+##   retreating or turning.
 ## - Rig bob/sway, torso counter-rotation, head tracking and forward lean are
 ##   all layered on top for weight and momentum.
 
 signal died()
+## A foot has just taken the weight. The intro camera shakes on it.
+signal stomped(at: Vector3, strength: float)
 
 enum State {
 	DORMANT,
@@ -26,12 +28,6 @@ enum State {
 }
 
 enum J {
-	HIP_L,
-	HIP_R,
-	KNEE_L,
-	KNEE_R,
-	ANKLE_L,
-	ANKLE_R,
 	SHOULDER_L_X,
 	SHOULDER_R_X,
 	SHOULDER_L_Z,
@@ -60,9 +56,13 @@ const Kit = preload("res://effects_shared/android_kit.gd")
 const HITS_TO_KILL: int = 34
 const HEALTH_BAR_SEGMENTS: int = 10
 
-const RISE_TIME: float = 2.8
-const RISE_HOLD: float = 0.5
-const STEP_OUT_TIME: float = 2.3
+# Entrance: blackout, three heaves up out of the core, eyes, roar, walk out.
+const BLACKOUT_TIME: float = 1.2
+const RISE_TIME: float = 5.4 # end of the climb, blackout included
+const EYES_TIME: float = 5.7
+const ROAR_TIME: float = 6.9
+const RISE_HOLD: float = 3.1
+const STEP_OUT_TIME: float = 4.2
 const STEP_OUT_DISTANCE: float = 16.0
 const RIG_SCALE: float = 1.6
 const BODY_RADIUS: float = 4.3
@@ -78,7 +78,10 @@ const BULLET_SPEED: float = 14.0
 const BULLET_VISUAL_SCALE: float = 2.4
 const BOSS_LEAD_FACTOR: float = 0.10
 const STEP_OUT_CLEAR_RADIUS: float = BODY_RADIUS + 1.0
-const OBSTACLE_SHOOT_INTERVAL: float = 0.85
+# Walking through things: legs take racks and crates, shoulders take pillars.
+const LEG_REACH: float = BODY_RADIUS + 0.35
+const SHOULDER_REACH: float = 6.4
+const SHOULDER_Y: float = 19.0
 
 # Huge periodic AOE blast.
 const BLAST_RADIUS: float = 17.0
@@ -115,14 +118,17 @@ const VOICE_RAGE_THRESHOLD: int = 9 # ~25% of HITS_TO_KILL
 const YAW_SMOOTH_TIME: float = 0.30
 const VELOCITY_SMOOTH_TIME: float = 0.38
 const VELOCITY_MAX_SPEED: float = 9.0
-const PHASE_PER_METER: float = 1.5 # gait radians per metre travelled
 const AIM_LEAD_TIME: float = 0.28
 const LASER_RECOVERY_DELAY: float = 0.32
-const LEG_LENGTH: float = 8.3
+# Legs, in rig units: hip height, thigh, shin, and ankle height above the sole.
+const HIP_Y: float = 8.3
+const THIGH: float = 3.75
+const SHIN: float = 3.65
+const ANKLE_H: float = 0.9
+const STANCE_X: float = 3.0 # metres from centre line to each foot
 
 # Per-joint-channel damping times (seconds); see enum J.
 const JOINT_SMOOTH_TIMES: Array[float] = [
-	0.13, 0.13, 0.12, 0.12, 0.13, 0.13, # hips, knees, ankles
 	0.18, 0.18, 0.22, 0.22, 0.16, 0.16, # shoulders, elbows
 	0.24, 0.22, 0.22, 0.20, # torso pitch/roll/yaw/y
 	0.26, 0.26, # head yaw/pitch
@@ -147,14 +153,12 @@ var _find_player_cd: float = 0.0
 
 # Blast state (also readable for tests/debugging).
 var blast_count: int = 0
-var obstacle_shots: int = 0
-var blocking_obstacle: Node3D = null
+var smashed: int = 0
 var _blast_cd: float = 0.0
 var _blast_charging: bool = false
 var _blast_charge_t: float = 0.0
 var _blast_visual_charge: float = 0.0
 var _blast_kick: float = 0.0
-var _forward_blocker_hard: bool = false
 
 # Sweeping laser state (readable for tests/debugging).
 var laser_count: int = 0
@@ -195,7 +199,28 @@ var _active_blend: float = 0.0
 var _lunge_z: float = 0.0
 var _lunge_z_vel: float = 0.0
 var _backstep_blend: float = 0.0
-var _turn_stomp_accum: float = 0.0
+
+# Feet live in world space. A planted foot does not move until it is lifted.
+class Foot:
+	var pos := Vector3.ZERO
+	var yaw := 0.0
+	var from := Vector3.ZERO
+	var from_yaw := 0.0
+	var to := Vector3.ZERO
+	var t := 1.0 # 0..1 while swinging, 1 = planted
+	var since := 1.0 # seconds since it landed
+var _feet: Array[Foot] = [Foot.new(), Foot.new()]
+var _last_foot: int = 1
+var _double_support: float = 0.0
+var _planar_vel := Vector2.ZERO
+var _step_weight: float = 0.0
+var _bow: float = 0.0
+var _roar: float = 0.0
+var _tilt: float = 0.0
+var _tilt_vel: float = 0.0
+var _tilt_target: float = 0.0
+var _tilt_cd: float = 4.0
+var _gaze: SpotLight3D
 
 # Boss voice-over trigger state.
 var _vo_spawn_done: bool = false
@@ -257,10 +282,8 @@ var _blast_ring_mat: StandardMaterial3D
 var _hit_light: OmniLight3D
 var _foot_dust: GPUParticles3D
 var _hit_sparks: GPUParticles3D
-var _last_step_index: int = 0
 var _step_audio: AudioStreamPlayer3D
-var _blocker_shape: SphereShape3D
-var _blocker_query: PhysicsShapeQueryParameters3D
+var _smash_query: PhysicsShapeQueryParameters3D
 
 var _body_mat: ShaderMaterial
 var _armor_mat: ShaderMaterial
@@ -393,7 +416,11 @@ func _build() -> void:
 	# Sternum reactor.
 	_add_torus(0.62, 0.86, Vector3(0.0, 2.4, 1.5), _joint_plain, _chest_off, Vector3(PI * 0.5, 0.0, 0.0))
 	_add_cylinder(0.62, 0.62, 0.16, Vector3(0.0, 2.4, 1.52), _core_mat, _chest_off, Vector3(PI * 0.5, 0.0, 0.0))
-	_add_sphere(0.36, Vector3(0.0, 2.4, 1.62), _eye_mat, _chest_off)
+	# Claws closed over the reactor.
+	for k in 6:
+		var ca: float = TAU * (float(k) + 0.5) / 6.0
+		var cd := Vector3(sin(ca), cos(ca), 0.0)
+		_blade(1.0, 0.16, 0.10, 0.10, _cannon_mat, _chest_off, Vector3(0, 2.4, 1.62) + cd * 0.98, Vector3(0, 2.4, 1.95) + cd * 0.08)
 	# Spine ridge with glowing vertebra vents.
 	for k in 6:
 		var y: float = 1.0 + float(k) * 0.72
@@ -403,18 +430,41 @@ func _build() -> void:
 	# ---- Head (own pivot so it can track the player smoothly) ----
 	_head = Node3D.new()
 	_head.name = "Head"
-	_head.position = Vector3(0.0, 5.35, 0.3)
+	_head.position = Vector3(0.0, 5.05, 0.75)
+	_head.scale = Vector3.ONE * 1.3
 	_chest_off.add_child(_head)
 	_loft(Kit.limb(1.5, 0.75, 0.62, 0.5, 0.6, 1.0, 1.0, 0.0, false), _joint_mat, _head, Vector3(0, -1.2, -0.1), Vector3(0, 0.3, 0.0))
 	var hs: float = 7.4
 	_loft(Kit.head_rings(hs), _body_mat, _head, Vector3(0, -0.2, 0), Vector3(0, 0.8, 0))
-	# Visor band and eyes.
-	_loft([Kit.ring(0.8, 0.52, 0.3, 0.58, 0.0), Kit.ring(0.88, 0.64, 0.38, 0.56, 0.0, 1.0), Kit.ring(1.04, 0.64, 0.38, 0.56, 0.0, 1.0), Kit.ring(1.12, 0.52, 0.3, 0.58, 0.0)], _joint_mat, _head, Vector3(0, -0.2, 0), Vector3(0, 0.8, 0))
+	# Skull: slanted eye slits under a heavy brow, tusked jaw, furnace throat.
 	for side in [-1.0, 1.0]:
-		_loft([Kit.ring(-0.05, 0.0, 0.0), Kit.ring(0.0, 0.17, 0.05), Kit.ring(0.05, 0.0, 0.0)], _eye_mat, _head, Vector3(0.27 * side, 0.77, 0.94), Vector3(0.27 * side, 1.77, 0.94))
-	# Crest fin sweeping back over the cranium.
-	var crest := _loft(Kit.limb(1.9, 0.08, 0.16, 0.3, 0.04, 3.0, 1.0, 0.0, true, 8), _armor_mat, _head, Vector3(0, 1.75, 0.55), Vector3(0, 1.4, -1.4))
-	crest.scale = Vector3(1, 1, 1)
+		_blade(0.52, 0.055, 0.05, 0.0, _eye_mat, _head, Vector3(0.13 * side, 0.60, 0.90), Vector3(0.56 * side, 0.86, 0.62))
+		_blade(1.15, 0.17, 0.12, 0.10, _armor_mat, _head, Vector3(0.02 * side, 0.70, 0.98), Vector3(0.75 * side, 1.18, 0.45))
+		_blade(1.25, 0.20, 0.13, 0.12, _cannon_mat, _head, Vector3(0.62 * side, 0.45, 0.42), Vector3(0.20 * side, -0.50, 1.02))
+		_blade(2.5, 0.24, 0.24, 0.95, _cannon_mat, _head, Vector3(0.46 * side, 1.35, 0.05), Vector3(1.35 * side, 2.9, -1.1))
+		_blade(1.4, 0.15, 0.15, 0.45, _cannon_mat, _head, Vector3(0.60 * side, 0.95, -0.15), Vector3(1.5 * side, 1.5, -0.95))
+	for k in 5:
+		var tx: float = (float(k) - 2.0) * 0.105
+		_add_box(Vector3(0.045, 0.24 - 0.35 * absf(tx), 0.05), Vector3(tx, 0.20, 0.80 - 0.5 * absf(tx)), _vent_mat, _head)
+
+	# Blades fanning off the back, over the shoulders.
+	for side in [-1.0, 1.0]:
+		for k in 3:
+			var kf: float = float(k)
+			_blade(4.4 - 0.8 * kf, 0.34, 0.12, -0.5, _cannon_mat, _chest_off, Vector3((0.7 + 0.35 * kf) * side, 4.6 - 0.8 * kf, -1.5), Vector3((2.0 + 1.1 * kf) * side, 8.6 - 1.7 * kf, -3.6))
+
+	# The stare: a red beam on whatever the head is tracking.
+	_gaze = SpotLight3D.new()
+	_gaze.name = "Gaze"
+	_gaze.position = Vector3(0.0, 0.7, 1.1)
+	_gaze.rotation.y = PI
+	_gaze.light_color = Color(1.0, 0.06, 0.03)
+	_gaze.light_energy = 0.0
+	_gaze.spot_range = 70.0
+	_gaze.spot_angle = 13.0
+	_gaze.spot_attenuation = 0.5
+	_gaze.shadow_enabled = false
+	_head.add_child(_gaze)
 
 	# ---- Arms with cannons (shoulder -> elbow pivots) ----
 	_arm_l = _build_arm(-3.45, "ArmL")
@@ -547,14 +597,12 @@ func _build() -> void:
 	_blast_ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(_blast_ring)
 
-	_blocker_shape = SphereShape3D.new()
-	_blocker_shape.radius = BODY_RADIUS - 0.3
-	_blocker_query = PhysicsShapeQueryParameters3D.new()
-	_blocker_query.shape = _blocker_shape
-	_blocker_query.collision_mask = 1
+	_smash_query = PhysicsShapeQueryParameters3D.new()
+	_smash_query.shape = CylinderShape3D.new()
+	_smash_query.collision_mask = 1
 	_self_exclude.clear()
 	_self_exclude.append(get_rid())
-	_blocker_query.exclude = _self_exclude
+	_smash_query.exclude = _self_exclude
 
 
 ## Overclock director (time/FX), owned by the datacenter.
@@ -674,6 +722,17 @@ func _loft(rings: Array, mat: Material, parent: Node, from: Vector3, to: Vector3
 	return Kit.part(parent, Kit.loft(rings, 26), mat, Kit.along(from, from + (to - from).normalized(), fwd))
 
 
+## Tapered blade, spike or horn; `curve` bends the tip along +Z of its frame.
+func _blade(length: float, w: float, d: float, curve: float, mat: Material, parent: Node, from: Vector3, to: Vector3) -> MeshInstance3D:
+	var rings: Array = [Kit.ring(0.0, 0.0, 0.0, 0.0, 0.0)]
+	for i in 8:
+		var t: float = float(i) / 7.0
+		var k: float = maxf(1.0 - pow(t, 1.5), 0.02)
+		rings.append(Kit.ring(maxf(t, 0.004) * length, w * k, d * k, curve * t * t, 1.0))
+	var fwd: Vector3 = Vector3(0, 0, 1) if absf((to - from).normalized().z) < 0.95 else Vector3.UP
+	return Kit.part(parent, Kit.loft(rings, 10), mat, Kit.along(from, to, fwd))
+
+
 func _shell(rings: Array, arc: float, mat: Material, parent: Node, from: Vector3, to: Vector3, fwd: Vector3 = Vector3(0, 0, 1)) -> MeshInstance3D:
 	for r in rings:
 		r[4] = 1.0
@@ -685,7 +744,7 @@ func _build_leg(x: float, node_name: String) -> Node3D:
 	# Hip pivot (returns the hip; stores knee/ankle on the boss).
 	var hip := Node3D.new()
 	hip.name = node_name
-	hip.position = Vector3(x, 8.3, 0.0)
+	hip.position = Vector3(x, HIP_Y, 0.0)
 	_rig.add_child(hip)
 	# Thigh: heavy quads, hamstring mass at the back.
 	_loft(Kit.limb(4.6, 1.25, 1.42, 0.3, 0.85, 0.92, 1.0, 0.12), _body_mat, hip, Vector3(0, 0.6, 0), Vector3(0, -4.0, 0))
@@ -708,6 +767,10 @@ func _build_leg(x: float, node_name: String) -> Node3D:
 	_add_sphere(0.52, Vector3(0, 0, 0), _joint_plain, ankle)
 	_loft(Kit.foot_rings(3.6, 0.95, 0.9), _body_mat, ankle, Vector3(0, -0.12, -0.95), Vector3(0, -0.12, 1.0), Vector3.UP)
 
+	for k in 3:
+		var cx: float = (float(k) - 1.0) * 0.62
+		_blade(1.25, 0.24, 0.20, 0.0, _cannon_mat, ankle, Vector3(cx, -0.45, 2.0 - 0.15 * absf(cx)), Vector3(cx * 1.35, -0.88, 3.3))
+	_blade(1.5, 0.30, 0.20, 0.25, _cannon_mat, knee, Vector3(0, 0.1, 0.85), Vector3(0, 1.5, 1.35))
 	if x < 0.0:
 		_knee_l = knee
 		_ankle_l = ankle
@@ -733,6 +796,9 @@ func _build_arm(x: float, node_name: String) -> Node3D:
 		pad.append(Kit.ring(t * 2.0, 1.55 * w, 1.5 * w, 0.0, 1.0, 1.0 if i == 4 else 0.0))
 	var pm := _loft(pad, _armor_mat, shoulder, Vector3(0.15 * side, 1.25, 0), Vector3(0.25 * side, -0.75, 0))
 	pm.rotation.z += 0.18 * side
+	for k in 3:
+		var kf: float = float(k)
+		_blade(2.3 - 0.45 * kf, 0.34, 0.26, -0.25, _cannon_mat, shoulder, Vector3((0.35 + 0.5 * kf) * side, 1.05 - 0.35 * kf, 0.1), Vector3((1.3 + 1.0 * kf) * side, 3.0 - 0.95 * kf, -0.35))
 	_loft(Kit.limb(3.7, 1.0, 1.14, 0.35, 0.8), _body_mat, shoulder, Vector3(0, -0.3, 0), Vector3(0, -3.5, 0))
 
 	var elbow := Node3D.new()
@@ -742,6 +808,7 @@ func _build_arm(x: float, node_name: String) -> Node3D:
 	_add_sphere(0.62, Vector3.ZERO, _joint_plain, elbow)
 	_loft(Kit.limb(2.75, 0.84, 0.98, 0.3, 0.64, 0.88), _body_mat, elbow, Vector3(0, 0.2, 0), Vector3(0, -2.5, 0))
 	_shell(Kit.limb(2.3, 0.92, 1.06, 0.3, 0.78, 0.88, 1.0, 0.0), 3.4, _armor_mat, elbow, Vector3(0, -0.1, 0), Vector3(0, -2.4, 0))
+	_blade(1.6, 0.30, 0.18, 0.0, _cannon_mat, elbow, Vector3(0, 0.0, -0.5), Vector3(0, 0.75, -2.0))
 	# Hand gripping a sleek rail cannon that points forward (+Z).
 	_loft(Kit.limb(0.95, 0.42, 0.55, 0.5, 0.45, 0.55, 1.0, 0.0, false, 8), _joint_mat, elbow, Vector3(0, -2.35, 0.0), Vector3(0, -3.3, 0.1))
 	var barrel: Array = [
@@ -809,16 +876,20 @@ func begin_emergence(core_origin: Vector3, target_player: Node3D) -> void:
 	_blast_visual_charge = 0.0
 	_blast_kick = 0.0
 	blast_count = 0
-	obstacle_shots = 0
-	blocking_obstacle = null
+	smashed = 0
 	laser_count = 0
 	_laser_cd = LASER_FIRST_DELAY
 	_laser_dir_z = 1.0
 	if _active_laser != null and is_instance_valid(_active_laser):
 		_active_laser.queue_free()
 	_active_laser = null
-	_forward_blocker_hard = false
-	_last_step_index = 0
+	_planar_vel = Vector2.ZERO
+	_step_weight = 0.0
+	_bow = 1.0
+	_roar = 0.0
+	_tilt = 0.0
+	_tilt_vel = 0.0
+	_tilt_target = 0.0
 	_hit_flash = 0.0
 	if _charge_orb != null:
 		_charge_orb.visible = false
@@ -851,7 +922,6 @@ func begin_emergence(core_origin: Vector3, target_player: Node3D) -> void:
 	_lunge_z = 0.0
 	_lunge_z_vel = 0.0
 	_backstep_blend = 0.0
-	_turn_stomp_accum = 0.0
 	# Voice state: fresh one-time flags, no carry-over from a previous life.
 	_vo_spawn_done = false
 	_vo_hurt_done = false
@@ -921,16 +991,18 @@ func _process_emerging(delta: float) -> void:
 
 	var rise_end: float = RISE_TIME
 	var hold_end: float = RISE_TIME + RISE_HOLD
+	_bow = lerpf(_bow, 0.0 if _emerge_t > EYES_TIME + 0.25 else 1.0, 1.0 - exp(-3.2 * delta))
+	var roar_k: float = (_emerge_t - ROAR_TIME) / 1.5
+	_roar = smoothstep(0.0, 0.10, roar_k) * (1.0 - smoothstep(0.72, 1.0, roar_k))
 	if _emerge_t < rise_end:
-		# Eased rise out of the core with a gentle decaying wobble.
-		var k: float = clampf(_emerge_t / RISE_TIME, 0.0, 1.0)
-		var e: float = k * k * (3.0 - 2.0 * k)
+		# It hauls itself up in three heaves, head bowed, eyes dark.
+		var k: float = clampf((_emerge_t - BLACKOUT_TIME) / (RISE_TIME - BLACKOUT_TIME), 0.0, 1.0)
+		var e: float = k - 0.85 * sin(k * TAU * 3.0) / (TAU * 3.0)
 		global_position = _emerge_origin + Vector3(0.0, -RISE_DEPTH + RISE_DEPTH * e, 0.0)
 		_walk_safe_reset_pose_layers()
-		var wobble: float = sin(k * PI)
-		_emerge_roll = wobble * sin(_emerge_t * 5.8) * 0.024
-		_emerge_rig_y = wobble * sin(_emerge_t * 8.2) * 0.055
-		_emerge_torso_bias = wobble * 0.025
+		var heave: float = sin(k * TAU * 1.5)
+		_emerge_roll = heave * 0.045 * (1.0 - k)
+		_emerge_torso_bias = 0.10 * (1.0 - k)
 		_health_bar.visible = false
 	elif _emerge_t < hold_end:
 		# Stand tall in the opened core, posture settling, eyes powering up.
@@ -1052,7 +1124,7 @@ func _process_active(delta: float) -> void:
 	else:
 		_blast_cd = maxf(_blast_cd - delta, 0.0)
 
-	# ---- Player-relative info + ahead probe for blocking obstacles ----
+	# ---- Player-relative info ----
 	var to_player := Vector3.ZERO
 	var dist_player: float = 0.0
 	var dir_player := Vector3.ZERO
@@ -1062,26 +1134,11 @@ func _process_active(delta: float) -> void:
 		dist_player = to_player.length()
 		dir_player = to_player / maxf(dist_player, 0.001)
 
-	blocking_obstacle = null
-	_forward_blocker_hard = false
-	if player_alive and dist_player > 0.2 and not laser_busy:
-		var probe_len: float = clampf(dist_player, 3.0, 12.0)
-		var front: Node3D = _shape_cast_blocker(dir_player * probe_len)
-		if front != null:
-			var d: Node3D = _resolve_destructible(front)
-			if d != null and not _is_destructible_destroyed(d):
-				blocking_obstacle = d
-			else:
-				_forward_blocker_hard = true
-	if blocking_obstacle != null and (not is_instance_valid(blocking_obstacle) or _is_destructible_destroyed(blocking_obstacle)):
-		blocking_obstacle = null
-
-	# Start the blast once off cooldown, when the player is in reach or when a
-	# destructible obstacle is in the way (so it doubles as demolition). Waits
-	# for any live laser so the two big attacks never stack their telegraphs.
+	# Start the blast once off cooldown, when the player is in reach. Waits for
+	# any live laser so the two big attacks never stack their telegraphs.
 	if not _blast_charging and _blast_cd <= 0.0 and not laser_busy and player_alive:
 		var player_in_reach: bool = dist_player <= _blast_radius() * 1.15
-		if player_in_reach or blocking_obstacle != null:
+		if player_in_reach:
 			_start_blast_charge()
 
 	# ---- Decide facing, movement and look target ----
@@ -1089,7 +1146,6 @@ func _process_active(delta: float) -> void:
 	var want_vz: float = 0.0
 	var has_look_target: bool = false
 	var desired_yaw: float = _yaw
-	var obs_live: bool = blocking_obstacle != null and is_instance_valid(blocking_obstacle) and not _is_destructible_destroyed(blocking_obstacle)
 	if laser_busy:
 		# Plant the feet and ease the body turn to a stop so the anchored
 		# jump-rope sweep stays smooth and predictable in world space. The
@@ -1105,16 +1161,6 @@ func _process_active(delta: float) -> void:
 			_yaw_vel = 0.0
 		_yaw = wrapf(_yaw + _yaw_vel * delta, -PI, PI)
 		rotation.y = _yaw
-	elif obs_live and player_alive:
-		# Blocked by a destructible: stop, face it and shoot it down.
-		var obs_point: Vector3 = _get_obstacle_aim_point(blocking_obstacle)
-		var to_obs: Vector3 = obs_point - global_position
-		to_obs.y = 0.0
-		if to_obs.length_squared() > 0.01:
-			desired_yaw = atan2(to_obs.x, to_obs.z)
-		has_look_target = true
-		_head_yaw_target = 0.0
-		_head_pitch_target = 0.24
 	elif player_alive:
 		desired_yaw = atan2(dir_player.x, dir_player.z)
 		has_look_target = true
@@ -1124,9 +1170,7 @@ func _process_active(delta: float) -> void:
 		_head_pitch_target = _look_down_pitch(dist_player)
 
 		if not _blast_charging:
-			# Always steer straight at the player: intact layer-1 structures
-			# physically stop the capsule (move_and_slide); destructibles in
-			# the way are detected above and shot down before advancing.
+			# Always steer straight at the player; `_smash_through` clears the way.
 			if dir_player.length_squared() > 0.001:
 				# Smooth distance falloff + facing gate; the velocity spring
 				# below handles the actual acceleration/deceleration curl.
@@ -1164,12 +1208,7 @@ func _process_active(delta: float) -> void:
 	if not _blast_charging and not laser_busy and player_alive:
 		_shoot_cd -= delta
 		if _shoot_cd <= 0.0:
-			if obs_live:
-				var obs_aim: Vector3 = _get_obstacle_aim_point(blocking_obstacle)
-				_fire(obs_aim)
-				obstacle_shots += 1
-				_shoot_cd = OBSTACLE_SHOOT_INTERVAL
-			elif _has_line_of_sight():
+			if _has_line_of_sight():
 				_fire()
 				_shoot_cd = SHOOT_INTERVAL
 				if _phase2:
@@ -1191,6 +1230,7 @@ func _process_active(delta: float) -> void:
 	velocity.z = clampf(dvz.x, -VELOCITY_MAX_SPEED, VELOCITY_MAX_SPEED)
 
 	_walk_safe_reset_pose_layers()
+	_smash_through()
 	move_and_slide()
 
 	# Safety net: if the boss somehow falls out of the world, put it back.
@@ -1237,6 +1277,7 @@ func _update_animation(delta: float) -> void:
 	var planar_delta := Vector2(pos.x - _last_anim_pos.x, pos.z - _last_anim_pos.z)
 	var instant_speed: float = planar_delta.length() / maxf(delta, 0.0001)
 	_last_anim_pos = pos
+	_planar_vel = _planar_vel.lerp((planar_delta / maxf(delta, 0.0001)).limit_length(CHASE_SPEED * 2.0), 1.0 - exp(-10.0 * delta))
 	_actual_speed = lerpf(_actual_speed, instant_speed, 1.0 - exp(-10.0 * delta))
 	var speed_ratio: float = clampf(_actual_speed / CHASE_SPEED, 0.0, 1.25)
 
@@ -1246,19 +1287,7 @@ func _update_animation(delta: float) -> void:
 	if _pose_blend < 0.0005 and blend_target <= 0.0:
 		_pose_blend = 0.0
 
-	# Stride rate proportional to actual travel speed (radians per metre).
-	_phase += delta * minf(_actual_speed, CHASE_SPEED * 1.15) * PHASE_PER_METER
-	if _phase > TAU * 1024.0:
-		_phase = fmod(_phase, TAU)
-
-	# Weighty footstep events (dust + low thud + distant rumble) each half stride.
-	var step_index: int = int(floor(_phase / PI))
-	if step_index != _last_step_index:
-		var jump_steps: int = step_index - _last_step_index
-		_last_step_index = step_index
-		var steps_audible: bool = state == State.ACTIVE or (state == State.EMERGING and _emerge_t > RISE_TIME + RISE_HOLD)
-		if jump_steps > 0 and jump_steps <= 2 and steps_audible and _actual_speed > 1.0 and _pose_blend > 0.28:
-			_on_footstep(step_index)
+	_update_feet(delta)
 
 	# Aim brace leads the next shot; recoil kicks on fire and springs back.
 	var next_is_left: bool = ((_fire_count + 1) % 2) == 0
@@ -1317,18 +1346,15 @@ func _update_animation(delta: float) -> void:
 	if _backstep_blend < 0.001 and backstep_target <= 0.0:
 		_backstep_blend = 0.0
 
-	# Pivot stomp: when turning in place (tracking a strafing player), plant a
-	# heavy foot every ~65 degrees of turn so the giant never feels like it is
-	# pirouetting weightlessly.
-	if state == State.ACTIVE and not _dead and _pose_blend < 0.35 and absf(_yaw_vel) > 0.32:
-		_turn_stomp_accum += absf(_yaw_vel) * delta
-		if _turn_stomp_accum >= 1.15:
-			_turn_stomp_accum = 0.0
-			var turn_side: int = 1 if _yaw_vel > 0.0 else -1
-			var turn_step_parity: int = 0 if turn_side > 0 else 1
-			_on_footstep(turn_step_parity, 0.72)
-	else:
-		_turn_stomp_accum = maxf(0.0, _turn_stomp_accum - delta * 1.5)
+	# Now and then the head cocks to one side, fast, and stays there.
+	_tilt_cd -= delta
+	if _tilt_cd <= 0.0:
+		var tilted: bool = absf(_tilt_target) > 0.01
+		_tilt_target = 0.0 if tilted or state != State.ACTIVE else (0.36 if randf() < 0.5 else -0.36)
+		_tilt_cd = randf_range(3.5, 7.0) if tilted else randf_range(0.7, 1.4)
+	r = _damp(_tilt, _tilt_target, _tilt_vel, 0.07, delta)
+	_tilt = r.x
+	_tilt_vel = r.y
 
 	_compute_pose_targets(speed_ratio)
 	for j in J.COUNT:
@@ -1338,19 +1364,126 @@ func _update_animation(delta: float) -> void:
 	_apply_pose()
 
 
-func _on_footstep(step_index: int, strength: float = 1.0) -> void:
-	var side: float = -1.0 if (step_index % 2) == 0 else 1.0
+## Where a foot wants to stand for a body at `base` facing `yaw`.
+func _foot_home(i: int, base: Vector3, yaw: float) -> Vector3:
+	return base + Basis(Vector3.UP, yaw) * Vector3(-STANCE_X if i == 0 else STANCE_X, 0.0, 0.3)
+
+
+## Plants, lifts and places the feet. Steps are chosen from where the body is
+## going, so walking, retreating, strafing and turning on the spot all work and
+## the sole never slides.
+func _update_feet(delta: float) -> void:
+	var base: Vector3 = global_position
+	if state != State.ACTIVE and _emerge_t < RISE_TIME + RISE_HOLD:
+		for i in 2:
+			_feet[i].pos = _foot_home(i, base, _yaw)
+			_feet[i].yaw = _yaw
+			_feet[i].t = 1.0
+		return
+	var vel := Vector3(_planar_vel.x, 0.0, _planar_vel.y)
+	var speed: float = vel.length()
+	var quick: float = clampf((speed - 5.0) / 3.0, 0.0, 1.0)
+	var dur: float = lerpf(0.78, 0.50, quick)
+	var pause: float = lerpf(0.15, 0.04, quick)
+	var swinging: int = -1
+	for i in 2:
+		var f: Foot = _feet[i]
+		f.since += delta
+		f.pos.y = base.y
+		if f.t >= 1.0:
+			continue
+		swinging = i
+		f.t = minf(f.t + delta / dur, 1.0)
+		var ahead: float = dur * (1.0 - f.t)
+		var yaw_to: float = _yaw + clampf(_yaw_vel * (ahead + 0.25), -0.5, 0.5)
+		f.to = _foot_home(i, base + vel * ahead, yaw_to) + (vel * (dur * 0.5 + pause)).limit_length(3.8)
+		# Drags off the floor, hangs, then drives down.
+		var e: float = smoothstep(0.06, 0.90, f.t)
+		f.pos = f.from.lerp(f.to, e)
+		f.pos.y = base.y
+		f.yaw = lerp_angle(f.from_yaw, yaw_to, e)
+		_phase = (-PI * 0.5 if i == 0 else PI * 0.5) + PI * e
+		if f.t >= 1.0:
+			f.since = 0.0
+			_last_foot = i
+			_double_support = 0.0
+			_on_footstep(i, clampf(0.75 + speed * 0.06, 0.75, 1.15))
+	_step_weight = lerpf(_step_weight, 1.0 if swinging >= 0 else 0.0, 1.0 - exp(-6.0 * delta))
+	if swinging >= 0:
+		return
+	_double_support += delta
+	if _double_support < pause:
+		return
+	var next: int = -1
+	if speed > 0.6:
+		next = 1 - _last_foot
+		# Start from rest, or after a change of direction, with the trailing foot.
+		var dir: Vector3 = vel / speed
+		if (_feet[next].pos - _feet[1 - next].pos).dot(dir) > 1.5:
+			next = 1 - next
+	else:
+		var worst: float = 1.0
+		for i in 2:
+			var off: float = (_feet[i].pos - _foot_home(i, base, _yaw)).length() / 0.8
+			off = maxf(off, absf(angle_difference(_feet[i].yaw, _yaw)) / 0.30)
+			if off > worst:
+				worst = off
+				next = i
+	if next >= 0:
+		_feet[next].t = 0.0
+		_feet[next].from = _feet[next].pos
+		_feet[next].from_yaw = _feet[next].yaw
+
+
+## Two-bone solve from each hip to its foot, in rig space.
+func _solve_legs() -> void:
+	if not is_inside_tree():
+		return
+	var inv: Transform3D = _rig.global_transform.affine_inverse()
+	var inv_rot: Basis = _rig.global_transform.basis.orthonormalized().inverse()
+	var heading := Basis(Vector3.UP, _yaw)
+	for i in 2:
+		var f: Foot = _feet[i]
+		var lift: float = 0.0
+		var pitch: float = 0.0
+		if f.t < 1.0:
+			lift = 1.9 * sin(PI * pow(f.t, 1.25))
+			pitch = 0.62 * sin(PI * clampf(f.t / 0.62, 0.0, 1.0)) + 0.30 * (1.0 - smoothstep(0.0, 0.2, f.t)) - 0.26 * smoothstep(0.62, 0.95, f.t)
+		else:
+			pitch = -0.26 * exp(-f.since * 14.0)
+			# The heel peels up as the body passes over the foot.
+			var trail: float = -((f.pos - global_position) * heading).z
+			pitch = maxf(pitch, 0.30 * smoothstep(1.4, 3.6, trail) * _pose_blend) if trail > 1.4 else pitch
+		var face := Basis(Vector3.UP, f.yaw + (-0.12 if i == 0 else 0.12)) * Basis(Vector3.RIGHT, pitch)
+		# Roll over the ball when the heel is up, over the heel when the toe is.
+		var pivot := Vector3(0.0, -ANKLE_H, 1.7 if pitch > 0.0 else -0.8) * RIG_SCALE
+		var flat_pivot: Vector3 = Basis(Vector3.UP, f.yaw) * pivot
+		var ankle_w: Vector3 = f.pos + Vector3.UP * (ANKLE_H * RIG_SCALE + lift) + flat_pivot - face * pivot
+		var hip: Node3D = _leg_l if i == 0 else _leg_r
+		var knee: Node3D = _knee_l if i == 0 else _knee_r
+		var ankle: Node3D = _ankle_l if i == 0 else _ankle_r
+		var d: Vector3 = inv * ankle_w - hip.position
+		var l: float = clampf(d.length(), 2.0, (THIGH + SHIN) * 0.998)
+		var side: float = Vector2(d.x, d.y).length()
+		var bend: float = acos(clampf((THIGH * THIGH + l * l - SHIN * SHIN) / (2.0 * THIGH * l), -1.0, 1.0))
+		var knee_in: float = acos(clampf((THIGH * THIGH + SHIN * SHIN - l * l) / (2.0 * THIGH * SHIN), -1.0, 1.0))
+		hip.basis = Basis(Vector3.BACK, atan2(d.x, -d.y)) * Basis(Vector3.RIGHT, -(atan2(d.z, side) + bend))
+		knee.basis = Basis(Vector3.RIGHT, PI - knee_in)
+		ankle.basis = (hip.basis * knee.basis).inverse() * inv_rot * face
+
+
+func _on_footstep(foot: int, strength: float = 1.0) -> void:
 	# Weight settle impulse: the damped `_step_impact` spring turns this into a
-	# soft rig dip + torso nod on each plant.
-	_step_impact_vel = clampf(_step_impact_vel - 2.2 * strength, -4.5, 0.0)
-	# Foot plants are authored in rig-local units, so scale to world space.
-	var foot_world: Vector3 = global_transform * Vector3(2.05 * side * RIG_SCALE, 0.06, 0.35 * RIG_SCALE)
+	# rig dip + torso nod on each plant.
+	_step_impact_vel = clampf(_step_impact_vel - 3.4 * strength, -4.5, 0.0)
+	var foot_world: Vector3 = _feet[foot].pos + Basis(Vector3.UP, _yaw) * Vector3(0.0, 0.06, 0.8)
+	stomped.emit(foot_world, strength)
 	if _foot_dust != null:
 		_foot_dust.global_position = Vector3(foot_world.x, global_position.y + 0.10, foot_world.z)
 		_foot_dust.restart()
 		_foot_dust.emitting = true
 	if _step_audio != null and _step_audio.stream != null:
-		_step_audio.pitch_scale = randf_range(0.9, 1.05)
+		_step_audio.pitch_scale = randf_range(0.72, 0.82)
 		_step_audio.volume_db = -1.0 + 3.0 * (1.0 - strength)
 		_step_audio.play()
 	if player != null and is_instance_valid(player) and player is Node3D and player.has_method(&"add_camera_shake_trauma"):
@@ -1367,50 +1500,18 @@ func _compute_pose_targets(speed_ratio: float) -> void:
 	var breathe: float = sin(_t * 1.35)
 	var idle: float = 1.0 - b
 
-	# ---- Legs: walking gait with knee lift during swing and ankle roll ----
-	var hip_amp: float = 0.42 * b
-	var hip_l: float = -hip_amp * s
-	var hip_r: float = hip_amp * s
-	var swing_l: float = maxf(0.0, c)
-	var swing_r: float = maxf(0.0, -c)
-	var knee_l: float = (0.10 + 0.70 * pow(swing_l, 1.3)) * b
-	var knee_r: float = (0.10 + 0.72 * pow(swing_r, 1.3)) * b
-	# Ankles roughly keep the foot parallel to the floor, with a toe-off flick.
-	var ankle_l: float = -(hip_l + knee_l) * 0.78 + 0.12 * maxf(0.0, -s) * b
-	var ankle_r: float = -(hip_r + knee_r) * 0.78 + 0.12 * maxf(0.0, s) * b
-
-	# Blast telegraph: plant a wide split stance and crouch slightly.
 	var charge: float = _blast_visual_charge
 	var kick: float = _blast_kick
-	if charge > 0.0001:
-		hip_l += -0.15 * charge
-		hip_r += 0.15 * charge
-		knee_l += 0.25 * charge
-		knee_r += 0.25 * charge
-		ankle_l = -(hip_l + knee_l) * 0.78
-		ankle_r = -(hip_r + knee_r) * 0.78
-	# Footstep weight settle: knees flex a touch as the rig sinks.
 	var step: float = _step_impact
-	if absf(step) > 0.0001:
-		knee_l += -0.12 * step
-		knee_r += -0.12 * step
-		ankle_l = -(hip_l + knee_l) * 0.78
-		ankle_r = -(hip_r + knee_r) * 0.78
+	var w: float = maxf(b, _step_weight)
 
-	_j_target[J.HIP_L] = hip_l
-	_j_target[J.HIP_R] = hip_r
-	_j_target[J.KNEE_L] = knee_l
-	_j_target[J.KNEE_R] = knee_r
-	_j_target[J.ANKLE_L] = ankle_l
-	_j_target[J.ANKLE_R] = ankle_r
-
-	# ---- Arms: opposite the legs, slight outward splay, bent elbows ----
-	var arm_swing: float = 0.44 * b
-	var arm_l_x: float = arm_swing * s
-	var arm_r_x: float = -arm_swing * s
-	var elbow_l: float = 0.2 + 0.08 * breathe * idle + 0.42 * b * maxf(0.0, -s)
-	var elbow_r: float = 0.2 - 0.08 * breathe * idle + 0.42 * b * maxf(0.0, s)
-	var splay: float = 0.07 + 0.03 * b + 0.012 * breathe * idle
+	# ---- Arms: hang wide and heavy, elbows back, guns level. They barely
+	# swing; the shoulders carry the walk. ----
+	var arm_l_x: float = 0.34 + 0.13 * b * s
+	var arm_r_x: float = 0.34 - 0.13 * b * s
+	var elbow_l: float = -0.46 + 0.05 * breathe * idle + 0.10 * b * s
+	var elbow_r: float = -0.46 - 0.05 * breathe * idle - 0.10 * b * s
+	var splay: float = 0.19 + 0.02 * breathe * idle
 
 	# Brace toward the player when about to fire, then kick with recoil.
 	arm_l_x += -0.15 * _aim_l + 0.30 * _recoil_l
@@ -1425,6 +1526,12 @@ func _compute_pose_targets(speed_ratio: float) -> void:
 		arm_r_x += -0.52 * charge - tremble - 0.32 * kick
 		elbow_l += 0.34 * charge - 0.16 * kick
 		elbow_r += 0.34 * charge - 0.16 * kick
+	# Roar: arms thrown wide, everything shaking.
+	var shake: float = sin(_t * 47.0) * 0.03 * _roar
+	arm_l_x += 0.42 * _roar + shake
+	arm_r_x += 0.42 * _roar - shake
+	elbow_l -= 0.20 * _roar
+	elbow_r -= 0.20 * _roar
 
 	# Laser telegraph/sweep: left shoulder lifts toward the emitter mount while
 	# the torso and head lean slightly toward the charging beam.
@@ -1434,8 +1541,8 @@ func _compute_pose_targets(speed_ratio: float) -> void:
 
 	_j_target[J.SHOULDER_L_X] = arm_l_x
 	_j_target[J.SHOULDER_R_X] = arm_r_x
-	_j_target[J.SHOULDER_L_Z] = -splay - 0.03 * _aim_l - 0.55 * charge - 0.16 * laser
-	_j_target[J.SHOULDER_R_Z] = splay + 0.03 * _aim_r + 0.55 * charge
+	_j_target[J.SHOULDER_L_Z] = -splay - 0.03 * _aim_l - 0.55 * charge - 0.16 * laser - 0.62 * _roar
+	_j_target[J.SHOULDER_R_Z] = splay + 0.03 * _aim_r + 0.55 * charge + 0.62 * _roar
 	_j_target[J.ELBOW_L] = elbow_l
 	_j_target[J.ELBOW_R] = elbow_r
 
@@ -1444,46 +1551,27 @@ func _compute_pose_targets(speed_ratio: float) -> void:
 	var total_recoil: float = _recoil_l + _recoil_r
 	var flinch: float = clampf(_flinch, 0.0, 1.0)
 	var backstep: float = _backstep_blend
-	_j_target[J.TORSO_PITCH] = 0.018 + 0.028 * breathe * idle + 0.10 * b * clampf(speed_ratio, 0.0, 1.0) - 0.03 * total_recoil - 0.14 * charge + 0.10 * kick + _emerge_torso_bias - 0.10 * flinch - 0.03 * step + 0.02 * laser - 0.07 * backstep
-	_j_target[J.TORSO_ROLL] = -0.085 * c * b + turn_lean + 0.03 * flinch * sin(_t * 38.0) + 0.03 * laser
-	_j_target[J.TORSO_YAW] = 0.15 * s * b + 0.03 * sin(_t * 0.5) * idle - 0.02 * (_recoil_l - _recoil_r) - 0.07 * laser
+	_j_target[J.TORSO_PITCH] = 0.17 + 0.22 * _bow + 0.16 * _roar + 0.028 * breathe * idle + 0.07 * b * clampf(speed_ratio, 0.0, 1.0) - 0.03 * total_recoil - 0.14 * charge + 0.10 * kick + _emerge_torso_bias - 0.10 * flinch - 0.09 * step + 0.02 * laser - 0.07 * backstep
+	_j_target[J.TORSO_ROLL] = -0.10 * c * w + turn_lean + 0.03 * flinch * sin(_t * 38.0) + 0.03 * laser
+	_j_target[J.TORSO_YAW] = -0.17 * s * b + 0.03 * sin(_t * 0.5) * idle - 0.02 * (_recoil_l - _recoil_r) - 0.07 * laser
 	_j_target[J.TORSO_Y] = 0.018 * sin(_t * 2.7) * b - 0.14 * flinch
 
 	# ---- Head: look toward the player, damped micro-sway at idle ----
 	_j_target[J.HEAD_YAW] = _head_yaw_target + 0.018 * sin(_t * 0.7) * idle
-	_j_target[J.HEAD_PITCH] = _head_pitch_target + 0.02 * breathe * idle - clampf(_yaw_vel * 0.02, -0.04, 0.04) + 0.10 * charge + 0.05 * kick + 0.15 * flinch + 0.05 * laser
+	_j_target[J.HEAD_PITCH] = _head_pitch_target - 0.22 + 0.30 * _bow - 0.12 * _roar + 0.05 * sin(_t * 51.0) * _roar + 0.02 * breathe * idle - clampf(_yaw_vel * 0.02, -0.04, 0.04) + 0.10 * charge + 0.05 * kick + 0.15 * flinch + 0.05 * laser
 
 	# ---- Rig: weight shift over the stance leg, bob, roll ----
-	# At double support both hips are at their extremes, so the pelvis sinks by
-	# roughly L * (1 - cos(hip angle)); this keeps both feet near the floor.
-	var bob: float = -LEG_LENGTH * (1.0 - cos(hip_amp * absf(s))) * 0.92 + 0.03 * b * cos(2.0 * _phase)
-	# Back-stepping sits the chassis lower on bent knees; the crouch is added
-	# to both knees/ankles so the feet stay planted.
-	if backstep > 0.001:
-		knee_l += 0.10 * backstep
-		knee_r += 0.10 * backstep
-		ankle_l = -(hip_l + knee_l) * 0.78
-		ankle_r = -(hip_r + knee_r) * 0.78
-		_j_target[J.KNEE_L] = knee_l
-		_j_target[J.KNEE_R] = knee_r
-		_j_target[J.ANKLE_L] = ankle_l
-		_j_target[J.ANKLE_R] = ankle_r
-	_j_target[J.RIG_Y] = bob + idle * 0.025 * breathe + _emerge_rig_y - 0.30 * charge + 0.06 * kick + 0.55 * step - 0.10 * backstep
-	_j_target[J.RIG_X] = 0.3 * c * b + clampf(_yaw_vel * 0.035, -0.06, 0.06) + 0.05 * laser
-	_j_target[J.RIG_ROLL] = 0.018 * c * b + _emerge_roll + clampf(_yaw_vel * 0.014, -0.03, 0.03)
+	# The body vaults over the planted leg and drops onto the next one.
+	var bob: float = 0.42 * absf(c) * w - 0.30 * b
+	_j_target[J.RIG_Y] = -1.05 + bob + idle * 0.05 * breathe + _emerge_rig_y - 0.55 * charge + 0.06 * kick + 0.75 * step - 0.35 * backstep - 0.55 * _roar
+	_j_target[J.RIG_X] = 0.85 * c * w + 0.05 * laser
+	_j_target[J.RIG_ROLL] = 0.05 * c * w + _emerge_roll + clampf(_yaw_vel * 0.014, -0.03, 0.03)
 	_j_target[J.RIG_PITCH] = 0.0
 
 
 func _apply_pose() -> void:
 	if _torso == null:
 		return
-	_leg_l.rotation.x = _j_cur[J.HIP_L]
-	_leg_r.rotation.x = _j_cur[J.HIP_R]
-	_knee_l.rotation.x = _j_cur[J.KNEE_L]
-	_knee_r.rotation.x = _j_cur[J.KNEE_R]
-	_ankle_l.rotation.x = _j_cur[J.ANKLE_L]
-	_ankle_r.rotation.x = _j_cur[J.ANKLE_R]
-
 	_arm_l.rotation.x = _j_cur[J.SHOULDER_L_X]
 	_arm_r.rotation.x = _j_cur[J.SHOULDER_R_X]
 	_arm_l.rotation.z = _j_cur[J.SHOULDER_L_Z]
@@ -1499,8 +1587,8 @@ func _apply_pose() -> void:
 	if _chest != null:
 		var sb: float = _pose_blend
 		var want := Vector3(
-			0.05 * sin(_t * 1.35) * (1.0 - sb) + 0.06 * sb * cos(2.0 * _phase) - 0.6 * _j_cur[J.TORSO_PITCH] * 0.4 + 0.18 * _blast_visual_charge - 0.12 * _blast_kick,
-			0.12 * sin(_phase) * sb + 0.5 * clampf(_yaw_vel * 0.06, -0.12, 0.12) - 0.04 * _laser_pose,
+			0.12 + 0.10 * _roar + 0.05 * sin(_t * 1.35) * (1.0 - sb) + 0.06 * sb * cos(2.0 * _phase) - 0.6 * _j_cur[J.TORSO_PITCH] * 0.4 + 0.18 * _blast_visual_charge - 0.12 * _blast_kick,
+			-0.12 * sin(_phase) * sb + 0.5 * clampf(_yaw_vel * 0.06, -0.12, 0.12) - 0.04 * _laser_pose,
 			0.06 * cos(_phase) * sb - 0.6 * _j_cur[J.RIG_ROLL] + 0.02 * sin(_t * 0.9) * (1.0 - sb))
 		var dt: float = get_physics_process_delta_time()
 		_spine_vel += ((want - _spine) * 38.0 - _spine_vel * 7.5) * dt
@@ -1508,10 +1596,13 @@ func _apply_pose() -> void:
 		_chest.rotation = _spine
 	_head.rotation.y = _j_cur[J.HEAD_YAW]
 	_head.rotation.x = _j_cur[J.HEAD_PITCH]
+	_head.rotation.z = _tilt
 
 	_rig.position = Vector3(_j_cur[J.RIG_X], _j_cur[J.RIG_Y], _lunge_z)
 	_rig.rotation.z = _j_cur[J.RIG_ROLL]
 	_rig.rotation.x = _j_cur[J.RIG_PITCH]
+	_rig.rotation.y = 0.10 * sin(_phase) * _pose_blend
+	_solve_legs()
 
 
 # ---------------------------------------------------------------------------
@@ -1523,11 +1614,11 @@ func _update_glow() -> void:
 
 	# Emergence power-up profile (k clamps at 1 once the rise completes).
 	var em_k: float = 0.0
-	if _emerge_t > RISE_TIME * 0.75:
-		em_k = clampf((_emerge_t - RISE_TIME * 0.75) / (RISE_TIME * 0.25 + RISE_HOLD), 0.0, 1.0)
+	if _emerge_t > EYES_TIME:
+		em_k = clampf((_emerge_t - EYES_TIME) / 0.5, 0.0, 1.0) + 1.2 * _roar
 	var em_flicker: float = 0.65 + 0.35 * sin(_t * 43.0)
-	var em_eye: float = (2.0 + 5.0 * em_k) * em_flicker
-	var em_core: float = 1.0 + 3.0 * em_k
+	var em_eye: float = 11.0 * em_k * em_flicker
+	var em_core: float = 0.4 + 4.0 * em_k
 	var em_light: float = 2.5 * em_k * em_flicker
 
 	# Combat profile + escalating battle-damage heat. At full integrity the
@@ -1570,6 +1661,7 @@ func _update_glow() -> void:
 	_eye_mat.emission_energy_multiplier = eye_energy
 	_core_mat.emission_energy_multiplier = core_energy
 	_eye_light.light_energy = light_energy
+	_gaze.light_energy = light_energy * 7.0
 	var hf: float = clampf(_hit_flash, 0.0, 1.0) * 0.6
 	var seam_base: float = 0.62 + 0.58 * damage_heat + 0.12 * rage
 	var seam_k: float = lerpf(em_k, seam_base + charge * 2.2, w)
@@ -1910,7 +2002,6 @@ func _die() -> void:
 	_blast_charge_t = 0.0
 	_blast_visual_charge = 0.0
 	_blast_kick = 0.0
-	blocking_obstacle = null
 	_clear_pending_voice()
 	if _charge_orb != null:
 		_charge_orb.visible = false
@@ -2033,7 +2124,7 @@ func _start_blast_charge() -> void:
 	_blast_charge_t = 0.0
 	# Plant a heavy foot as the chassis anchors for the blast.
 	if state == State.ACTIVE and _is_player_alive():
-		_on_footstep(_last_step_index + 1, 0.8)
+		_on_footstep(1 - _last_foot, 0.8)
 	if _blast_charge_audio.stream != null:
 		_blast_charge_audio.play()
 	_play_sfx(&"blast_charge", -2.0, 1.0)
@@ -2173,50 +2264,51 @@ func _get_effect_parent() -> Node:
 
 ## Sweeps a torso-sized sphere along `motion` (from the boss origin toward the
 ## path) and returns the first layer-1 body it would hit, or null if clear.
-func _shape_cast_blocker(motion: Vector3) -> Node3D:
-	if motion.length_squared() < 0.0001 or not is_inside_tree():
-		return null
-	var world: World3D = get_world_3d()
-	if world == null:
-		return null
-	var space: PhysicsDirectSpaceState3D = world.direct_space_state
-	if space == null:
-		return null
-	if _blocker_shape == null or _blocker_query == null:
-		_blocker_shape = SphereShape3D.new()
-		_blocker_shape.radius = BODY_RADIUS - 0.3
-		_blocker_query = PhysicsShapeQueryParameters3D.new()
-		_blocker_query.shape = _blocker_shape
-		_blocker_query.collision_mask = 1
-	var query: PhysicsShapeQueryParameters3D = _blocker_query
-	if _self_exclude.is_empty():
-		_self_exclude.append(get_rid())
-	var start: Vector3 = global_position + Vector3.UP * (BODY_RADIUS + 0.3)
-	query.transform = Transform3D(Basis.IDENTITY, start)
-	query.motion = motion
-	query.collision_mask = 1
-	query.exclude = _self_exclude
-	var fractions: PackedFloat32Array = space.cast_motion(query)
-	if fractions.size() < 2 or fractions[0] >= 0.985:
-		return null
-	# Step just past the safe fraction into contact, because intersect_shape at
-	# the exact touching fraction may report no overlap due to float precision.
-	var motion_dir: Vector3 = motion.normalized()
-	var probe_pos: Vector3 = start + motion * fractions[0] + motion_dir * 0.12
-	query.transform = Transform3D(Basis.IDENTITY, probe_pos)
-	query.motion = Vector3.ZERO
-	var hits: Array = space.intersect_shape(query, 16)
-	var best: Node3D = null
-	var best_proj: float = INF
-	for hit in hits:
-		var collider: Variant = hit.get("collider")
-		if collider is Node3D and collider != self:
-			var c3d: Node3D = collider as Node3D
-			var proj: float = (c3d.global_position - start).dot(motion_dir)
-			if proj < best_proj:
-				best_proj = proj
-				best = c3d
-	return best
+## It does not walk around cover, or stop for it. Anything destructible that the
+## legs or shoulders touch while it moves is knocked down the way it is going.
+func _smash_through() -> void:
+	var going := Vector3(velocity.x, 0.0, velocity.z)
+	if going.length() < 0.5:
+		return
+	var dir: Vector3 = going.normalized()
+	_smash_band(LEG_REACH, 2.6, 1.6, dir)
+	_smash_band(SHOULDER_REACH, 6.0, SHOULDER_Y, dir)
+
+
+func _smash_band(reach: float, height: float, y: float, dir: Vector3) -> void:
+	var cyl := _smash_query.shape as CylinderShape3D
+	cyl.radius = reach
+	cyl.height = height
+	_smash_query.transform = Transform3D(Basis.IDENTITY, global_position + dir * 0.3 + Vector3.UP * (y + 0.1))
+	for hit_info in get_world_3d().direct_space_state.intersect_shape(_smash_query, 12):
+		var obs: Node3D = _resolve_destructible(hit_info.get("collider"))
+		if obs == null or _is_destructible_destroyed(obs):
+			continue
+		var off: Vector3 = (obs.global_position - global_position) * Vector3(1, 0, 1)
+		# Ignore what it is already leaving behind.
+		if off.dot(dir) < -1.0:
+			continue
+		var push: Vector3 = (dir * 1.4 + off.normalized()).normalized()
+		var contact: Vector3 = Vector3(obs.global_position.x, global_position.y + y, obs.global_position.z) - push * 0.7
+		obs.call(&"destroy", contact, push, 7.0)
+		smashed += 1
+		_react_to_smash(off, obs.get(&"kind") == &"pillar")
+
+
+## The hit travels through the body: it checks, twists off the shoulder that
+## took it, and keeps coming.
+func _react_to_smash(off: Vector3, heavy: bool) -> void:
+	var k: float = 1.0 if heavy else 0.4
+	var side: float = signf(off.dot(global_transform.basis.x))
+	_spine_vel += Vector3(0.5, 1.5 * side, 0.9 * side) * k
+	_step_impact_vel = clampf(_step_impact_vel - 2.2 * k, -4.5, 0.0)
+	if heavy:
+		velocity.x *= 0.45
+		velocity.z *= 0.45
+	if is_instance_valid(player) and player.has_method(&"add_camera_shake_trauma"):
+		var near: float = 1.0 - clampf(player.global_position.distance_to(global_position) / 55.0, 0.0, 1.0)
+		player.rpc(&"add_camera_shake_trauma", 0.45 * k * near)
+
 
 func _resolve_destructible(node: Object) -> Node3D:
 	if not (node is Node):

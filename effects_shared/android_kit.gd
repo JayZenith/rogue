@@ -51,7 +51,7 @@ void fragment() {
 	float inset = 0.0;
 	float pvar = 0.5;
 	if (panels > 0.0) {
-		vec2 pg = vec2(uvv.x * 10.0, uvv.y * 5.0);
+		vec2 pg = vec2(uvv.x * 6.0, uvv.y * 3.0);
 		pg.y += 0.5 * step(0.5, h31(vec3(floor(pg.x), 3.0, 1.0)));
 		vec2 pc = floor(pg);
 		vec2 pf = fract(pg);

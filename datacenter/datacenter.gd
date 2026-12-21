@@ -13,6 +13,7 @@ signal boss_spawned(boss: Node3D)
 signal boss_defeated()
 
 const Real = preload("res://city/city_real.gd")
+const IntroScript = preload("res://datacenter/boss_intro.gd")
 const ViewQuality = preload("res://effects_shared/view_quality.gd")
 const CoreScript = preload("res://datacenter/datacenter_core.gd")
 const BossScript = preload("res://datacenter/datacenter_boss.gd")
@@ -213,6 +214,7 @@ var _concrete: StandardMaterial3D
 var _yellow: StandardMaterial3D
 var _galv: StandardMaterial3D
 var _alert: float = 0.0
+var _intro: Node3D = null
 var _hall_lights: Array[OmniLight3D] = []
 var _beacons: Array[OmniLight3D] = []
 var _probes: Array[ReflectionProbe] = []
@@ -1310,8 +1312,15 @@ func _update_alert(delta: float) -> void:
 	if is_equal_approx(_alert, target) and target == 0.0:
 		return
 	var was: float = _alert
+	# Blackout while the Warden climbs out; `flare` is the roar.
+	var lit: float = 1.0
+	var flare: float = 0.0
+	if _intro != null and is_instance_valid(_intro):
+		lit = 1.0 - _intro.dark
+		flare = _intro.flare * lit
 	_alert = move_toward(_alert, target, delta / 2.6)
 	_lamp_mat.set_shader_parameter(&"alert", _alert)
+	_lamp_mat.set_shader_parameter(&"power", lit)
 	if was == 0.0 or (_alert == 0.0 and was > 0.0):
 		var on: bool = target > 0.5
 		for b in _beacons:
@@ -1326,15 +1335,15 @@ func _update_alert(delta: float) -> void:
 			(a[0] as Label3D).modulate = Color(1.0, 0.16, 0.08) if on else a[3]
 	for i in _hall_lights.size():
 		var gone: float = smoothstep(0.0, 0.14, _alert * 1.3 - float(i) / 7.0)
-		_hall_lights[i].light_energy = lerpf(HALL_LIGHT, HALL_LIGHT * 0.45, gone)
+		_hall_lights[i].light_energy = lerpf(HALL_LIGHT, HALL_LIGHT * 0.45, gone) * lerpf(0.05, 1.0, lit)
 		_hall_lights[i].light_color = Color(0.93, 0.96, 1.0).lerp(Color(0.62, 0.76, 1.0), gone)
 	for i in _beacons.size():
 		# Sweeping-beacon rhythm, staggered along the hall.
 		var s: float = maxf(sin(_fx_time * 4.4 - float(i) * 1.05), 0.0)
-		_beacons[i].light_energy = _alert * (2.0 + 26.0 * s * s)
+		_beacons[i].light_energy = _alert * lit * (2.0 + 26.0 * s * s + 30.0 * flare)
 	for p in _probes:
-		p.intensity = lerpf(1.0, 0.45, _alert)
-	environment.ambient_light_energy = lerpf(AMBIENT_CALM, AMBIENT_ALERT, _alert)
+		p.intensity = lerpf(1.0, 0.45, _alert) * lerpf(0.12, 1.0, lit)
+	environment.ambient_light_energy = lerpf(AMBIENT_CALM, AMBIENT_ALERT, _alert) * lerpf(0.10, 1.0, lit)
 	environment.ambient_light_color = Color(0.86, 0.91, 1.0).lerp(Color(0.62, 0.68, 0.86), _alert)
 	if _key_light.visible and boss != null and is_instance_valid(boss):
 		var pl: Node3D = _find_player()
@@ -1348,10 +1357,10 @@ func _update_alert(delta: float) -> void:
 		var look: Vector3 = boss.global_position - away * 14.0 + Vector3.UP * 2.0
 		if _key_light.global_position.distance_to(look) > 1.0:
 			_key_light.look_at(look, Vector3.UP)
-		_key_light.light_energy = _alert * 26.0
+		_key_light.light_energy = _alert * lit * (26.0 + 40.0 * flare)
 		# Low fill on the side facing the player so the armour never goes black.
 		_boss_fill.global_position = boss.global_position - away * 13.0 + Vector3.UP * 9.0
-		_boss_fill.light_energy = _alert * 9.0
+		_boss_fill.light_energy = _alert * lit * 9.0
 
 
 ## Floating dust/data motes drifting through the whole hall plus soft
@@ -1561,10 +1570,18 @@ func _on_core_activated() -> void:
 	# has a completely clear exit.
 	_play_core_activation_fx()
 	_retract_core_pillars()
+	# The opened machine drops down the shaft so nothing stands in the way.
+	var drop := create_tween()
+	drop.tween_property(core, ^"position:y", CORE_POSITION.y - 15.0, 1.5).set_delay(0.9).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
+	drop.tween_callback(core.hide)
 	if boss == null or not is_instance_valid(boss):
 		return
 	var target := _find_player()
 	boss.begin_emergence(CORE_POSITION, target)
+	_intro = IntroScript.new()
+	_intro.name = "BossIntro"
+	add_child(_intro)
+	_intro.start(boss, target, CORE_POSITION, debris_field)
 	boss_was_spawned = true
 	boss_spawned.emit(boss)
 
