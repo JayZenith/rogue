@@ -5,7 +5,7 @@ extends Node3D
 ## and a burst of hot spark particles. Purely cosmetic; gameplay damage is
 ## applied by the boss script when it releases the blast.
 
-var radius: float = 21.0
+var radius: float = 17.0
 var ground_y: float = 0.0
 var duration: float = 1.25
 var scorch: bool = true

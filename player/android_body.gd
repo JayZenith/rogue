@@ -51,60 +51,121 @@ static func build(skel: Skeleton3D) -> Node3D:
 		attach.call(bone, Kit.loft(rings, 18), mat, Kit.along(centre, centre + up, fwd))
 
 	var up_spine: Vector3 = (P.call("neck") - P.call("spine1")).normalized()
-	# ---- Core ----
+	var shellp := func(bone: String, rings: Array, arc: float, mat: Material, seg: Transform3D) -> void:
+		attach.call(bone, Kit.shell(rings, arc, 0.01), mat, seg)
+	var scaled := func(rings: Array, k: float, y0: float = 0.0, y1: float = 1e9) -> Array:
+		var out: Array = []
+		for r in rings:
+			if r[0] >= y0 and r[0] <= y1:
+				out.append([r[0], r[1] * k, r[2] * k, r[3] * k, 1.0, r[5], 1.0])
+		return out
+
+	# ---- Core: armoured trunk ----
 	var hips: Vector3 = P.call("hips")
-	attach.call("hips", Kit.loft(Kit.pelvis_rings(0.17, 0.26, 0.13), 24), plate, Kit.along(hips - up_spine * 0.17, hips + up_spine, fwd))
+	var pelvis: Array = Kit.pelvis_rings(0.205, 0.28, 0.155)
+	var pframe: Transform3D = Kit.along(hips - up_spine * 0.18, hips + up_spine, fwd)
+	attach.call("hips", Kit.loft(pelvis, 24), accent, pframe)
+	shellp.call("hips", scaled.call(pelvis, 1.07, 0.04, 0.22), 4.4, plate, pframe)
 	var s1: Vector3 = P.call("spine1")
 	var nk: Vector3 = P.call("neck")
-	var chest_h: float = s1.distance_to(nk) + 0.05
-	attach.call("chest", Kit.loft(Kit.torso_rings(0.2, chest_h, 0.135), 28), plate, Kit.along(s1 - up_spine * 0.03, s1 + up_spine, fwd))
-	limb.call("spine1", "chest", 0.11, 0.12, 0.5, 0.13, accent, 0.0, 0.75)
-	# Spine ridge / backpack thruster pods.
+	var chest_h: float = s1.distance_to(nk) + 0.06
+	var torso: Array = Kit.torso_rings(0.245, chest_h, 0.165)
+	var tframe: Transform3D = Kit.along(s1 - up_spine * 0.03, s1 + up_spine, fwd)
+	attach.call("chest", Kit.loft(torso, 28), accent, tframe)
+	# Chest plate wraps the rib cage front; back plate behind.
+	shellp.call("chest", scaled.call(torso, 1.07, chest_h * 0.38, chest_h * 0.93), 3.5, plate, tframe)
+	shellp.call("chest", scaled.call(torso, 1.06, chest_h * 0.42, chest_h * 0.9), 2.2, plate, tframe * Transform3D(Basis(Vector3.UP, PI), Vector3.ZERO))
+	# Segmented ab plates.
+	for k in 3:
+		var y0: float = chest_h * (0.1 + 0.095 * k)
+		shellp.call("chest", scaled.call([Kit.ring(y0, 0.15, 0.125, 0.012), Kit.ring(y0 + chest_h * 0.08, 0.16, 0.13, 0.014)], 1.0), 1.7 - 0.12 * k, plate, tframe)
+	limb.call("spine1", "chest", 0.14, 0.15, 0.5, 0.16, accent, 0.0, 0.75)
+	# Jetpack with twin glowing thrusters.
+	var chest: Vector3 = P.call("chest")
+	var pack: Vector3 = chest + up_spine * 0.04 - fwd * 0.2
+	attach.call("chest", Kit.loft(Kit.limb(0.34, 0.13, 0.15, 0.5, 0.11, 0.42, 1.0, 0.0, true, 10), 18), plate, Kit.along(pack, pack + up_spine, fwd))
 	for side in [-1.0, 1.0]:
-		var pod: Vector3 = P.call("chest") + up_spine * 0.16 - fwd * 0.13 + Vector3(side * 0.07, 0, 0)
-		attach.call("chest", Kit.loft(Kit.limb(0.2, 0.03, 0.036, 0.4, 0.022, 1.0, 1.0, 0.0, true, 8), 12), accent, Kit.along(pod, pod - up_spine, fwd))
-	# ---- Neck + head ----
-	limb.call("neck", "neck.001", 0.055, 0.05, 0.5, 0.045, accent, 0.0, 1.0, 0.02)
+		var pod: Vector3 = pack + Vector3(side * 0.085, 0.02, -0.05)
+		var nozzle: Array = [Kit.ring(0.0, 0.035, 0.035, 0.0, 0.0), Kit.ring(0.04, 0.045, 0.045, 0.0, 1.0), Kit.ring(0.2, 0.045, 0.045, 0.0, 1.0),
+			Kit.ring(0.24, 0.05, 0.05, 0.0, 1.0, 1.0), Kit.ring(0.27, 0.04, 0.04, 0.0, 0.0, 1.0)]
+		attach.call("chest", Kit.loft(nozzle, 14), accent, Kit.along(pod + up_spine * 0.18, pod - up_spine, fwd))
+	# ---- Neck, collar, helmet ----
+	limb.call("neck", "neck.001", 0.068, 0.062, 0.5, 0.056, accent, 0.0, 1.0, 0.02)
+	attach.call("chest", Kit.loft([Kit.ring(0.0, 0.13, 0.11, -0.01, 1.0), Kit.ring(0.03, 0.12, 0.1, -0.01, 1.0, 1.0), Kit.ring(0.05, 0.09, 0.08, -0.01, 0.0)], 22), plate, Kit.along(nk - up_spine * 0.03, nk + up_spine, fwd))
 	var hd: Vector3 = P.call("head.001")
 	var hup: Vector3 = (P.call("headcore") - hd).normalized()
 	var hframe: Transform3D = Kit.along(hd - hup * 0.06, hd + hup, fwd)
-	attach.call("head.001", Kit.loft(Kit.head_rings(1.05), 26), plate, hframe)
-	# Visor band and eyes.
-	var visor: Array = [Kit.ring(0.112, 0.074, 0.042, 0.076, 0.0), Kit.ring(0.122, 0.088, 0.052, 0.074, 0.0, 1.0), Kit.ring(0.142, 0.088, 0.052, 0.074, 0.0, 1.0), Kit.ring(0.152, 0.074, 0.042, 0.076, 0.0)]
+	var head: Array = Kit.head_rings(1.08)
+	attach.call("head.001", Kit.loft(head, 26), accent, hframe)
+	# Helmet shell over cranium and back of head, open at the face.
+	shellp.call("head.001", scaled.call(head, 1.09, 0.05, 0.31), 4.6, plate, hframe * Transform3D(Basis(Vector3.UP, PI), Vector3.ZERO))
+	shellp.call("head.001", scaled.call(head, 1.1, 0.17, 0.31), 2.2, plate, hframe)
+	var visor: Array = [Kit.ring(0.112, 0.08, 0.046, 0.078, 0.0), Kit.ring(0.122, 0.094, 0.056, 0.076, 0.0, 1.0), Kit.ring(0.148, 0.094, 0.056, 0.076, 0.0, 1.0), Kit.ring(0.158, 0.08, 0.046, 0.078, 0.0)]
 	attach.call("head.001", Kit.loft(visor, 22), accent, hframe)
 	for side in [-1.0, 1.0]:
-		var e: Array = [Kit.ring(-0.006, 0.0, 0.0), Kit.ring(0.0, 0.018, 0.006), Kit.ring(0.006, 0.0, 0.0)]
-		attach.call("head.001", Kit.loft(e, 10), eye, hframe * Transform3D(Basis.IDENTITY, Vector3(side * 0.037, 0.133, 0.123)))
+		var e: Array = [Kit.ring(-0.007, 0.0, 0.0), Kit.ring(0.0, 0.02, 0.007), Kit.ring(0.007, 0.0, 0.0)]
+		attach.call("head.001", Kit.loft(e, 10), eye, hframe * Transform3D(Basis.IDENTITY, Vector3(side * 0.04, 0.136, 0.13)))
+		# Ear pods with a glowing ring.
+		var ear: Array = [Kit.ring(0.0, 0.03, 0.03, 0.0, 1.0), Kit.ring(0.015, 0.042, 0.042, 0.0, 1.0, 1.0), Kit.ring(0.035, 0.035, 0.035, 0.0, 1.0)]
+		var ep: Vector3 = (hframe * Vector3(side * 0.085, 0.13, -0.005))
+		attach.call("head.001", Kit.loft(ear, 16), plate, Kit.along(ep, ep + hframe.basis.x * side, hframe.basis.y))
 	# ---- Arms ----
 	for s in ["L", "R"]:
 		var ua: Vector3 = P.call("upper_arm." + s)
-		blob.call("upper_arm." + s, ua + up_spine * 0.015, up_spine, 0.085, 0.075, 0.08, plate)
-		limb.call("upper_arm." + s, "forearm." + s, 0.058, 0.066, 0.35, 0.048, plate, 0.0, 0.92, 0.02)
-		limb.call("forearm." + s, "forearm." + s + ".003", 0.05, 0.058, 0.6, 0.05, plate, 0.0, 0.85, 0.015)
-	limb.call("forearm.L.003", "hand.L", 0.05, 0.05, 0.3, 0.036, plate, 0.0, 0.85)
-	limb.call("forearm.R.003", "hand.R", 0.05, 0.054, 0.4, 0.042, plate, 0.0, 0.9)
-	# Left hand: palm + articulated fingers.
-	# Left hand: a closed, armoured gauntlet (reads cleanly at gameplay range).
-	limb.call("hand.L", "f_middle.02.L", 0.036, 0.048, 0.45, 0.03, accent, 0.0, 0.55, 0.01)
+		var fa: Vector3 = P.call("forearm." + s)
+		var arm_dir: Vector3 = (fa - ua).normalized()
+		blob.call("upper_arm." + s, ua + up_spine * 0.015, up_spine, 0.1, 0.09, 0.095, accent)
+		# Big pauldron shell capping the shoulder.
+		var pad: Array = []
+		for i in 7:
+			var t: float = float(i) / 6.0
+			pad.append(Kit.ring(t * 0.17, 0.145 * sin(t * PI * 0.5 + 0.5), 0.14 * sin(t * PI * 0.5 + 0.5), 0.0, 1.0, 1.0 if i == 4 else 0.0))
+		var outward: Vector3 = (ua - P.call("chest")) ; outward.y = 0.0
+		shellp.call("upper_arm." + s, pad, 3.6, plate, Kit.along(ua + up_spine * 0.07, ua - up_spine, outward.normalized()))
+		limb.call("upper_arm." + s, "forearm." + s, 0.082, 0.096, 0.35, 0.07, plate, 0.0, 0.92, 0.02)
+		limb.call("forearm." + s, "forearm." + s + ".003", 0.072, 0.082, 0.6, 0.07, plate, 0.0, 0.85, 0.015)
+	for s in ["L", "R"]:
+		var f3: Vector3 = P.call("forearm." + s + ".003")
+		var hn: Vector3 = P.call("hand." + s)
+		limb.call("forearm." + s + ".003", "hand." + s, 0.064, 0.068, 0.3, 0.048, accent, 0.0, 0.85)
+		# Gauntlet shell over the forearm.
+		var g: Array = Kit.limb(f3.distance_to(hn) + 0.04, 0.086, 0.094, 0.3, 0.076, 0.88, 1.0, 0.0, true, 8)
+		for r in g:
+			r[4] = 1.0
+		shellp.call("forearm." + s + ".003", g, 3.8, plate, Kit.along(f3 - (hn - f3).normalized() * 0.04, hn, fwd))
+	limb.call("hand.L", "f_middle.02.L", 0.044, 0.056, 0.45, 0.036, accent, 0.0, 0.6, 0.012)
 	# Right hand: integrated arm blaster firing along hand.R +Y (ShootFrom).
 	var hb: int = skel.find_bone("hand.R")
 	var hg: Transform3D = skel.get_bone_global_pose(hb)
 	var bdir: Vector3 = hg.basis.y.normalized()
-	var b0: Vector3 = hg.origin - bdir * 0.05
+	var b0: Vector3 = hg.origin - bdir * 0.06
 	var barrel: Array = [
-		Kit.ring(0.0, 0.045, 0.05, 0.0, 0.0), Kit.ring(0.05, 0.055, 0.06, 0.0, 1.0), Kit.ring(0.2, 0.05, 0.055, 0.0, 1.0),
-		Kit.ring(0.22, 0.04, 0.045, 0.0, 1.0, 1.0), Kit.ring(0.3, 0.038, 0.042, 0.0, 1.0), Kit.ring(0.34, 0.03, 0.032, 0.0, 0.0, 1.0),
-		Kit.ring(0.36, 0.022, 0.024, 0.0, 0.0, 1.0)]
+		Kit.ring(0.0, 0.055, 0.06, 0.0, 0.0), Kit.ring(0.05, 0.068, 0.074, 0.0, 1.0), Kit.ring(0.2, 0.064, 0.07, 0.0, 1.0),
+		Kit.ring(0.22, 0.05, 0.055, 0.0, 1.0, 1.0), Kit.ring(0.3, 0.047, 0.052, 0.0, 1.0), Kit.ring(0.34, 0.038, 0.04, 0.0, 0.0, 1.0),
+		Kit.ring(0.37, 0.028, 0.03, 0.0, 0.0, 1.0)]
 	attach.call("hand.R", Kit.loft(barrel, 20), accent, Kit.along(b0, b0 + bdir, hg.basis.z))
 	# ---- Legs ----
 	for s in ["L", "R"]:
-		limb.call("thigh." + s, "knee." + s, 0.088, 0.1, 0.3, 0.062, plate, 0.12, 0.92, 0.04)
-		blob.call("knee." + s, P.call("knee." + s) + fwd * 0.03, (P.call("knee." + s) - P.call("thigh." + s)).normalized(), 0.05, 0.05, 0.045, plate)
-		limb.call("shin." + s, "foot." + s, 0.062, 0.07, 0.25, 0.04, plate, 0.28, 0.92, 0.04)
+		var th: Vector3 = P.call("thigh." + s)
+		var kn: Vector3 = P.call("knee." + s)
+		var shn: Vector3 = P.call("shin." + s)
 		var ft: Vector3 = P.call("foot." + s)
+		limb.call("thigh." + s, "knee." + s, 0.122, 0.138, 0.3, 0.085, accent, 0.12, 0.92, 0.04)
+		var tg: Array = Kit.limb(th.distance_to(kn) * 0.8, 0.134, 0.148, 0.35, 0.098, 0.9, 1.0, 0.1, true, 8)
+		for r in tg:
+			r[4] = 1.0
+		shellp.call("thigh." + s, tg, 3.3, plate, Kit.along(th + (kn - th) * 0.08, kn, fwd))
+		blob.call("knee." + s, kn + fwd * 0.045, (kn - th).normalized(), 0.065, 0.065, 0.055, plate)
+		limb.call("shin." + s, "foot." + s, 0.086, 0.098, 0.25, 0.06, accent, 0.28, 0.92, 0.04)
+		var sg: Array = Kit.limb(shn.distance_to(ft) * 0.85, 0.094, 0.106, 0.25, 0.074, 0.9, 1.0, 0.0, true, 8)
+		for r in sg:
+			r[4] = 1.0
+		shellp.call("shin." + s, sg, 3.0, plate, Kit.along(shn, ft, fwd))
 		var to: Vector3 = P.call("toe." + s)
 		var fdir: Vector3 = (to - ft).normalized()
-		var sh: Vector3 = (ft - P.call("shin." + s)).normalized()
-		var heel: Vector3 = ft - fdir * 0.06 + sh * 0.02
-		attach.call("foot." + s, Kit.loft(Kit.foot_rings(ft.distance_to(to) + 0.14, 0.05, 0.055), 18), plate, Kit.along(heel, heel + fdir, -sh))
+		var sh: Vector3 = (ft - shn).normalized()
+		var heel: Vector3 = ft - fdir * 0.07 + sh * 0.02
+		attach.call("foot." + s, Kit.loft(Kit.foot_rings(ft.distance_to(to) + 0.17, 0.066, 0.07), 18), plate, Kit.along(heel, heel + fdir, -sh))
+		# Ankle cuff.
+		attach.call("shin." + s, Kit.loft([Kit.ring(0.0, 0.07, 0.07, 0.0, 1.0), Kit.ring(0.03, 0.078, 0.078, 0.0, 1.0, 1.0), Kit.ring(0.06, 0.068, 0.068, 0.0, 1.0)], 18), accent, Kit.along(ft - sh * 0.06, ft - sh, fwd))
 	return root

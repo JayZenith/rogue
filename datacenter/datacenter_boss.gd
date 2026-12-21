@@ -81,7 +81,7 @@ const STEP_OUT_CLEAR_RADIUS: float = BODY_RADIUS + 1.0
 const OBSTACLE_SHOOT_INTERVAL: float = 0.85
 
 # Huge periodic AOE blast.
-const BLAST_RADIUS: float = 23.0
+const BLAST_RADIUS: float = 17.0
 const BLAST_COOLDOWN: float = 7.5
 const BLAST_FIRST_DELAY: float = 2.6
 const BLAST_TELEGRAPH_TIME: float = 0.85
@@ -545,7 +545,7 @@ func _build() -> void:
 	_blocker_query.exclude = _self_exclude
 
 
-## Overclock director (time/FX + the adaptive brain), owned by the datacenter.
+## Overclock director (time/FX), owned by the datacenter.
 var _director: Node = null
 var _phase2: bool = false
 var _burst_left: int = 0
@@ -559,16 +559,11 @@ func _dir() -> Node:
 
 
 func _blast_radius() -> float:
-	var d: Node = _dir()
-	return BLAST_RADIUS * (1.18 if d != null and d.has(&"wide_blast") else 1.0)
+	return BLAST_RADIUS
 
 
 func _blast_telegraph() -> float:
-	var d: Node = _dir()
-	var t: float = BLAST_TELEGRAPH_TIME
-	if d != null and d.has(&"wide_blast"):
-		t -= 0.12
-	return t * (0.85 if _phase2 else 1.0)
+	return BLAST_TELEGRAPH_TIME * (0.85 if _phase2 else 1.0)
 
 
 func _make_mat(albedo: Color, metallic: float, roughness: float) -> StandardMaterial3D:
@@ -1016,9 +1011,6 @@ func _process_active(delta: float) -> void:
 	var player_alive: bool = has_player and _is_player_alive()
 	if not has_player:
 		_clear_pending_voice()
-
-	if player_alive and _dir() != null:
-		_director.observe(global_position, delta)
 
 	# ---- Laser sweep timer (never overlaps blast charge/telegraph) ----
 	var laser_busy: bool = _active_laser != null and is_instance_valid(_active_laser) and not _active_laser.is_queued_for_deletion()
@@ -1638,12 +1630,7 @@ func _fire(target_override = null) -> void:
 		target_pos = player.global_position + Vector3(0.0, 1.1, 0.0)
 		var dist: float = origin.distance_to(target_pos)
 		if player is CharacterBody3D:
-			var lf: float = BOSS_LEAD_FACTOR
-			var d: Node = _dir()
-			if d != null:
-				lf = d.lead_factor()
-				lead += d.habit_offset(global_position)
-			lead += (player as CharacterBody3D).velocity * (dist / BULLET_SPEED) * lf
+			lead += (player as CharacterBody3D).velocity * (dist / BULLET_SPEED) * BOSS_LEAD_FACTOR
 			lead.y = 0.0
 		spread = Vector3(randf_range(-0.9, 0.9), randf_range(-0.4, 0.5), randf_range(-0.9, 0.9))
 	var aim_point: Vector3 = target_pos + lead
@@ -2057,8 +2044,6 @@ func _release_blast() -> void:
 		if d != null and pd.length() <= radius * 1.4:
 			if pd.length() > radius and pd.length() <= radius + 4.0:
 				d.perfect_dodge("blast")
-			else:
-				d.learn_blast_result(pd.length() > radius)
 
 	# Destroy every destructible structure inside the blast radius with a
 	# radial impulse away from the blast center. Prefer the datacenter helper;
@@ -2094,11 +2079,10 @@ func _start_laser_sweep() -> void:
 	laser.set("target_player", player)
 	var d: Node = _dir()
 	if d != null:
-		laser.set("return_sweep", d.has(&"double_dutch") or _phase2)
-		laser.set("return_speed", 1.4 if d.has(&"double_dutch_fast") else 1.0)
+		laser.set("return_sweep", _phase2)
+		laser.set("return_speed", 1.0)
 		laser.set("sweep_speed", 1.15 if _phase2 else 1.0)
 		laser.connect(&"laser_jumped", d.perfect_dodge.bind("laser"))
-		laser.connect(&"laser_finished", d.learn_laser_result)
 	host.add_child(laser)
 	laser.global_position = Vector3.ZERO
 

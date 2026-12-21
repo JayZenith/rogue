@@ -29,11 +29,11 @@ const ITEMS: Array = [
 	["ALT+ENTER", "FULLSCREEN", false],
 	# Controller (gamepad).
 	["L / R STICK", "MOVE / LOOK / AIM", false],
-	["PAD B / A / Y", "JUMP · HOLD = HIGH JUMP", false],
-	["PAD RT / RB", "SHOOT · TAP / HOLD = CHARGE", false],
-	["PAD LT / LB", "HOLD TO AIM", false],
+	["PAD CROSS", "JUMP · HOLD = HIGH JUMP", false],
+	["PAD R2 / R1", "SHOOT · TAP / HOLD = CHARGE", false],
+	["PAD L2 / L1", "HOLD TO AIM", false],
 	["PAD R3", "LOCK-ON TOGGLE", true],
-	["PAD A / B", "CONFIRM / BACK", false],
+	["PAD CROSS / CIRCLE", "CONFIRM / BACK", false],
 ]
 
 const KEY_COLOR := Color(0.86, 0.95, 1.0, 0.96)

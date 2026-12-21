@@ -4,14 +4,9 @@ extends Node
 ##   1. Time: hit-stop, slow-mo on perfect dodges, kill-cam on deaths.
 ##   2. Screen: a post-process layer (chromatic split, glitch slices, slow-mo
 ##      grade, danger pulse) driven by what is happening in the fight.
-##   3. The boss brain: a small online model of the player (strafe habit, jump
-##      timing, blast escapes) that the boss reads to adapt its attacks. The
-##      model is saved to disk, so every new fight is a new "generation" that
-##      remembers how you beat it last time.
 
 signal adaptation_unlocked(id: StringName)
 
-const BRAIN_PATH: String = "user://boss_brain.cfg"
 const OVERCLOCK_TIME: float = 4.0
 const OVERCLOCK_DAMAGE_MULT: int = 2
 
@@ -63,14 +58,14 @@ void fragment() {
 var player: Node3D = null
 var boss: Node3D = null
 
-# ---------------------------------------------------------------- brain
+# ---------------------------------------------------------------- adaptive state (inert)
 var generation: int = 1
-var prior_kills: int = 0 # times this lineage killed the player
-var prior_losses: int = 0 # times this lineage was destroyed
-var strafe_bias: float = 0.0 # -1 = always strafes boss-left, +1 = boss-right
-var strafe_conf: float = 0.0 # 0..1 how consistent the habit is
-var jump_skill: float = 0.0 # 0..1 laser jump success EMA
-var escape_skill: float = 0.0 # 0..1 blast outrun EMA
+var prior_kills: int = 0
+var prior_losses: int = 0
+var strafe_bias: float = 0.0
+var strafe_conf: float = 0.0
+var jump_skill: float = 0.0
+var escape_skill: float = 0.0
 var _unlocked: Dictionary = {}
 
 # ---------------------------------------------------------------- time
@@ -106,7 +101,6 @@ var _oc_label: Label
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
-	_load_brain()
 	if DisplayServer.get_name() != "headless" and OS.get_environment("ROGUE_NO_POST") == "":
 		_build_ui()
 
@@ -117,7 +111,6 @@ func _exit_tree() -> void:
 	RenderingServer.global_shader_parameter_set(&"rk_player", Vector4(0, -100, 0, 0))
 	Engine.time_scale = 1.0
 	AudioServer.playback_speed_scale = 1.0
-	_save_brain()
 
 
 # ================================================================ rack link
@@ -178,17 +171,7 @@ func attach_boss(b: Node3D) -> void:
 
 ## Called when the boss finishes emerging.
 func on_fight_start() -> void:
-	var lines: Array[String] = ["> RSI-WARDEN // GENERATION %d" % generation]
-	if generation == 1:
-		lines.append("> NO PRIOR DATA. LEARNING ONLINE.")
-	else:
-		lines.append("> LOADED %d PRIOR ENCOUNTERS (%d KILLS)" % [prior_kills + prior_losses, prior_kills])
-		if strafe_conf > 0.35:
-			lines.append("> RECALL: YOU STRAFE %s" % ("LEFT" if strafe_bias < 0.0 else "RIGHT"))
-		for id in _unlocked:
-			lines.append("> RESTORED: %s" % _describe(id))
-	for l in lines:
-		_log(l)
+	pass
 
 
 func is_overclocked() -> bool:
@@ -225,10 +208,6 @@ func perfect_dodge(kind: String) -> void:
 	if player != null and is_instance_valid(player):
 		pulse(player.global_position, Color(0.1, 0.9, 1.0), 1.2)
 	_show_callout("PERFECT DODGE", "OVERCLOCK  //  x%d DAMAGE" % OVERCLOCK_DAMAGE_MULT, Color(0.45, 0.95, 1.0))
-	if kind == "laser":
-		_learn_jump(true)
-	elif kind == "blast":
-		_learn_escape(true)
 
 
 func slowmo(scale: float, real_seconds: float) -> void:
@@ -240,133 +219,43 @@ func hit_stop(real_seconds: float) -> void:
 	_stop_until = maxi(_stop_until, Time.get_ticks_msec() + int(real_seconds * 1000.0))
 
 
-# ---------------------------------------------------------------- learning
+# ---------------------------------------------------------------- learning (inert)
 ## Called every physics tick by the boss while it is fighting.
-func observe(boss_pos: Vector3, delta: float) -> void:
-	if player == null or not is_instance_valid(player) or not (player is CharacterBody3D):
-		return
-	var to_p: Vector3 = player.global_position - boss_pos
-	to_p.y = 0.0
-	if to_p.length_squared() < 0.01:
-		return
-	var fwd: Vector3 = to_p.normalized()
-	var right: Vector3 = Vector3.UP.cross(fwd) # boss's right as seen facing the player
-	var v: Vector3 = (player as CharacterBody3D).velocity
-	v.y = 0.0
-	var speed: float = v.length()
-	if speed < 2.0:
-		return
-	var lat: float = v.dot(right) / speed
-	var k: float = 1.0 - exp(-delta / 6.0)
-	strafe_bias = lerpf(strafe_bias, lat, k)
-	strafe_conf = clampf(absf(strafe_bias) * 1.6, 0.0, 1.0)
-	if strafe_conf > 0.45:
-		_unlock(&"lead")
+func observe(_boss_pos: Vector3, _delta: float) -> void:
+	pass
 
 
-func _learn_jump(success: bool) -> void:
-	jump_skill = lerpf(jump_skill, 1.0 if success else 0.0, 0.34)
-	if jump_skill > 0.45:
-		_unlock(&"double_dutch")
-	if jump_skill > 0.72:
-		_unlock(&"double_dutch_fast")
+func learn_laser_result(_hit: bool) -> void:
+	pass
 
 
-func learn_laser_result(hit: bool) -> void:
-	_learn_jump(not hit)
+func learn_blast_result(_escaped: bool) -> void:
+	pass
 
 
-func learn_blast_result(escaped: bool) -> void:
-	_learn_escape(escaped)
+func has(_id: StringName) -> bool:
+	return false
 
 
-func _learn_escape(success: bool) -> void:
-	escape_skill = lerpf(escape_skill, 1.0 if success else 0.0, 0.34)
-	if escape_skill > 0.45:
-		_unlock(&"wide_blast")
-
-
-func has(id: StringName) -> bool:
-	return _unlocked.has(id)
-
-
-## How far ahead (seconds of the player's velocity) the boss should lead shots,
-## and a lateral nudge into the player's habitual strafe direction.
+## How far ahead (seconds of the player's velocity) the boss should lead shots.
 func lead_factor() -> float:
-	return 0.10 + (0.55 * strafe_conf if has(&"lead") else 0.0)
+	return 0.10
 
 
-func habit_offset(boss_pos: Vector3) -> Vector3:
-	if not has(&"lead") or player == null or not is_instance_valid(player):
-		return Vector3.ZERO
-	var to_p: Vector3 = player.global_position - boss_pos
-	to_p.y = 0.0
-	var right: Vector3 = Vector3.UP.cross(to_p.normalized())
-	return right * strafe_bias * 1.8
+func habit_offset(_boss_pos: Vector3) -> Vector3:
+	return Vector3.ZERO
 
 
-func _unlock(id: StringName) -> void:
-	if _unlocked.has(id):
-		return
-	_unlocked[id] = true
-	_log("> PATTERN LEARNED: %s" % _describe(id))
-	pulse(_boss_pos(), Color(0.85, 0.2, 1.0), 1.4)
-	_glitch = maxf(_glitch, 0.6)
-	adaptation_unlocked.emit(id)
-
-
-func _describe(id: StringName) -> String:
-	match id:
-		&"lead":
-			return "STRAFE %s -> LEADING SHOTS" % ("LEFT" if strafe_bias < 0.0 else "RIGHT")
-		&"double_dutch":
-			return "JUMP TIMING -> RETURN SWEEP"
-		&"double_dutch_fast":
-			return "JUMP MASTERY -> FAST RETURN"
-		&"wide_blast":
-			return "ESCAPE VECTOR -> BLAST +18%"
-	return str(id)
+func _unlock(_id: StringName) -> void:
+	pass
 
 
 func on_player_killed() -> void:
-	prior_kills += 1
-	_save_brain()
+	pass
 
 
 func on_boss_killed() -> void:
-	prior_losses += 1
-	_save_brain()
-
-
-func _load_brain() -> void:
-	var cf := ConfigFile.new()
-	if cf.load(BRAIN_PATH) != OK:
-		return
-	generation = int(cf.get_value("brain", "generation", 0)) + 1
-	prior_kills = int(cf.get_value("brain", "kills", 0))
-	prior_losses = int(cf.get_value("brain", "losses", 0))
-	strafe_bias = float(cf.get_value("brain", "strafe_bias", 0.0))
-	strafe_conf = float(cf.get_value("brain", "strafe_conf", 0.0))
-	jump_skill = float(cf.get_value("brain", "jump_skill", 0.0))
-	escape_skill = float(cf.get_value("brain", "escape_skill", 0.0))
-	for id in cf.get_value("brain", "unlocked", []):
-		_unlocked[StringName(id)] = true
-
-
-func _save_brain() -> void:
-	var cf := ConfigFile.new()
-	cf.set_value("brain", "generation", generation)
-	cf.set_value("brain", "kills", prior_kills)
-	cf.set_value("brain", "losses", prior_losses)
-	cf.set_value("brain", "strafe_bias", strafe_bias)
-	cf.set_value("brain", "strafe_conf", strafe_conf)
-	cf.set_value("brain", "jump_skill", jump_skill)
-	cf.set_value("brain", "escape_skill", escape_skill)
-	var ids: Array = []
-	for id in _unlocked:
-		ids.append(str(id))
-	cf.set_value("brain", "unlocked", ids)
-	cf.save(BRAIN_PATH)
+	pass
 
 
 # ================================================================ frame
@@ -423,7 +312,6 @@ func _watch_player() -> void:
 		slowmo(0.2, 1.4)
 		_glitch = 1.0
 		on_player_killed()
-		_log("> TARGET TERMINATED. MODEL SAVED.")
 	elif health > 0.0:
 		_player_dead_seen = false
 	_last_health = health
@@ -437,9 +325,8 @@ func _watch_boss() -> void:
 		slowmo(0.12, 2.6)
 		_flash = 0.9
 		pulse(_boss_pos(), Color(1.0, 0.8, 0.35), 2.0)
-		_show_callout("WARDEN TERMINATED", "GENERATION %d OFFLINE" % generation, Color(1.0, 0.85, 0.45))
+		_show_callout("WARDEN TERMINATED", "", Color(1.0, 0.85, 0.45))
 		on_boss_killed()
-		_log("> FATAL. UPLOADING WEIGHTS TO GEN %d..." % (generation + 1))
 
 
 # ================================================================ UI

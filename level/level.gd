@@ -7,6 +7,10 @@ const PlayerScene: PackedScene = preload("res://player/player.tscn")
 const DatacenterScript: Script = preload("res://datacenter/datacenter.gd")
 const LegacyPortalScript: Script = preload("res://level/legacy_portal.gd")
 const LegacyAtmosphereScript: Script = preload("res://level/legacy_atmosphere.gd")
+## Orb portal in the original station (legacy sector) + the metropolitan
+## downtown city world it teleports the SAME player into (see city/city_world.gd).
+const LegacyOrbScript: Script = preload("res://city/city_orb.gd")
+const CityWorldScript: Script = preload("res://city/city_world.gd")
 const RedRobotPath: String = "res://enemies/red_robot/red_robot.tscn"
 const HUD_FONT_PATH: String = "res://menu/font/PT_Sans-Web-Bold.ttf"
 
@@ -30,6 +34,19 @@ const LEGACY_PORTAL_LOCAL_Z: float = -70.0
 const LEGACY_TRANSITION_FADE_OUT: float = 0.45
 const LEGACY_TRANSITION_FADE_IN: float = 0.55
 const LEGACY_TRANSITION_HOLD: float = 0.16
+## Orb portal floor point in the original station's coordinates (on the open
+## arrival deck next to the legacy spawn overlook, floor y = -1.2, ~6.5 m west
+## of the player spawn, verified reachable on foot). LEGACY_WORLD_OFFSET is
+## added so it travels with the relocated station.
+const LEGACY_ORB_LOCAL_FLOOR: Vector3 = Vector3(58.3, -1.2, 79.2)
+## Within this horizontal distance the orb "notices" the player: the one-shot
+## `orb_city` narration fires and the portal visual surges invitingly.
+const LEGACY_ORB_INVITE_RADIUS: float = 9.0
+const CITY_TRANSITION_FADE_OUT: float = 0.6
+const CITY_TRANSITION_HOLD: float = 0.3
+const CITY_TRANSITION_FADE_IN: float = 0.9
+## Daylight white-out while jumping into the orb.
+const CITY_FADE_COLOR: Color = Color(0.93, 0.96, 1.0, 1.0)
 
 var lightmap_gi: LightmapGI = null
 var datacenter: Node3D = null
@@ -55,6 +72,14 @@ var _in_legacy_world: bool = false
 var _legacy_transitioning: bool = false
 var _legacy_exit_queued: bool = false
 var _legacy_robots_spawned: bool = false
+## Orb portal (legacy sector) + metropolitan city sector state.
+var city_world: Node3D = null
+var legacy_orb: Node3D = null
+var _orb_active: bool = false
+var _orb_narration_requested: bool = false
+var _in_city_world: bool = false
+var _city_transitioning: bool = false
+var _city_fade_tween: Tween = null
 var _fade_layer: CanvasLayer = null
 var _fade_rect: ColorRect = null
 var _legacy_atmosphere: Node3D = null
@@ -118,9 +143,28 @@ func _ready() -> void:
 		multiplayer.peer_connected.connect(add_player)
 		multiplayer.peer_disconnected.connect(del_player)
 
+	call_deferred(&"_dev_jump_to_city")
+
+
+## Dev launch shortcut: `godot --path . -- --city` skips straight to downtown.
+func _dev_jump_to_city() -> void:
+	if not OS.get_cmdline_user_args().has("--city"):
+		return
+	if _in_city_world or _city_transitioning:
+		return
+	var player: Node3D = _get_local_player()
+	if player == null:
+		return
+	_perform_city_teleport(player)
+
 
 func _physics_process(delta: float) -> void:
-	if _legacy_transitioning:
+	if _legacy_transitioning or _city_transitioning:
+		return
+	if _in_city_world:
+		# Downtown is self-contained: the city world (and its encounter) runs
+		# itself and the player's own respawn tracker points at the last safe
+		# city ground, so falling out never returns to the datacenter.
 		return
 	if _in_legacy_world:
 		# Stay in the original-world sector: falling out respawns at the last
@@ -129,6 +173,7 @@ func _physics_process(delta: float) -> void:
 		if _legacy_hud_refresh <= 0.0:
 			_legacy_hud_refresh = 0.2
 			_update_legacy_hud()
+		_update_legacy_orb()
 		return
 	if not is_legacy_door_open():
 		return
@@ -413,6 +458,14 @@ func _perform_legacy_teleport(player: Node3D) -> void:
 	if player == null or not is_instance_valid(player):
 		return
 	var spawn_xf: Transform3D = get_legacy_world_spawn_transform()
+	# Land facing the orb portal on the open deck beside the spawn overlook so
+	# the next objective is immediately visible (the glowing orb + beacon).
+	# Facing convention: the player / camera rig looks along local +Z.
+	if legacy_orb != null and is_instance_valid(legacy_orb):
+		var to_orb: Vector3 = get_legacy_orb_floor_position() - spawn_xf.origin
+		to_orb.y = 0.0
+		if to_orb.length_squared() > 0.25:
+			spawn_xf.basis = Basis(Vector3.UP, atan2(to_orb.x, to_orb.z))
 	if player is Node3D:
 		player.global_transform = spawn_xf
 	if player.is_inside_tree() and player.has_method(&"set_respawn_position"):
@@ -456,6 +509,12 @@ func _set_legacy_world_mode(enter: bool) -> void:
 		_show_legacy_hud(true)
 		if _legacy_atmosphere != null and is_instance_valid(_legacy_atmosphere):
 			_legacy_atmosphere.call(&"activate")
+		# The orb portal only exists while the original station is live (after
+		# the boss defeat door), never during the datacenter phase.
+		_setup_legacy_orb()
+		if legacy_orb != null and is_instance_valid(legacy_orb):
+			legacy_orb.call(&"activate")
+			_orb_active = true
 		_spawn_legacy_robots()
 		_update_legacy_hud()
 	else:
@@ -467,6 +526,9 @@ func _set_legacy_world_mode(enter: bool) -> void:
 		_show_legacy_hud(false)
 		if _legacy_atmosphere != null and is_instance_valid(_legacy_atmosphere):
 			_legacy_atmosphere.call(&"deactivate")
+		if legacy_orb != null and is_instance_valid(legacy_orb):
+			legacy_orb.call(&"deactivate")
+		_orb_active = false
 		if datacenter != null and datacenter.environment != null:
 			world_environment.environment = datacenter.environment
 
@@ -475,6 +537,176 @@ func _deferred_exit_legacy_world() -> void:
 	_legacy_exit_queued = false
 	if _in_legacy_world:
 		_set_legacy_world_mode(false)
+
+
+# ---------------------------------------------------------------------------
+# Original-station orb portal -> metropolitan downtown city sector
+# ---------------------------------------------------------------------------
+
+## Floor point of the orb portal (relocated with the station).
+func get_legacy_orb_floor_position() -> Vector3:
+	return LEGACY_ORB_LOCAL_FLOOR + LEGACY_WORLD_OFFSET
+
+
+func get_legacy_orb() -> Node3D:
+	return legacy_orb
+
+
+func get_city_world() -> Node3D:
+	return city_world
+
+
+## True once the player has jumped through the orb into downtown (one-way;
+## there is no return to the datacenter or the original station).
+func is_in_city_world() -> bool:
+	return _in_city_world
+
+
+func _setup_legacy_orb() -> void:
+	if legacy_orb != null and is_instance_valid(legacy_orb):
+		return
+	var inst: Variant = LegacyOrbScript.new()
+	if not (inst is Node3D):
+		return
+	legacy_orb = inst as Node3D
+	legacy_orb.name = "LegacyOrbPortal"
+	add_child(legacy_orb)
+	legacy_orb.global_position = get_legacy_orb_floor_position()
+	_orb_active = false
+
+
+func _play_orb_city_narration() -> void:
+	# One-shot voice line: "gotta go fight them now, jump in the orb". Audio is
+	# handled by GameAudio (key added by the audio agent); purely defensive.
+	if _orb_narration_requested:
+		return
+	_orb_narration_requested = true
+	var ga: Node = get_node_or_null(^"/root/GameAudio")
+	if ga != null and ga.has_method(&"play_player_response"):
+		ga.call(&"play_player_response", &"orb_city", 0.0)
+
+
+func _update_legacy_orb() -> void:
+	if legacy_orb == null or not is_instance_valid(legacy_orb) or not _orb_active:
+		return
+	var player: Node3D = _get_local_player()
+	if player == null or _is_player_dead(player):
+		return
+	var p: Vector3 = player.global_position
+	var d: float = float(legacy_orb.call(&"horizontal_distance_to", p))
+	legacy_orb.call(&"set_invite_target", 1.0 if d <= LEGACY_ORB_INVITE_RADIUS else 0.0)
+	if not _orb_narration_requested and bool(legacy_orb.call(&"should_play_narration", p)):
+		_play_orb_city_narration()
+	if bool(legacy_orb.call(&"is_point_in_trigger", p)):
+		_begin_city_transition(player)
+
+
+func _begin_city_transition(player: Node3D) -> void:
+	if _city_transitioning or _in_city_world or player == null or not is_instance_valid(player):
+		return
+	if not _in_legacy_world:
+		return
+	_city_transitioning = true
+	_ensure_legacy_fade_overlay()
+	_fade_rect.color = Color(CITY_FADE_COLOR.r, CITY_FADE_COLOR.g, CITY_FADE_COLOR.b, 0.0)
+	_fade_layer.visible = true
+	_play_portal_sfx(&"whoosh", -3.0, 1.08)
+	if legacy_orb != null and is_instance_valid(legacy_orb) and legacy_orb.has_method(&"trigger_surge"):
+		legacy_orb.call(&"trigger_surge")
+	if player.has_method(&"add_camera_shake_trauma"):
+		player.call(&"add_camera_shake_trauma", 0.18)
+	if _city_fade_tween != null and _city_fade_tween.is_valid():
+		_city_fade_tween.kill()
+	_city_fade_tween = create_tween()
+	# Short beat so the orb visibly flares as it grabs the player, then a
+	# bright daylight white-out while we rebuild downtown and move the Player.
+	_city_fade_tween.tween_interval(0.14)
+	_city_fade_tween.tween_property(_fade_rect, ^"color:a", 1.0, CITY_TRANSITION_FADE_OUT).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	_city_fade_tween.tween_callback(_perform_city_teleport.bind(player))
+	_city_fade_tween.tween_interval(CITY_TRANSITION_HOLD)
+	_city_fade_tween.tween_property(_fade_rect, ^"color:a", 0.0, CITY_TRANSITION_FADE_IN).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	_city_fade_tween.tween_callback(_finish_city_transition)
+
+
+func _ensure_city_world() -> Node3D:
+	if city_world != null and is_instance_valid(city_world):
+		return city_world
+	var inst: Variant = CityWorldScript.new()
+	if not (inst is Node3D):
+		return null
+	city_world = inst as Node3D
+	city_world.name = "CityWorld"
+	add_child(city_world)
+	return city_world
+
+
+## Parks everything that belongs to the old sectors once the city is entered:
+## the legacy station roots (already parked by _set_legacy_world_mode(false)),
+## the orb, the legacy patrol robots, the datacenter hall + far-wall door.
+## Nothing is freed, so the old world remains intact if ever inspected.
+func _park_previous_worlds_for_city() -> void:
+	_orb_active = false
+	if legacy_orb != null and is_instance_valid(legacy_orb):
+		legacy_orb.call(&"deactivate")
+	if datacenter != null and is_instance_valid(datacenter):
+		datacenter.process_mode = Node.PROCESS_MODE_DISABLED
+	if legacy_portal != null and is_instance_valid(legacy_portal):
+		legacy_portal.process_mode = Node.PROCESS_MODE_DISABLED
+		legacy_portal.visible = false
+	if _legacy_atmosphere != null and is_instance_valid(_legacy_atmosphere):
+		_legacy_atmosphere.call(&"deactivate")
+	for entry in _legacy_robots:
+		var robot: Node3D = entry as Node3D
+		if robot != null and is_instance_valid(robot):
+			robot.process_mode = Node.PROCESS_MODE_DISABLED
+			robot.visible = false
+			_disable_collision_recursive(robot)
+
+
+func _perform_city_teleport(player: Node3D) -> void:
+	# Runs at full white-out: park the original station + old sectors, then
+	# lazily build downtown, swap to the daytime environment, move the SAME
+	# Player to the city spawn and hand off to the encounter.
+	_set_legacy_world_mode(false)
+	_park_previous_worlds_for_city()
+	var cw: Node3D = _ensure_city_world()
+	if cw == null:
+		push_warning("Level: city world script unavailable; remaining in the original sector.")
+		_set_legacy_world_mode(true)
+		return
+	# Build downtown first so its daytime Environment exists, swap the active
+	# WorldEnvironment to it (sky + sun + fog), then activate/teleport.
+	cw.call(&"build_if_needed")
+	var city_env: Variant = cw.call(&"get_environment")
+	if city_env is Environment:
+		world_environment.environment = city_env as Environment
+		(world_environment.environment as Environment).sdfgi_enabled = false
+	elif world_environment.environment != null:
+		world_environment.environment.sdfgi_enabled = false
+	cw.call(&"activate", player)
+	if city_env is Environment and world_environment.environment != city_env:
+		world_environment.environment = city_env as Environment
+		(world_environment.environment as Environment).sdfgi_enabled = false
+	_in_city_world = true
+	_legacy_world_active = false
+	_show_legacy_hud(false)
+	_set_datacenter_hud_visible(false)
+	# Final safety pass on the player's motion/physics interpolation (the city
+	# world's teleport_player does the placement + respawn tracking).
+	if player != null and is_instance_valid(player):
+		if player is CharacterBody3D:
+			(player as CharacterBody3D).velocity = Vector3.ZERO
+		var knock: Variant = player.get(&"_knockback_velocity")
+		if knock is Vector3:
+			player.set(&"_knockback_velocity", Vector3.ZERO)
+		if player.has_method(&"reset_physics_interpolation"):
+			player.call(&"reset_physics_interpolation")
+
+
+func _finish_city_transition() -> void:
+	if _fade_layer != null and is_instance_valid(_fade_layer):
+		_fade_layer.visible = false
+	_city_transitioning = false
 
 
 func _get_local_player() -> Node3D:

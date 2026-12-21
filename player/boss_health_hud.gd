@@ -1,10 +1,15 @@
 extends Control
-## Screen-space boss health bar shown during the Giant Robot encounter.
-## Single boss health bar (the old 3D chest bar is hidden). Top-centre sleek
-## chamfered HUD frame with diamond emblem, bold numeric HP, 30 slanted energy
-## cells, gradient, shimmer sweep, hit flash and enraged low-health pulse.
+## Screen-space boss health bar shown during the Giant Robot / city rogue
+## overseer encounters. Single boss health bar (the old 3D chest bar is hidden).
+## Top-centre sleek chamfered HUD frame with diamond emblem, bold numeric HP,
+## 30 slanted energy cells, gradient, shimmer sweep, hit flash and enraged
+## low-health pulse. GiantRobot keeps priority whenever it is live; otherwise
+## the city CityBoss is shown on the same single bar.
 
 const BOSS_NAME: StringName = &"GiantRobot"
+const CITY_BOSS_NAME: StringName = &"CityBoss"
+const TITLE_GIANT_ROBOT: String = "GIANT ROBOT"
+const TITLE_CITY_BOSS: String = "ROGUE OVERSEER"
 const FIND_INTERVAL: float = 0.25
 const BAR_WIDTH: float = 640.0
 const BAR_HEIGHT: float = 24.0
@@ -17,6 +22,7 @@ const SHOW_STATE_ACTIVE: int = 2
 
 var _player: Node = null
 var _boss: Node = null
+var _is_city_boss: bool = false
 var _hidden_for_peer: bool = false
 var _max_health: float = 34.0
 var _shown_ratio: float = 1.0
@@ -61,18 +67,66 @@ func _ready() -> void:
 	_find_boss()
 
 
+## Picks the single boss to display: a live GiantRobot always wins (legacy
+## datacenter encounter); otherwise a live city CityBoss. Dead / dormant /
+## absent bosses are ignored so the bar hides or hands over cleanly.
 func _find_boss() -> void:
 	_boss = null
+	_is_city_boss = false
 	if not is_inside_tree():
 		return
-	var found: Node = get_tree().root.find_child(String(BOSS_NAME), true, false)
-	if found != null and is_instance_valid(found):
-		_boss = found
-		_max_health = _resolve_max_health(found)
-		var h_val: Variant = found.get("health")
-		if h_val is int or h_val is float:
-			_last_health = float(h_val)
-			_target_ratio = clampf(float(h_val) / maxf(_max_health, 1.0), 0.0, 1.0)
+	var giant: Node = _find_live_boss(BOSS_NAME)
+	if giant != null:
+		_assign_boss(giant, false)
+		return
+	var city: Node = _find_live_boss(CITY_BOSS_NAME)
+	if city != null:
+		_assign_boss(city, true)
+
+
+func _find_live_boss(node_name: StringName) -> Node:
+	var found: Node = get_tree().root.find_child(String(node_name), true, false)
+	if found == null or not is_instance_valid(found):
+		return null
+	if not _boss_is_showable(found):
+		return null
+	return found
+
+
+func _assign_boss(found: Node, city_boss: bool) -> void:
+	if found != _boss:
+		_hit_flash = 0.0
+		_last_health = -1.0
+	_boss = found
+	_is_city_boss = city_boss
+	_max_health = _resolve_max_health(found)
+	var h_val: Variant = found.get("health")
+	if h_val is int or h_val is float:
+		_last_health = float(h_val)
+		_target_ratio = clampf(float(h_val) / maxf(_max_health, 1.0), 0.0, 1.0)
+
+
+## True while `node` should own the boss bar (waiting/active, visible, alive).
+func _boss_is_showable(node: Node) -> bool:
+	if node == null or not is_instance_valid(node):
+		return false
+	if not node.is_inside_tree() or node.is_queued_for_deletion():
+		return false
+	var visible_val: Variant = node.get("visible")
+	if visible_val is bool and not bool(visible_val):
+		return false
+	var alive_val: Variant = node.get("health")
+	var health: float = float(alive_val) if (alive_val is int or alive_val is float) else 0.0
+	if health <= 0.0:
+		return false
+	var state_val: Variant = node.get("state")
+	var state: int = int(state_val) if (state_val is int or state_val is float) else -1
+	if state == SHOW_STATE_EMERGING or state == SHOW_STATE_ACTIVE or state < 0:
+		return true
+	# Unknown named boss without a state field still shows (legacy fallback).
+	if state_val == null and not node.has_method(&"is_alive"):
+		return true
+	return false
 
 
 func _resolve_max_health(boss_node: Node) -> float:
@@ -104,10 +158,22 @@ func _process(delta: float) -> void:
 			_find_cd = FIND_INTERVAL
 			_find_boss()
 		return
-	if not _boss.is_inside_tree() or _boss.is_queued_for_deletion():
+	if not _boss_is_showable(_boss):
+		# Boss died / went dormant / left the tree: hide immediately and look
+		# again (throttled) so a live GiantRobot or city CityBoss can take over.
 		_boss = null
 		_hide_now()
+		if _find_cd <= 0.0:
+			_find_cd = FIND_INTERVAL
+			_find_boss()
 		return
+	# A live GiantRobot always owns the single bar, even if the city bar was
+	# already showing: re-check (throttled) while the city boss is displayed.
+	if _is_city_boss and _find_cd <= 0.0:
+		_find_cd = FIND_INTERVAL
+		var giant_live: Node = _find_live_boss(BOSS_NAME)
+		if giant_live != null:
+			_assign_boss(giant_live, false)
 
 	var state_val: Variant = _boss.get("state")
 	var state: int = int(state_val) if (state_val is int or state_val is float) else -1
@@ -228,7 +294,8 @@ func _draw() -> void:
 
 	# Title + numeric HP readout.
 	var title_col: Color = Color(0.96, 0.94, 0.9, 1.0).lerp(Color(1, 1, 1, 1), flash * 0.7)
-	_draw_text_shadow(_font, Vector2(x + 2.0, y + 27.0), "GIANT ROBOT", HORIZONTAL_ALIGNMENT_LEFT, -1.0, 22, title_col)
+	var title_text: String = TITLE_CITY_BOSS if _is_city_boss else TITLE_GIANT_ROBOT
+	_draw_text_shadow(_font, Vector2(x + 2.0, y + 27.0), title_text, HORIZONTAL_ALIGNMENT_LEFT, -1.0, 22, title_col)
 	var hp_int: int = int(ceil(clampf(_shown_ratio * _max_health, 0.0, _max_health)))
 	var value_text: String = "%d / %d" % [hp_int, int(round(_max_health))]
 	if value_text != _last_value_text:

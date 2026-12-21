@@ -58,6 +58,12 @@ const BOSS_VOICE_FILES: Dictionary = {
 	&"boss_hurt": "boss_hurt.wav",
 	&"boss_rage": "boss_rage.wav",
 	&"boss_death": "boss_death.wav",
+	# City rogue-boss (human-sized superior AI leader) lines.
+	&"city_boss_spawn": "city_boss_spawn.wav",
+	&"city_boss_swarm": "city_boss_swarm.wav",
+	&"city_boss_taunt": "city_boss_taunt.wav",
+	&"city_boss_hurt": "city_boss_hurt.wav",
+	&"city_boss_death": "city_boss_death.wav",
 }
 const BOSS_VOICE_DB: float = 5.0
 ## Music ducking while the boss speaks (player narration ducks by NARRATION_DUCK_DB).
@@ -71,6 +77,11 @@ const BOSS_VOICE_PRIORITY: Dictionary = {
 	&"boss_spawn": 60,
 	&"boss_rage": 80,
 	&"boss_death": 100,
+	&"city_boss_taunt": 20,
+	&"city_boss_hurt": 42,
+	&"city_boss_swarm": 58,
+	&"city_boss_spawn": 70,
+	&"city_boss_death": 100,
 }
 
 ## UNIT-07 in-combat quips (same android voice as the objective narration).
@@ -83,6 +94,11 @@ const RESPONSE_FILES: Dictionary = {
 	&"hurt": "unit07_react_hurt.wav",
 	&"low": "unit07_react_low.wav",
 	&"death": "unit07_react_death.wav",
+	# City chapter quips + original-map orb narration (orb_city is manually triggered only).
+	&"orb_city": "unit07_orb_city.wav",
+	&"city_boss_spawn": "unit07_react_city_boss_spawn.wav",
+	&"city_boss_swarm": "unit07_react_city_boss_swarm.wav",
+	&"city_boss_death": "unit07_react_city_boss_death.wav",
 }
 const RESPONSE_DB: float = 5.0
 const RESPONSE_DUCK_DB: float = -12.0
@@ -96,6 +112,10 @@ const RESPONSE_PRIORITY: Dictionary = {
 	&"boss_blast": 42,
 	&"boss_laser": 40,
 	&"hurt": 30,
+	&"orb_city": 60,
+	&"city_boss_swarm": 54,
+	&"city_boss_spawn": 50,
+	&"city_boss_death": 48,
 }
 ## Minimum seconds between two plays of the same response line.
 const RESPONSE_COOLDOWNS: Dictionary = {
@@ -107,6 +127,10 @@ const RESPONSE_COOLDOWNS: Dictionary = {
 	&"hurt": 7.0,
 	&"low": 20.0,
 	&"death": 4.0,
+	&"orb_city": 3.0,
+	&"city_boss_spawn": 6.0,
+	&"city_boss_swarm": 4.0,
+	&"city_boss_death": 3.0,
 }
 ## When a boss line finishes naturally, UNIT-07 automatically fires the matching quip.
 const AUTO_RESPONSE_FOR_BOSS: Dictionary = {
@@ -115,6 +139,9 @@ const AUTO_RESPONSE_FOR_BOSS: Dictionary = {
 	&"boss_blast": &"boss_blast",
 	&"boss_rage": &"boss_rage",
 	&"boss_death": &"boss_death",
+	&"city_boss_spawn": &"city_boss_spawn",
+	&"city_boss_swarm": &"city_boss_swarm",
+	&"city_boss_death": &"city_boss_death",
 }
 
 const MODE_MENU: StringName = &"menu"
@@ -734,7 +761,8 @@ func _get_boss_voice_stream(line_name: StringName) -> AudioStream:
 # UNIT-07 in-combat responses (quips)
 # ---------------------------------------------------------------------------
 ## Play a UNIT-07 combat quip: &"boss_spawn", &"boss_laser", &"boss_blast", &"boss_rage",
-## &"boss_death", &"hurt", &"low", &"death".
+## &"boss_death", &"hurt", &"low", &"death", &"city_boss_spawn", &"city_boss_swarm",
+## &"city_boss_death", or the manual orb line &"orb_city".
 ## volume_db is an offset (dB) on top of RESPONSE_DB.
 ## Never overlaps narration (queued while narration plays, except &"hurt" which is dropped),
 ## skipped in menu or while the player is dead (except &"death"), and rate-limited per line.

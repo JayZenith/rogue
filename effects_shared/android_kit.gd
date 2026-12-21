@@ -242,3 +242,36 @@ static func foot_rings(length: float, w: float, h: float) -> Array:
 	for s in spec:
 		out.append(ring(s[0] * length, s[1] * w, s[2] * h, -(1.0 - s[2]) * h * 0.9, 1.0 if s[0] > 0.05 else 0.0, 0.0, 1.0))
 	return out
+
+
+## Open armour shell over the front arc of a loft (|theta| <= arc/2 from +Z),
+## with an inner face so it reads as a plate with thickness.
+static func shell(rings: Array, arc: float, thickness: float = 0.008, segs: int = 18) -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var n: int = rings.size()
+	for side in [1.0, -1.0]:
+		var g: Array = []
+		for i in n:
+			var r: Array = rings[i]
+			var row: Array = []
+			for j in segs + 1:
+				var th: float = -arc * 0.5 + arc * float(j) / float(segs)
+				var k: float = 1.0 if side > 0.0 else 1.0 - thickness / maxf(minf(r[1], r[2]), 0.001)
+				row.append(Vector3(sin(th) * r[1] * k, r[0], cos(th) * r[2] * k + r[3]))
+			g.append(row)
+		for i in n - 1:
+			for j in segs:
+				var q: Array = [g[i][j], g[i][j + 1], g[i + 1][j], g[i + 1][j + 1]]
+				var uvq: Array = []
+				for c in [[i, j], [i, j + 1], [i + 1, j], [i + 1, j + 1]]:
+					var th2: float = -arc * 0.5 + arc * float(c[1]) / float(segs)
+					uvq.append(Vector2(th2 / TAU, float(c[0]) / float(n - 1)))
+				var col := Color(1.0, 0.0, 1.0, 1.0)
+				var tri: Array = [0, 1, 2, 2, 1, 3] if side > 0.0 else [0, 2, 1, 2, 3, 1]
+				for t in tri:
+					st.set_color(Color(rings[i + (1 if t >= 2 else 0)][4], rings[i + (1 if t >= 2 else 0)][5], 1.0, 1.0))
+					st.set_uv(uvq[t])
+					st.add_vertex(q[t])
+	st.generate_normals()
+	return st.commit()
