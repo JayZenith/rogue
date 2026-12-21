@@ -75,6 +75,11 @@ var _arm_l: Node3D = null
 var _arm_r: Node3D = null
 var _leg_l: Node3D = null
 var _leg_r: Node3D = null
+var _fore_l: Node3D = null
+var _fore_r: Node3D = null
+var _shin_l: Node3D = null
+var _shin_r: Node3D = null
+var _panic_style: int = 0
 var _height_scale: float = 1.0
 
 
@@ -252,53 +257,127 @@ func _build_body() -> void:
 		brim_mesh.size = Vector3(0.2, 0.025, 0.17)
 		_make_part(_head_pivot, "CapBrim", brim_mesh, cap_mat, Vector3(0.0, 0.27, 0.17), false)
 
-	# Arms (single capsule segment + hand sphere per arm; pivot at shoulder).
-	var arm_mesh := CapsuleMesh.new()
-	arm_mesh.radius = 0.062
-	arm_mesh.height = 0.62
-	arm_mesh.radial_segments = 8
-	arm_mesh.rings = 3
+	# Face: eyes + brows so heads read as people, not pins.
+	var eye_mesh := SphereMesh.new()
+	eye_mesh.radius = 0.018
+	eye_mesh.height = 0.036
+	eye_mesh.radial_segments = 6
+	eye_mesh.rings = 3
+	var eye_mat: Material = Visuals.col(Color(0.06, 0.05, 0.05), 0.0, 0.3)
+	for ex in [-0.047, 0.047]:
+		_make_part(_head_pivot, "Eye", eye_mesh, eye_mat, Vector3(ex, 0.215, 0.122), false)
+	var brow_mesh := BoxMesh.new()
+	brow_mesh.size = Vector3(0.045, 0.012, 0.012)
+	for ex in [-0.047, 0.047]:
+		_make_part(_head_pivot, "Brow", brow_mesh, hair_mat, Vector3(ex, 0.252, 0.124), false)
+	var nose_mesh := BoxMesh.new()
+	nose_mesh.size = Vector3(0.026, 0.045, 0.03)
+	_make_part(_head_pivot, "Nose", nose_mesh, skin_mat, Vector3(0.0, 0.185, 0.135), false)
+
+	# Arms: shoulder -> upper arm -> elbow -> forearm + hand.
+	var upper_mesh := CapsuleMesh.new()
+	upper_mesh.radius = 0.06
+	upper_mesh.height = 0.34
+	upper_mesh.radial_segments = 8
+	upper_mesh.rings = 2
+	var fore_mesh := CapsuleMesh.new()
+	fore_mesh.radius = 0.052
+	fore_mesh.height = 0.32
+	fore_mesh.radial_segments = 8
+	fore_mesh.rings = 2
 	var hand_mesh := SphereMesh.new()
-	hand_mesh.radius = 0.062
-	hand_mesh.height = 0.124
+	hand_mesh.radius = 0.055
+	hand_mesh.height = 0.11
 	hand_mesh.radial_segments = 8
 	hand_mesh.rings = 4
-	var sleeve_mat: Material = top_mat if style != 1 else top_mat
+	var fore_mat: Material = skin_mat if style == 0 else top_mat
 	_arm_l = Node3D.new()
 	_arm_l.name = "ArmL"
-	_arm_l.position = Vector3(-0.245, 0.53, 0.0)
+	_arm_l.position = Vector3(-0.235, 0.53, 0.0)
 	torso_pivot.add_child(_arm_l)
-	_make_part(_arm_l, "ArmMeshL", arm_mesh, sleeve_mat, Vector3(0.0, -0.29, 0.0), false)
-	_make_part(_arm_l, "HandL", hand_mesh, skin_mat, Vector3(0.0, -0.62, 0.0), false)
+	_make_part(_arm_l, "UpperL", upper_mesh, top_mat, Vector3(0.0, -0.15, 0.0), false)
+	_fore_l = Node3D.new()
+	_fore_l.position = Vector3(0.0, -0.3, 0.0)
+	_arm_l.add_child(_fore_l)
+	_make_part(_fore_l, "ForeL", fore_mesh, fore_mat, Vector3(0.0, -0.13, 0.0), false)
+	_make_part(_fore_l, "HandL", hand_mesh, skin_mat, Vector3(0.0, -0.29, 0.0), false)
 	_arm_r = Node3D.new()
 	_arm_r.name = "ArmR"
-	_arm_r.position = Vector3(0.245, 0.53, 0.0)
+	_arm_r.position = Vector3(0.235, 0.53, 0.0)
 	torso_pivot.add_child(_arm_r)
-	_make_part(_arm_r, "ArmMeshR", arm_mesh, sleeve_mat, Vector3(0.0, -0.29, 0.0), false)
-	_make_part(_arm_r, "HandR", hand_mesh, skin_mat, Vector3(0.0, -0.62, 0.0), false)
+	_make_part(_arm_r, "UpperR", upper_mesh, top_mat, Vector3(0.0, -0.15, 0.0), false)
+	_fore_r = Node3D.new()
+	_fore_r.position = Vector3(0.0, -0.3, 0.0)
+	_arm_r.add_child(_fore_r)
+	_make_part(_fore_r, "ForeR", fore_mesh, fore_mat, Vector3(0.0, -0.13, 0.0), false)
+	_make_part(_fore_r, "HandR", hand_mesh, skin_mat, Vector3(0.0, -0.29, 0.0), false)
 	_arm_l.rotation.z = -0.1
 	_arm_r.rotation.z = 0.1
+	# Shoulders: rounded caps so the arms join the torso.
+	var sh_mesh := SphereMesh.new()
+	sh_mesh.radius = 0.072
+	sh_mesh.height = 0.144
+	sh_mesh.radial_segments = 8
+	sh_mesh.rings = 4
+	_make_part(torso_pivot, "ShoulderL", sh_mesh, top_mat, Vector3(-0.22, 0.53, 0.0), false)
+	_make_part(torso_pivot, "ShoulderR", sh_mesh, top_mat, Vector3(0.22, 0.53, 0.0), false)
 
-	# Legs (pivot at hip, capsule + shoe).
-	var leg_mesh := CapsuleMesh.new()
-	leg_mesh.radius = 0.082
-	leg_mesh.height = 0.9
-	leg_mesh.radial_segments = 8
-	leg_mesh.rings = 3
+	# Legs: hip -> thigh -> knee -> shin + shoe.
+	var thigh_mesh := CapsuleMesh.new()
+	thigh_mesh.radius = 0.088
+	thigh_mesh.height = 0.5
+	thigh_mesh.radial_segments = 8
+	thigh_mesh.rings = 2
+	var shin_mesh := CapsuleMesh.new()
+	shin_mesh.radius = 0.07
+	shin_mesh.height = 0.48
+	shin_mesh.radial_segments = 8
+	shin_mesh.rings = 2
 	var shoe_mesh := BoxMesh.new()
-	shoe_mesh.size = Vector3(0.15, 0.085, 0.28)
+	shoe_mesh.size = Vector3(0.13, 0.08, 0.26)
 	_leg_l = Node3D.new()
 	_leg_l.name = "LegL"
 	_leg_l.position = Vector3(-0.095, 0.0, 0.0)
 	_body_pivot.add_child(_leg_l)
-	_make_part(_leg_l, "LegMeshL", leg_mesh, bottom_mat, Vector3(0.0, -0.44, 0.0))
-	_make_part(_leg_l, "ShoeL", shoe_mesh, shoe_mat, Vector3(0.0, -0.9, 0.055), false)
+	_make_part(_leg_l, "ThighL", thigh_mesh, bottom_mat, Vector3(0.0, -0.22, 0.0))
+	_shin_l = Node3D.new()
+	_shin_l.position = Vector3(0.0, -0.45, 0.0)
+	_leg_l.add_child(_shin_l)
+	_make_part(_shin_l, "ShinL", shin_mesh, bottom_mat, Vector3(0.0, -0.2, 0.0))
+	_make_part(_shin_l, "ShoeL", shoe_mesh, shoe_mat, Vector3(0.0, -0.45, 0.06), false)
 	_leg_r = Node3D.new()
 	_leg_r.name = "LegR"
 	_leg_r.position = Vector3(0.095, 0.0, 0.0)
 	_body_pivot.add_child(_leg_r)
-	_make_part(_leg_r, "LegMeshR", leg_mesh, bottom_mat, Vector3(0.0, -0.44, 0.0))
-	_make_part(_leg_r, "ShoeR", shoe_mesh, shoe_mat, Vector3(0.0, -0.9, 0.055), false)
+	_make_part(_leg_r, "ThighR", thigh_mesh, bottom_mat, Vector3(0.0, -0.22, 0.0))
+	_shin_r = Node3D.new()
+	_shin_r.position = Vector3(0.0, -0.45, 0.0)
+	_leg_r.add_child(_shin_r)
+	_make_part(_shin_r, "ShinR", shin_mesh, bottom_mat, Vector3(0.0, -0.2, 0.0))
+	_make_part(_shin_r, "ShoeR", shoe_mesh, shoe_mat, Vector3(0.0, -0.45, 0.06), false)
+	_panic_style = human_index % 3
+
+
+## Two-bone limb pose. Hip/shoulder: negative x = forward. Knee: positive =
+## shin folds back. Elbow: negative = forearm forward.
+func _pose_legs(p: float, hip_amp: float, knee_base: float, knee_amp: float, lean: float) -> void:
+	for i in 2:
+		var ph: float = p + PI * float(i)
+		var hip: float = -hip_amp * sin(ph) - lean
+		var knee: float = knee_base + knee_amp * pow(maxf(0.0, cos(ph)), 1.4)
+		# Slight extra bend on the planted leg to absorb the landing.
+		knee += 0.12 * knee_amp * maxf(0.0, -sin(ph + 0.6))
+		var leg: Node3D = _leg_l if i == 0 else _leg_r
+		var shin: Node3D = _shin_l if i == 0 else _shin_r
+		leg.rotation.x = hip
+		shin.rotation.x = knee
+
+
+func _pose_arms(p: float, sh_amp: float, elbow: float, elbow_amp: float) -> void:
+	_arm_l.rotation.x = sh_amp * sin(p)
+	_arm_r.rotation.x = -sh_amp * sin(p)
+	_fore_l.rotation.x = -elbow - elbow_amp * maxf(0.0, -sin(p))
+	_fore_r.rotation.x = -elbow - elbow_amp * maxf(0.0, sin(p))
 
 
 # ---------------------------------------------------------------------------
@@ -417,21 +496,21 @@ func _update_walk(delta: float) -> void:
 	position.z = pos2.y
 	_face_toward(dir, delta, 7.5)
 
-	# Walk cycle: slow, relaxed limb swing with a gentle torso bob.
+	# Walk cycle: heel-strike gait with knee flex in swing, loose elbows,
+	# double-bounce bob, hip sway and counter-rotating shoulders.
 	_phase += delta * (3.6 + walk_speed * 3.1)
 	var swing: float = sin(_phase)
-	var swing2: float = sin(_phase * 2.0)
-	_leg_l.rotation.x = swing * 0.52
-	_leg_r.rotation.x = -swing * 0.52
-	_arm_l.rotation.x = -swing * 0.4
-	_arm_r.rotation.x = swing * 0.4
-	_arm_l.rotation.z = -0.11 - 0.03 * swing2
-	_arm_r.rotation.z = 0.11 + 0.03 * swing2
-	_body_pivot.position.y = 0.95 + absf(cos(_phase)) * 0.03
-	_body_pivot.rotation.z = swing * 0.022
-	_body_pivot.rotation.x = 0.035
-	_torso_pivot.rotation.y = swing * 0.06
-	_head_pivot.rotation.y = -swing * 0.04 + sin(_bob_t * 0.9 + float(human_index)) * 0.1
+	_pose_legs(_phase, 0.42, 0.06, 0.62, 0.0)
+	_pose_arms(_phase, 0.36, 0.22, 0.25)
+	_arm_l.rotation.z = -0.1
+	_arm_r.rotation.z = 0.1
+	_body_pivot.position.y = 0.95 - 0.035 + absf(cos(_phase)) * 0.045
+	_body_pivot.rotation.z = swing * 0.03
+	_body_pivot.rotation.x = 0.04
+	_body_pivot.rotation.y = -swing * 0.08
+	_torso_pivot.rotation.y = swing * 0.16
+	_head_pivot.rotation.x = 0.0
+	_head_pivot.rotation.y = -swing * 0.1 + sin(_bob_t * 0.9 + float(human_index)) * 0.1
 	_bob_t += delta
 
 
@@ -444,6 +523,11 @@ func _animate_stand(delta: float) -> void:
 	_arm_r.rotation.x = lerpf(_arm_r.rotation.x, -0.03, relax)
 	_arm_l.rotation.z = lerpf(_arm_l.rotation.z, -0.1, relax)
 	_arm_r.rotation.z = lerpf(_arm_r.rotation.z, 0.1, relax)
+	_fore_l.rotation.x = lerpf(_fore_l.rotation.x, -0.15, relax)
+	_fore_r.rotation.x = lerpf(_fore_r.rotation.x, -0.15, relax)
+	_shin_l.rotation.x = lerpf(_shin_l.rotation.x, 0.03, relax)
+	_shin_r.rotation.x = lerpf(_shin_r.rotation.x, 0.03, relax)
+	_body_pivot.rotation.y = lerpf(_body_pivot.rotation.y, 0.0, relax)
 	_body_pivot.position.y = lerpf(_body_pivot.position.y, 0.95 + sin(_bob_t * 1.6 + float(human_index)) * 0.008, relax)
 	_body_pivot.rotation.z = lerpf(_body_pivot.rotation.z, sin(_bob_t * 0.8 + float(human_index)) * 0.015, relax)
 	_body_pivot.rotation.x = lerpf(_body_pivot.rotation.x, 0.0, relax)
@@ -473,24 +557,48 @@ func _update_flee(delta: float) -> void:
 	position.z = pos2.y
 	_face_toward(dir, delta, 11.0)
 
-	# Frantic sprint: big scissor kicks, pommel-horse arms thrown up and
-	# flailing, heavy bob and forward lean.
-	_phase += delta * _flee_omega
-	var leg: float = sin(_phase)
-	_leg_l.rotation.x = leg * 1.08 + 0.12
-	_leg_r.rotation.x = -leg * 1.08 + 0.12
-	var flail: float = sin(_phase * 0.93 + _arm_flail_phase)
-	var flail2: float = sin(_phase * 0.93 + _arm_flail_phase + 2.1)
-	_arm_l.rotation.x = -2.45 + flail * 0.55
-	_arm_r.rotation.x = -2.25 + flail2 * 0.6
-	_arm_l.rotation.z = -0.52 + sin(_phase * 1.31) * 0.26
-	_arm_r.rotation.z = 0.52 - sin(_phase * 1.24 + 1.0) * 0.28
-	_body_pivot.position.y = 0.95 + absf(sin(_phase)) * 0.115
-	_body_pivot.rotation.x = 0.2 + sin(_phase * 0.5) * 0.025
-	_body_pivot.rotation.z = sin(_phase * 0.7 + _arm_flail_phase) * 0.075
-	_torso_pivot.rotation.y = sin(_phase) * 0.2
-	_head_pivot.rotation.x = -0.22
-	_head_pivot.rotation.y = sin(_phase * 0.45 + _arm_flail_phase) * 0.32
+	# Sprint: long strides with high back-kick, strong forward lean and a
+	# flight phase. Three panic styles: arm-pumping sprinter, hands-over-head
+	# cower-run, and a glance-back runner with one arm flung out.
+	_phase += delta * _flee_omega * 0.72
+	var ph: float = _phase
+	var sn: float = sin(ph)
+	_pose_legs(ph, 0.78, 0.25, 1.55, 0.18)
+	_body_pivot.position.y = 0.95 - 0.06 + absf(sin(ph)) * 0.1
+	_body_pivot.rotation.x = 0.3 + 0.03 * sin(ph * 2.0)
+	_body_pivot.rotation.y = -sn * 0.12
+	_body_pivot.rotation.z = sn * 0.04
+	_torso_pivot.rotation.y = sn * 0.24
+	match _panic_style:
+		0:
+			_pose_arms(ph, 0.95, 1.35, 0.35)
+			_arm_l.rotation.z = -0.12
+			_arm_r.rotation.z = 0.12
+			_head_pivot.rotation.x = -0.2
+			_head_pivot.rotation.y = -sn * 0.1
+		1:
+			# Hands clamped over the head, elbows out, hunched.
+			var j: float = sin(ph * 2.0) * 0.06
+			_arm_l.rotation.x = -2.5 + j
+			_arm_r.rotation.x = -2.5 - j
+			_arm_l.rotation.z = -0.75
+			_arm_r.rotation.z = 0.75
+			_fore_l.rotation.x = -1.9
+			_fore_r.rotation.x = -1.9
+			_body_pivot.rotation.x = 0.42
+			_head_pivot.rotation.x = 0.15
+			_head_pivot.rotation.y = 0.0
+		_:
+			# Looks back over the shoulder at the robot, one arm thrown back.
+			_pose_arms(ph, 0.7, 1.1, 0.4)
+			_arm_r.rotation.x = 0.5 + 0.25 * sn
+			_arm_r.rotation.z = 0.55
+			_fore_r.rotation.x = -0.3
+			_arm_l.rotation.z = -0.15
+			var look: float = smoothstep(0.2, 0.8, 0.5 + 0.5 * sin(_bob_t * 1.3 + _arm_flail_phase))
+			_head_pivot.rotation.x = -0.1
+			_head_pivot.rotation.y = lerpf(-sn * 0.1, 1.15, look)
+			_torso_pivot.rotation.y += 0.25 * look
 
 
 ## Reached the street beyond the checkpoint: slip out of sight (shrink + sink
@@ -512,10 +620,7 @@ func _animate_idle_decay(delta: float) -> void:
 	# Keep the sprint pose while the escape tween shrinks/sinks the body.
 	_escaped_t += delta
 	_phase += delta * _flee_omega
-	var leg: float = sin(_phase)
 	if _leg_l != null:
-		_leg_l.rotation.x = leg * 1.08 + 0.12
-	if _leg_r != null:
-		_leg_r.rotation.x = -leg * 1.08 + 0.12
+		_pose_legs(_phase, 0.78, 0.25, 1.55, 0.18)
 	if _body_pivot != null:
 		_body_pivot.position.y = 0.95 + absf(sin(_phase)) * 0.115

@@ -77,10 +77,38 @@ void fragment() {
 		// a few drawn blinds so the grid stops reading as wallpaper.
 		float fres = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 3.0);
 		vec3 sky_r = mix(vec3(0.62, 0.72, 0.84), vec3(0.34, 0.5, 0.74), smoothstep(0.0, 1.0, f.y));
-		vec3 interior = glass_color * 0.22 * (0.7 + 0.6 * hash21(cell * 1.3 + 4.0));
+		// Interior mapping: ray-march a fake room box behind each pane so the
+		// glass shows floor / ceiling / side walls with parallax.
+		vec3 vw = normalize((INV_VIEW_MATRIX * vec4(VIEW, 0.0)).xyz);
+		vec3 U = xface ? vec3(0.0, 0.0, 1.0) : vec3(1.0, 0.0, 0.0);
+		float depth_m = 3.2;
+		vec3 rdir = vec3(dot(-vw, U) / win_w, -vw.y / floor_h, max(dot(vw, n), 0.05) / (depth_m / win_w) / win_w);
+		vec2 wl = vec2((f.x - 0.1) / 0.8, (f.y - 0.2) / 0.65);
+		vec3 rp = vec3(clamp(wl, 0.0, 1.0), 0.0);
+		float tx = (rdir.x > 0.0 ? (1.0 - rp.x) : -rp.x) / (abs(rdir.x) > 1e-4 ? rdir.x : 1e-4);
+		float ty = (rdir.y > 0.0 ? (1.0 - rp.y) : -rp.y) / (abs(rdir.y) > 1e-4 ? rdir.y : 1e-4);
+		float tz = 1.0 / rdir.z;
+		float t = min(min(abs(tx), abs(ty)), tz);
+		vec3 hp = rp + rdir * t;
+		float rh = hash21(cell * 1.3 + 4.0);
+		vec3 room_wall = mix(vec3(0.62, 0.6, 0.56), vec3(0.45, 0.5, 0.56), rh);
+		vec3 interior;
+		if (t == tz) {
+			interior = room_wall * 0.75;
+			// Furniture silhouettes / desks on the back wall.
+			interior *= 1.0 - 0.45 * step(hp.y, 0.35) * step(0.15, fract(hp.x * 2.0 + rh));
+		} else if (t == abs(ty)) {
+			interior = rdir.y < 0.0 ? vec3(0.22, 0.2, 0.19) * (0.8 + 0.4 * rh) : vec3(0.85, 0.85, 0.82) * (0.6 + 0.4 * step(0.5, fract(hp.z * 2.0)));
+		} else {
+			interior = room_wall * 0.55;
+		}
+		// Rooms darken with depth (no interior light by day) and some are lit.
+		interior *= mix(0.55, 0.22, clamp(hp.z, 0.0, 1.0));
+		interior = mix(interior, interior * 3.0 * glass_warm, step(1.0 - lit_amount * 2.5, rh));
 		float blind = step(0.72, hash21(cell + vec2(2.0, face))) * step(1.0 - 0.45 * hash21(cell + 9.0), f.y);
-		interior = mix(interior, vec3(0.78, 0.76, 0.7) * 0.6, blind);
-		vec3 glass = mix(interior, sky_r * mix(glass_color, vec3(1.0), 0.55), 0.28 + 0.6 * fres);
+		interior = mix(interior, vec3(0.78, 0.76, 0.7) * 0.55, blind);
+		interior = mix(interior, glass_color * 0.2, far_fade);
+		vec3 glass = mix(interior, sky_r * mix(glass_color, vec3(1.0), 0.55), 0.18 + 0.65 * fres);
 		glass = mix(glass, glass_warm, lit * 0.75);
 		float block_v = hash21(vec2(face * 1.7, floor(cell.y / 4.0) + seed * 3.0));
 		vec3 wall = mix(wall_color, wall_color_b, block_v * 0.55);
@@ -141,7 +169,7 @@ float vnoise(vec2 p) {
 }
 float fbm(vec2 p) { float a = 0.5, s = 0.0; for (int i = 0; i < 4; i++) { s += a * vnoise(p); p *= 2.03; a *= 0.5; } return s; }
 
-void vertex() { wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
+void vertex() { wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; wpos.xz -= vec2(2400.0, 0.0); }
 
 void fragment() {
 	vec2 p = wpos.xz;
@@ -179,6 +207,55 @@ void fragment() {
 	ALBEDO = c;
 	ROUGHNESS = r;
 	SPECULAR = mix(0.35, 0.6, wet);
+}
+"""
+
+# ---------------------------------------------------------------------------
+# Foliage: lumpy leaf clumps, wind sway, translucency, colour variation.
+# ---------------------------------------------------------------------------
+const FOLIAGE_SHADER_CODE: String = """
+shader_type spatial;
+render_mode cull_back;
+
+uniform vec3 leaf : source_color = vec3(0.2, 0.45, 0.18);
+
+varying vec3 wpos;
+varying vec3 lpos;
+
+float hash31(vec3 p) { p = fract(p * vec3(0.1031, 0.1030, 0.0973)); p += dot(p, p.yxz + 33.33); return fract((p.x + p.y) * p.z); }
+float vn3(vec3 p) {
+	vec3 i = floor(p); vec3 f = fract(p); f = f * f * (3.0 - 2.0 * f);
+	return mix(mix(mix(hash31(i), hash31(i + vec3(1,0,0)), f.x), mix(hash31(i + vec3(0,1,0)), hash31(i + vec3(1,1,0)), f.x), f.y),
+		mix(mix(hash31(i + vec3(0,0,1)), hash31(i + vec3(1,0,1)), f.x), mix(hash31(i + vec3(0,1,1)), hash31(i + vec3(1,1,1)), f.x), f.y), f.z);
+}
+
+void vertex() {
+	vec3 w = mod((MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz, 61.0);
+	float lump = vn3(w * 2.2) * 0.6 + vn3(w * 5.0) * 0.4;
+	VERTEX += NORMAL * (lump - 0.45) * 0.22;
+	float sway = sin(TIME * 1.3 + w.x * 0.4 + w.z * 0.3) * 0.04 + sin(TIME * 3.1 + w.y * 2.0) * 0.012;
+	VERTEX.x += sway * max(VERTEX.y + 0.5, 0.0);
+	wpos = mod((MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz, 61.0);
+	lpos = VERTEX;
+}
+
+void fragment() {
+	float n1 = vn3(wpos * 6.0);
+	float n2 = vn3(wpos * 17.0);
+	float clump = smoothstep(0.3, 0.7, vn3(wpos * 2.2));
+	vec3 c = leaf * (0.75 + 0.5 * clump) * (0.85 + 0.35 * n2) * 1.15;
+	c = mix(c, c * vec3(1.15, 1.1, 0.6), smoothstep(0.6, 0.9, n1) * 0.5);
+	// Self-shadowed underside.
+	vec3 wn = normalize((INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz);
+	c *= mix(0.6, 1.0, smoothstep(-0.6, 0.5, wn.y));
+	ALBEDO = c;
+	ROUGHNESS = 0.75;
+	SPECULAR = 0.3;
+	BACKLIGHT = leaf * 0.55;
+	// Leaf-cluster normal breakup.
+	vec3 jit = vec3(vn3(wpos * 9.0), vn3(wpos * 9.0 + 7.0), vn3(wpos * 9.0 + 13.0)) - 0.5;
+	NORMAL = normalize(NORMAL + (VIEW_MATRIX * vec4(jit, 0.0)).xyz * 1.2);
+	AO = mix(0.5, 1.0, clump);
 }
 """
 
@@ -310,6 +387,8 @@ static func _shader(code_key: String) -> Shader:
 			sh.code = RACK_SHADER_CODE
 		"ground":
 			sh.code = GROUND_SHADER_CODE
+		"foliage":
+			sh.code = FOLIAGE_SHADER_CODE
 	_shader_cache[code_key] = sh
 	return sh
 
@@ -335,6 +414,18 @@ static func col(albedo: Color, metallic: float = 0.0, roughness: float = 0.85, e
 
 
 static var _ground_mats: Dictionary = {}
+static var _foliage_mats: Dictionary = {}
+
+
+static func foliage(c: Color) -> ShaderMaterial:
+	var key: String = c.to_html(false)
+	if _foliage_mats.has(key):
+		return _foliage_mats[key] as ShaderMaterial
+	var m := ShaderMaterial.new()
+	m.shader = _shader("foliage")
+	m.set_shader_parameter(&"leaf", c)
+	_foliage_mats[key] = m
+	return m
 
 
 ## Cached world-space ground material (asphalt / paving).

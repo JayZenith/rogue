@@ -584,8 +584,8 @@ func _sphere(parent: Node, node_name: String, radius: float, pos: Vector3, mat: 
 		mesh = SphereMesh.new()
 		mesh.radius = radius
 		mesh.height = radius * 2.0
-		mesh.radial_segments = 14
-		mesh.rings = 7
+		mesh.radial_segments = 24
+		mesh.rings = 12
 		mesh.material = mat
 		_box_cache[key] = mesh
 	var mi := MeshInstance3D.new()
@@ -1318,9 +1318,9 @@ func _build_plaza_props() -> void:
 	# --- Solid cover planters (low concrete boxes with shrubs) -------------
 	var planter_mat: Material = Visuals.col(Color(0.78, 0.76, 0.71), 0.05, 0.88)
 	var soil_mat: Material = Visuals.col(Color(0.16, 0.12, 0.09), 0.0, 0.96)
-	var leaf_a: Material = Visuals.col(Color(0.16, 0.4, 0.17), 0.0, 0.9)
-	var leaf_b: Material = Visuals.col(Color(0.24, 0.48, 0.2), 0.0, 0.9)
-	var leaf_c: Material = Visuals.col(Color(0.36, 0.52, 0.22), 0.0, 0.9)
+	var leaf_a: Material = Visuals.foliage(Color(0.2, 0.42, 0.16))
+	var leaf_b: Material = Visuals.foliage(Color(0.28, 0.5, 0.18))
+	var leaf_c: Material = Visuals.foliage(Color(0.4, 0.54, 0.2))
 	var trunk_mat: Material = Visuals.col(Color(0.26, 0.18, 0.12), 0.0, 0.92)
 	for def in [
 		[Vector3(-9.0, 0.0, 24.2), Vector3(3.2, 1.0, 1.3)],
