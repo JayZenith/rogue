@@ -13,6 +13,7 @@ signal boss_spawned(boss: Node3D)
 signal boss_defeated()
 
 const Real = preload("res://city/city_real.gd")
+const IntroScript = preload("res://datacenter/boss_intro.gd")
 const ViewQuality = preload("res://effects_shared/view_quality.gd")
 const CoreScript = preload("res://datacenter/datacenter_core.gd")
 const BossScript = preload("res://datacenter/datacenter_boss.gd")
@@ -26,10 +27,10 @@ const OBSTACLE_GROUP: StringName = &"destructible_obstacles"
 
 const HALL_LIGHT: float = 7.5
 const AMBIENT_CALM: float = 0.85
-const AMBIENT_ALERT: float = 0.62
+const AMBIENT_ALERT: float = 0.24
 const HALL_HALF_WIDTH: float = 24.0
 const HALL_HALF_LENGTH: float = 70.0
-const CEILING_HEIGHT: float = 32.0
+const CEILING_HEIGHT: float = 46.0
 const CORE_HITS_REQUIRED: int = 10
 const CORE_POSITION: Vector3 = Vector3(0.0, 0.0, -52.0)
 const PLAYER_SPAWN_POSITION: Vector3 = Vector3(0.0, 0.1, 62.0)
@@ -213,6 +214,7 @@ var _concrete: StandardMaterial3D
 var _yellow: StandardMaterial3D
 var _galv: StandardMaterial3D
 var _alert: float = 0.0
+var _intro: Node3D = null
 var _hall_lights: Array[OmniLight3D] = []
 var _beacons: Array[OmniLight3D] = []
 var _probes: Array[ReflectionProbe] = []
@@ -908,11 +910,15 @@ func _build_overhead_services() -> void:
 	var ducts: Array = []
 	var along := Basis(Vector3.RIGHT, PI * 0.5)
 	for x in [-15.0, -9.0, 9.0, 15.0]:
-		ducts.append(Transform3D(along.scaled_local(Vector3(1, 136, 1)), Vector3(x, 29.2, 0)))
+		ducts.append(Transform3D(along.scaled_local(Vector3(1, 136, 1)), Vector3(x, CEILING_HEIGHT - 2.8, 0)))
 		for i in 34:
-			ducts.append(Transform3D(along.scaled_local(Vector3(1.05, 0.12, 1.05)), Vector3(x, 29.2, -66.0 + float(i) * 4.0)))
+			ducts.append(Transform3D(along.scaled_local(Vector3(1.05, 0.12, 1.05)), Vector3(x, CEILING_HEIGHT - 2.8, -66.0 + float(i) * 4.0)))
 	_add_multimesh(duct, ducts, false)
 	for side in [-1.0, 1.0]:
+		# Maintenance gantry high on the wall.
+		_queue_static_box(Vector3(2.6, 0.18, 138.0), Vector3(side * 21.9, 27.0, 0.0), _dark_metal)
+		for ry in [27.6, 28.2]:
+			_queue_static_box(Vector3(0.08, 0.08, 138.0), Vector3(side * 20.65, ry, 0.0), _yellow)
 		# Yellow fibre raceway plus a ladder tray packed with cable.
 		_queue_static_box(Vector3(0.5, 0.22, 137.0), Vector3(side * 22.0, 8.6, 0.0), _yellow)
 		_queue_static_box(Vector3(0.9, 0.06, 137.0), Vector3(side * 21.9, 9.6, 0.0), _galv)
@@ -920,7 +926,7 @@ func _build_overhead_services() -> void:
 			var cable: Material = [_dark_metal, _dark_metal, _make_standard_mat(Color(0.03, 0.10, 0.26), 0.0, 0.6), _dark_metal, _make_standard_mat(Color(0.35, 0.05, 0.03), 0.0, 0.6)][k]
 			_queue_static_box(Vector3(0.12, 0.12, 137.0), Vector3(side * (21.6 + float(k) * 0.15), 9.70 + 0.05 * float(k % 2), 0.0), cable)
 	for i in 14:
-		_queue_static_box(Vector3(47.0, 0.22, 0.22), Vector3(0, 27.4, -65.0 + float(i) * 10.0), _dark_metal)
+		_queue_static_box(Vector3(47.0, 0.22, 0.22), Vector3(0, CEILING_HEIGHT - 4.6, -65.0 + float(i) * 10.0), _dark_metal)
 func _build_pillars() -> void:
 	# 16 pillars batched into 5 hall-wide MultiMeshes (shafts, bases, capitals,
 	# cyan strips, amber strips) instead of 80 individual MeshInstances.
@@ -1201,8 +1207,8 @@ func _build_signs() -> void:
 	# Far-wall core signage sized to fit the unobstructed centre corridor view
 	# (between the far pillar pair) from both spawn and core-bay approaches, and
 	# to sit well above the 25 m boss silhouette.
-	_add_label("GENESIS CORE // CONTAINMENT SECTOR 07", Vector3(0.0, 21.0, -HALL_HALF_LENGTH + 0.65), 0.0, 0.022, Color(0.35, 0.82, 1.0))
-	_add_label("GENESIS CORE", Vector3(0.0, 26.0, -HALL_HALF_LENGTH + 0.65), 0.0, 0.0235, Color(0.5, 0.88, 1.0), 96)
+	_add_label("GENESIS CORE // CONTAINMENT SECTOR 07", Vector3(0.0, 33.5, -HALL_HALF_LENGTH + 0.65), 0.0, 0.022, Color(0.35, 0.82, 1.0))
+	_add_label("GENESIS CORE", Vector3(0.0, 39.0, -HALL_HALF_LENGTH + 0.65), 0.0, 0.0235, Color(0.5, 0.88, 1.0), 96)
 	# Side-wall signs float 0.25 m in front of the structural ribs so no glyphs
 	# are clipped by the protruding ribs.
 	_alarm_labels.append([_add_label("HYPERION DATACENTER // HALL A", Vector3(-HALL_HALF_WIDTH + 1.5, 11.2, -24.0), PI * 0.5, 0.026, Color(0.35, 0.78, 1.0)), "HYPERION DATACENTER // HALL A", "EVACUATE // HALL A", Color(0.35, 0.78, 1.0)])
@@ -1241,7 +1247,7 @@ func _build_lights() -> void:
 	_key_light.name = "BreachKey"
 	_key_light.light_color = Color(1.0, 0.80, 0.62)
 	_key_light.spot_range = 95.0
-	_key_light.spot_angle = 50.0
+	_key_light.spot_angle = 37.0
 	_key_light.spot_attenuation = 0.45
 	_key_light.spot_angle_attenuation = 0.6
 	_key_light.light_energy = 0.0
@@ -1258,9 +1264,9 @@ func _build_lights() -> void:
 		pr.box_projection = true
 		pr.interior = true
 		pr.ambient_mode = ReflectionProbe.AMBIENT_DISABLED
-		pr.size = Vector3(48.0, 32.0, 50.0)
-		pr.origin_offset = Vector3(0.0, -11.0, 0.0)
-		pr.position = Vector3(0.0, 16.0, z)
+		pr.size = Vector3(48.0, CEILING_HEIGHT, 50.0)
+		pr.origin_offset = Vector3(0.0, 5.0 - CEILING_HEIGHT * 0.5, 0.0)
+		pr.position = Vector3(0.0, CEILING_HEIGHT * 0.5, z)
 		pr.max_distance = 90.0
 		pr.blend_distance = 3.0
 		add_child(pr)
@@ -1286,7 +1292,7 @@ func _build_failure_sparks() -> void:
 	var q := QuadMesh.new()
 	q.size = Vector2(0.045, 0.045)
 	q.material = mat
-	for v in [Vector3(-6, 31, -20), Vector3(6, 31, 6), Vector3(-12, 31, 19), Vector3(12, 31, -33)]:
+	for v in [Vector3(-6, CEILING_HEIGHT - 1.0, -20), Vector3(6, CEILING_HEIGHT - 1.0, 6), Vector3(-12, CEILING_HEIGHT - 1.0, 19), Vector3(12, CEILING_HEIGHT - 1.0, -33)]:
 		var ps := GPUParticles3D.new()
 		ps.name = "FixtureSparks"
 		ps.amount = 90
@@ -1310,8 +1316,17 @@ func _update_alert(delta: float) -> void:
 	if is_equal_approx(_alert, target) and target == 0.0:
 		return
 	var was: float = _alert
+	# Blackout while the Warden climbs out; `flare` is the roar.
+	var lit: float = 1.0
+	var flare: float = 0.0
+	if _intro != null and is_instance_valid(_intro):
+		lit = 1.0 - _intro.dark
+		flare = _intro.flare * lit
+	if boss != null and is_instance_valid(boss) and boss._dread != null:
+		lit *= 1.0 - boss._dread.dark
 	_alert = move_toward(_alert, target, delta / 2.6)
 	_lamp_mat.set_shader_parameter(&"alert", _alert)
+	_lamp_mat.set_shader_parameter(&"power", lit)
 	if was == 0.0 or (_alert == 0.0 and was > 0.0):
 		var on: bool = target > 0.5
 		for b in _beacons:
@@ -1326,15 +1341,18 @@ func _update_alert(delta: float) -> void:
 			(a[0] as Label3D).modulate = Color(1.0, 0.16, 0.08) if on else a[3]
 	for i in _hall_lights.size():
 		var gone: float = smoothstep(0.0, 0.14, _alert * 1.3 - float(i) / 7.0)
-		_hall_lights[i].light_energy = lerpf(HALL_LIGHT, HALL_LIGHT * 0.45, gone)
+		_hall_lights[i].light_energy = lerpf(HALL_LIGHT, HALL_LIGHT * 0.13, gone) * lerpf(0.05, 1.0, lit)
 		_hall_lights[i].light_color = Color(0.93, 0.96, 1.0).lerp(Color(0.62, 0.76, 1.0), gone)
 	for i in _beacons.size():
 		# Sweeping-beacon rhythm, staggered along the hall.
 		var s: float = maxf(sin(_fx_time * 4.4 - float(i) * 1.05), 0.0)
-		_beacons[i].light_energy = _alert * (2.0 + 26.0 * s * s)
+		_beacons[i].light_energy = _alert * lit * (2.0 + 26.0 * s * s + 30.0 * flare)
 	for p in _probes:
-		p.intensity = lerpf(1.0, 0.45, _alert)
-	environment.ambient_light_energy = lerpf(AMBIENT_CALM, AMBIENT_ALERT, _alert)
+		p.intensity = lerpf(1.0, 0.30, _alert) * lerpf(0.12, 1.0, lit)
+	environment.ambient_light_energy = lerpf(AMBIENT_CALM, AMBIENT_ALERT, _alert) * lerpf(0.10, 1.0, lit)
+	# Smoke thickens until the far end of the hall is gone.
+	environment.fog_density = lerpf(0.0022, 0.0085, _alert)
+	environment.fog_light_color = Color(0.16, 0.18, 0.21).lerp(Color(0.045, 0.010, 0.012), _alert)
 	environment.ambient_light_color = Color(0.86, 0.91, 1.0).lerp(Color(0.62, 0.68, 0.86), _alert)
 	if _key_light.visible and boss != null and is_instance_valid(boss):
 		var pl: Node3D = _find_player()
@@ -1342,16 +1360,16 @@ func _update_alert(delta: float) -> void:
 		if pl != null:
 			away = (boss.global_position - pl.global_position) * Vector3(1, 0, 1)
 			away = away.normalized() if away.length() > 1.0 else Vector3(0, 0, -1)
-		var at: Vector3 = boss.global_position + away * 24.0
-		at = Vector3(clampf(at.x, -20.0, 20.0), 26.5, clampf(at.z, -66.0, 66.0))
+		var at: Vector3 = boss.global_position + away * 27.0
+		at = Vector3(clampf(at.x, -20.0, 20.0), CEILING_HEIGHT - 9.0, clampf(at.z, -66.0, 66.0))
 		_key_light.global_position = _key_light.global_position.lerp(at, 1.0 - exp(-delta * 1.6)) if was > 0.0 else at
 		var look: Vector3 = boss.global_position - away * 14.0 + Vector3.UP * 2.0
 		if _key_light.global_position.distance_to(look) > 1.0:
 			_key_light.look_at(look, Vector3.UP)
-		_key_light.light_energy = _alert * 26.0
+		_key_light.light_energy = _alert * lit * (20.0 + 40.0 * flare)
 		# Low fill on the side facing the player so the armour never goes black.
 		_boss_fill.global_position = boss.global_position - away * 13.0 + Vector3.UP * 9.0
-		_boss_fill.light_energy = _alert * 9.0
+		_boss_fill.light_energy = _alert * lit * 9.0
 
 
 ## Floating dust/data motes drifting through the whole hall plus soft
@@ -1561,10 +1579,18 @@ func _on_core_activated() -> void:
 	# has a completely clear exit.
 	_play_core_activation_fx()
 	_retract_core_pillars()
+	# The opened machine drops down the shaft so nothing stands in the way.
+	var drop := create_tween()
+	drop.tween_property(core, ^"position:y", CORE_POSITION.y - 15.0, 1.5).set_delay(0.9).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
+	drop.tween_callback(core.hide)
 	if boss == null or not is_instance_valid(boss):
 		return
 	var target := _find_player()
 	boss.begin_emergence(CORE_POSITION, target)
+	_intro = IntroScript.new()
+	_intro.name = "BossIntro"
+	add_child(_intro)
+	_intro.start(boss, target, CORE_POSITION, debris_field)
 	boss_was_spawned = true
 	boss_spawned.emit(boss)
 
