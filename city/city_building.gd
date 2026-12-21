@@ -24,6 +24,7 @@ signal section_collapsed(building: Node3D, tier_index: int)
 signal building_collapsed(building: Node3D)
 
 const Visuals = preload("res://city/city_visuals.gd")
+const Details = preload("res://city/city_details.gd")
 
 const SECTION_GROUP: StringName = &"city_destructible_sections"
 const BUILDING_GROUP: StringName = &"city_destructible_buildings"
@@ -328,8 +329,11 @@ func build(p_debris_parent: Node, p_fx_parent: Node, p_tiers: Array, p_variant: 
 		_add_visual_box(visual_root, "Ledge", Vector3(size.x + 0.55, 0.46, size.z + 0.55), Vector3(0.0, size.y * 0.5 - 0.23, 0.0), trim_mat, true)
 		if i == 0:
 			_add_base_dressing(visual_root, size, trim_mat)
+		Details.dress_tier(visual_root, size, i, p_variant, _face_dir, global_position + center_local)
 		if is_roof:
 			_add_roof_dressing(visual_root, size, i, trim_mat)
+			if p_variant == 0 or p_variant == 3:
+				Details.water_tank(visual_root, Vector3(size.x * 0.24, size.y * 0.5, size.z * 0.24), 0.8)
 
 		_tiers.append({"size": size, "center": center_local, "base_y": base_y, "height": size.y})
 		_sections.append(sec)
@@ -841,7 +845,7 @@ func _add_base_dressing(visual_root: Node3D, size: Vector3, trim_mat: Material) 
 	# Plinth band + entrance canopy on the face pointing toward the arena.
 	_add_visual_box(visual_root, "Plinth", Vector3(size.x + 0.26, 0.95, size.z + 0.26), Vector3(0.0, -size.y * 0.5 + 0.48, 0.0), trim_mat, false)
 	_add_visual_box(visual_root, "UpperBand", Vector3(size.x + 0.18, 0.32, size.z + 0.18), Vector3(0.0, size.y * 0.5 - 4.35, 0.0), trim_mat, false)
-	var dark_mat: Material = Visuals.col(Color(0.09, 0.1, 0.13), 0.35, 0.3)
+	var dark_mat: Material = Visuals.col(Color(0.10, 0.11, 0.12), 0.2, 0.12, Color(0.42, 0.36, 0.27), 0.30)
 	var glow_mat: Material = Visuals.col(Color(0.95, 0.78, 0.45), 0.1, 0.4, Color(1.0, 0.82, 0.5), 1.3)
 	var xface: bool = absf(_face_dir.x) > absf(_face_dir.z)
 	if xface:

@@ -41,6 +41,15 @@ void fragment() {
 		vec3 n = normalize(vec3(tn.x, 1.0, -tn.y) * vec3(1.0 - damp * 0.8, 1.0, 1.0 - damp * 0.8));
 		NORMAL = normalize((VIEW_MATRIX * vec4(n, 0.0)).xyz);
 	}
+	if (wn.y > 0.5 && paint.a == 0.0) {
+		// Trodden gum and drips, only where they are big enough to resolve.
+		float px = length(fwidth(wpos.xz));
+		vec2 gc = floor(wpos.xz * 2.6);
+		vec2 h = fract(sin(vec2(dot(gc, vec2(127.1, 311.7)), dot(gc, vec2(269.5, 183.3)))) * 43758.5);
+		float gd = length(fract(wpos.xz * 2.6) - 0.15 - h * 0.7) / 2.6;
+		float gum = (1.0 - smoothstep(0.012, 0.02 + px, gd - h.x * 0.014)) * step(0.62, h.y) * (1.0 - smoothstep(0.01, 0.03, px));
+		c *= 1.0 - gum * 0.55;
+	}
 	ALBEDO = c;
 	ROUGHNESS = r;
 	SPECULAR = 0.5;

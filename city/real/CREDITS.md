@@ -2,8 +2,10 @@ Everything outside people/ is CC0 (public domain).
 
 - Poly Haven (polyhaven.com): asphalt_02, concrete_pavement_02, granite_tile_03, brick_wall_006,
   concrete_wall_008, bark_platanus, kloofendal_48d_partly_cloudy_puresky, fire_hydrant,
-  metal_trash_can, modular_street_seating, concrete_road_barrier_02
-- ambientCG (ambientcg.com): LeafSet010, composited into tex/leaf_cluster.png
+  metal_trash_can, modular_street_seating, concrete_road_barrier_02, water_manhole_cover,
+  trashbag, cardboard_box_01, outdoor_table_chair_set_01, utility_box_02
+- ambientCG (ambientcg.com): LeafSet010, used for tex/leaf_cluster.png and tex/leaf_single.png
+- city_ambience.ogg: synthesised for this project
 
 people/: Microsoft Rocketbox Avatar Library (github.com/microsoft/Microsoft-Rocketbox), textures resized. MIT License:
 

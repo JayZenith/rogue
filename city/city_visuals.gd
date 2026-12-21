@@ -70,16 +70,26 @@ void fragment() {
 		// Pixel footprint of one bay: fade the grid to its average when it gets
 		// smaller than a few pixels (kills distant moire / shimmer).
 		vec2 fw = fwidth(g);
-		float far_fade = smoothstep(0.06, 0.25, max(fw.x, fw.y));
+		float far_fade = smoothstep(0.28, 0.7, max(fw.x, fw.y));
 		vec2 aa = max(fw * 1.2, vec2(0.012));
 		float ex = mix(0.14, 0.02, glassy);
 		float ey = mix(0.24, 0.03, glassy);
 		float et = mix(0.84, 0.97, glassy);
+		// Windows sit back in the wall: slide the pane by the view parallax and
+		// whatever leaves the opening is the reveal (jamb, sill or head).
+		vec3 vw = normalize((INV_VIEW_MATRIX * vec4(VIEW, 0.0)).xyz);
+		vec3 U = xface ? vec3(0.0, 0.0, 1.0) : vec3(1.0, 0.0, 0.0);
+		float inset = mix(0.32, 0.06, glassy) * (1.0 - far_fade);
+		vec2 q = f + vec2(-dot(vw, U) / win_w, -vw.y / floor_h) * inset / max(dot(vw, n), 0.12);
 		float mx = smoothstep(ex, ex + aa.x, f.x) * (1.0 - smoothstep(1.0 - ex - aa.x, 1.0 - ex, f.x));
 		float my = smoothstep(ey, ey + aa.y, f.y) * (1.0 - smoothstep(et - aa.y, et, f.y));
 		float win = mx * my;
-		float mull = 1.0 - (1.0 - smoothstep(0.0, 0.02 + aa.x, abs(f.x - 0.5))) * 0.7;
-		win *= mull;
+		float hole = win;
+		float inside = smoothstep(ex - aa.x * 0.5, ex + aa.x * 0.5, q.x) * (1.0 - smoothstep(1.0 - ex - aa.x * 0.5, 1.0 - ex + aa.x * 0.5, q.x))
+			* smoothstep(ey - aa.y * 0.5, ey + aa.y * 0.5, q.y) * (1.0 - smoothstep(et - aa.y * 0.5, et + aa.y * 0.5, q.y));
+		float reveal = hole * (1.0 - inside) * (1.0 - far_fade);
+		win *= mix(1.0, inside, 1.0 - far_fade);
+		win *= 1.0 - (1.0 - smoothstep(0.012, 0.018 + aa.x, abs(q.x - 0.5))) * 0.9 * (1.0 - far_fade);
 		win = mix(win, mix(0.42, 0.88, glassy), far_fade);
 		float rnd = hash21(cell + vec2(face * 3.1, 7.0));
 		float lit = step(1.0 - lit_amount, rnd) * (1.0 - far_fade * 0.5);
@@ -87,11 +97,9 @@ void fragment() {
 		// a few drawn blinds so the grid stops reading as wallpaper.
 		// Interior mapping: ray-march a fake room box behind each pane so the
 		// glass shows floor / ceiling / side walls with parallax.
-		vec3 vw = normalize((INV_VIEW_MATRIX * vec4(VIEW, 0.0)).xyz);
-		vec3 U = xface ? vec3(0.0, 0.0, 1.0) : vec3(1.0, 0.0, 0.0);
 		float depth_m = 3.2;
 		vec3 rdir = vec3(dot(-vw, U) / win_w, -vw.y / floor_h, max(dot(vw, n), 0.05) / (depth_m / win_w) / win_w);
-		vec2 wl = vec2((f.x - ex) / (1.0 - 2.0 * ex), (f.y - ey) / (et - ey));
+		vec2 wl = vec2((q.x - ex) / (1.0 - 2.0 * ex), (q.y - ey) / (et - ey));
 		vec3 rp = vec3(clamp(wl, 0.0, 1.0), 0.0);
 		float tx = (rdir.x > 0.0 ? (1.0 - rp.x) : -rp.x) / (abs(rdir.x) > 1e-4 ? rdir.x : 1e-4);
 		float ty = (rdir.y > 0.0 ? (1.0 - rp.y) : -rp.y) / (abs(rdir.y) > 1e-4 ? rdir.y : 1e-4);
@@ -135,11 +143,11 @@ void fragment() {
 		float shade = 1.0;
 		vec3 frame = trim_color * 0.45;
 		// Frame line and the shadow the reveal throws on the top of the pane.
-		float inx = min(f.x - ex, 1.0 - ex - f.x) * win_w;
-		float iny = min(f.y - ey, et - f.y) * floor_h;
+		float inx = min(q.x - ex, 1.0 - ex - q.x) * win_w;
+		float iny = min(q.y - ey, et - q.y) * floor_h;
 		float edge = min(inx, iny);
-		float frame_m = (1.0 - smoothstep(0.05, 0.06 + fw.x * win_w, edge)) * step(0.0, edge) * (1.0 - far_fade);
-		shade = mix(1.0, 0.45 + 0.55 * smoothstep(0.0, 0.35, (et - f.y) * floor_h), 1.0 - far_fade);
+		float frame_m = (1.0 - smoothstep(0.05, 0.06 + fw.x * win_w, edge)) * step(0.0, edge) * hole * (1.0 - far_fade);
+		shade = mix(1.0, 0.45 + 0.55 * smoothstep(0.0, 0.45, (et - q.y) * floor_h), 1.0 - far_fade);
 		vec3 lit_col = glass_warm * lit * 0.35;
 		if (storefront > 0.5 && y < 4.4) {
 			float sy = fract(y / 4.4);
@@ -147,13 +155,22 @@ void fragment() {
 			float sz = smoothstep(0.10, 0.12, sy) * (1.0 - smoothstep(0.74, 0.76, sy));
 			pane = sx * sz;
 			frame_m = 0.0;
+			reveal = 0.0;
 			shade = 1.0;
 			wall = trim_color * 0.6 * (0.8 + 0.4 * wt.r / max(wavg.r, 0.02));
+			// Stocked shelves on the back wall of each shop.
+			vec2 sh = vec2(hp.x * 14.0, hp.y * 5.0);
+			vec3 goods = vec3(hash21(floor(sh) + rnd), hash21(floor(sh) + rnd + 5.0), hash21(floor(sh) + rnd + 11.0));
+			if (t == tz) { 
+				goods = mix(vec3(dot(goods, vec3(0.33))), goods, 0.35) * vec3(1.0, 0.86, 0.68);
+				float stock = step(fract(sh.y), 0.35 + 0.4 * hash21(floor(sh) + 3.0)) * step(0.12, fract(sh.x));
+				interior = mix(vec3(0.045, 0.035, 0.028), goods * 0.26, stock) * (1.0 - far_fade);  }
 			interior *= 1.5;
 			lit_col = glass_warm * step(0.45, rnd) * 0.22 * smoothstep(0.1, 0.7, sy);
 		}
 		pane *= 1.0 - frame_m;
-		vec3 solid = mix(wall, frame, frame_m);
+		vec3 solid = mix(wall, wall * (q.y < ey ? 0.95 : (q.y > et ? 0.32 : 0.55)), reveal);
+		solid = mix(solid, frame, frame_m);
 		// Glass is a dark mirror: F0 in ALBEDO with METALLIC 1, room as emission.
 		vec3 f0 = mix(vec3(0.20, 0.22, 0.23), glass_color * 0.72, glassy);
 		ALBEDO = mix(solid, f0, pane);
