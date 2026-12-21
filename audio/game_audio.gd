@@ -149,16 +149,16 @@ const MODE_AMBIENT: StringName = &"ambient"
 const MODE_BOSS: StringName = &"boss"
 
 const SFX_FILES: Dictionary = {
-	&"laser_charge": "laser_charge.wav",
-	&"laser_fire": "laser_fire.wav",
-	&"laser_hit": "laser_hit.wav",
-	&"blast_charge": "blast_charge.wav",
-	&"blast_fire": "blast_fire.wav",
-	&"boss_die": "boss_die.wav",
+	&"laser_charge": "laser_charge2.wav",
+	&"laser_fire": "laser_fire2.wav",
+	&"laser_hit": "laser_hit2.wav",
+	&"blast_charge": "blast_charge2.wav",
+	&"blast_fire": "blast_fire2.wav",
+	&"boss_die": "boss_die2.wav",
 	&"core_destroy": "core_destroy.wav",
 	&"objective": "objective.wav",
 	&"player_shoot": "player_shoot.wav",
-	&"boss_shoot": "boss_shoot.wav",
+	&"boss_shoot": "boss_shoot2.wav",
 	&"explosion": "explosion.wav",
 	&"core_hit": "core_hit.wav",
 	&"collapse": "collapse.wav",

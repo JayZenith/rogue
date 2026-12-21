@@ -100,12 +100,12 @@ const LASER_EMITTER_LOCAL: Vector3 = Vector3(2.55, 0.85, 2.55)
 
 # Boss voice-over pacing. `*_LEN` are conservative spoken lengths used as a
 # local "mouth busy" timer so lines never talk over each other.
-const VOICE_LEN_SPAWN: float = 5.8
-const VOICE_LEN_LASER: float = 2.8
-const VOICE_LEN_BLAST: float = 1.7
-const VOICE_LEN_HURT: float = 4.0
-const VOICE_LEN_RAGE: float = 2.5
-const VOICE_LEN_DEATH: float = 4.5
+const VOICE_LEN_SPAWN: float = 7.0
+const VOICE_LEN_LASER: float = 3.4
+const VOICE_LEN_BLAST: float = 2.6
+const VOICE_LEN_HURT: float = 4.8
+const VOICE_LEN_RAGE: float = 3.1
+const VOICE_LEN_DEATH: float = 6.2
 const VOICE_LASER_MIN_GAP: float = 18.0
 const VOICE_BLAST_MIN_GAP: float = 10.0
 const VOICE_HURT_THRESHOLD: int = 20 # ~60% of HITS_TO_KILL
@@ -269,6 +269,10 @@ var _cannon_mat: ShaderMaterial
 var _chrome_mat: ShaderMaterial
 var _vent_mat: StandardMaterial3D
 var _armor_mats: Array[ShaderMaterial] = []
+var _chest: Node3D
+var _chest_off: Node3D
+var _spine := Vector3.ZERO
+var _spine_vel := Vector3.ZERO
 var _joint_plain: StandardMaterial3D
 var _eye_mat: StandardMaterial3D
 var _core_mat: StandardMaterial3D
@@ -366,9 +370,16 @@ func _build() -> void:
 	_torso.name = "Torso"
 	_torso.position = Vector3(0.0, 9.0, 0.0)
 	_rig.add_child(_torso)
+	_chest = Node3D.new()
+	_chest.name = "Chest"
+	_chest.position = Vector3(0.0, 1.4, 0.0)
+	_torso.add_child(_chest)
+	_chest_off = Node3D.new()
+	_chest_off.position = Vector3(0.0, -1.4, 0.0)
+	_chest.add_child(_chest_off)
 	# Core: flexible abdomen, sculpted rib cage with pecs and lats.
 	_loft(Kit.limb(2.4, 1.5, 1.65, 0.5, 1.7, 0.74, 1.0, 0.0, false), _joint_mat, _torso, Vector3(0, -0.5, 0), Vector3(0, 1.9, 0))
-	_loft(Kit.torso_rings(3.0, 5.0, 1.95), _body_mat, _torso, Vector3(0, 0.6, 0), Vector3(0, 5.6, 0))
+	_loft(Kit.torso_rings(3.0, 5.0, 1.95), _body_mat, _chest_off, Vector3(0, 0.6, 0), Vector3(0, 5.6, 0))
 	# Crimson chest plates over the pecs.
 	for side in [-1.0, 1.0]:
 		var pec: Array = []
@@ -376,23 +387,23 @@ func _build() -> void:
 			var t: float = float(i) / 6.0
 			var w: float = sin(t * PI)
 			pec.append(Kit.ring(t * 2.0, 0.95 * maxf(w, 0.08), 0.28 * maxf(w, 0.08), 0.0, 1.0, 1.0 if i == 3 else 0.0))
-		var pm := _loft(pec, _armor_mat, _torso, Vector3(1.25 * side, 2.85, 1.82), Vector3(1.15 * side, 4.85, 1.82))
+		var pm := _loft(pec, _armor_mat, _chest_off, Vector3(1.25 * side, 2.85, 1.82), Vector3(1.15 * side, 4.85, 1.82))
 		pm.rotation.z += -0.25 * side
 	# Sternum reactor.
-	_add_torus(0.62, 0.86, Vector3(0.0, 2.4, 1.5), _joint_plain, _torso, Vector3(PI * 0.5, 0.0, 0.0))
-	_add_cylinder(0.62, 0.62, 0.16, Vector3(0.0, 2.4, 1.52), _core_mat, _torso, Vector3(PI * 0.5, 0.0, 0.0))
-	_add_sphere(0.36, Vector3(0.0, 2.4, 1.62), _eye_mat, _torso)
+	_add_torus(0.62, 0.86, Vector3(0.0, 2.4, 1.5), _joint_plain, _chest_off, Vector3(PI * 0.5, 0.0, 0.0))
+	_add_cylinder(0.62, 0.62, 0.16, Vector3(0.0, 2.4, 1.52), _core_mat, _chest_off, Vector3(PI * 0.5, 0.0, 0.0))
+	_add_sphere(0.36, Vector3(0.0, 2.4, 1.62), _eye_mat, _chest_off)
 	# Spine ridge with glowing vertebra vents.
 	for k in 6:
 		var y: float = 1.0 + float(k) * 0.72
-		var v := _loft(Kit.limb(0.5, 0.32, 0.42, 0.5, 0.3, 0.6, 1.0, 0.0, false, 6), _joint_mat, _torso, Vector3(0, y, -1.55 - 0.08 * sin(float(k) * 0.6)), Vector3(0, y + 0.5, -1.62))
-		_add_box(Vector3(0.5, 0.06, 0.1), Vector3(0.0, y + 0.25, -1.95), _vent_mat, _torso)
+		var v := _loft(Kit.limb(0.5, 0.32, 0.42, 0.5, 0.3, 0.6, 1.0, 0.0, false, 6), _joint_mat, _chest_off, Vector3(0, y, -1.55 - 0.08 * sin(float(k) * 0.6)), Vector3(0, y + 0.5, -1.62))
+		_add_box(Vector3(0.5, 0.06, 0.1), Vector3(0.0, y + 0.25, -1.95), _vent_mat, _chest_off)
 
 	# ---- Head (own pivot so it can track the player smoothly) ----
 	_head = Node3D.new()
 	_head.name = "Head"
 	_head.position = Vector3(0.0, 5.35, 0.3)
-	_torso.add_child(_head)
+	_chest_off.add_child(_head)
 	_loft(Kit.limb(1.5, 0.75, 0.62, 0.5, 0.6, 1.0, 1.0, 0.0, false), _joint_mat, _head, Vector3(0, -1.2, -0.1), Vector3(0, 0.3, 0.0))
 	var hs: float = 7.4
 	_loft(Kit.head_rings(hs), _body_mat, _head, Vector3(0, -0.2, 0), Vector3(0, 0.8, 0))
@@ -470,7 +481,7 @@ func _build() -> void:
 	_charge_orb.position = Vector3(0.0, 2.3, 2.35)
 	_charge_orb.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_charge_orb.visible = false
-	_torso.add_child(_charge_orb)
+	_chest_off.add_child(_charge_orb)
 
 	_blast_light = OmniLight3D.new()
 	_blast_light.name = "BlastChargeLight"
@@ -480,14 +491,14 @@ func _build() -> void:
 	_blast_light.omni_range = 22.0
 	_blast_light.omni_attenuation = 1.0
 	_blast_light.shadow_enabled = false
-	_torso.add_child(_blast_light)
+	_chest_off.add_child(_blast_light)
 
-	_shoot_audio = _make_audio("res://enemies/red_robot/audio/shoot.wav", 30.0)
-	_death_audio = _make_audio("res://enemies/red_robot/audio/explosion.wav", 40.0)
-	_hit_audio = _make_audio("res://enemies/red_robot/audio/hit.wav", 22.0)
-	_blast_charge_audio = _make_audio("res://enemies/red_robot/audio/charge.wav", 50.0)
-	_blast_fire_audio = _make_audio("res://enemies/red_robot/audio/explosion.wav", 60.0)
-	_step_audio = _make_audio("res://enemies/red_robot/audio/hit.wav", 34.0)
+	_shoot_audio = _make_audio("res://audio/sfx/boss_shoot2.wav", 30.0)
+	_death_audio = _make_audio("res://audio/sfx/boss_die2.wav", 40.0)
+	_hit_audio = _make_audio("res://audio/sfx/boss_hit2.wav", 22.0)
+	_blast_charge_audio = _make_audio("res://audio/sfx/blast_charge2.wav", 50.0)
+	_blast_fire_audio = _make_audio("res://audio/sfx/blast_fire2.wav", 60.0)
+	_step_audio = _make_audio("res://audio/sfx/boss_step.wav", 34.0)
 
 	# Reusable FX nodes (persistent, restarted on events) for frame pacing.
 	_foot_dust = FxHelpers.make_dust(28, 1.0, Color(0.66, 0.78, 0.94), 0.85, 1.0, 3.6)
@@ -709,8 +720,8 @@ func _build_arm(x: float, node_name: String) -> Node3D:
 	# Shoulder pivot (returns the shoulder; stores elbow on the boss).
 	var shoulder := Node3D.new()
 	shoulder.name = node_name
-	shoulder.position = Vector3(x, 12.9, 0.0)
-	_rig.add_child(shoulder)
+	shoulder.position = Vector3(x, 12.9 - 9.0, 0.0)
+	_chest_off.add_child(shoulder)
 	var side: float = signf(x)
 	# Deltoid + crimson pauldron shell.
 	_loft(Kit.limb(2.3, 1.25, 1.4, 0.5, 0.95, 0.95, 1.0, 0.0, false), _body_mat, shoulder, Vector3(0.05 * side, 1.0, 0), Vector3(0.1 * side, -1.3, 0))
@@ -1338,7 +1349,7 @@ func _on_footstep(step_index: int, strength: float = 1.0) -> void:
 		_foot_dust.restart()
 		_foot_dust.emitting = true
 	if _step_audio != null and _step_audio.stream != null:
-		_step_audio.pitch_scale = randf_range(0.42, 0.54)
+		_step_audio.pitch_scale = randf_range(0.9, 1.05)
 		_step_audio.volume_db = -1.0 + 3.0 * (1.0 - strength)
 		_step_audio.play()
 	if player != null and is_instance_valid(player) and player is Node3D and player.has_method(&"add_camera_shake_trauma"):
@@ -1356,7 +1367,7 @@ func _compute_pose_targets(speed_ratio: float) -> void:
 	var idle: float = 1.0 - b
 
 	# ---- Legs: walking gait with knee lift during swing and ankle roll ----
-	var hip_amp: float = 0.36 * b
+	var hip_amp: float = 0.42 * b
 	var hip_l: float = -hip_amp * s
 	var hip_r: float = hip_amp * s
 	var swing_l: float = maxf(0.0, c)
@@ -1393,11 +1404,11 @@ func _compute_pose_targets(speed_ratio: float) -> void:
 	_j_target[J.ANKLE_R] = ankle_r
 
 	# ---- Arms: opposite the legs, slight outward splay, bent elbows ----
-	var arm_swing: float = 0.30 * b
+	var arm_swing: float = 0.44 * b
 	var arm_l_x: float = arm_swing * s
 	var arm_r_x: float = -arm_swing * s
-	var elbow_l: float = 0.12 + 0.22 * b * maxf(0.0, -s)
-	var elbow_r: float = 0.12 + 0.22 * b * maxf(0.0, s)
+	var elbow_l: float = 0.2 + 0.08 * breathe * idle + 0.42 * b * maxf(0.0, -s)
+	var elbow_r: float = 0.2 - 0.08 * breathe * idle + 0.42 * b * maxf(0.0, s)
 	var splay: float = 0.07 + 0.03 * b + 0.012 * breathe * idle
 
 	# Brace toward the player when about to fire, then kick with recoil.
@@ -1433,8 +1444,8 @@ func _compute_pose_targets(speed_ratio: float) -> void:
 	var flinch: float = clampf(_flinch, 0.0, 1.0)
 	var backstep: float = _backstep_blend
 	_j_target[J.TORSO_PITCH] = 0.018 + 0.028 * breathe * idle + 0.10 * b * clampf(speed_ratio, 0.0, 1.0) - 0.03 * total_recoil - 0.14 * charge + 0.10 * kick + _emerge_torso_bias - 0.10 * flinch - 0.03 * step + 0.02 * laser - 0.07 * backstep
-	_j_target[J.TORSO_ROLL] = -0.055 * c * b + turn_lean + 0.03 * flinch * sin(_t * 38.0) + 0.03 * laser
-	_j_target[J.TORSO_YAW] = 0.09 * s * b - 0.02 * (_recoil_l - _recoil_r) - 0.07 * laser
+	_j_target[J.TORSO_ROLL] = -0.085 * c * b + turn_lean + 0.03 * flinch * sin(_t * 38.0) + 0.03 * laser
+	_j_target[J.TORSO_YAW] = 0.15 * s * b + 0.03 * sin(_t * 0.5) * idle - 0.02 * (_recoil_l - _recoil_r) - 0.07 * laser
 	_j_target[J.TORSO_Y] = 0.018 * sin(_t * 2.7) * b - 0.14 * flinch
 
 	# ---- Head: look toward the player, damped micro-sway at idle ----
@@ -1457,7 +1468,7 @@ func _compute_pose_targets(speed_ratio: float) -> void:
 		_j_target[J.ANKLE_L] = ankle_l
 		_j_target[J.ANKLE_R] = ankle_r
 	_j_target[J.RIG_Y] = bob + idle * 0.025 * breathe + _emerge_rig_y - 0.30 * charge + 0.06 * kick + 0.55 * step - 0.10 * backstep
-	_j_target[J.RIG_X] = 0.22 * c * b + clampf(_yaw_vel * 0.035, -0.06, 0.06) + 0.05 * laser
+	_j_target[J.RIG_X] = 0.3 * c * b + clampf(_yaw_vel * 0.035, -0.06, 0.06) + 0.05 * laser
 	_j_target[J.RIG_ROLL] = 0.018 * c * b + _emerge_roll + clampf(_yaw_vel * 0.014, -0.03, 0.03)
 	_j_target[J.RIG_PITCH] = 0.0
 
@@ -1484,6 +1495,16 @@ func _apply_pose() -> void:
 	_torso.rotation.y = _j_cur[J.TORSO_YAW]
 	_torso.position.y = 9.0 + _j_cur[J.TORSO_Y]
 
+	if _chest != null:
+		var sb: float = _pose_blend
+		var want := Vector3(
+			0.05 * sin(_t * 1.35) * (1.0 - sb) + 0.06 * sb * cos(2.0 * _phase) - 0.6 * _j_cur[J.TORSO_PITCH] * 0.4 + 0.18 * _blast_visual_charge - 0.12 * _blast_kick,
+			0.12 * sin(_phase) * sb + 0.5 * clampf(_yaw_vel * 0.06, -0.12, 0.12) - 0.04 * _laser_pose,
+			0.06 * cos(_phase) * sb - 0.6 * _j_cur[J.RIG_ROLL] + 0.02 * sin(_t * 0.9) * (1.0 - sb))
+		var dt: float = get_physics_process_delta_time()
+		_spine_vel += ((want - _spine) * 38.0 - _spine_vel * 7.5) * dt
+		_spine += _spine_vel * dt
+		_chest.rotation = _spine
 	_head.rotation.y = _j_cur[J.HEAD_YAW]
 	_head.rotation.x = _j_cur[J.HEAD_PITCH]
 

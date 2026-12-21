@@ -147,17 +147,57 @@ static func build(skel: Skeleton3D) -> Node3D:
 		for r in g:
 			r[4] = 1.0
 		shellp.call("forearm." + s + ".003", g, 5.4, plate, Kit.along(f3 - (hn - f3).normalized() * 0.04, hn, fwd))
-	limb.call("hand.L", "f_middle.02.L", 0.051, 0.064, 0.45, 0.041, accent, 0.0, 0.6, 0.012)
-	# Right hand: integrated arm blaster firing along hand.R +Y (ShootFrom).
+	# ---- Hands: palm + articulated fingers/thumb on the real finger bones ----
+	for s in ["L", "R"]:
+		var hand: Vector3 = P.call("hand." + s)
+		var ki: Vector3 = P.call("f_index.01." + s)
+		var km: Vector3 = P.call("f_middle.01." + s)
+		var kr: Vector3 = P.call("f_ring.01." + s)
+		var knuckles: Vector3 = (ki + km + kr) / 3.0
+		var across: Vector3 = (ki - kr).normalized()
+		var palm_n: Vector3 = across.cross((knuckles - hand).normalized()).normalized()
+		# Palm: wide, flat, slightly cupped.
+		var pl: float = hand.distance_to(knuckles) + 0.025
+		var palm: Array = [Kit.ring(0.0, 0.05, 0.034, 0.0, 0.0), Kit.ring(0.02, 0.06, 0.036, 0.0, 1.0),
+			Kit.ring(pl * 0.6, 0.068, 0.036, 0.0, 1.0), Kit.ring(pl * 0.9, 0.066, 0.03, 0.0, 1.0), Kit.ring(pl, 0.04, 0.02, 0.0, 0.0)]
+		var pframe2: Transform3D = Kit.along(hand - (knuckles - hand).normalized() * 0.01, knuckles, palm_n)
+		# Rotate so the loft's wide axis (x) lies across the knuckles.
+		attach.call("hand." + s, Kit.loft(palm, 18), plate, pframe2)
+		# Wrist joint.
+		blob.call("hand." + s, hand, (knuckles - hand).normalized(), 0.058, 0.04, 0.05, accent)
+		for f in ["f_index", "f_middle", "f_ring", "thumb"]:
+			var f1: Vector3 = P.call(f + ".01." + s)
+			var f2: Vector3 = P.call(f + ".02." + s)
+			var f3: Vector3 = P.call(f + ".03." + s)
+			var tip: Vector3 = f3 + (f3 - f2) * 1.1
+			var r: float = 0.026 if f == "thumb" else 0.023
+			var segs3: Array = [[f + ".01." + s, f1, f2, r], [f + ".02." + s, f2, f3, r * 0.9], [f + ".03." + s, f3, tip, r * 0.8]]
+			for sg in segs3:
+				var a0: Vector3 = sg[1]
+				var a1: Vector3 = sg[2]
+				var d0: Vector3 = (a1 - a0).normalized()
+				var rr: float = sg[3]
+				attach.call(sg[0], Kit.loft(Kit.limb(a0.distance_to(a1) + rr, rr, rr * 1.12, 0.5, rr * 0.9, 0.85, 1.0, 0.0, false, 6), 10),
+					plate if sg[0].contains(".01.") else accent, Kit.along(a0 - d0 * rr * 0.5, a1, palm_n))
+	# Elbow joints so the arm reads as one continuous limb.
+	for s in ["L", "R"]:
+		var el: Vector3 = P.call("forearm." + s)
+		blob.call("forearm." + s, el, (P.call("forearm." + s + ".003") - el).normalized(), 0.07, 0.06, 0.068, accent)
+	# Right arm blaster: mounted along the back of the forearm/hand, muzzle at
+	# ShootFrom (hand.R +Y 0.4) so shots still leave the barrel.
 	var hb: int = skel.find_bone("hand.R")
 	var hg: Transform3D = skel.get_bone_global_pose(hb)
 	var bdir: Vector3 = hg.basis.y.normalized()
-	var b0: Vector3 = hg.origin - bdir * 0.06
+	var rki: Vector3 = P.call("f_index.01.R")
+	var rkr: Vector3 = P.call("f_ring.01.R")
+	var rn: Vector3 = (rki - rkr).normalized().cross(bdir).normalized()
+	var back: Vector3 = -rn * 0.06
+	var b0: Vector3 = hg.origin - bdir * 0.16 + back
 	var barrel: Array = [
-		Kit.ring(0.0, 0.055, 0.06, 0.0, 0.0), Kit.ring(0.05, 0.068, 0.074, 0.0, 1.0), Kit.ring(0.2, 0.064, 0.07, 0.0, 1.0),
-		Kit.ring(0.22, 0.05, 0.055, 0.0, 1.0, 1.0), Kit.ring(0.3, 0.047, 0.052, 0.0, 1.0), Kit.ring(0.34, 0.038, 0.04, 0.0, 0.0, 1.0),
-		Kit.ring(0.37, 0.028, 0.03, 0.0, 0.0, 1.0)]
-	attach.call("hand.R", Kit.loft(barrel, 20), accent, Kit.along(b0, b0 + bdir, hg.basis.z))
+		Kit.ring(0.0, 0.04, 0.045, 0.0, 0.0), Kit.ring(0.04, 0.05, 0.056, 0.0, 1.0), Kit.ring(0.3, 0.048, 0.054, 0.0, 1.0),
+		Kit.ring(0.32, 0.04, 0.045, 0.0, 1.0, 1.0), Kit.ring(0.46, 0.036, 0.04, 0.0, 1.0), Kit.ring(0.52, 0.03, 0.032, 0.0, 0.0, 1.0),
+		Kit.ring(0.55, 0.022, 0.024, 0.0, 0.0, 1.0)]
+	attach.call("hand.R", Kit.loft(barrel, 20), accent, Kit.along(b0, b0 + bdir, rn))
 	# ---- Legs ----
 	for s in ["L", "R"]:
 		var th: Vector3 = P.call("thigh." + s)
