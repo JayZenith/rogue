@@ -66,7 +66,9 @@ func _ready() -> void:
 	_label.add_theme_constant_override(&"outline_size", 5)
 	_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_label.visible = false
+	_label.visible = false
 	add_child(_label)
+	_label = null
 
 
 func _process(delta: float) -> void:

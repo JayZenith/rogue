@@ -287,6 +287,7 @@ func _build_objective_ui() -> void:
 	_objective_root.offset_right = 628.0
 	_objective_root.offset_bottom = 116.0
 	_objective_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_objective_root.visible = false
 	add_child(_objective_root)
 
 	_objective_bg = ColorRect.new()

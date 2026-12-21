@@ -482,6 +482,7 @@ func _build_ui() -> void:
 	for l in [_callout, _callout_sub]:
 		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		l.modulate.a = 0.0
+		l.visible = false
 
 	_term = _make_label(root, 15, Color(0.45, 1.0, 0.7))
 	_term.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
@@ -490,6 +491,7 @@ func _build_ui() -> void:
 	_term.offset_top = 150
 	_term.offset_bottom = 330
 	_term.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_term.visible = false
 
 	_oc_label = _make_label(root, 20, Color(0.45, 0.95, 1.0))
 	_oc_label.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
@@ -498,6 +500,7 @@ func _build_ui() -> void:
 	_oc_label.offset_left = -300
 	_oc_label.offset_right = 300
 	_oc_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_oc_label.visible = false
 
 
 func _make_label(parent: Control, size_px: int, col: Color) -> Label:
@@ -514,6 +517,8 @@ func _make_label(parent: Control, size_px: int, col: Color) -> Label:
 func _show_callout(title: String, sub: String, col: Color) -> void:
 	if _callout == null:
 		return
+	_callout.visible = false
+	_callout_sub.visible = false
 	_callout.text = title
 	_callout_sub.text = sub
 	_callout.add_theme_color_override("font_color", col)
@@ -566,4 +571,4 @@ func _update_ui(real_dt: float) -> void:
 	var cursor: String = "_" if int(Time.get_ticks_msec() / 300) % 2 == 0 else " "
 	_term.text = _term_full.substr(0, _term_typed) + (cursor if _term_full != "" else "")
 
-	_oc_label.text = "OVERCLOCK  %.1f" % _overclock_t if _overclock_t > 0.0 else ""
+	_oc_label.text = ""

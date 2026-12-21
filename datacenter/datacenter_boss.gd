@@ -56,6 +56,7 @@ const BlastEffectScript: Script = preload("res://datacenter/boss_blast_effect.gd
 const LaserEffectScript: Script = preload("res://datacenter/boss_laser.gd")
 const FxHelpers = preload("res://datacenter/fx_helpers.gd")
 const BossVisuals = preload("res://datacenter/boss_visuals.gd")
+const Kit = preload("res://effects_shared/android_kit.gd")
 const HITS_TO_KILL: int = 34
 const HEALTH_BAR_SEGMENTS: int = 10
 
@@ -268,6 +269,7 @@ var _cannon_mat: ShaderMaterial
 var _chrome_mat: ShaderMaterial
 var _vent_mat: StandardMaterial3D
 var _armor_mats: Array[ShaderMaterial] = []
+var _joint_plain: StandardMaterial3D
 var _eye_mat: StandardMaterial3D
 var _core_mat: StandardMaterial3D
 var _bar_on_mat: StandardMaterial3D
@@ -328,17 +330,19 @@ func _build() -> void:
 	col.position = Vector3.UP * capsule.height * 0.5
 	add_child(col)
 
-	_body_mat = BossVisuals.armor_material(Color(0.13, 0.145, 0.18), 0.6, 0.38, {
-		"panel_scale": 0.75, "seam_energy": 1.6, "rim_energy": 0.45})
-	_armor_mat = BossVisuals.armor_material(Color(0.55, 0.075, 0.05), 0.35, 0.32, {
-		"panel_scale": 0.55, "edge_color": Color(0.78, 0.74, 0.7), "rim_energy": 0.3})
-	_joint_mat = BossVisuals.armor_material(Color(0.045, 0.05, 0.065), 0.75, 0.3, {
-		"panel_scale": 1.6, "edge_wear": 0.5, "grime": 0.8, "seam_energy": 0.8, "rim_energy": 0.25})
-	_cannon_mat = BossVisuals.armor_material(Color(0.22, 0.23, 0.26), 0.8, 0.28, {
-		"panel_scale": 1.2, "stripe_amount": 0.0, "rim_energy": 0.4})
-	_chrome_mat = BossVisuals.armor_material(Color(0.7, 0.72, 0.76), 1.0, 0.12, {
-		"panel_scale": 0.01, "edge_wear": 0.0, "grime": 0.2, "rim_energy": 0.2})
+	# Titan android finish: gunmetal ceramic plates over a black under-suit,
+	# red-hot seam bands; crimson lacquer accents; dark actuator metal.
+	_body_mat = Kit.material(Color(0.06, 0.064, 0.075), Color(0.01, 0.011, 0.014), Color(1.0, 0.16, 0.06), 1.2, 0.42, 0.3)
+	_armor_mat = Kit.material(Color(0.46, 0.05, 0.035), Color(0.02, 0.02, 0.025), Color(1.0, 0.25, 0.08), 1.6, 0.22, 0.2)
+	_joint_mat = Kit.material(Color(0.07, 0.075, 0.09), Color(0.015, 0.016, 0.02), Color(1.0, 0.2, 0.06), 0.8, 0.3, 0.7)
+	_cannon_mat = Kit.material(Color(0.12, 0.125, 0.14), Color(0.02, 0.02, 0.025), Color(1.0, 0.4, 0.12), 2.0, 0.2, 0.8)
+	_chrome_mat = Kit.material(Color(0.7, 0.72, 0.76), Color(0.1, 0.1, 0.12), Color(1.0, 0.3, 0.1), 0.5, 0.1, 1.0)
+	_joint_plain = _make_mat(Color(0.05, 0.052, 0.06), 0.85, 0.32)
 	_armor_mats = [_body_mat, _armor_mat, _joint_mat, _cannon_mat, _chrome_mat]
+	for m in _armor_mats:
+		m.set_shader_parameter("rim_color", Color(0.4, 0.55, 0.8))
+		m.set_shader_parameter("rim_energy", 0.12)
+		m.set_shader_parameter("clearcoat_amount", 0.25)
 	_vent_mat = _make_glow_mat(Color(1.0, 0.32, 0.08), 2.5)
 	_eye_mat = _make_glow_mat(Color(1.0, 0.18, 0.08), 0.05)
 	_core_mat = _make_glow_mat(Color(1.0, 0.45, 0.1), 0.05)
@@ -351,61 +355,58 @@ func _build() -> void:
 	add_child(_rig)
 
 	# ---- Legs (hip -> knee -> ankle pivots, origin of the boss is at its feet) ----
-	_leg_l = _build_leg(-2.05, "LegL")
-	_leg_r = _build_leg(2.05, "LegR")
+	_leg_l = _build_leg(-1.75, "LegL")
+	_leg_r = _build_leg(1.75, "LegR")
 
 	# ---- Pelvis ----
-	_add_box(Vector3(4.0, 1.3, 2.6), Vector3(0.0, 8.55, 0.0), _joint_mat)
-	_add_box(Vector3(2.2, 1.0, 2.8), Vector3(0.0, 8.9, 0.95), _armor_mat)
+	_loft(Kit.pelvis_rings(2.3, 1.9, 1.5), _body_mat, _rig, Vector3(0, 7.35, 0), Vector3(0, 9.3, 0))
 
 	# ---- Torso pivot ----
 	_torso = Node3D.new()
 	_torso.name = "Torso"
 	_torso.position = Vector3(0.0, 9.0, 0.0)
 	_rig.add_child(_torso)
-
-	_add_box(Vector3(5.4, 4.4, 3.3), Vector3(0.0, 1.9, 0.0), _body_mat, _torso)
-	_add_box(Vector3(4.4, 1.0, 3.5), Vector3(0.0, 3.9, 0.0), _joint_mat, _torso)
-	# Chest armor plates.
+	# Core: flexible abdomen, sculpted rib cage with pecs and lats.
+	_loft(Kit.limb(2.4, 1.3, 1.45, 0.5, 1.5, 0.74, 1.0, 0.0, false), _joint_mat, _torso, Vector3(0, -0.5, 0), Vector3(0, 1.9, 0))
+	_loft(Kit.torso_rings(2.75, 5.0, 1.75), _body_mat, _torso, Vector3(0, 0.6, 0), Vector3(0, 5.6, 0))
+	# Crimson chest plates over the pecs.
 	for side in [-1.0, 1.0]:
-		_add_box(Vector3(1.85, 2.4, 0.55), Vector3(1.8 * side, 2.55, 1.65), _armor_mat, _torso).rotation.z = -0.18 * side
-		_add_box(Vector3(1.28, 0.13, 0.15), Vector3(1.85 * side, 2.86, 1.98), _core_mat, _torso).rotation.z = -0.18 * side
-	# Chest reactor core (front = +Z).
-	_add_cylinder(1.25, 1.25, 0.55, Vector3(0.0, 2.1, 1.7), _joint_mat, _torso, Vector3(PI * 0.5, 0.0, 0.0))
-	_add_cylinder(0.95, 0.95, 0.2, Vector3(0.0, 2.1, 2.02), _core_mat, _torso, Vector3(PI * 0.5, 0.0, 0.0))
-	_add_sphere(0.55, Vector3(0.0, 2.1, 2.15), _eye_mat, _torso)
-	# Back vents.
-	for side in [-1.4, 0.0, 1.4]:
-		_add_box(Vector3(0.8, 2.6, 0.5), Vector3(side, 2.0, -1.75), _joint_mat, _torso)
-	# Waist / abdomen.
-	_add_cylinder(1.25, 1.5, 0.9, Vector3(0.0, 4.45, 0.0), _joint_mat, _torso)
-	# Shoulder pads.
-	for side in [-1.0, 1.0]:
-		_add_box(Vector3(3.15, 1.95, 3.1), Vector3(3.8 * side, 4.35, 0.0), _armor_mat, _torso).rotation.z = -0.24 * side
-		_add_box(Vector3(2.75, 0.38, 0.4), Vector3(3.85 * side, 4.68, 1.5), _cannon_mat, _torso).rotation.z = -0.24 * side
+		var pec: Array = []
+		for i in 7:
+			var t: float = float(i) / 6.0
+			var w: float = sin(t * PI)
+			pec.append(Kit.ring(t * 2.0, 0.95 * maxf(w, 0.08), 0.28 * maxf(w, 0.08), 0.0, 1.0, 1.0 if i == 3 else 0.0))
+		var pm := _loft(pec, _armor_mat, _torso, Vector3(1.15 * side, 2.85, 1.62), Vector3(1.05 * side, 4.85, 1.62))
+		pm.rotation.z += -0.25 * side
+	# Sternum reactor.
+	_add_torus(0.62, 0.86, Vector3(0.0, 2.4, 1.5), _joint_plain, _torso, Vector3(PI * 0.5, 0.0, 0.0))
+	_add_cylinder(0.62, 0.62, 0.16, Vector3(0.0, 2.4, 1.52), _core_mat, _torso, Vector3(PI * 0.5, 0.0, 0.0))
+	_add_sphere(0.36, Vector3(0.0, 2.4, 1.62), _eye_mat, _torso)
+	# Spine ridge with glowing vertebra vents.
+	for k in 6:
+		var y: float = 1.0 + float(k) * 0.72
+		var v := _loft(Kit.limb(0.5, 0.32, 0.42, 0.5, 0.3, 0.6, 1.0, 0.0, false, 6), _joint_mat, _torso, Vector3(0, y, -1.55 - 0.08 * sin(float(k) * 0.6)), Vector3(0, y + 0.5, -1.62))
+		_add_box(Vector3(0.5, 0.06, 0.1), Vector3(0.0, y + 0.25, -1.95), _vent_mat, _torso)
 
 	# ---- Head (own pivot so it can track the player smoothly) ----
 	_head = Node3D.new()
 	_head.name = "Head"
 	_head.position = Vector3(0.0, 5.35, 0.3)
 	_torso.add_child(_head)
-	_add_cylinder(0.75, 0.85, 0.55, Vector3(0.0, -0.15, 0.0), _joint_mat, _head)
-	_add_box(Vector3(2.5, 1.85, 1.9), Vector3(0.0, 0.22, 0.0), _body_mat, _head)
-	_add_box(Vector3(2.75, 0.4, 1.6), Vector3(0.0, 0.82, 0.05), _armor_mat, _head)
-	_add_box(Vector3(0.5, 2.0, 0.5), Vector3(1.15, 0.25, 0.95), _cannon_mat, _head)
-	_add_box(Vector3(0.5, 2.0, 0.5), Vector3(-1.15, 0.25, 0.95), _cannon_mat, _head)
+	_loft(Kit.limb(1.5, 0.75, 0.62, 0.5, 0.6, 1.0, 1.0, 0.0, false), _joint_mat, _head, Vector3(0, -1.2, -0.1), Vector3(0, 0.3, 0.0))
+	var hs: float = 7.4
+	_loft(Kit.head_rings(hs), _body_mat, _head, Vector3(0, -0.2, 0), Vector3(0, 0.8, 0))
+	# Visor band and eyes.
+	_loft([Kit.ring(0.8, 0.52, 0.3, 0.58, 0.0), Kit.ring(0.88, 0.64, 0.38, 0.56, 0.0, 1.0), Kit.ring(1.04, 0.64, 0.38, 0.56, 0.0, 1.0), Kit.ring(1.12, 0.52, 0.3, 0.58, 0.0)], _joint_mat, _head, Vector3(0, -0.2, 0), Vector3(0, 0.8, 0))
 	for side in [-1.0, 1.0]:
-		_add_box(Vector3(0.78, 0.34, 0.2), Vector3(0.64 * side, 0.27, 1.14), _eye_mat, _head)
-	_add_box(Vector3(1.4, 0.28, 0.25), Vector3(0.0, -0.15, 1.14), _joint_mat, _head)
-	# Antenna.
-	_add_cylinder(0.1, 0.14, 2.2, Vector3(0.9, 1.75, -0.6), _cannon_mat, _head)
-	_add_sphere(0.22, Vector3(0.9, 2.9, -0.6), _eye_mat, _head)
-
-	_build_hull_details()
+		_loft([Kit.ring(-0.05, 0.0, 0.0), Kit.ring(0.0, 0.17, 0.05), Kit.ring(0.05, 0.0, 0.0)], _eye_mat, _head, Vector3(0.27 * side, 0.77, 0.94), Vector3(0.27 * side, 1.77, 0.94))
+	# Crest fin sweeping back over the cranium.
+	var crest := _loft(Kit.limb(1.9, 0.08, 0.16, 0.3, 0.04, 3.0, 1.0, 0.0, true, 8), _armor_mat, _head, Vector3(0, 1.75, 0.55), Vector3(0, 1.4, -1.4))
+	crest.scale = Vector3(1, 1, 1)
 
 	# ---- Arms with cannons (shoulder -> elbow pivots) ----
-	_arm_l = _build_arm(-4.35, "ArmL")
-	_arm_r = _build_arm(4.35, "ArmR")
+	_arm_l = _build_arm(-3.45, "ArmL")
+	_arm_r = _build_arm(3.45, "ArmR")
 
 	# ---- Health bar floating above the head ----
 	_health_bar = Node3D.new()
@@ -415,6 +416,7 @@ func _build() -> void:
 	# the head sat outside the default camera frame during combat, while the
 	# collar height covered the boss's face in wide shots.
 	_health_bar.position = Vector3(0.0, 9.6, 2.5)
+	_health_bar.visible = false
 	_rig.add_child(_health_bar)
 	var seg_mesh := BoxMesh.new()
 	seg_mesh.size = Vector3(0.5, 0.22, 0.12)
@@ -661,49 +663,8 @@ func _add_torus(inner_r: float, outer_r: float, pos: Vector3, mat: Material, par
 
 ## Extra hull greebles that sell the scale: layered plates, vents with hot
 ## glowing slats, exhausts, sensor clusters and shoulder missile pods.
-func _build_hull_details() -> void:
-	var t := _torso
-	# Segmented abdomen plates under the chest.
-	for i in 3:
-		var w := 2.9 - float(i) * 0.35
-		_add_box(Vector3(w, 0.42, 0.7), Vector3(0.0, 0.55 - float(i) * 0.5, 1.35 - float(i) * 0.08), _joint_mat, t).rotation.x = 0.12
-	# Keel ridge above the reactor and collar guard behind the head.
-	_add_box(Vector3(0.7, 1.3, 0.5), Vector3(0.0, 3.45, 1.72), _armor_mat, t).rotation.x = -0.2
-	_add_box(Vector3(3.6, 1.5, 0.6), Vector3(0.0, 4.75, -1.25), _armor_mat, t).rotation.x = -0.35
-	# Reactor housing rings.
-	_add_torus(1.0, 1.32, Vector3(0.0, 2.1, 1.98), _cannon_mat, t, Vector3(PI * 0.5, 0.0, 0.0))
-	_add_torus(0.62, 0.7, Vector3(0.0, 2.1, 2.12), _core_mat, t, Vector3(PI * 0.5, 0.0, 0.0))
-	for side in [-1.0, 1.0]:
-		# Side vents: dark frame with glowing slats.
-		_add_box(Vector3(0.4, 2.6, 2.3), Vector3(2.72 * side, 1.7, -0.1), _joint_mat, t)
-		for k in 4:
-			_add_box(Vector3(0.12, 0.16, 2.0), Vector3(2.93 * side, 0.85 + float(k) * 0.55, -0.1), _vent_mat, t)
-		# Back exhaust stacks with glowing throats.
-		_add_cylinder(0.55, 0.7, 1.6, Vector3(1.2 * side, 3.0, -2.2), _cannon_mat, t, Vector3(PI * 0.5 + 0.35, 0.0, 0.0))
-		_add_cylinder(0.42, 0.42, 0.1, Vector3(1.2 * side, 3.28, -3.0), _vent_mat, t, Vector3(PI * 0.5 + 0.35, 0.0, 0.0))
-		# Shoulder layered plates + missile pods.
-		var pad_plate := _add_box(Vector3(2.6, 0.5, 2.6), Vector3(3.85 * side, 5.45, -0.1), _joint_mat, t)
-		pad_plate.rotation.z = -0.24 * side
-		var pod := _add_box(Vector3(1.5, 1.0, 1.9), Vector3(3.7 * side, 6.1, -0.35), _cannon_mat, t)
-		pod.rotation.z = -0.12 * side
-		for r in 2:
-			for c in 2:
-				_add_cylinder(0.17, 0.17, 0.08, Vector3(3.7 * side + (float(c) - 0.5) * 0.6, 6.1 + (float(r) - 0.5) * 0.45, 0.62), _vent_mat, t, Vector3(PI * 0.5, 0.0, 0.0))
-		# Glowing accent strip along the shoulder pad edge.
-		_add_box(Vector3(2.4, 0.1, 0.1), Vector3(3.8 * side, 3.55, 1.6), _core_mat, t).rotation.z = -0.24 * side
-
-	var h := _head
-	# Visor recess behind the eyes, angular cheek guards and a crest fin.
-	_add_box(Vector3(2.3, 0.62, 0.14), Vector3(0.0, 0.27, 0.98), _joint_mat, h)
-	for side in [-1.0, 1.0]:
-		var cheek := _add_box(Vector3(0.35, 1.4, 1.5), Vector3(1.35 * side, 0.0, 0.35), _armor_mat, h)
-		cheek.rotation.y = 0.25 * side
-		# Jaw vents.
-		for k in 3:
-			_add_box(Vector3(0.12, 0.08, 0.1), Vector3(0.3 * side + 0.18 * float(k) * side, -0.42, 1.0), _vent_mat, h)
-	_add_box(Vector3(0.28, 0.75, 2.0), Vector3(0.0, 1.25, -0.15), _armor_mat, h).rotation.x = 0.18
-	_add_cylinder(0.07, 0.1, 1.3, Vector3(-0.9, 1.4, -0.6), _cannon_mat, h)
-	_add_sphere(0.14, Vector3(-0.9, 2.08, -0.6), _eye_mat, h)
+func _loft(rings: Array, mat: Material, parent: Node, from: Vector3, to: Vector3, fwd: Vector3 = Vector3(0, 0, 1)) -> MeshInstance3D:
+	return Kit.part(parent, Kit.loft(rings, 26), mat, Kit.along(from, from + (to - from).normalized(), fwd))
 
 
 func _build_leg(x: float, node_name: String) -> Node3D:
@@ -712,46 +673,25 @@ func _build_leg(x: float, node_name: String) -> Node3D:
 	hip.name = node_name
 	hip.position = Vector3(x, 8.3, 0.0)
 	_rig.add_child(hip)
-	_add_box(Vector3(1.9, 3.6, 2.1), Vector3(0.0, -1.85, 0.0), _body_mat, hip)
-	_add_box(Vector3(1.5, 0.62, 2.2), Vector3(0.0, -3.72, 0.1), _armor_mat, hip)
-	_add_cylinder(0.56, 0.56, 2.1, Vector3(0.0, -3.75, 0.0), _joint_mat, hip, Vector3(0.0, 0.0, PI * 0.5))
-	# Hip actuator disc + front thigh hydraulics.
-	_add_cylinder(0.85, 0.85, 2.3, Vector3(0.0, -0.1, 0.0), _joint_mat, hip, Vector3(0.0, 0.0, PI * 0.5))
-	_add_cylinder(0.3, 0.3, 1.5, Vector3(0.0, -1.2, 1.2), _joint_mat, hip)
-	_add_cylinder(0.16, 0.16, 1.6, Vector3(0.0, -2.5, 1.2), _chrome_mat, hip)
-	_add_box(Vector3(0.12, 2.6, 0.12), Vector3(1.0 * signf(x), -1.85, 0.6), _core_mat, hip)
+	# Thigh: heavy quads, hamstring mass at the back.
+	_loft(Kit.limb(4.6, 1.05, 1.22, 0.3, 0.72, 0.92, 1.0, 0.12), _body_mat, hip, Vector3(0, 0.6, 0), Vector3(0, -4.0, 0))
+	_loft(Kit.limb(2.4, 0.2, 0.6, 0.5, 0.2, 0.35, 1.0, 0.0, true, 8), _armor_mat, hip, Vector3(0.0, -0.8, 1.05), Vector3(0.0, -3.2, 0.9))
 
-	# Knee pivot -> shin.
 	var knee := Node3D.new()
 	knee.name = node_name + "Knee"
 	knee.position = Vector3(0.0, -3.75, 0.0)
 	hip.add_child(knee)
-	_add_box(Vector3(1.75, 3.55, 2.0), Vector3(0.0, -1.82, 0.0), _body_mat, knee)
-	_add_box(Vector3(1.2, 2.2, 0.35), Vector3(0.0, -1.8, 1.05), _armor_mat, knee)
-	_add_cylinder(0.5, 0.5, 2.0, Vector3(0.0, -3.62, 0.0), _joint_mat, knee, Vector3(0.0, 0.0, PI * 0.5))
-	# Knee cap, calf pistons and shin vents.
-	var cap := _add_box(Vector3(1.45, 1.4, 0.9), Vector3(0.0, -0.1, 1.15), _armor_mat, knee)
-	cap.rotation.x = -0.25
-	for side in [-0.55, 0.55]:
-		_add_cylinder(0.24, 0.24, 1.4, Vector3(side, -1.0, -1.15), _joint_mat, knee)
-		_add_cylinder(0.13, 0.13, 1.5, Vector3(side, -2.3, -1.15), _chrome_mat, knee)
-	for k in 3:
-		_add_box(Vector3(0.9, 0.1, 0.1), Vector3(0.0, -2.9 - float(k) * 0.22, 1.02), _vent_mat, knee)
+	_add_sphere(0.72, Vector3(0, 0, 0), _joint_plain, knee)
+	_loft(Kit.limb(1.2, 0.45, 0.62, 0.5, 0.4, 0.5, 1.0, 0.0, false, 8), _armor_mat, knee, Vector3(0, 0.55, 0.62), Vector3(0, -0.65, 0.66))
+	# Shin with a pronounced calf.
+	_loft(Kit.limb(4.0, 0.76, 0.92, 0.25, 0.48, 0.9, 1.0, 0.3), _body_mat, knee, Vector3(0, 0.3, 0), Vector3(0, -3.7, 0))
 
-	# Ankle pivot -> foot.
 	var ankle := Node3D.new()
 	ankle.name = node_name + "Ankle"
 	ankle.position = Vector3(0.0, -3.65, 0.0)
 	knee.add_child(ankle)
-	_add_box(Vector3(2.15, 0.95, 3.15), Vector3(0.0, -0.42, 0.42), _joint_mat, ankle)
-	_add_box(Vector3(2.25, 0.3, 0.8), Vector3(0.0, -0.5, 1.85), _armor_mat, ankle)
-	# Clawed toes, heel spur and ankle actuator.
-	for tx in [-0.75, 0.0, 0.75]:
-		var toe := _add_box(Vector3(0.6, 0.55, 1.2), Vector3(tx, -0.62, 2.45), _joint_mat, ankle)
-		toe.rotation.x = 0.15
-		_add_box(Vector3(0.4, 0.3, 0.5), Vector3(tx, -0.75, 3.1), _cannon_mat, ankle)
-	_add_box(Vector3(1.0, 0.6, 1.0), Vector3(0.0, -0.6, -1.35), _armor_mat, ankle)
-	_add_cylinder(0.62, 0.62, 1.9, Vector3(0.0, 0.0, 0.0), _cannon_mat, ankle, Vector3(0.0, 0.0, PI * 0.5))
+	_add_sphere(0.52, Vector3(0, 0, 0), _joint_plain, ankle)
+	_loft(Kit.foot_rings(3.3, 0.78, 0.78), _body_mat, ankle, Vector3(0, -0.12, -0.95), Vector3(0, -0.12, 1.0), Vector3.UP)
 
 	if x < 0.0:
 		_knee_l = knee
@@ -768,30 +708,36 @@ func _build_arm(x: float, node_name: String) -> Node3D:
 	shoulder.name = node_name
 	shoulder.position = Vector3(x, 12.9, 0.0)
 	_rig.add_child(shoulder)
-	_add_box(Vector3(1.7, 3.1, 2.0), Vector3(0.0, -1.55, 0.0), _body_mat, shoulder)
-	_add_box(Vector3(1.95, 1.1, 2.2), Vector3(0.0, -0.35, 0.0), _armor_mat, shoulder)
-	_add_cylinder(0.75, 0.75, 1.8, Vector3(0.0, -3.2, 0.0), _joint_mat, shoulder, Vector3(0.0, 0.0, PI * 0.5))
-	_add_cylinder(0.95, 0.95, 2.1, Vector3(0.0, 0.0, 0.0), _cannon_mat, shoulder, Vector3(0.0, 0.0, PI * 0.5))
-	_add_cylinder(0.2, 0.2, 2.0, Vector3(0.0, -1.6, -1.1), _chrome_mat, shoulder)
+	var side: float = signf(x)
+	# Deltoid + crimson pauldron shell.
+	_loft(Kit.limb(2.3, 1.05, 1.2, 0.5, 0.8, 0.95, 1.0, 0.0, false), _body_mat, shoulder, Vector3(0.05 * side, 1.0, 0), Vector3(0.1 * side, -1.3, 0))
+	var pad: Array = []
+	for i in 8:
+		var t: float = float(i) / 7.0
+		var w: float = sin(t * PI * 0.5 + 0.35)
+		pad.append(Kit.ring(t * 2.0, 1.32 * w, 1.3 * w, 0.0, 1.0, 1.0 if i == 4 else 0.0))
+	var pm := _loft(pad, _armor_mat, shoulder, Vector3(0.15 * side, 1.25, 0), Vector3(0.25 * side, -0.75, 0))
+	pm.rotation.z += 0.18 * side
+	_loft(Kit.limb(3.7, 0.82, 0.95, 0.35, 0.66), _body_mat, shoulder, Vector3(0, -0.3, 0), Vector3(0, -3.5, 0))
 
-	# Elbow pivot -> forearm + cannon.
 	var elbow := Node3D.new()
 	elbow.name = node_name + "Elbow"
 	elbow.position = Vector3(0.0, -3.3, 0.0)
 	shoulder.add_child(elbow)
-	_add_box(Vector3(1.9, 2.9, 2.4), Vector3(0.0, -1.45, 0.1), _body_mat, elbow)
-	_add_box(Vector3(1.55, 1.9, 0.35), Vector3(0.0, -1.45, 1.38), _armor_mat, elbow)
-	# Twin cannon barrel pointing forward (+Z) when the arm hangs straight down.
-	_add_cylinder(0.68, 0.76, 3.2, Vector3(0.0, -2.7, 1.05), _cannon_mat, elbow, Vector3(PI * 0.5, 0.0, 0.0))
-	_add_cylinder(0.46, 0.52, 2.8, Vector3(0.0, -2.7, 2.85), _joint_mat, elbow, Vector3(PI * 0.5, 0.0, 0.0))
-	_add_cylinder(0.4, 0.4, 0.22, Vector3(0.0, -2.7, 4.22), _eye_mat, elbow, Vector3(PI * 0.5, 0.0, 0.0))
-	# Cooling fins, muzzle brake, glowing heat strips and shoulder actuator.
+	_add_sphere(0.62, Vector3.ZERO, _joint_plain, elbow)
+	_loft(Kit.limb(2.75, 0.68, 0.8, 0.3, 0.5, 0.88), _body_mat, elbow, Vector3(0, 0.2, 0), Vector3(0, -2.5, 0))
+	# Hand gripping a sleek rail cannon that points forward (+Z).
+	_loft(Kit.limb(0.95, 0.42, 0.55, 0.5, 0.45, 0.55, 1.0, 0.0, false, 8), _joint_mat, elbow, Vector3(0, -2.35, 0.0), Vector3(0, -3.3, 0.1))
+	var barrel: Array = [
+		Kit.ring(0.0, 0.3, 0.34, 0.0, 0.0), Kit.ring(0.3, 0.5, 0.58, 0.0, 1.0), Kit.ring(1.6, 0.56, 0.64, 0.0, 1.0),
+		Kit.ring(1.75, 0.5, 0.56, 0.0, 1.0, 1.0), Kit.ring(1.9, 0.5, 0.56, 0.0, 1.0), Kit.ring(3.9, 0.42, 0.46, 0.0, 1.0),
+		Kit.ring(4.1, 0.46, 0.5, 0.0, 1.0, 1.0), Kit.ring(5.15, 0.4, 0.42, 0.0, 1.0), Kit.ring(5.3, 0.3, 0.3, 0.0, 0.0, 1.0)]
+	_loft(barrel, _cannon_mat, elbow, Vector3(0.0, -2.7, -0.85), Vector3(0.0, -2.7, 4.45), Vector3.UP)
+	_add_torus(0.3, 0.42, Vector3(0.0, -2.7, 4.35), _vent_mat, elbow, Vector3(PI * 0.5, 0.0, 0.0))
 	for k in 4:
-		_add_cylinder(0.92, 0.92, 0.14, Vector3(0.0, -2.7, 0.2 + float(k) * 0.42), _joint_mat, elbow, Vector3(PI * 0.5, 0.0, 0.0))
-	_add_cylinder(0.62, 0.55, 0.5, Vector3(0.0, -2.7, 4.0), _cannon_mat, elbow, Vector3(PI * 0.5, 0.0, 0.0))
-	_add_torus(0.45, 0.58, Vector3(0.0, -2.7, 4.28), _vent_mat, elbow, Vector3(PI * 0.5, 0.0, 0.0))
-	for side in [-1.0, 1.0]:
-		_add_box(Vector3(0.1, 1.9, 0.12), Vector3(0.97 * side, -1.45, 0.9), _vent_mat, elbow)
+		var fx: float = (float(k) - 1.5) * 0.24 * -side
+		_loft(Kit.limb(0.6, 0.13, 0.15, 0.5, 0.11, 1.0, 1.0, 0.0, false, 6), _joint_mat, elbow, Vector3(fx, -3.05, 0.25 + float(k) * 0.05), Vector3(fx, -3.35, 0.75))
+	_loft(Kit.limb(0.7, 0.15, 0.17, 0.5, 0.12, 1.0, 1.0, 0.0, false, 6), _joint_mat, elbow, Vector3(0.4 * side, -2.6, 0.15), Vector3(0.25 * side, -2.25, 0.7))
 	var tip := Marker3D.new()
 	tip.name = "CannonTip"
 	tip.position = Vector3(0.0, -2.7, 4.45)
@@ -974,12 +920,12 @@ func _process_emerging(delta: float) -> void:
 		# Stand tall in the opened core, posture settling, eyes powering up.
 		global_position = _emerge_origin
 		_walk_safe_reset_pose_layers()
-		_health_bar.visible = true
+		_health_bar.visible = false
 	else:
 		# Weighty eased step-out into the hall (quintic smootherstep: zero
 		# velocity and acceleration at both ends, so the walk blend ramps in
 		# and out with no pop).
-		_health_bar.visible = true
+		_health_bar.visible = false
 		_walk_safe_reset_pose_layers()
 		var k: float = clampf((_emerge_t - hold_end) / STEP_OUT_TIME, 0.0, 1.0)
 		var k2: float = k * k

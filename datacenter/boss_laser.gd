@@ -262,6 +262,7 @@ func _build() -> void:
 	# above the third-person player silhouette and below the ceiling, readable
 	# at combat distances without sliding off-screen as the boss turns.
 	_direction_label.position = Vector3(0.2, 10.7, -4.1)
+	_direction_label.visible = false
 	_preview_root.add_child(_direction_label)
 
 	# Floor arc chevrons around the boss showing the left -> right sweep path.

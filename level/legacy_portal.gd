@@ -591,6 +591,8 @@ func _build_seal() -> void:
 
 
 func _update_labels() -> void:
+	if _status_label != null and is_instance_valid(_status_label):
+		_status_label.visible = false
 	if _title_label != null and is_instance_valid(_title_label):
 		_title_label.text = "ORIGINAL SECTOR // RESEARCH STATION"
 	if _status_label != null and is_instance_valid(_status_label):
@@ -621,7 +623,8 @@ func _make_label(label_name: String, text: String, pos: Vector3, pixel_size: flo
 func _build_controls_and_fx() -> void:
 	# Labels float just in front of the sign board inset face (z = 0.99).
 	_title_label = _make_label("LegacyDoorTitle", "ORIGINAL SECTOR // RESEARCH STATION", Vector3(0.0, 12.72, 1.02), 0.0058, Color(0.62, 0.72, 0.84, 0.95))
-	_status_label = _make_label("LegacyDoorStatus", "SEALED // DEFEAT THE GENESIS GUARDIAN", Vector3(0.0, 11.86, 1.02), 0.0043, Color(1.0, 0.6, 0.28, 1.0), 64)
+	_status_label = _make_label("LegacyDoorStatus", "", Vector3(0.0, 11.86, 1.02), 0.0043, Color(1.0, 0.6, 0.28, 1.0), 64)
+	_status_label.visible = false
 	# Gate title above the vortex frame in the chamber.
 	var gate_lbl := _make_label("LegacyGateTitle", "SECTOR GATE // RESEARCH STATION", Vector3(0.0, 9.28, -CHAMBER_DEPTH + 0.42), 0.0036, Color(0.62, 0.72, 0.84, 0.9), 64)
 	gate_lbl.name = "LegacyGateTitle"

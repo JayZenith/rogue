@@ -1,33 +1,24 @@
 extends Control
 ## Screen-space boss health bar shown during the Giant Robot encounter.
-## Sits top-center (logical 1920-wide canvas, clear of the top-left objective
-## panel and the bottom-left hull panel). Finds the boss dynamically, shows
-## while it is emerging/active, smoothly tracks health, flashes on damage, and
-## hides on death, dormant state, player death or menu return. Local player
-## only; no per-frame node churn.
+## Single boss health bar (the old 3D chest bar is hidden). Top-centre sleek
+## chamfered HUD frame with diamond emblem, bold numeric HP, 30 slanted energy
+## cells, gradient, shimmer sweep, hit flash and enraged low-health pulse.
 
 const BOSS_NAME: StringName = &"GiantRobot"
 const FIND_INTERVAL: float = 0.25
-const BAR_WIDTH: float = 520.0
-const BAR_HEIGHT: float = 18.0
-const TOP_OFFSET: float = 34.0
-const SEGMENTS: int = 20
+const BAR_WIDTH: float = 640.0
+const BAR_HEIGHT: float = 24.0
+const TOP_OFFSET: float = 24.0
+const SEGMENTS: int = 30
+const SEG_GAP: float = 2.0
+const SEG_SKEW: float = 6.0
 const SHOW_STATE_EMERGING: int = 1
 const SHOW_STATE_ACTIVE: int = 2
-
-const COL_BG := Color(0.02, 0.03, 0.055, 0.82)
-const COL_PANEL_EDGE := Color(0.95, 0.22, 0.12, 0.75)
-const COL_TRACK := Color(0.09, 0.10, 0.13, 0.95)
-const COL_FILL_LOW := Color(0.95, 0.16, 0.08, 1.0)
-const COL_FILL_HIGH := Color(1.0, 0.48, 0.16, 1.0)
-const COL_TITLE := Color(0.96, 0.92, 0.88, 1.0)
-const COL_VALUE := Color(1.0, 0.78, 0.58, 1.0)
-const COL_FLASH := Color(1.0, 0.98, 0.9, 1.0)
 
 var _player: Node = null
 var _boss: Node = null
 var _hidden_for_peer: bool = false
-var _max_health: float = 40.0
+var _max_health: float = 34.0
 var _shown_ratio: float = 1.0
 var _target_ratio: float = 1.0
 var _alpha: float = 0.0
@@ -36,6 +27,7 @@ var _t: float = 0.0
 var _find_cd: float = 0.0
 var _last_health: float = -1.0
 var _last_value_text: String = ""
+var _font: Font = null
 var _dirty: bool = true
 
 
@@ -51,7 +43,11 @@ func _ready() -> void:
 	offset_bottom = 0.0
 	visible = false
 	modulate.a = 0.0
-	# Parent is the player's HUD CanvasLayer; the Player body is its parent.
+	var res: Resource = load("res://menu/font/PT_Sans-Web-Bold.ttf")
+	if res is Font:
+		_font = res as Font
+	else:
+		_font = ThemeDB.fallback_font
 	var hud_parent: Node = get_parent()
 	if hud_parent != null and hud_parent.get_parent() != null:
 		_player = hud_parent.get_parent()
@@ -88,13 +84,12 @@ func _resolve_max_health(boss_node: Node) -> float:
 	var hp_val: Variant = boss_node.get("max_health")
 	if hp_val is int or hp_val is float:
 		return maxf(float(hp_val), 1.0)
-	return 40.0
+	return 34.0
 
 
 func _process(delta: float) -> void:
 	if _hidden_for_peer:
 		return
-	# Instant hide on player death / menu (never draw over the death overlay).
 	if _player != null and is_instance_valid(_player):
 		var dead_val: Variant = _player.get("_dead")
 		var menu_val: Variant = _player.get("_menu_return_requested")
@@ -125,7 +120,6 @@ func _process(delta: float) -> void:
 		_hide_now()
 		return
 
-	# Detect damage for the flash/pulse feedback.
 	if _last_health >= 0.0 and health < _last_health - 0.001:
 		_hit_flash = 1.0
 	_last_health = health
@@ -151,56 +145,160 @@ func _hide_now() -> void:
 	if visible:
 		visible = false
 	modulate.a = 0.0
-	if _dirty:
-		_dirty = true
+
+
+func _chamfer(rect: Rect2, cut: float = 14.0) -> PackedVector2Array:
+	var x := rect.position.x
+	var y := rect.position.y
+	var w := rect.size.x
+	var h := rect.size.y
+	return PackedVector2Array([
+		Vector2(x + cut, y),
+		Vector2(x + w - cut, y),
+		Vector2(x + w, y + cut),
+		Vector2(x + w, y + h - cut),
+		Vector2(x + w - cut, y + h),
+		Vector2(x + cut, y + h),
+		Vector2(x, y + h - cut),
+		Vector2(x, y + cut),
+	])
+
+
+func _closed(points: PackedVector2Array) -> PackedVector2Array:
+	var out := points.duplicate()
+	out.append(points[0])
+	return out
+
+
+func _bar_color(r: float) -> Color:
+	if r > 0.5:
+		return Color(1.0, 0.72, 0.24).lerp(Color(1.0, 0.38, 0.12), (1.0 - r) / 0.5)
+	return Color(1.0, 0.38, 0.12).lerp(Color(1.0, 0.12, 0.07), (0.5 - r) / 0.5)
+
+
+func _draw_text_shadow(font: Font, pos: Vector2, text: String, align: int, width: float, fs: int, col: Color) -> void:
+	draw_string(font, pos + Vector2(1.5, 1.8), text, align, width, fs, Color(0.0, 0.0, 0.0, 0.88))
+	draw_string(font, pos, text, align, width, fs, col)
 
 
 func _draw() -> void:
-	if _alpha <= 0.002:
+	if _alpha <= 0.002 or _font == null:
 		return
 	var vw: float = size.x
-	var w: float = minf(BAR_WIDTH, maxf(vw - 80.0, 260.0))
+	var w: float = minf(BAR_WIDTH, maxf(vw - 80.0, 360.0))
 	var x: float = (vw - w) * 0.5
 	var y: float = TOP_OFFSET
-	var panel := Rect2(x - 18.0, y - 10.0, w + 36.0, 70.0)
-	# Dark backing panel + subtle red edge accents.
-	draw_rect(panel, COL_BG, true)
-	draw_rect(Rect2(panel.position.x, panel.position.y, panel.size.x, 2.0), COL_PANEL_EDGE, true)
-	draw_rect(Rect2(panel.position.x, panel.end.y - 2.0, panel.size.x, 2.0), COL_PANEL_EDGE * Color(1, 1, 1, 0.45), true)
-	var pulse: float = 0.5 + 0.5 * sin(_t * 8.0)
+	var h: float = 86.0
+	var margin: float = 22.0
+	var panel_w: float = w + margin * 2.0
+	var low: bool = _shown_ratio <= 0.28
+	var pulse: float = 0.5 + 0.5 * sin(_t * 9.0)
 	var flash: float = clampf(_hit_flash, 0.0, 1.0)
+	var base_col: Color = _bar_color(_shown_ratio)
+	var frame_col: Color = Color(1.0, 0.34, 0.14, 0.75).lerp(base_col, 0.35)
+	if low:
+		frame_col = frame_col.lerp(Color(1.0, 0.12, 0.08, 1.0), 0.65 + 0.3 * pulse)
+	frame_col = frame_col.lerp(Color(1.0, 1.0, 1.0, 1.0), flash * 0.65)
 
-	# Title / value row.
-	var font: Font = ThemeDB.fallback_font
-	var title_col: Color = COL_TITLE.lerp(COL_FLASH, flash)
-	draw_string(font, Vector2(x, y + 16.0), "GIANT ROBOT", HORIZONTAL_ALIGNMENT_LEFT, -1.0, 20, title_col)
+	# Chamfered glass backing with inner line + corner brackets.
+	var panel := _chamfer(Rect2(x - margin, y, panel_w, h), 15.0)
+	draw_colored_polygon(panel, Color(0.018, 0.028, 0.048, 0.88))
+	var inner := _chamfer(Rect2(x - margin + 3.0, y + 3.0, panel_w - 6.0, h - 6.0), 12.0)
+	draw_polyline(_closed(inner), Color(frame_col.r, frame_col.g, frame_col.b, 0.28), 1.0, true)
+	draw_polyline(_closed(panel), frame_col, 2.2, true)
+	# Top/bottom caution accents.
+	draw_line(Vector2(x - margin + 16.0, y + 1.0), Vector2(x - margin + w * 0.34, y + 1.0), frame_col.lightened(0.3), 2.4, true)
+	draw_line(Vector2(x + w + margin - w * 0.24, y + h - 1.0), Vector2(x + w + margin - 16.0, y + h - 1.0), Color(frame_col.r, frame_col.g, frame_col.b, 0.65), 2.0, true)
+	# Corner brackets.
+	draw_line(Vector2(x - margin + 1.2, y + 22.0), Vector2(x - margin + 1.2, y + 14.0), frame_col, 2.0, true)
+	draw_line(Vector2(x - margin + 1.2, y + 14.0), Vector2(x - margin + 10.0, y + 1.2), frame_col, 2.0, true)
+	draw_line(Vector2(x + w + margin - 1.2, y + h - 22.0), Vector2(x + w + margin - 1.2, y + h - 14.0), frame_col, 2.0, true)
+	draw_line(Vector2(x + w + margin - 1.2, y + h - 14.0), Vector2(x + w + margin - 10.0, y + h - 1.4), frame_col, 2.0, true)
+
+	# Emblem diamond (single boss identity pip).
+	var ec := Vector2(x - margin + 26.0, y + 24.0)
+	var diamond := PackedVector2Array([
+		ec + Vector2(0, -9), ec + Vector2(9, 0), ec + Vector2(0, 9), ec + Vector2(-9, 0)
+	])
+	draw_colored_polygon(diamond, Color(frame_col.r, frame_col.g, frame_col.b, 0.2 + 0.15 * pulse))
+	draw_polyline(_closed(diamond), frame_col, 1.9, true)
+	draw_circle(ec, 2.6, frame_col.lightened(0.32))
+	draw_line(ec + Vector2(-4, 0), ec + Vector2(4, 0), frame_col.darkened(0.35), 1.4)
+	draw_line(ec + Vector2(0, -4), ec + Vector2(0, 4), frame_col.darkened(0.35), 1.4)
+
+	# Title + numeric HP readout.
+	var title_col: Color = Color(0.96, 0.94, 0.9, 1.0).lerp(Color(1, 1, 1, 1), flash * 0.7)
+	_draw_text_shadow(_font, Vector2(x + 2.0, y + 27.0), "GIANT ROBOT", HORIZONTAL_ALIGNMENT_LEFT, -1.0, 22, title_col)
 	var hp_int: int = int(ceil(clampf(_shown_ratio * _max_health, 0.0, _max_health)))
 	var value_text: String = "%d / %d" % [hp_int, int(round(_max_health))]
 	if value_text != _last_value_text:
 		_last_value_text = value_text
-	var val_col: Color = COL_VALUE.lerp(COL_FLASH, flash)
-	draw_string(font, Vector2(x, y + 16.0), value_text, HORIZONTAL_ALIGNMENT_RIGHT, w, 18, val_col)
+	var val_col: Color = Color(1.0, 0.8, 0.58, 1.0).lerp(base_col, 0.35)
+	if low:
+		val_col = val_col.lerp(Color(1.0, 0.22, 0.14, 1.0), 0.45 + 0.3 * pulse)
+	val_col = val_col.lerp(Color(1, 1, 1, 1), flash * 0.55)
+	_draw_text_shadow(_font, Vector2(x + w - 182.0, y + 27.0), value_text, HORIZONTAL_ALIGNMENT_RIGHT, 180.0, 20, val_col)
 
-	# Bar track.
-	var bar_y: float = y + 30.0
-	draw_rect(Rect2(x, bar_y, w, BAR_HEIGHT), COL_TRACK, true)
-	draw_rect(Rect2(x - 1.0, bar_y - 1.0, w + 2.0, 1.0), Color(0.5, 0.12, 0.08, 0.55), true)
-	# Smooth fill.
-	var ratio: float = clampf(_shown_ratio, 0.0, 1.0)
-	if ratio > 0.0:
-		var fill_w: float = w * ratio
-		var fill_col: Color = COL_FILL_HIGH.lerp(COL_FILL_LOW, ratio)
-		if flash > 0.005:
-			fill_col = fill_col.lerp(COL_FLASH, flash * 0.6)
-		fill_col.a = 1.0
-		draw_rect(Rect2(x, bar_y, fill_w, BAR_HEIGHT), fill_col, true)
-		# Bright top highlight on the fill.
-		draw_rect(Rect2(x, bar_y, fill_w, 3.0), Color(1.0, 0.82, 0.68, 0.32 + 0.2 * pulse), true)
-	# Segment separators (clean 20-step read).
-	for i in range(1, SEGMENTS):
-		var sx: float = x + w * float(i) / float(SEGMENTS)
-		draw_line(Vector2(sx, bar_y), Vector2(sx, bar_y + BAR_HEIGHT), Color(0.02, 0.02, 0.03, 0.58), 1.5)
-	# Border frame.
-	draw_rect(Rect2(x - 1.0, bar_y - 1.0, w + 2.0, BAR_HEIGHT + 2.0), Color(0.7, 0.2, 0.12, 0.55), false, 1.5)
-	if ratio >= 0.999:
-		draw_rect(Rect2(x, bar_y, w, BAR_HEIGHT), Color(1.0, 0.9, 0.8, 0.10 + 0.08 * pulse), false, 1.0)
+	# Segmented slanted energy bar.
+	var bx: float = x
+	var by: float = y + 40.0
+	var bw: float = w
+	var bh: float = BAR_HEIGHT
+	var track := _chamfer(Rect2(bx - 4.0, by - 4.0, bw + 8.0, bh + 8.0), 7.0)
+	draw_colored_polygon(track, Color(0.02, 0.028, 0.045, 0.97))
+	draw_polyline(_closed(track), Color(frame_col.r, frame_col.g, frame_col.b, 0.45), 1.4, true)
+	var seg_w: float = (bw - SEG_GAP * float(SEGMENTS - 1) - SEG_SKEW) / float(SEGMENTS)
+	var filled_cells: float = _shown_ratio * float(SEGMENTS)
+	for i in SEGMENTS:
+		var sx: float = bx + float(i) * (seg_w + SEG_GAP)
+		var pts := PackedVector2Array([
+			Vector2(sx + SEG_SKEW, by),
+			Vector2(sx + SEG_SKEW + seg_w, by),
+			Vector2(sx + seg_w, by + bh),
+			Vector2(sx, by + bh),
+		])
+		draw_colored_polygon(pts, Color(0.07, 0.07, 0.085, 0.94))
+		var lit: float = clampf(filled_cells - float(i), 0.0, 1.0)
+		if lit > 0.001:
+			var cell_col: Color = base_col.lerp(Color(1.0, 0.85, 0.5), float(i) / float(SEGMENTS) * 0.18)
+			if low:
+				cell_col = cell_col.lerp(Color(1.0, 0.2, 0.12, 1.0), 0.25 * pulse)
+			if flash > 0.005:
+				cell_col = cell_col.lerp(Color(1.0, 1.0, 1.0, 1.0), flash * 0.75)
+			cell_col.a = 0.97
+			if lit < 1.0:
+				cell_col.a = 0.35 + 0.65 * lit
+				var lw: float = seg_w * lit
+				pts = PackedVector2Array([
+					Vector2(sx + SEG_SKEW, by),
+					Vector2(sx + SEG_SKEW + lw, by),
+					Vector2(sx + lw, by + bh),
+					Vector2(sx, by + bh),
+				])
+			draw_colored_polygon(pts, cell_col)
+			draw_line(Vector2(sx + SEG_SKEW + 1.0, by + 2.6), Vector2(sx + SEG_SKEW + maxf(seg_w * lit, 1.0) - 1.0, by + 2.6), Color(1.0, 1.0, 1.0, 0.25 + 0.24 * flash), 2.2)
+	# Animated energy sweep over filled cells.
+	if _shown_ratio > 0.02:
+		var sweep_w: float = 90.0
+		var sweep_x: float = bx + fposmod(_t * 170.0, bw + sweep_w) - sweep_w
+		var fill_right: float = bx + _shown_ratio * bw
+		var x0: float = maxf(sweep_x, bx)
+		var x1: float = minf(sweep_x + sweep_w, fill_right)
+		if x1 > x0:
+			draw_colored_polygon(PackedVector2Array([
+				Vector2(x0 + SEG_SKEW, by),
+				Vector2(x1 + SEG_SKEW, by),
+				Vector2(x1, by + bh),
+				Vector2(x0, by + bh),
+			]), Color(1.0, 0.92, 0.78, 0.15 * (1.0 - flash * 0.5)))
+	# Leading edge tick.
+	if _shown_ratio > 0.005 and _shown_ratio < 0.995:
+		var lead_x: float = bx + _shown_ratio * bw
+		draw_line(Vector2(lead_x + SEG_SKEW * 0.5, by - 2.0), Vector2(lead_x - SEG_SKEW * 0.5, by + bh + 2.0), Color(1.0, 1.0, 1.0, 0.85), 2.4, true)
+	# Tiny end-cap chevrons.
+	draw_colored_polygon(PackedVector2Array([
+		Vector2(x - margin + 10.0, by + bh * 0.5), Vector2(x - margin + 16.0, by + 4.0), Vector2(x - margin + 16.0, by + bh - 4.0)
+	]), Color(frame_col.r, frame_col.g, frame_col.b, 0.7))
+	draw_colored_polygon(PackedVector2Array([
+		Vector2(x + w + margin - 10.0, by + bh * 0.5), Vector2(x + w + margin - 16.0, by + 4.0), Vector2(x + w + margin - 16.0, by + bh - 4.0)
+	]), Color(frame_col.r, frame_col.g, frame_col.b, 0.7))

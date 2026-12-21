@@ -875,6 +875,8 @@ func _build_arrival_card() -> void:
 func _play_arrival_card() -> void:
 	if not _legacy_ui_built or _arrival_root == null or not is_instance_valid(_arrival_root):
 		return
+	_arrival_root.visible = false
+	return
 	if _arrival_tween != null and _arrival_tween.is_valid():
 		_arrival_tween.kill()
 	_arrival_root.visible = true
@@ -899,9 +901,9 @@ func _set_datacenter_hud_visible(show_it: bool) -> void:
 		(hud as CanvasLayer).visible = show_it
 
 
-func _show_legacy_hud(show_it: bool) -> void:
+func _show_legacy_hud(_show_it: bool) -> void:
 	if _legacy_hud_layer != null and is_instance_valid(_legacy_hud_layer):
-		_legacy_hud_layer.visible = show_it
+		_legacy_hud_layer.visible = false
 
 
 func _update_legacy_hud() -> void:

@@ -65,6 +65,7 @@ const HipFireReticle = preload("res://player/hip_fire_reticle.gd")
 const LockOnReticle = preload("res://player/lock_on_reticle.gd")
 const ChargeHud = preload("res://player/charge_hud.gd")
 const BossHealthHud = preload("res://player/boss_health_hud.gd")
+const HullHud = preload("res://player/hull_hud.gd")
 const JumpChargeHud = preload("res://player/jump_charge_hud.gd")
 const RightArmModifier = preload("res://player/right_arm_modifier.gd")
 const SoftParticleTexture = preload("res://player/particle_soft_texture.gd")
@@ -111,6 +112,7 @@ var _damage_overlay: ColorRect
 var _damage_vignette: TextureRect
 var _health_fill: ColorRect
 var _health_label: Label
+var _hull_hud: Control
 var _status_label: Label
 var _death_root: Control
 var _death_label: Label
@@ -243,10 +245,8 @@ func _ready() -> void:
 	orientation = player_model.global_transform
 	orientation.origin = Vector3()
 	var skeleton: Skeleton3D = player_model.get_node(^"Robot_Skeleton/Skeleton3D")
-	var head_bone: int = skeleton.find_bone("head.001")
-	if head_bone >= 0:
-		skeleton.set_bone_pose_scale(head_bone, Vector3(0.5, 1.0, 1.0))
 	_style_robot(skeleton)
+	preload("res://player/android_body.gd").build(skeleton)
 	if not multiplayer.is_server():
 		set_process(false)
 	# Fresh player instance always starts alive and at full hull.
@@ -1375,64 +1375,12 @@ func _build_health_hud() -> void:
 	_damage_vignette.offset_bottom = 0.0
 	_hud_layer.add_child(_damage_vignette)
 
-	# Bottom-left hull panel: big readable label + thick color-coded bar.
-	var panel := ColorRect.new()
-	panel.name = "HealthPanel"
-	panel.color = Color(0.025, 0.045, 0.075, 0.86)
-	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	panel.anchor_left = 0.0
-	panel.anchor_top = 1.0
-	panel.anchor_right = 0.0
-	panel.anchor_bottom = 1.0
-	panel.offset_left = 26.0
-	panel.offset_top = -136.0
-	panel.offset_right = 430.0
-	panel.offset_bottom = -28.0
-	_hud_layer.add_child(panel)
-
-	var accent := ColorRect.new()
-	accent.name = "HealthPanelAccent"
-	accent.color = Color(0.18, 0.8, 0.78, 0.9)
-	accent.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	accent.position = Vector2(0.0, 0.0)
-	accent.size = Vector2(404.0, 4.0)
-	panel.add_child(accent)
-
-	_health_label = Label.new()
-	_health_label.name = "HealthLabel"
-	_health_label.position = Vector2(18.0, 10.0)
-	_health_label.size = Vector2(368.0, 34.0)
-	_health_label.add_theme_font_size_override(&"font_size", 24)
-	_health_label.add_theme_color_override(&"font_color", Color(0.92, 0.97, 1.0))
-	_health_label.add_theme_color_override(&"font_outline_color", Color(0.01, 0.02, 0.04, 0.9))
-	_health_label.add_theme_constant_override(&"outline_size", 4)
-	_health_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_health_label.text = "UNIT-07 HULL 100 / 100"
-	panel.add_child(_health_label)
-
-	var bar_bg := ColorRect.new()
-	bar_bg.name = "HealthBarBackground"
-	bar_bg.position = Vector2(16.0, 62.0)
-	bar_bg.size = Vector2(HEALTH_BAR_WIDTH + 4.0, 22.0)
-	bar_bg.color = Color(0.16, 0.24, 0.32, 0.96)
-	bar_bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	panel.add_child(bar_bg)
-
-	var bar_inner_bg := ColorRect.new()
-	bar_inner_bg.name = "HealthBarInnerBackground"
-	bar_inner_bg.position = Vector2(2.0, 2.0)
-	bar_inner_bg.size = Vector2(HEALTH_BAR_WIDTH, 18.0)
-	bar_inner_bg.color = Color(0.05, 0.08, 0.12, 0.98)
-	bar_inner_bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	bar_bg.add_child(bar_inner_bg)
-
-	_health_fill = ColorRect.new()
-	_health_fill.name = "HealthBarFill"
-	_health_fill.position = Vector2(18.0, 64.0)
-	_health_fill.size = Vector2(HEALTH_BAR_WIDTH, 18.0)
-	_health_fill.color = Color(0.25, 0.9, 0.6, 1.0)
-	_health_fill.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	panel.add_child(_health_fill)
+	# Bottom-left hull HUD: one sleek custom-drawn sci-fi health bar.
+	_hull_hud = HullHud.new()
+	_hull_hud.name = "HealthPanel"
+	_hud_layer.add_child(_hull_hud)
+	_health_label = null
+	_health_fill = null
 
 	_status_label = Label.new()
 	_status_label.name = "StatusLabel"
@@ -1451,6 +1399,7 @@ func _build_health_hud() -> void:
 	_status_label.add_theme_color_override(&"font_outline_color", Color(0.05, 0.02, 0.02, 0.9))
 	_status_label.add_theme_constant_override(&"outline_size", 6)
 	_status_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_status_label.visible = false
 	_hud_layer.add_child(_status_label)
 
 	# Full-screen death overlay shown briefly before returning to the menu.
@@ -1764,7 +1713,7 @@ func _style_robot(skeleton: Skeleton3D) -> void:
 	var glow := OmniLight3D.new()
 	glow.name = "RobotGlow"
 	glow.light_color = Color(0.35, 0.8, 1.0)
-	glow.light_energy = 0.9
+	glow.light_energy = 0.0
 	glow.omni_range = 3.2
 	glow.omni_attenuation = 1.6
 	glow.shadow_enabled = false
