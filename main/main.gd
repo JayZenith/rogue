@@ -4,11 +4,37 @@ const FADE_LAYER: int = 128
 const FADE_TIME: float = 0.32
 const FADE_COLOR := Color(0.008, 0.016, 0.028, 1.0)
 const MENU_SCENE_PATH: String = "res://menu/menu.tscn"
+## Cinematic finishing layer: sits above the 3D world but below every HUD
+## (objective HUD layer 5, player HUD layer 10, fades 126/128). Single unshaded
+## quad with pure ALU edge shading — no texture reads, negligible GPU cost.
+const FINISH_LAYER: int = 4
+const FINISH_SHADER_CODE: String = """
+shader_type canvas_item;
+render_mode unshaded;
+uniform vec3 edge_tint : source_color = vec3(0.008, 0.02, 0.045);
+uniform float vignette_strength : hint_range(0.0, 0.6) = 0.32;
+uniform float top_scrim_strength : hint_range(0.0, 0.5) = 0.16;
+uniform float bottom_scrim_strength : hint_range(0.0, 0.5) = 0.20;
+void fragment() {
+	vec2 uv = UV;
+	vec2 c = uv - vec2(0.5);
+	float r = length(c * vec2(1.12, 1.0));
+	float vig = smoothstep(0.36, 0.80, r);
+	vig *= vig;
+	float top = smoothstep(0.22, 0.0, uv.y);
+	float bottom = smoothstep(0.78, 1.0, uv.y);
+	float alpha = max(vig * vignette_strength, max(top * top_scrim_strength, bottom * bottom_scrim_strength));
+	COLOR = vec4(edge_tint, clamp(alpha, 0.0, 0.85));
+}
+"""
 
 var _scene: Node = null
 var _fade_layer: CanvasLayer = null
 var _fade_rect: ColorRect = null
 var _fade_tween: Tween = null
+var _finish_layer: CanvasLayer = null
+var _finish_rect: ColorRect = null
+var _finish_material: ShaderMaterial = null
 var _is_headless: bool = false
 
 
@@ -24,6 +50,7 @@ func _ready() -> void:
 				% RenderingServer.get_current_rendering_method()
 			)
 		_create_fade_overlay()
+		_create_finish_overlay()
 	randomize()
 	Settings.apply_display_mode(get_window(), int(Settings.config_file.get_value("video", "display_mode")))
 	go_to_main_menu()
@@ -43,6 +70,33 @@ func _create_fade_overlay() -> void:
 	_fade_layer.add_child(_fade_rect)
 	_fade_rect.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_fade_rect.visible = false
+
+
+func _create_finish_overlay() -> void:
+	_finish_layer = CanvasLayer.new()
+	_finish_layer.name = "ScreenFinish"
+	_finish_layer.layer = FINISH_LAYER
+	_finish_layer.visible = false
+	add_child(_finish_layer)
+	_finish_rect = ColorRect.new()
+	_finish_rect.name = "Finish"
+	_finish_rect.color = Color.WHITE
+	_finish_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var shader := Shader.new()
+	shader.code = FINISH_SHADER_CODE
+	_finish_material = ShaderMaterial.new()
+	_finish_material.shader = shader
+	_finish_rect.material = _finish_material
+	_finish_layer.add_child(_finish_rect)
+	_finish_rect.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+
+
+func _update_finish_for_scene(scene_root: Node) -> void:
+	if _finish_layer == null:
+		return
+	# Only 3D gameplay gets the cinematic edge shading; the menu owns its own
+	# terminal-style backdrop and stays crisp.
+	_finish_layer.visible = scene_root.has_method(&"setup_datacenter_scene")
 
 
 func go_to_main_menu() -> void:
@@ -76,6 +130,7 @@ func change_scene_to_packed(resource: PackedScene) -> void:
 	_scene = node
 	add_child(node)
 	_polish_scene_overlays(node)
+	_update_finish_for_scene(node)
 	if node.has_signal(&"quit"):
 		node.quit.connect(go_to_main_menu)
 	if node.has_signal(&"replace_main_scene"):

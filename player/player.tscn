@@ -51,6 +51,9 @@ properties/4/replication_mode = 1
 properties/5/path = NodePath("InputSynchronizer:aiming")
 properties/5/spawn = true
 properties/5/replication_mode = 1
+properties/6/path = NodePath("InputSynchronizer:jump_held")
+properties/6/spawn = true
+properties/6/replication_mode = 1
 
 [sub_resource type="SphereMesh" id="2"]
 radius = 0.003

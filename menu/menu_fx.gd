@@ -34,6 +34,10 @@ var _bottom_cols := PackedColorArray()
 var _scanline_tex: ImageTexture = null
 var _scanline_rect := Rect2()
 
+# Soft cyan halo behind the ROGUE title (fixed logical rect, anchored top-left).
+var _title_glow_tex: GradientTexture2D = null
+var _title_glow_rect := Rect2(-60.0, -110.0, 1120.0, 480.0)
+
 # Per-mote tables (deterministic, built once).
 var _mote_x := PackedFloat32Array()
 var _mote_y := PackedFloat32Array()
@@ -61,6 +65,7 @@ func _ready() -> void:
 	texture_repeat = CanvasItem.TEXTURE_REPEAT_ENABLED
 	_build_motes()
 	_build_scanline_texture()
+	_build_title_glow()
 	resized.connect(_on_resized)
 	_rebuild_layout()
 	if DisplayServer.get_name() == "headless":
@@ -95,6 +100,26 @@ func _build_scanline_texture() -> void:
 			c = Color(0.0, 0.0, 0.0, 0.025)
 		img.set_pixel(0, y, c)
 	_scanline_tex = ImageTexture.create_from_image(img)
+
+
+func _build_title_glow() -> void:
+	# Tiny radial gradient texture drawn once per frame as a soft cyan bloom
+	# behind the title; no blur shader or extra viewport required.
+	var grad := Gradient.new()
+	grad.offsets = PackedFloat32Array([0.0, 0.42, 1.0])
+	grad.colors = PackedColorArray([
+		Color(0.34, 0.8, 1.0, 0.17),
+		Color(0.26, 0.64, 1.0, 0.075),
+		Color(0.2, 0.5, 1.0, 0.0),
+	])
+	var tex := GradientTexture2D.new()
+	tex.gradient = grad
+	tex.fill = GradientTexture2D.FILL_RADIAL
+	tex.fill_from = Vector2(0.5, 0.5)
+	tex.fill_to = Vector2(1.0, 0.5)
+	tex.width = 128
+	tex.height = 128
+	_title_glow_tex = tex
 
 
 func _on_resized() -> void:
@@ -151,6 +176,8 @@ func _draw_static_tint() -> void:
 	draw_rect(_scanline_rect, _tint_color, true)
 	draw_polygon(_left_pts, _left_cols)
 	draw_polygon(_bottom_pts, _bottom_cols)
+	if _title_glow_tex != null:
+		draw_texture_rect(_title_glow_tex, _title_glow_rect, false)
 
 
 func _draw_grid() -> void:

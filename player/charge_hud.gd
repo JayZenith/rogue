@@ -39,10 +39,10 @@ func _ready() -> void:
 	anchor_top = 0.5
 	anchor_right = 0.5
 	anchor_bottom = 0.5
-	offset_left = -90.0
-	offset_top = -90.0
-	offset_right = 90.0
-	offset_bottom = 90.0
+	offset_left = -110.0
+	offset_top = -110.0
+	offset_right = 110.0
+	offset_bottom = 110.0
 	grow_horizontal = Control.GROW_DIRECTION_BOTH
 	grow_vertical = Control.GROW_DIRECTION_BOTH
 	visible = false
@@ -63,9 +63,9 @@ func _ready() -> void:
 	_label.name = "ChargeLabel"
 	_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	_label.position = Vector2(0.0, 138.0)
-	_label.size = Vector2(180.0, 28.0)
-	_label.add_theme_font_size_override(&"font_size", 16)
+	_label.position = Vector2(0.0, 164.0)
+	_label.size = Vector2(220.0, 24.0)
+	_label.add_theme_font_size_override(&"font_size", 17)
 	_label.add_theme_color_override(&"font_outline_color", Color(0.01, 0.02, 0.04, 0.92))
 	_label.add_theme_constant_override(&"outline_size", 5)
 	_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -189,7 +189,7 @@ func _apply_label_style(style: int) -> void:
 	_label_state = style
 	_label_pct = -1
 	if style == 2:
-		_label.add_theme_color_override(&"font_color", Color(1.0, 0.55, 0.42, 1.0))
+		_label.add_theme_color_override(&"font_color", Color(1.0, 0.7, 0.55, 1.0))
 	elif style == 1:
 		_label.add_theme_color_override(&"font_color", Color(1.0, 0.95, 0.82, 1.0))
 	else:
@@ -205,6 +205,10 @@ func _charge_color(p: float) -> Color:
 func _draw() -> void:
 	var c: Vector2 = size * 0.5
 	if canceling:
+		# Dark backing plate keeps the interrupt callout legible over the robot.
+		draw_rect(Rect2(15.0, 162.0, 190.0, 28.0), Color(0.07, 0.025, 0.02, 0.86), true)
+		draw_rect(Rect2(15.0, 162.0, 3.0, 28.0), Color(COL_CANCEL.r, COL_CANCEL.g, COL_CANCEL.b, 0.95), true)
+		draw_rect(Rect2(202.0, 162.0, 3.0, 28.0), Color(COL_CANCEL.r, COL_CANCEL.g, COL_CANCEL.b, 0.95), true)
 		_draw_cancel(c)
 		return
 	if not _active:
@@ -216,6 +220,10 @@ func _draw() -> void:
 		pulse = 0.5 + 0.5 * sin(_t * 10.0)
 	var col: Color = _charge_color(p)
 	var r: float = RING_RADIUS + p * 2.0 + (2.0 + 2.5 * pulse if full else 0.0)
+	# Dark backing plate under the percentage / MAX CHARGE label.
+	draw_rect(Rect2(15.0, 162.0, 190.0, 28.0), Color(0.025, 0.045, 0.075, 0.84), true)
+	draw_rect(Rect2(15.0, 162.0, 3.0, 28.0), Color(col.r, col.g, col.b, 0.9), true)
+	draw_rect(Rect2(202.0, 162.0, 3.0, 28.0), Color(col.r, col.g, col.b, 0.9), true)
 	# Dim base track.
 	draw_arc(c, r, 0.0, TAU, 56, Color(0.0, 0.02, 0.05, 0.62), 6.5, true)
 	draw_arc(c, r, 0.0, TAU, 56, Color(0.55, 0.72, 0.85, 0.20 + 0.10 * p), 2.2, true)
@@ -251,18 +259,24 @@ func _draw() -> void:
 func _draw_cancel(c: Vector2) -> void:
 	var k: float = 1.0 - clampf(_cancel_t / CANCEL_TIME, 0.0, 1.0)
 	var fade: float = clampf(1.0 - k, 0.0, 1.0)
-	var base_r: float = (RING_RADIUS + 2.0) * _cancel_from
+	# Shatter starts from a clearly visible ring no matter how early the charge
+	# was interrupted, so the feedback never collapses into a tiny cluster.
+	var base_r: float = RING_RADIUS * (0.62 + 0.38 * _cancel_from)
+	# Initial red burst ring flashing outward.
+	if k < 0.5:
+		var fk: float = k / 0.5
+		draw_arc(c, base_r + 12.0 * fk, 0.0, TAU, 56, Color(COL_CANCEL.r, COL_CANCEL.g, COL_CANCEL.b, 0.55 * (1.0 - fk)), 3.6, true)
 	# Shattered ring pieces flying outward and fading.
-	for i in 12:
-		var a0: float = -PI * 0.5 + TAU * float(i) / 12.0 + k * 0.35
-		var span: float = TAU / 12.0 * 0.6
-		var rr: float = base_r + (14.0 + 8.0 * float(i % 3)) * k
-		draw_arc(c, rr, a0, a0 + span, 8, Color(0.0, 0.01, 0.02, 0.45 * fade), 5.0, true)
-		draw_arc(c, rr, a0, a0 + span, 8, Color(COL_CANCEL.r, COL_CANCEL.g, COL_CANCEL.b, 0.9 * fade), 2.4 + 1.8 * (1.0 - fade), true)
-	# Fizzling sparks.
-	for j in 10:
+	for i in 14:
+		var a0: float = -PI * 0.5 + TAU * float(i) / 14.0 + k * 0.55
+		var span: float = TAU / 14.0 * 0.58
+		var rr: float = base_r + (22.0 + 11.0 * float(i % 3)) * k
+		draw_arc(c, rr, a0, a0 + span, 10, Color(0.0, 0.01, 0.02, 0.5 * fade), 6.0, true)
+		draw_arc(c, rr, a0, a0 + span, 10, Color(COL_CANCEL.r, COL_CANCEL.g, COL_CANCEL.b, 0.95 * fade), 3.0 + 1.6 * (1.0 - fade), true)
+	# Fizzling sparks flying outward.
+	for j in 14:
 		var ang: float = TAU * (float(j) * 0.6180339 + 0.13)
 		var dir := Vector2(cos(ang), sin(ang))
-		var d0: float = base_r * 0.62 + k * (22.0 + 17.0 * float(j % 4))
-		var len_j: float = (4.0 + 4.0 * float((j * 7) % 3)) * fade
-		draw_line(c + dir * d0, c + dir * (d0 + len_j), Color(1.0, 0.64, 0.32, 0.82 * fade), 2.0, true)
+		var d0: float = base_r * 0.75 + k * (30.0 + 20.0 * float(j % 4))
+		var len_j: float = (5.0 + 5.0 * float((j * 7) % 3)) * fade
+		draw_line(c + dir * d0, c + dir * (d0 + len_j), Color(1.0, 0.72, 0.4, 0.9 * fade), 2.4, true)
