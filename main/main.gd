@@ -57,6 +57,15 @@ func _ready() -> void:
 		var harness: Node = load("res://tools/boss_test.gd").new()
 		add_child(harness)
 		return
+	# Dev shortcuts: `-- --city` (downtown arena) and `-- --orb` (restored
+	# original station right at the orb portal) skip the menu and load the
+	# level straight away; level.gd jumps to the requested sector.
+	var user_args: PackedStringArray = OS.get_cmdline_user_args()
+	if user_args.has("--city") or user_args.has("--orb") or user_args.has("--legacy"):
+		var lvl: PackedScene = ResourceLoader.load("res://level/level.tscn", "", ResourceLoader.CACHE_MODE_REUSE) as PackedScene
+		if lvl != null:
+			call_deferred(&"change_scene_to_packed", lvl)
+			return
 	go_to_main_menu()
 
 
