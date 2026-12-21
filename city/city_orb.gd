@@ -60,14 +60,16 @@ float vnoise(vec3 p) {
 }
 
 float fbm3(vec3 p) {
+	// Two octaves keep the plasma swirl readable at half the per-pixel cost
+	// of the old four-octave stack (the orb fills a lot of screen on arrival).
 	float a = 0.5;
 	float s = 0.0;
-	for (int i = 0; i < 4; i++) {
+	for (int i = 0; i < 2; i++) {
 		s += a * vnoise(p);
 		p = p * 2.03 + vec3(1.7, 9.2, 3.1);
 		a *= 0.5;
 	}
-	return s;
+	return s * 1.32;
 }
 
 void vertex() {
@@ -162,6 +164,7 @@ void fragment() {
 var _active: bool = false
 var _built: bool = false
 var _t: float = 0.0
+var _fx_accum: float = 0.0
 var _invite: float = 0.0
 var _invite_target: float = 0.0
 var _surge: float = 0.0
@@ -577,9 +580,14 @@ func _process(delta: float) -> void:
 	if not _active:
 		return
 	_t += delta
+	_fx_accum += delta
 	_invite = move_toward(_invite, _invite_target, delta * 1.5)
 	_surge = maxf(0.0, _surge - delta * 0.9)
-	_apply_visuals()
+	# Shader uniforms / light energies only need ~30 Hz; the plasma is driven by
+	# shader TIME anyway and the motion is slow enough to stay smooth.
+	if _fx_accum >= 0.033:
+		_fx_accum = 0.0
+		_apply_visuals()
 
 
 func _apply_visuals() -> void:

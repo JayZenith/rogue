@@ -39,11 +39,16 @@ void vertex() {
 	wnrm = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
 }
 
+float vnoise(vec2 p) {
+	vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f);
+	return mix(mix(hash21(i), hash21(i + vec2(1, 0)), f.x), mix(hash21(i + vec2(0, 1)), hash21(i + vec2(1, 1)), f.x), f.y);
+}
+
 void fragment() {
 	vec3 n = normalize(wnrm);
 	if (abs(n.y) > 0.5) {
 		float rn = hash21(floor(wpos.xz * 0.55));
-		ALBEDO = trim_color * (0.44 + 0.14 * rn);
+		ALBEDO = trim_color * (0.44 + 0.14 * rn) * (0.85 + 0.3 * vnoise(wpos.xz * 0.3));
 		ROUGHNESS = 0.94;
 		METALLIC = 0.0;
 		SPECULAR = 0.2;
@@ -55,43 +60,125 @@ void fragment() {
 		vec2 g = vec2(u / win_w + face + seed, y / floor_h);
 		vec2 cell = floor(g);
 		vec2 f = fract(g);
-		// Window opening inside each structural bay.
-		float mx = smoothstep(0.10, 0.15, f.x) * (1.0 - smoothstep(0.85, 0.90, f.x));
-		float my = smoothstep(0.20, 0.25, f.y) * (1.0 - smoothstep(0.80, 0.85, f.y));
+		// Pixel footprint of one bay: fade the grid to its average when it gets
+		// smaller than a few pixels (kills distant moire / shimmer).
+		vec2 fw = fwidth(g);
+		float far_fade = smoothstep(0.06, 0.25, max(fw.x, fw.y));
+		vec2 aa = max(fw * 1.2, vec2(0.012));
+		float mx = smoothstep(0.10, 0.10 + aa.x, f.x) * (1.0 - smoothstep(0.90 - aa.x, 0.90, f.x));
+		float my = smoothstep(0.20, 0.20 + aa.y, f.y) * (1.0 - smoothstep(0.85 - aa.y, 0.85, f.y));
 		float win = mx * my;
-		float mull = 1.0 - (1.0 - smoothstep(0.0, 0.03, abs(f.x - 0.5))) * 0.65;
+		float mull = 1.0 - (1.0 - smoothstep(0.0, 0.02 + aa.x, abs(f.x - 0.5))) * 0.7;
 		win *= mull;
+		win = mix(win, 0.5, far_fade);
 		float rnd = hash21(cell + vec2(face * 3.1, 7.0));
-		float lit = step(1.0 - lit_amount, rnd);
-		// Sky reflection gradient inside the glass (bright reflective by day).
-		vec3 glass = mix(glass_color * 0.6, glass_color * 1.1 + vec3(0.1, 0.12, 0.14), smoothstep(0.15, 0.9, f.y));
-		glass = mix(glass, glass_warm, lit * 0.7);
+		float lit = step(1.0 - lit_amount, rnd) * (1.0 - far_fade * 0.5);
+		// Glass: dark interior + fresnel sky reflection, per-pane tint jitter and
+		// a few drawn blinds so the grid stops reading as wallpaper.
+		float fres = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 3.0);
+		vec3 sky_r = mix(vec3(0.62, 0.72, 0.84), vec3(0.34, 0.5, 0.74), smoothstep(0.0, 1.0, f.y));
+		vec3 interior = glass_color * 0.22 * (0.7 + 0.6 * hash21(cell * 1.3 + 4.0));
+		float blind = step(0.72, hash21(cell + vec2(2.0, face))) * step(1.0 - 0.45 * hash21(cell + 9.0), f.y);
+		interior = mix(interior, vec3(0.78, 0.76, 0.7) * 0.6, blind);
+		vec3 glass = mix(interior, sky_r * mix(glass_color, vec3(1.0), 0.55), 0.28 + 0.6 * fres);
+		glass = mix(glass, glass_warm, lit * 0.75);
 		float block_v = hash21(vec2(face * 1.7, floor(cell.y / 4.0) + seed * 3.0));
 		vec3 wall = mix(wall_color, wall_color_b, block_v * 0.55);
 		float slab = smoothstep(0.075, 0.0, abs(f.y - 0.055));
 		wall *= 1.0 + 0.16 * slab;
+		// Weathering: rain streaks under the sills, grime near the street, soot at the top edge of each bay.
+		float streak = vnoise(vec2(u * 3.0, y * 0.18)) * smoothstep(0.85, 0.2, f.y) * (1.0 - far_fade);
+		wall *= 1.0 - 0.16 * streak - 0.1 * vnoise(vec2(u, y) * 0.07);
+		wall *= mix(0.68, 1.0, smoothstep(0.0, 7.0, y));
+		// Recess shadow around each opening.
+		float rim = (1.0 - mx * my) * smoothstep(0.06, 0.0, min(abs(f.x - 0.1), abs(f.x - 0.9)) * (1.0 - far_fade));
+		wall *= 1.0 - 0.35 * rim * step(0.18, f.y) * step(f.y, 0.88);
 		vec3 col = mix(wall, glass, win);
-		float rough = mix(0.88, 0.14, win);
-		float metal = mix(0.02, 0.5, win);
+		float rough = mix(0.88, 0.06, win);
+		float metal = mix(0.02, 0.15, win);
 		float emis = 0.0;
-		// Street-level storefront glazing on the lowest bay(s).
 		if (storefront > 0.5 && y < 4.4) {
 			float sy = fract(y / 4.4);
 			float sx = smoothstep(0.04, 0.07, f.x) * (1.0 - smoothstep(0.93, 0.96, f.x));
 			float sz = smoothstep(0.07, 0.11, sy) * (1.0 - smoothstep(0.80, 0.88, sy));
 			float shop = sx * sz;
-			vec3 interior = mix(trim_color * 0.55, glass_color * 0.42, 0.55) + glass_warm * 0.16 * step(0.55, rnd);
-			col = mix(trim_color * 0.80, interior, shop);
-			rough = mix(0.82, 0.18, shop);
-			metal = mix(0.05, 0.35, shop);
-			emis = shop * 0.35;
+			vec3 shop_in = mix(trim_color * 0.4, glass_color * 0.3, 0.55) + glass_warm * 0.22 * step(0.45, rnd);
+			shop_in = mix(shop_in, sky_r * 0.8, 0.2 + 0.5 * fres);
+			col = mix(trim_color * 0.6, shop_in, shop);
+			rough = mix(0.82, 0.08, shop);
+			metal = mix(0.05, 0.2, shop);
+			emis = shop * step(0.45, rnd);
 		}
 		ALBEDO = col;
 		ROUGHNESS = rough;
 		METALLIC = metal;
-		SPECULAR = mix(0.35, 0.7, win);
-		EMISSION = glass_warm * (lit * win * 0.10 + emis * 0.06) + glass_color * win * 0.03;
+		SPECULAR = mix(0.35, 0.85, win);
+		EMISSION = glass_warm * (lit * win * 0.25 + emis * 0.25);
 	}
+}
+"""
+
+# ---------------------------------------------------------------------------
+# Ground: world-space asphalt / concrete with grain, stains, cracks, puddles
+# and optional paving joints. One shader, a few cached variants.
+# ---------------------------------------------------------------------------
+const GROUND_SHADER_CODE: String = """
+shader_type spatial;
+
+uniform vec3 base : source_color = vec3(0.2, 0.21, 0.24);
+uniform float rough = 0.9;
+uniform float tile = 0.0;
+uniform float grain = 0.18;
+uniform float puddles = 0.0;
+uniform float cracks = 0.0;
+
+varying vec3 wpos;
+
+float hash21(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float vnoise(vec2 p) {
+	vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f);
+	return mix(mix(hash21(i), hash21(i + vec2(1, 0)), f.x), mix(hash21(i + vec2(0, 1)), hash21(i + vec2(1, 1)), f.x), f.y);
+}
+float fbm(vec2 p) { float a = 0.5, s = 0.0; for (int i = 0; i < 4; i++) { s += a * vnoise(p); p *= 2.03; a *= 0.5; } return s; }
+
+void vertex() { wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
+
+void fragment() {
+	vec2 p = wpos.xz;
+	float px = length(fwidth(p));
+	float detail = 1.0 - smoothstep(0.05, 0.3, px);
+	float big = fbm(p * 0.045);
+	float mid = fbm(p * 0.33 + 7.0);
+	float fine = mix(0.5, hash21(floor(p * 28.0)), detail);
+	vec3 c = base * (0.82 + 0.34 * big) * (1.0 - grain * 0.5 + grain * mid) * (0.94 + 0.12 * fine);
+	float r = rough * (0.92 + 0.12 * mid);
+	// Oil / tyre stains.
+	float stain = smoothstep(0.62, 0.8, fbm(p * 0.12 + 31.0));
+	c *= 1.0 - 0.28 * stain;
+	// Hairline cracks from a warped cell edge field.
+	if (cracks > 0.0) {
+		vec2 q = p * 0.18 + vec2(fbm(p * 0.4), fbm(p * 0.4 + 5.0)) * 1.4;
+		vec2 fq = abs(fract(q) - 0.5);
+		float edge = 1.0 - smoothstep(0.0, 0.02 + px * 0.2, min(fq.x, fq.y));
+		edge *= smoothstep(0.55, 0.75, fbm(p * 0.09 + 13.0)) * detail;
+		c *= 1.0 - 0.45 * edge * cracks;
+	}
+	// Paving joints.
+	if (tile > 0.0) {
+		vec2 t = abs(fract(p / tile) - 0.5);
+		float jw = 0.012 + px * 0.25 / tile;
+		float joint = 1.0 - smoothstep(0.5 - jw * 2.0, 0.5 - jw, max(t.x, t.y));
+		joint = 1.0 - joint;
+		c *= 1.0 - 0.3 * joint * detail;
+		c *= 0.94 + 0.12 * hash21(floor(p / tile));
+	}
+	// Puddles: darker, glossy, slight sky tint.
+	float wet = smoothstep(0.58, 0.66, fbm(p * 0.06 + 3.0)) * puddles;
+	c = mix(c, c * 0.6 + vec3(0.03, 0.04, 0.06), wet);
+	r = mix(r, 0.04, wet);
+	ALBEDO = c;
+	ROUGHNESS = r;
+	SPECULAR = mix(0.35, 0.6, wet);
 }
 """
 
@@ -221,6 +308,8 @@ static func _shader(code_key: String) -> Shader:
 			sh.code = FENCE_SHADER_CODE
 		"rack":
 			sh.code = RACK_SHADER_CODE
+		"ground":
+			sh.code = GROUND_SHADER_CODE
 	_shader_cache[code_key] = sh
 	return sh
 
@@ -242,6 +331,26 @@ static func col(albedo: Color, metallic: float = 0.0, roughness: float = 0.85, e
 	if unshaded:
 		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	_std_mats[key] = m
+	return m
+
+
+static var _ground_mats: Dictionary = {}
+
+
+## Cached world-space ground material (asphalt / paving).
+static func ground(albedo: Color, roughness: float = 0.9, tile: float = 0.0, puddles: float = 0.0, cracks: float = 0.0, grain: float = 0.18) -> ShaderMaterial:
+	var key: String = "%s|%.2f|%.2f|%.2f|%.2f" % [albedo.to_html(false), roughness, tile, puddles, cracks]
+	if _ground_mats.has(key):
+		return _ground_mats[key] as ShaderMaterial
+	var m := ShaderMaterial.new()
+	m.shader = _shader("ground")
+	m.set_shader_parameter(&"base", albedo)
+	m.set_shader_parameter(&"rough", roughness)
+	m.set_shader_parameter(&"tile", tile)
+	m.set_shader_parameter(&"puddles", puddles)
+	m.set_shader_parameter(&"cracks", cracks)
+	m.set_shader_parameter(&"grain", grain)
+	_ground_mats[key] = m
 	return m
 
 

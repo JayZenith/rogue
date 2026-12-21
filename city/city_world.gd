@@ -69,6 +69,50 @@ const AGENT_SPAWNS_LOCAL: Array[Vector3] = [
 ]
 const HUMAN_COUNT: int = 18
 
+## Daytime sky: physically-flavoured gradient, sun disk + halo, two layers of
+## fbm cumulus lit from the sun, horizon haze. No TIME so the radiance map is
+## baked once (cheap).
+const CITY_SKY_SHADER: String = """
+shader_type sky;
+
+uniform vec3 zenith : source_color = vec3(0.16, 0.36, 0.72);
+uniform vec3 horizon : source_color = vec3(0.7, 0.8, 0.92);
+uniform vec3 ground_col : source_color = vec3(0.3, 0.33, 0.38);
+
+float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float noise(vec2 p) {
+	vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f);
+	return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y);
+}
+float fbm(vec2 p) { float a = 0.5, s = 0.0; for (int i = 0; i < 5; i++) { s += a * noise(p); p = p * 2.02 + 3.1; a *= 0.5; } return s; }
+
+void sky() {
+	vec3 d = EYEDIR;
+	vec3 ld = LIGHT0_DIRECTION;
+	float h = d.y;
+	vec3 col = mix(horizon, zenith, pow(clamp(h, 0.0, 1.0), 0.55));
+	float mu = dot(d, ld);
+	// Warm forward scatter around the sun and a thin bright horizon band.
+	col += LIGHT0_COLOR * 0.25 * pow(max(mu, 0.0), 6.0) + vec3(1.0, 0.85, 0.65) * 0.1 * exp(-abs(h) * 18.0);
+	if (h > 0.0) {
+		vec2 uv = d.xz / (h + 0.12);
+		float c1 = fbm(uv * 1.1 + vec2(4.0, 1.0));
+		float c2 = fbm(uv * 3.3 + vec2(c1 * 1.5, 9.0));
+		float cover = smoothstep(0.5, 0.78, c1 * 0.75 + c2 * 0.35);
+		float shade = smoothstep(0.35, 0.95, fbm(uv * 1.1 + vec2(4.0, 1.0) - ld.xz * 0.12));
+		vec3 cloud = mix(vec3(1.0, 0.97, 0.92) * 1.15, vec3(0.6, 0.66, 0.76), shade * 0.85);
+		cloud += LIGHT0_COLOR * 0.35 * pow(max(mu, 0.0), 10.0);
+		col = mix(col, cloud, cover * smoothstep(0.0, 0.12, h) * 0.95);
+	} else {
+		col = mix(horizon * 0.9, ground_col, clamp(-h * 4.0, 0.0, 1.0));
+	}
+	if (!AT_CUBEMAP_PASS) {
+		col += LIGHT0_COLOR * LIGHT0_ENERGY * 6.0 * smoothstep(0.9997, 0.99985, mu);
+	}
+	COLOR = col;
+}
+"""
+
 # --- Runtime state -----------------------------------------------------------
 var _built: bool = false
 var _active: bool = false
@@ -406,20 +450,14 @@ func _build() -> void:
 
 func _create_environment() -> Environment:
 	var env := Environment.new()
-	var sky_mat := ProceduralSkyMaterial.new()
-	sky_mat.sky_top_color = Color(0.2, 0.46, 0.88)
-	sky_mat.sky_horizon_color = Color(0.76, 0.87, 0.98)
-	sky_mat.sky_curve = 0.14
-	sky_mat.sky_energy_multiplier = 1.02
-	sky_mat.ground_bottom_color = Color(0.32, 0.38, 0.46)
-	sky_mat.ground_horizon_color = Color(0.66, 0.76, 0.88)
-	sky_mat.ground_curve = 0.05
-	sky_mat.sun_angle_max = 28.0
-	sky_mat.sun_curve = 0.08
-	sky_mat.use_debanding = true
+	var sky_mat := ShaderMaterial.new()
+	var sky_sh := Shader.new()
+	sky_sh.code = CITY_SKY_SHADER
+	sky_mat.shader = sky_sh
 	var sky := Sky.new()
 	sky.sky_material = sky_mat
-	sky.radiance_size = Sky.RADIANCE_SIZE_128
+	sky.radiance_size = Sky.RADIANCE_SIZE_256
+	sky.process_mode = Sky.PROCESS_MODE_QUALITY
 	env.background_mode = Environment.BG_SKY
 	env.sky = sky
 	env.background_energy_multiplier = 1.0
@@ -431,30 +469,35 @@ func _create_environment() -> Environment:
 	env.ambient_light_energy = 1.5
 	env.ambient_light_color = Color(0.7, 0.82, 0.97)
 	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
-	env.tonemap_mode = Environment.TONE_MAPPER_ACES
-	env.tonemap_exposure = 1.0
-	env.tonemap_white = 7.0
+	env.tonemap_mode = Environment.TONE_MAPPER_AGX
+	env.tonemap_exposure = 1.08
+	env.adjustment_enabled = true
+	env.adjustment_contrast = 1.08
+	env.adjustment_saturation = 0.92
 	env.glow_enabled = true
-	env.glow_intensity = 0.28
+	env.glow_intensity = 0.4
 	env.glow_strength = 0.95
-	env.glow_bloom = 0.04
+	env.glow_bloom = 0.02
 	env.glow_hdr_threshold = 1.3
 	env.glow_hdr_scale = 1.6
 	env.ssao_enabled = true
-	env.ssao_radius = 1.0
-	env.ssao_intensity = 1.15
+	env.ssao_radius = 1.4
+	env.ssao_intensity = 1.6
+	env.ssil_enabled = true
+	env.ssil_radius = 4.0
+	env.ssil_intensity = 0.8
 	env.ssao_power = 1.25
 	env.ssil_enabled = false
 	env.ssr_enabled = false
 	env.sdfgi_enabled = false
 	env.volumetric_fog_enabled = false
 	env.fog_enabled = true
-	env.fog_light_color = Color(0.72, 0.84, 0.97)
+	env.fog_light_color = Color(0.66, 0.76, 0.88)
 	env.fog_light_energy = 0.72
-	env.fog_density = 0.00072
-	env.fog_sky_affect = 0.08
-	env.fog_aerial_perspective = 0.35
-	env.fog_sun_scatter = 0.2
+	env.fog_density = 0.0016
+	env.fog_sky_affect = 0.0
+	env.fog_aerial_perspective = 0.75
+	env.fog_sun_scatter = 0.35
 	env.adjustment_enabled = true
 	env.adjustment_contrast = 1.05
 	env.adjustment_saturation = 1.1
@@ -469,20 +512,22 @@ func _create_sun() -> DirectionalLight3D:
 	# center facade and most of the block, throwing crisp shadows toward the
 	# north-east so the playable centre stays sunlit while towers shade only the
 	# west edge.
-	sun.rotation_degrees = Vector3(-54.0, -28.0, 0.0)
-	sun.light_color = Color(1.0, 0.95, 0.84)
-	sun.light_energy = 1.95
+	sun.rotation_degrees = Vector3(-38.0, -28.0, 0.0)
+	sun.light_color = Color(1.0, 0.9, 0.76)
+	sun.light_energy = 2.3
 	sun.light_specular = 0.6
-	sun.light_angular_distance = 1.0
+	sun.light_angular_distance = 0.6
 	sun.shadow_enabled = true
-	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
-	sun.directional_shadow_split_1 = 0.16
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
+	sun.directional_shadow_split_1 = 0.06
+	sun.directional_shadow_split_2 = 0.18
+	sun.directional_shadow_split_3 = 0.45
 	sun.directional_shadow_blend_splits = true
 	sun.directional_shadow_fade_start = 0.85
-	sun.directional_shadow_max_distance = 150.0
+	sun.directional_shadow_max_distance = 220.0
 	sun.shadow_bias = 0.05
 	sun.shadow_normal_bias = 1.8
-	sun.shadow_blur = 1.4
+	sun.shadow_blur = 0.6
 	sun.sky_mode = DirectionalLight3D.SKY_MODE_LIGHT_AND_SKY
 	add_child(sun)
 	return sun
@@ -647,13 +692,13 @@ func _build_ground_and_roads() -> void:
 	var root := Node3D.new()
 	root.name = "Ground"
 	add_child(root)
-	var asphalt: Material = Visuals.col(Color(0.205, 0.215, 0.24), 0.0, 0.93)
-	var asphalt_lane: Material = Visuals.col(Color(0.235, 0.245, 0.27), 0.0, 0.92)
-	var sidewalk: Material = Visuals.col(Color(0.67, 0.66, 0.63), 0.0, 0.9)
-	var plaza: Material = Visuals.col(Color(0.74, 0.71, 0.64), 0.0, 0.88)
-	var slate: Material = Visuals.col(Color(0.37, 0.4, 0.46), 0.05, 0.82)
-	var plaza_dark: Material = Visuals.col(Color(0.41, 0.44, 0.5), 0.05, 0.82)
-	var plaza_disc: Material = Visuals.col(Color(0.43, 0.46, 0.52), 0.05, 0.8)
+	var asphalt: Material = Visuals.ground(Color(0.3, 0.305, 0.32), 0.88, 0.0, 0.55, 1.0, 0.22)
+	var asphalt_lane: Material = Visuals.ground(Color(0.33, 0.335, 0.35), 0.88, 0.0, 0.45, 1.0, 0.22)
+	var sidewalk: Material = Visuals.ground(Color(0.6, 0.59, 0.56), 0.88, 1.5, 0.25, 0.5, 0.14)
+	var plaza: Material = Visuals.ground(Color(0.64, 0.61, 0.55), 0.85, 2.0, 0.3, 0.3, 0.12)
+	var slate: Material = Visuals.ground(Color(0.34, 0.36, 0.4), 0.78, 3.0, 0.5, 0.2, 0.12)
+	var plaza_dark: Material = Visuals.ground(Color(0.38, 0.4, 0.44), 0.78, 1.0, 0.4, 0.2, 0.12)
+	var plaza_disc: Material = Visuals.ground(Color(0.4, 0.42, 0.46), 0.75, 1.2, 0.4, 0.2, 0.12)
 	var curb: Material = Visuals.col(Color(0.88, 0.87, 0.83), 0.0, 0.85)
 	var white: Material = Visuals.col(Color(0.87, 0.87, 0.83), 0.0, 0.82)
 	var yellow: Material = Visuals.col(Color(0.94, 0.73, 0.16), 0.0, 0.68, Color(0.94, 0.73, 0.16), 0.12)

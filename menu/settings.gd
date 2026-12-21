@@ -15,7 +15,7 @@ enum GIQuality {
 const CONFIG_FILE_PATH = "user://settings.ini"
 ## Bump when DEFAULTS change so existing configs can pick up new defaults
 ## without overwriting values the player has explicitly chosen.
-const DEFAULTS_REVISION: int = 2
+const DEFAULTS_REVISION: int = 3
 const META_SECTION: String = "meta"
 const META_REVISION_KEY: String = "defaults_revision"
 
@@ -79,8 +79,13 @@ func _input(input_event: InputEvent) -> void:
 
 func load_settings() -> void:
 	config_file.load(CONFIG_FILE_PATH)
+	# Headless runs (tests / servers) cannot see the real GPU, so DEFAULTS still
+	# holds the generic values: never migrate or stamp the revision there, or an
+	# Iris Xe machine's config would be frozen on the heavier generic defaults
+	# before the first real launch gets a chance to apply the tuned ones.
+	var headless: bool = DisplayServer.get_name() == "headless"
 	var saved_revision: int = int(config_file.get_value(META_SECTION, META_REVISION_KEY, 0))
-	if saved_revision < DEFAULTS_REVISION and config_file.has_section("video"):
+	if not headless and saved_revision < DEFAULTS_REVISION and config_file.has_section("video"):
 		_migrate_legacy_defaults(saved_revision)
 	# Initialize defaults for values not found in the existing configuration file,
 	# so we don't have to specify them every time we use `ConfigFile.get_value()`.
@@ -89,7 +94,7 @@ func load_settings() -> void:
 			if not config_file.has_section_key(section, key):
 				config_file.set_value(section, key, DEFAULTS[section][key])
 	# Persist the revision (and any first-run/migrated defaults) once.
-	if saved_revision < DEFAULTS_REVISION:
+	if not headless and saved_revision < DEFAULTS_REVISION:
 		config_file.set_value(META_SECTION, META_REVISION_KEY, DEFAULTS_REVISION)
 		save_settings()
 	_last_window_mode = int(config_file.get_value("video", "display_mode"))
@@ -103,6 +108,21 @@ func _migrate_legacy_defaults(saved_revision: int) -> void:
 			config_file.set_value("video", "display_mode", DEFAULTS.video.display_mode)
 		if is_equal_approx(float(config_file.get_value("video", "resolution_scale", 0.0)), 1.0):
 			config_file.set_value("video", "resolution_scale", DEFAULTS.video.resolution_scale)
+	if saved_revision < 3:
+		# Revision 2 files were written before the Iris Xe tuning existed, so the
+		# old heavier defaults (0.77 render scale + FSR2, SSAO medium, volumetric
+		# fog on) stayed stuck in settings.ini. Rewrite only values that still
+		# equal those old defaults; DEFAULTS already reflects the current GPU.
+		var old_res_scale: float = 1.0 / 1.3
+		if is_equal_approx(float(config_file.get_value("video", "resolution_scale", 0.0)), old_res_scale):
+			config_file.set_value("video", "resolution_scale", DEFAULTS.video.resolution_scale)
+		var old_filter: int = Viewport.SCALING_3D_MODE_METALFX_TEMPORAL if metalfx_supported else Viewport.SCALING_3D_MODE_FSR2
+		if int(config_file.get_value("video", "scale_filter", -1)) == old_filter:
+			config_file.set_value("video", "scale_filter", DEFAULTS.video.scale_filter)
+		if int(config_file.get_value("rendering", "ssao_quality", -99)) == RenderingServer.ENV_SSAO_QUALITY_MEDIUM:
+			config_file.set_value("rendering", "ssao_quality", DEFAULTS.rendering.ssao_quality)
+		if bool(config_file.get_value("rendering", "volumetric_fog", false)):
+			config_file.set_value("rendering", "volumetric_fog", DEFAULTS.rendering.volumetric_fog)
 
 
 func save_settings() -> void:
@@ -213,24 +233,35 @@ func apply_graphics_settings(window: Window, environment: Environment, scene_roo
 		if scene_root != null:
 			scene_root.propagate_call("set", ["shadow_enabled", false])
 
-	if environment != null:
-		# SSAO
-		var ssao_quality: int = int(config_file.get_value("rendering", "ssao_quality"))
-		environment.ssao_enabled = ssao_quality != -1 and (forward_plus or rendering_method == "mobile")
-		if environment.ssao_enabled and forward_plus:
-			if ssao_quality >= RenderingServer.ENV_SSAO_QUALITY_HIGH:
-				RenderingServer.environment_set_ssao_quality(RenderingServer.ENV_SSAO_QUALITY_HIGH, false, 0.5, 2, 50, 300)
-			else:
-				RenderingServer.environment_set_ssao_quality(RenderingServer.ENV_SSAO_QUALITY_MEDIUM, true, 0.5, 2, 50, 300)
+	apply_environment_graphics_settings(environment)
 
-		# SSIL
-		var ssil_quality: int = int(config_file.get_value("rendering", "ssil_quality"))
-		environment.ssil_enabled = ssil_quality != -1 and forward_plus
-		if environment.ssil_enabled:
-			if ssil_quality >= RenderingServer.ENV_SSIL_QUALITY_HIGH:
-				RenderingServer.environment_set_ssil_quality(RenderingServer.ENV_SSIL_QUALITY_HIGH, false, 0.5, 2, 50, 300)
-			else:
-				RenderingServer.environment_set_ssil_quality(RenderingServer.ENV_SSIL_QUALITY_MEDIUM, true, 0.5, 2, 50, 300)
 
-		environment.glow_enabled = bool(config_file.get_value("rendering", "bloom"))
-		environment.volumetric_fog_enabled = bool(config_file.get_value("rendering", "volumetric_fog")) and forward_plus
+## Environment-only pass of the rendering settings (SSAO, SSIL, glow,
+## volumetric fog). Safe to call when swapping the active WorldEnvironment at
+## runtime (e.g. entering the restored original station or the city) without
+## re-applying window/display state.
+func apply_environment_graphics_settings(environment: Environment) -> void:
+	if environment == null:
+		return
+	var rendering_method: String = RenderingServer.get_current_rendering_method()
+	var forward_plus: bool = rendering_method == "forward_plus"
+	# SSAO
+	var ssao_quality: int = int(config_file.get_value("rendering", "ssao_quality"))
+	environment.ssao_enabled = ssao_quality != -1 and (forward_plus or rendering_method == "mobile")
+	if environment.ssao_enabled and forward_plus:
+		if ssao_quality >= RenderingServer.ENV_SSAO_QUALITY_HIGH:
+			RenderingServer.environment_set_ssao_quality(RenderingServer.ENV_SSAO_QUALITY_HIGH, false, 0.5, 2, 50, 300)
+		else:
+			RenderingServer.environment_set_ssao_quality(RenderingServer.ENV_SSAO_QUALITY_MEDIUM, true, 0.5, 2, 50, 300)
+
+	# SSIL
+	var ssil_quality: int = int(config_file.get_value("rendering", "ssil_quality"))
+	environment.ssil_enabled = ssil_quality != -1 and forward_plus
+	if environment.ssil_enabled:
+		if ssil_quality >= RenderingServer.ENV_SSIL_QUALITY_HIGH:
+			RenderingServer.environment_set_ssil_quality(RenderingServer.ENV_SSIL_QUALITY_HIGH, false, 0.5, 2, 50, 300)
+		else:
+			RenderingServer.environment_set_ssil_quality(RenderingServer.ENV_SSIL_QUALITY_MEDIUM, true, 0.5, 2, 50, 300)
+
+	environment.glow_enabled = bool(config_file.get_value("rendering", "bloom"))
+	environment.volumetric_fog_enabled = bool(config_file.get_value("rendering", "volumetric_fog")) and forward_plus

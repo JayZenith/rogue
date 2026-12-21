@@ -5,8 +5,10 @@ extends Node3D
 
 
 func _ready() -> void:
-	if not Settings.config_file.get_value("rendering", "shadow_mapping"):
-		spot_light.shadow_enabled = false
+	# The flying forklift's long-range projector spot never casts real-time
+	# shadows (very costly for a moving light on integrated GPUs).
+	spot_light.shadow_enabled = false
+	spot_light.light_volumetric_fog_energy = 0.0
 
 	# Randomize the forklift model.
 	# We have 3 models, may as well use them.

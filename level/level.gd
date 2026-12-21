@@ -57,6 +57,7 @@ var legacy_portal: Node3D = null
 
 var _red_robot_scene: PackedScene = null
 var _legacy_cleaned: bool = false
+var _datacenter_parked: bool = false
 var _legacy_world_active: bool = false
 var _legacy_environment: Environment = null
 var _legacy_roots: Array[Node3D] = []
@@ -228,7 +229,24 @@ func _prepare_legacy_station() -> void:
 		_legacy_roots.append(_legacy_atmosphere)
 		_legacy_atmosphere.position += LEGACY_WORLD_OFFSET
 
+	_thin_legacy_lights()
 	_apply_legacy_parked_state()
+
+
+## Performance: the authored original station carries ~14 real-time shadowed
+## positional lights (with projectors and volumetric-fog energy), which is very
+## expensive on integrated GPUs. Bake-free thinning: drop real-time shadow maps
+## and froxel light energy on the legacy light rigs once; VoxelGI + ambient
+## carry the look. The player, robots and city keep their own lights.
+func _thin_legacy_lights() -> void:
+	for root in _legacy_roots:
+		if root == null or not is_instance_valid(root) or root == _legacy_atmosphere:
+			continue
+		for node in root.find_children("*", "Light3D", true, false):
+			var light: Light3D = node as Light3D
+			if light != null:
+				light.shadow_enabled = false
+				light.light_volumetric_fog_energy = 0.0
 
 
 func _snapshot_legacy_tree(node: Node) -> void:
@@ -374,6 +392,13 @@ func _apply_legacy_gi_visibility() -> void:
 	var gi_quality: int = int(Settings.config_file.get_value("rendering", "gi_quality", Settings.GIQuality.LOW))
 	var use_voxel: bool = gi_type == Settings.GIType.VOXEL_GI and gi_quality != Settings.GIQuality.DISABLED
 	(voxel as VoxelGI).visible = use_voxel
+	# Match the renderer's VoxelGI quality to the setting (it otherwise stays at
+	# the engine default High and ignores the configured Low quality).
+	if use_voxel:
+		if gi_quality == Settings.GIQuality.HIGH:
+			RenderingServer.voxel_gi_set_quality(RenderingServer.VOXEL_GI_QUALITY_HIGH)
+		else:
+			RenderingServer.voxel_gi_set_quality(RenderingServer.VOXEL_GI_QUALITY_LOW)
 	if _legacy_environment != null:
 		_legacy_environment.sdfgi_enabled = gi_type == Settings.GIType.SDFGI and gi_quality != Settings.GIQuality.DISABLED
 
@@ -502,7 +527,14 @@ func _set_legacy_world_mode(enter: bool) -> void:
 		_legacy_world_active = true
 		_in_legacy_world = true
 		_legacy_exit_queued = false
+		# The datacenter hall is never revisited once the player steps through
+		# the post-boss door: park its world, HUD, overclock post layer and air
+		# motes so only the restored original station renders and ticks.
+		_park_datacenter_hall()
 		if _legacy_environment != null:
+			# Authored legacy environment has volumetric fog + SSAO baked on:
+			# apply the player's (GPU-tuned) graphics settings to it as well.
+			Settings.apply_environment_graphics_settings(_legacy_environment)
 			world_environment.environment = _legacy_environment
 		_ensure_legacy_ui()
 		_set_datacenter_hud_visible(false)
@@ -522,15 +554,33 @@ func _set_legacy_world_mode(enter: bool) -> void:
 		_legacy_exit_queued = false
 		_apply_legacy_parked_state()
 		_legacy_world_active = false
-		_set_datacenter_hud_visible(true)
+		if not _datacenter_parked:
+			_set_datacenter_hud_visible(true)
 		_show_legacy_hud(false)
 		if _legacy_atmosphere != null and is_instance_valid(_legacy_atmosphere):
 			_legacy_atmosphere.call(&"deactivate")
 		if legacy_orb != null and is_instance_valid(legacy_orb):
 			legacy_orb.call(&"deactivate")
 		_orb_active = false
-		if datacenter != null and datacenter.environment != null:
+		if not _datacenter_parked and datacenter != null and datacenter.environment != null:
 			world_environment.environment = datacenter.environment
+
+
+## Parks the datacenter hall (world, HUD, overclock post layer, air motes,
+## legacy far-wall portal) once the original station or city takes over.
+func _park_datacenter_hall() -> void:
+	if datacenter == null or not is_instance_valid(datacenter):
+		return
+	_datacenter_parked = true
+	if legacy_portal != null and is_instance_valid(legacy_portal):
+		legacy_portal.process_mode = Node.PROCESS_MODE_DISABLED
+		legacy_portal.visible = false
+	if datacenter.has_method(&"park_for_transition"):
+		datacenter.call(&"park_for_transition")
+	else:
+		datacenter.process_mode = Node.PROCESS_MODE_DISABLED
+		if datacenter is Node3D:
+			(datacenter as Node3D).visible = false
 
 
 func _deferred_exit_legacy_world() -> void:
@@ -648,11 +698,7 @@ func _park_previous_worlds_for_city() -> void:
 	_orb_active = false
 	if legacy_orb != null and is_instance_valid(legacy_orb):
 		legacy_orb.call(&"deactivate")
-	if datacenter != null and is_instance_valid(datacenter):
-		datacenter.process_mode = Node.PROCESS_MODE_DISABLED
-	if legacy_portal != null and is_instance_valid(legacy_portal):
-		legacy_portal.process_mode = Node.PROCESS_MODE_DISABLED
-		legacy_portal.visible = false
+	_park_datacenter_hall()
 	if _legacy_atmosphere != null and is_instance_valid(_legacy_atmosphere):
 		_legacy_atmosphere.call(&"deactivate")
 	for entry in _legacy_robots:

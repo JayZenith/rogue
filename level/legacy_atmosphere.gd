@@ -201,6 +201,7 @@ func trigger_arrival(exclude_rids: Array = []) -> void:
 	if _flash_light != null:
 		_flash_light.position = floor_pos + Vector3(0.0, 1.8, 0.0)
 	_arrival_t = 0.0
+	set_process(true)
 	_set_fx_visible(true)
 	if _pulse_ring != null:
 		_pulse_ring.scale = Vector3(0.4, 1.0, 0.4)
@@ -252,3 +253,8 @@ func _process(delta: float) -> void:
 			_set_fx_visible(false)
 			if _flash_light != null:
 				_flash_light.light_energy = 0.0
+			# Arrival flourish done: settle the pad ring at its resting glow and
+			# stop per-frame shader updates (nothing else animates here).
+			if _pad_mat != null:
+				_pad_mat.set_shader_parameter(&"intensity", 0.32)
+			set_process(false)

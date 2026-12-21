@@ -262,6 +262,19 @@ func on_boss_killed() -> void:
 func _process(_delta: float) -> void:
 	var real_dt: float = minf(get_process_delta_time() / maxf(Engine.time_scale, 0.01), 0.1)
 	var now: int = Time.get_ticks_msec()
+	# Parked (city / legacy world took over): hide every overlay and release time.
+	var host := get_parent() as Node3D
+	var parked: bool = host != null and not host.is_visible_in_tree()
+	if _layer != null:
+		_layer.visible = not parked
+		var hud := get_node_or_null(^"OverclockHUD") as CanvasLayer
+		if hud != null:
+			hud.visible = not parked
+	if parked:
+		if Engine.time_scale != 1.0:
+			Engine.time_scale = 1.0
+			AudioServer.playback_speed_scale = 1.0
+		return
 
 	if _hits_this_frame >= 2:
 		hit_stop(0.05 + 0.018 * _hits_this_frame)

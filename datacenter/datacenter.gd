@@ -1408,6 +1408,33 @@ func get_objective_hud() -> CanvasLayer:
 	return objective_hud
 
 
+## Parks the whole hall once the player has left for the restored original
+## station or the city: stops all processing (including the always-processing
+## overclock director), hides its full-screen post/HUD CanvasLayers and stops
+## the 1400 hall air motes. Nothing is freed, so the hall stays intact.
+func park_for_transition() -> void:
+	visible = false
+	process_mode = Node.PROCESS_MODE_DISABLED
+	set_process(false)
+	set_physics_process(false)
+	if director != null and is_instance_valid(director):
+		director.process_mode = Node.PROCESS_MODE_DISABLED
+		director.set_process(false)
+		director.set_physics_process(false)
+		var fx: Node = director.get_node_or_null(^"OverclockFX")
+		if fx is CanvasLayer:
+			(fx as CanvasLayer).visible = false
+		var oc_hud: Node = director.get_node_or_null(^"OverclockHUD")
+		if oc_hud is CanvasLayer:
+			(oc_hud as CanvasLayer).visible = false
+	if objective_hud != null and is_instance_valid(objective_hud):
+		objective_hud.visible = false
+	var motes: Node = get_node_or_null(^"AirMotes")
+	if motes is GPUParticles3D:
+		(motes as GPUParticles3D).emitting = false
+		(motes as GPUParticles3D).visible = false
+
+
 func _spawn_boss() -> void:
 	boss = BossScript.new()
 	boss.name = "GiantRobot"
