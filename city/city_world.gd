@@ -39,6 +39,7 @@ extends Node3D
 
 const Visuals = preload("res://city/city_visuals.gd")
 const Real = preload("res://city/city_real.gd")
+const ViewQuality = preload("res://effects_shared/view_quality.gd")
 const Details = preload("res://city/city_details.gd")
 const BuildingScript = preload("res://city/city_building.gd")
 const HumanScript = preload("res://city/city_human.gd")
@@ -130,7 +131,7 @@ func activate(player: Node3D = null) -> void:
 	elif _player_ref == null or not is_instance_valid(_player_ref):
 		_player_ref = get_player()
 	_apply_world_environment()
-	_apply_view_quality()
+	ViewQuality.begin(get_window(), CITY_RENDER_SCALE, self)
 	_start_ambience()
 	_setup_encounter(player if (player != null and is_instance_valid(player)) else get_player())
 	_encounter_countdown = ARRIVAL_DELAY
@@ -459,25 +460,6 @@ func _add_reflections() -> void:
 	add_child(probe)
 
 
-# --- City-only render quality -----------------------------------------------
-# The game defaults to half-resolution FSR1 with no anti-aliasing, which turns
-# fine real-world texture into crawling pixels. TAA resolves it for well under
-# a millisecond (FSR2 looks similar but costs about 4 ms on integrated GPUs). Restored when the city is freed.
-var _saved_view: Dictionary = {}
-
-
-func _apply_view_quality() -> void:
-	if not _saved_view.is_empty() or DisplayServer.get_name() == "headless" or RenderingServer.get_current_rendering_method() != "forward_plus":
-		return
-	var w: Window = get_window()
-	_saved_view = {"scaling_3d_mode": w.scaling_3d_mode, "scaling_3d_scale": w.scaling_3d_scale, "use_taa": w.use_taa, "fsr_sharpness": w.fsr_sharpness}
-	w.use_taa = true
-	w.fsr_sharpness = 0.0
-	# Half-resolution, lowest sample count: 5 ms down to about 1 on an iGPU.
-	RenderingServer.environment_set_ssao_quality(RenderingServer.ENV_SSAO_QUALITY_VERY_LOW, true, 0.5, 2, 50.0, 300.0)
-	w.scaling_3d_scale = maxf(w.scaling_3d_scale, CITY_RENDER_SCALE)
-
-
 func _start_ambience() -> void:
 	if get_node_or_null(^"Ambience") != null:
 		return
@@ -494,15 +476,7 @@ func _start_ambience() -> void:
 
 
 func _exit_tree() -> void:
-	var w: Window = get_window()
-	for k in _saved_view:
-		w.set(k, _saved_view[k])
-	if not _saved_view.is_empty():
-		var q: String = "rendering/environment/ssao/"
-		RenderingServer.environment_set_ssao_quality(ProjectSettings.get_setting(q + "quality"), ProjectSettings.get_setting(q + "half_size"),
-			ProjectSettings.get_setting(q + "adaptive_target"), ProjectSettings.get_setting(q + "blur_passes"),
-			ProjectSettings.get_setting(q + "fadeout_from"), ProjectSettings.get_setting(q + "fadeout_to"))
-	_saved_view = {}
+	ViewQuality.end(get_window(), self)
 
 
 func _create_sun() -> DirectionalLight3D:

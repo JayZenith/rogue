@@ -1,0 +1,39 @@
+shader_type spatial;
+// Cast concrete up to 8 m, insulated ribbed cladding above.
+uniform sampler2D diff : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D nor : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
+varying vec3 wp;
+varying vec3 wn;
+void vertex() { wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; wn = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz); }
+void fragment() {
+	bool xf = abs(wn.x) > 0.5;
+	vec2 m = vec2(xf ? wp.z : wp.x, wp.y);
+	vec3 t = texture(diff, vec2(m.x, -m.y) / 4.0).rgb;
+	vec2 tn = texture(nor, vec2(m.x, -m.y) / 4.0).xy * 2.0 - 1.0;
+	vec3 T = xf ? vec3(0, 0, 1) : vec3(1, 0, 0);
+	vec3 c = vec3(dot(t, vec3(0.33))) * vec3(0.98, 1.0, 1.04);
+	float r = 0.8;
+	float bend = tn.x * 0.8;
+	// Formwork joints and tie holes.
+	vec2 pf = fract(m / vec2(2.4, 2.66));
+	float px = fwidth(m.x);
+	float joint = 1.0 - smoothstep(0.004, 0.008 + px, min(min(pf.x, 1.0 - pf.x), min(pf.y, 1.0 - pf.y)));
+	vec2 th = (abs(pf - 0.5) - vec2(0.3)) * vec2(2.4, 2.66);
+	float tie = 1.0 - smoothstep(0.025, 0.03 + px, length(th));
+	c *= 1.0 - 0.45 * max(joint, tie);
+	if (m.y > 8.0) {
+		float k = m.x / 0.3;
+		float w = sin(k * TAU);
+		float fade = 1.0 - smoothstep(0.25, 0.7, fwidth(k));
+		bend = cos(k * TAU) * 0.55 * fade;
+		c = vec3(0.40, 0.42, 0.45) * (0.92 + 0.10 * w * fade) * (0.86 + 0.28 * t.r);
+		float lap = 1.0 - smoothstep(0.01, 0.02 + px, abs(fract(m.y / 6.0) - 0.5) * 6.0);
+		c *= 1.0 - 0.5 * lap;
+		r = 0.46;
+	}
+	c *= mix(0.6, 1.0, smoothstep(0.0, 1.6, m.y));
+	c *= mix(0.45, 1.0, smoothstep(0.0, 0.12, abs(m.y - 8.0)));
+	ALBEDO = c;
+	ROUGHNESS = r;
+	NORMAL = normalize((VIEW_MATRIX * vec4(wn + T * bend + vec3(0, 1, 0) * (m.y > 8.0 ? 0.0 : tn.y * 0.8), 0.0)).xyz);
+}

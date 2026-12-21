@@ -12,6 +12,8 @@ signal boss_spawned(boss: Node3D)
 ## far-wall door into the original research-station sector.
 signal boss_defeated()
 
+const Real = preload("res://city/city_real.gd")
+const ViewQuality = preload("res://effects_shared/view_quality.gd")
 const CoreScript = preload("res://datacenter/datacenter_core.gd")
 const BossScript = preload("res://datacenter/datacenter_boss.gd")
 const ObstacleScript = preload("res://datacenter/destructible_obstacle.gd")
@@ -22,6 +24,9 @@ const DirectorScript = preload("res://datacenter/overclock_director.gd")
 var director: Node = null
 const OBSTACLE_GROUP: StringName = &"destructible_obstacles"
 
+const HALL_LIGHT: float = 7.5
+const AMBIENT_CALM: float = 0.85
+const AMBIENT_ALERT: float = 0.62
 const HALL_HALF_WIDTH: float = 24.0
 const HALL_HALF_LENGTH: float = 70.0
 const CEILING_HEIGHT: float = 32.0
@@ -70,109 +75,6 @@ const COVER_CRATES: Array = [
 	[Vector3(-13.0, 0.0, -14.0), Vector3(2.6, 2.4, 2.2), 0.3],
 	[Vector3(13.0, 0.0, 14.0), Vector3(2.6, 2.4, 2.2), -0.3],
 ]
-
-const FLOOR_SHADER: String = """
-shader_type spatial;
-uniform vec3 base_color : source_color = vec3(0.06, 0.08, 0.12);
-uniform vec3 tile_color : source_color = vec3(0.14, 0.18, 0.245);
-uniform vec3 line_color : source_color = vec3(0.018, 0.026, 0.042);
-uniform vec3 accent_color : source_color = vec3(0.06, 0.42, 0.56);
-uniform float tile_size = 2.0;
-varying vec3 world_pos;
-
-float hash21(vec2 p) {
-	return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
-}
-
-void vertex() {
-	world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
-}
-
-void fragment() {
-	vec2 uv = world_pos.xz / tile_size;
-	vec2 cell = floor(uv);
-	vec2 f = fract(uv);
-	float d = min(min(f.x, 1.0 - f.x), min(f.y, 1.0 - f.y));
-	float line = 1.0 - smoothstep(0.016, 0.045, d);
-	float n = hash21(cell);
-	float checker = mod(cell.x + cell.y, 2.0);
-	// Broad tonal patches break up repetition across the 140 m hall.
-	float patch = hash21(floor(world_pos.xz * 0.17) + vec2(31.0, 7.0));
-	vec3 col = mix(base_color, tile_color, 0.16 + 0.42 * n + 0.22 * checker);
-	col *= 0.88 + 0.24 * patch;
-	// Subtle accent inlay every few tiles near the central aisle.
-	float seam_x = 1.0 - smoothstep(0.025, 0.075, abs(f.x - 0.5));
-	float inlay = seam_x * step(abs(world_pos.x), 9.0) * step(mod(cell.y, 6.0), 0.35) * 0.35;
-	col = mix(col, accent_color, inlay);
-	col = mix(col, line_color, line);
-	float rough = 0.24 + 0.26 * n + 0.14 * patch;
-	rough -= inlay * 0.25;
-	rough = mix(rough, 0.86, line);
-	// Bevelled tile edges: tilt the normal toward each tile's centre near
-	// its border so light catches the edges, plus slow wet-sheen streaks.
-	vec2 e = vec2(smoothstep(0.09, 0.0, f.x) - smoothstep(0.91, 1.0, f.x),
-			smoothstep(0.09, 0.0, f.y) - smoothstep(0.91, 1.0, f.y));
-	vec3 nrm_w = normalize(vec3(-e.x * 0.35, 1.0, -e.y * 0.35));
-	NORMAL = normalize((VIEW_MATRIX * vec4(nrm_w, 0.0)).xyz);
-	float wet = smoothstep(0.55, 0.85, hash21(floor(world_pos.xz * 0.09) + vec2(3.0, 11.0)));
-	wet *= 0.6 + 0.4 * sin(world_pos.x * 0.7 + world_pos.z * 0.35);
-	rough = mix(rough, 0.06, clamp(wet, 0.0, 1.0) * (1.0 - line));
-	col *= 1.0 - wet * 0.25;
-	ALBEDO = col;
-	METALLIC = mix(0.42, 0.08, line);
-	ROUGHNESS = clamp(rough, 0.05, 0.95);
-}
-"""
-
-const WALL_SHADER: String = """
-shader_type spatial;
-uniform vec3 base_color : source_color = vec3(0.068, 0.092, 0.14);
-uniform vec3 panel_color : source_color = vec3(0.14, 0.18, 0.26);
-uniform vec3 trim_color : source_color = vec3(0.03, 0.04, 0.062);
-uniform vec3 line_color : source_color = vec3(0.01, 0.015, 0.026);
-uniform vec2 panel_size = vec2(3.0, 5.5);
-uniform float time_scale = 1.0;
-varying vec3 world_pos;
-varying vec3 world_normal;
-
-float hash21(vec2 p) {
-	return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
-}
-
-void vertex() {
-	world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
-	world_normal = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
-}
-
-void fragment() {
-	vec3 an = abs(world_normal);
-	vec2 coord = an.x > 0.5 ? world_pos.zy : world_pos.xy;
-	vec2 uv = coord / panel_size;
-	vec2 cell = floor(uv) + vec2(13.0 * step(0.5, world_normal.x) + 29.0 * step(0.5, world_normal.z), 0.0);
-	vec2 f = fract(uv);
-	float d = min(min(f.x, 1.0 - f.x), min(f.y, 1.0 - f.y));
-	float line = 1.0 - smoothstep(0.012, 0.035, d);
-	// Secondary horizontal seam splits each panel into two banks.
-	float hseam = 1.0 - smoothstep(0.01, 0.03, abs(f.y - 0.5));
-	float n = hash21(cell);
-	vec3 col = mix(base_color, panel_color, 0.14 + 0.62 * n);
-	// Slight top-to-bottom gradient for depth, plus corner bevel highlight.
-	float grad = 0.86 + 0.22 * smoothstep(0.0, 20.0, world_pos.y);
-	col *= grad;
-	float bevel = (1.0 - smoothstep(0.035, 0.09, d)) * smoothstep(0.02, 0.05, d) * 0.10;
-	col += vec3(0.25, 0.38, 0.55) * bevel * an.x;
-	float band = 1.0 - smoothstep(0.3, 0.5, abs(world_pos.y - 1.2));
-	band += 1.0 - smoothstep(0.12, 0.3, abs(world_pos.y - 16.5));
-	col = mix(col, trim_color, clamp(band, 0.0, 1.0) * 0.65);
-	col = mix(col, line_color, max(line, hseam * 0.75));
-	ALBEDO = col;
-	METALLIC = 0.2;
-	ROUGHNESS = 0.58;
-	// Faint cool status glow in the recessed vertical seams, slow pulse.
-	float pulse = 0.55 + 0.45 * sin(world_pos.z * 0.12 + TIME * time_scale * 0.8);
-	EMISSION = vec3(0.015, 0.07, 0.12) * line * pulse * step(abs(world_normal.y), 0.5);
-}
-"""
 
 const RACK_SHADER: String = """
 shader_type spatial;
@@ -306,6 +208,17 @@ var _halo_color: Color = Color(0.1, 0.75, 1.0)
 var _halo_energy: float = 0.2
 
 var _floor_mat: ShaderMaterial
+var _lamp_mat: ShaderMaterial
+var _concrete: StandardMaterial3D
+var _yellow: StandardMaterial3D
+var _galv: StandardMaterial3D
+var _alert: float = 0.0
+var _hall_lights: Array[OmniLight3D] = []
+var _beacons: Array[OmniLight3D] = []
+var _probes: Array[ReflectionProbe] = []
+var _key_light: SpotLight3D = null
+var _alarm_labels: Array = []
+var _boss_fill: OmniLight3D = null
 var _wall_mat: ShaderMaterial
 var _rack_mat: ShaderMaterial
 var _packet_mat: ShaderMaterial
@@ -346,6 +259,8 @@ func _ready() -> void:
 	director.attach_boss(boss)
 	_build_objective_hud()
 	set_process(true)
+	# Deferred: the level applies the player's settings right after this.
+	ViewQuality.begin.call_deferred(get_window(), 0.53, self)
 
 
 func get_spawn_transform() -> Transform3D:
@@ -364,22 +279,19 @@ func _create_environment() -> Environment:
 	env.background_color = Color(0.006, 0.01, 0.018)
 	env.background_energy_multiplier = 0.6
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color(0.52, 0.66, 0.9)
-	env.ambient_light_energy = 1.55
-	env.tonemap_mode = Environment.TONE_MAPPER_ACES
-	env.tonemap_exposure = 1.08
-	env.tonemap_white = 7.0
-	# Gentle grade: a touch more contrast and saturation for the neon palette.
+	env.ambient_light_color = Color(0.86, 0.91, 1.0)
+	env.ambient_light_energy = AMBIENT_CALM
+	env.tonemap_mode = Environment.TONE_MAPPER_AGX
+	env.tonemap_exposure = 1.25
 	env.adjustment_enabled = true
-	env.adjustment_contrast = 1.14
+	env.adjustment_contrast = 1.08
 	env.adjustment_saturation = 1.08
-	env.adjustment_brightness = 1.0
 	# Glow: slightly tighter threshold so LEDs / core / muzzle flashes bloom cleanly.
 	env.glow_enabled = true
-	env.glow_intensity = 0.68
+	env.glow_intensity = 0.42
 	env.glow_strength = 1.0
-	env.glow_bloom = 0.15
-	env.glow_hdr_threshold = 1.05
+	env.glow_bloom = 0.02
+	env.glow_hdr_threshold = 1.2
 	env.glow_hdr_scale = 2.0
 	# SSAO kept moderate for laptop GPUs; no SSIL/SSR/SDFGI in this hall.
 	env.ssao_enabled = true
@@ -387,8 +299,8 @@ func _create_environment() -> Environment:
 	env.ssao_intensity = 1.7
 	env.ssao_power = 1.4
 	env.fog_enabled = true
-	env.fog_light_color = Color(0.045, 0.08, 0.14)
-	env.fog_density = 0.0012
+	env.fog_light_color = Color(0.16, 0.18, 0.21)
+	env.fog_density = 0.0022
 	env.fog_sky_affect = 0.0
 	# Volumetric fog is the main atmosphere cost: lighter density, shorter
 	# froxel range and temporal reprojection keep halos smooth on Iris Xe.
@@ -435,23 +347,32 @@ func _shader_material(code: String, params: Dictionary) -> ShaderMaterial:
 
 
 func _make_materials() -> void:
-	_floor_mat = _shader_material(FLOOR_SHADER, {"tile_size": 2.0})
-	_wall_mat = _shader_material(WALL_SHADER, {})
+	_floor_mat = ShaderMaterial.new()
+	_floor_mat.shader = preload("res://datacenter/floor.gdshader")
+	_wall_mat = ShaderMaterial.new()
+	_wall_mat.shader = preload("res://datacenter/wall.gdshader")
+	_wall_mat.set_shader_parameter("diff", Real.tex("concrete_wall_008_diff.jpg"))
+	_wall_mat.set_shader_parameter("nor", Real.tex("concrete_wall_008_nor.jpg"))
+	_lamp_mat = ShaderMaterial.new()
+	_lamp_mat.shader = preload("res://datacenter/ceiling_light.gdshader")
+	_concrete = Real.solid("concrete_wall_008", Color(0.62, 0.70, 0.84), 3.0)
+	_yellow = _make_standard_mat(Color(0.62, 0.40, 0.03), 0.1, 0.5)
+	_galv = _make_standard_mat(Color(0.46, 0.48, 0.50), 0.75, 0.42)
 	DirectorScript.ensure_globals()
 	_rack_mat = ShaderMaterial.new()
 	_rack_mat.shader = preload("res://datacenter/rack_shader.gdshader")
 	if OS.get_environment("ROGUE_OLD_RACKS") != "":
 		_rack_mat = _shader_material(RACK_SHADER, {"led_energy": 3.8, "time_scale": 1.0})
-	_rack_mat.set_shader_parameter("led_energy", 3.8)
+	_rack_mat.set_shader_parameter("led_energy", 2.6)
 	_packet_mat = ShaderMaterial.new()
 	_packet_mat.shader = preload("res://datacenter/packet_shader.gdshader")
-	_dark_metal = _make_standard_mat(Color(0.09, 0.11, 0.15), 0.3, 0.5)
-	_trim_metal = _make_standard_mat(Color(0.19, 0.23, 0.3), 0.35, 0.42)
-	_ceiling_mat = _make_standard_mat(Color(0.05, 0.06, 0.09), 0.2, 0.75)
-	_armor_metal = _make_standard_mat(Color(0.25, 0.29, 0.37), 0.35, 0.4)
+	_dark_metal = _make_standard_mat(Color(0.10, 0.105, 0.115), 0.5, 0.45)
+	_trim_metal = _make_standard_mat(Color(0.27, 0.28, 0.30), 0.5, 0.42)
+	_ceiling_mat = _make_standard_mat(Color(0.14, 0.145, 0.155), 0.1, 0.8)
+	_armor_metal = _make_standard_mat(Color(0.20, 0.21, 0.225), 0.6, 0.38)
 	_crate_mat = _make_standard_mat(Color(0.34, 0.28, 0.2), 0.25, 0.55)
-	_cyan_glow = _make_glow_mat(Color(0.1, 0.75, 1.0), 4.0)
-	_cyan_soft = _make_glow_mat(Color(0.1, 0.6, 0.95), 2.2)
+	_cyan_glow = _make_glow_mat(Color(0.35, 0.8, 1.0), 2.4)
+	_cyan_soft = _make_glow_mat(Color(0.2, 0.65, 0.95), 1.2)
 	_white_glow = _make_glow_mat(Color(0.72, 0.88, 1.0), 6.0)
 	_amber_glow = _make_glow_mat(Color(1.0, 0.55, 0.12), 2.6)
 	_red_glow = _make_glow_mat(Color(1.0, 0.15, 0.08), 3.2)
@@ -599,16 +520,15 @@ func _build_wall_details() -> void:
 	# Vertical structural ribs with emissive strips (batched per material).
 	for z in WALL_RIBBON_Z:
 		for side in [-1.0, 1.0]:
-			_queue_static_box(Vector3(1.0, CEILING_HEIGHT, 1.6), Vector3(side * (HALL_HALF_WIDTH - 0.8), CEILING_HEIGHT * 0.5, z), _trim_metal)
-			_queue_static_box(Vector3(0.1, 25.0, 0.24), Vector3(side * (HALL_HALF_WIDTH - 1.36), 16.0, z), _cyan_glow)
+			_queue_static_box(Vector3(1.0, CEILING_HEIGHT, 1.6), Vector3(side * (HALL_HALF_WIDTH - 0.8), CEILING_HEIGHT * 0.5, z), _concrete)
+			_queue_static_box(Vector3(0.08, 3.0, 0.12), Vector3(side * (HALL_HALF_WIDTH - 1.36), 5.0, z), _cyan_glow)
 			_queue_static_box(Vector3(1.6, 0.5, 2.2), Vector3(side * (HALL_HALF_WIDTH - 0.8), 0.25, z), _armor_metal)
 		# Ceiling cross beams: top embedded in the ceiling slab, no floating gap.
 		_queue_static_box(Vector3(HALL_HALF_WIDTH * 2.0, 0.8, 1.0), Vector3(0.0, CEILING_HEIGHT - 0.4, z), _dark_metal)
 
 	# Long horizontal conduits on the side walls.
 	for side in [-1.0, 1.0]:
-		for y in [6.0, 15.5, 25.5]:
-			_queue_static_box(Vector3(0.16, 0.22, wall_len - 1.5), Vector3(side * (HALL_HALF_WIDTH - 0.38), y, 0.0), _cyan_soft)
+		_queue_static_box(Vector3(0.10, 0.10, wall_len - 1.5), Vector3(side * (HALL_HALF_WIDTH - 0.38), 6.0, 0.0), _cyan_soft)
 		_queue_static_box(Vector3(0.22, 0.5, wall_len - 1.5), Vector3(side * (HALL_HALF_WIDTH - 0.42), 6.45, 0.0), _trim_metal)
 
 	# Far-wall conduits framing the core bay.
@@ -950,7 +870,7 @@ func _build_racks() -> void:
 
 
 func _build_ceiling_lights() -> void:
-	var strip_mesh := _make_box_mesh(Vector3(0.55, 0.08, 9.2), _white_glow)
+	var strip_mesh := _make_box_mesh(Vector3(0.62, 0.08, 9.8), _lamp_mat)
 	var fixture_mesh := _make_box_mesh(Vector3(1.05, 0.28, 10.3), _dark_metal)
 	var strip_xforms: Array = []
 	var fixture_xforms: Array = []
@@ -962,25 +882,52 @@ func _build_ceiling_lights() -> void:
 			fixture_xforms.append(Transform3D(Basis.IDENTITY, Vector3(x, CEILING_HEIGHT - 0.24, z)))
 	_add_multimesh(fixture_mesh, fixture_xforms, false)
 	_add_multimesh(strip_mesh, strip_xforms, false)
+	_build_overhead_services()
 
 
 func _build_floor_guides() -> void:
-	# Glowing lane markers that lead the player down the central aisle to the core.
-	var guide_mesh := _make_box_mesh(Vector3(0.14, 0.03, 1.7), _cyan_soft)
+	# Low LED studs along the painted walkway lead the player to the core.
+	var guide_mesh := _make_box_mesh(Vector3(0.10, 0.025, 0.5), _cyan_soft)
 	var xforms: Array = []
 	for side in [-1.0, 1.0]:
 		for i in 25:
-			xforms.append(Transform3D(Basis.IDENTITY, Vector3(side * 5.7, 0.02, -38.0 + float(i) * 4.0)))
+			xforms.append(Transform3D(Basis.IDENTITY, Vector3(side * 5.45, 0.012, -38.0 + float(i) * 4.0)))
 	_add_multimesh(guide_mesh, xforms, false)
 
 
+## Air ducts, fibre trays and roof trusses. Everything stays above the boss
+## (y > 26) or tight against the walls, outside its path.
+func _build_overhead_services() -> void:
+	var duct := CylinderMesh.new()
+	duct.top_radius = 0.95
+	duct.bottom_radius = 0.95
+	duct.height = 1.0
+	duct.radial_segments = 20
+	duct.rings = 1
+	duct.material = _galv
+	var ducts: Array = []
+	var along := Basis(Vector3.RIGHT, PI * 0.5)
+	for x in [-15.0, -9.0, 9.0, 15.0]:
+		ducts.append(Transform3D(along.scaled_local(Vector3(1, 136, 1)), Vector3(x, 29.2, 0)))
+		for i in 34:
+			ducts.append(Transform3D(along.scaled_local(Vector3(1.05, 0.12, 1.05)), Vector3(x, 29.2, -66.0 + float(i) * 4.0)))
+	_add_multimesh(duct, ducts, false)
+	for side in [-1.0, 1.0]:
+		# Yellow fibre raceway plus a ladder tray packed with cable.
+		_queue_static_box(Vector3(0.5, 0.22, 137.0), Vector3(side * 22.0, 8.6, 0.0), _yellow)
+		_queue_static_box(Vector3(0.9, 0.06, 137.0), Vector3(side * 21.9, 9.6, 0.0), _galv)
+		for k in 5:
+			var cable: Material = [_dark_metal, _dark_metal, _make_standard_mat(Color(0.03, 0.10, 0.26), 0.0, 0.6), _dark_metal, _make_standard_mat(Color(0.35, 0.05, 0.03), 0.0, 0.6)][k]
+			_queue_static_box(Vector3(0.12, 0.12, 137.0), Vector3(side * (21.6 + float(k) * 0.15), 9.70 + 0.05 * float(k % 2), 0.0), cable)
+	for i in 14:
+		_queue_static_box(Vector3(47.0, 0.22, 0.22), Vector3(0, 27.4, -65.0 + float(i) * 10.0), _dark_metal)
 func _build_pillars() -> void:
 	# 16 pillars batched into 5 hall-wide MultiMeshes (shafts, bases, capitals,
 	# cyan strips, amber strips) instead of 80 individual MeshInstances.
-	var trim_unit := _make_box_mesh(Vector3.ONE, _trim_metal)
+	var trim_unit := _make_box_mesh(Vector3.ONE, _concrete)
 	var armor_unit := _make_box_mesh(Vector3.ONE, _armor_metal)
 	var cyan_unit := _make_box_mesh(Vector3.ONE, _cyan_glow)
-	var amber_unit := _make_box_mesh(Vector3.ONE, _amber_glow)
+	var amber_unit := _make_box_mesh(Vector3.ONE, _yellow)
 	var shaft_x: Array = []
 	var base_x: Array = []
 	var cap_x: Array = []
@@ -1008,9 +955,9 @@ func _build_pillars() -> void:
 			cap_x.append(Transform3D(Basis.from_scale(Vector3(1.8, 0.8, 1.8)), Vector3(x, CEILING_HEIGHT - 0.5, z)))
 			# Emissive strip facing the central aisle + low amber marker.
 			idxs.append(cyan_x.size())
-			cyan_x.append(Transform3D(Basis.from_scale(Vector3(0.12, 13.0, 0.26)), Vector3(x - side * 0.67, 8.2, z)))
+			cyan_x.append(Transform3D(Basis.from_scale(Vector3(0.06, 5.0, 0.10)), Vector3(x - side * 0.67, 6.0, z)))
 			idxs.append(amber_x.size())
-			amber_x.append(Transform3D(Basis.from_scale(Vector3(0.14, 0.3, 0.9)), Vector3(x - side * 0.67, 2.2, z)))
+			amber_x.append(Transform3D(Basis.from_scale(Vector3(1.4, 0.45, 1.36)), Vector3(x, 1.9, z)))
 			pending.append({"obs": obs, "indices": idxs})
 	var cull: AABB = _hall_cull_aabb()
 	var mmis: Array = [
@@ -1258,8 +1205,8 @@ func _build_signs() -> void:
 	_add_label("GENESIS CORE", Vector3(0.0, 26.0, -HALL_HALF_LENGTH + 0.65), 0.0, 0.0235, Color(0.5, 0.88, 1.0), 96)
 	# Side-wall signs float 0.25 m in front of the structural ribs so no glyphs
 	# are clipped by the protruding ribs.
-	_add_label("HYPERION DATACENTER // HALL A", Vector3(-HALL_HALF_WIDTH + 1.5, 11.2, -24.0), PI * 0.5, 0.026, Color(0.35, 0.78, 1.0))
-	_add_label("NODE CLUSTER // 1,024 RACKS ONLINE", Vector3(HALL_HALF_WIDTH - 1.5, 11.2, 12.0), -PI * 0.5, 0.026, Color(0.35, 0.78, 1.0))
+	_alarm_labels.append([_add_label("HYPERION DATACENTER // HALL A", Vector3(-HALL_HALF_WIDTH + 1.5, 11.2, -24.0), PI * 0.5, 0.026, Color(0.35, 0.78, 1.0)), "HYPERION DATACENTER // HALL A", "EVACUATE // HALL A", Color(0.35, 0.78, 1.0)])
+	_alarm_labels.append([_add_label("NODE CLUSTER // 1,024 RACKS ONLINE", Vector3(HALL_HALF_WIDTH - 1.5, 11.2, 12.0), -PI * 0.5, 0.026, Color(0.35, 0.78, 1.0)), "NODE CLUSTER // 1,024 RACKS ONLINE", "CONTAINMENT BREACH", Color(0.35, 0.78, 1.0)])
 	_add_label("EMERGENCY EXIT SEALED", Vector3(0.0, 13.5, HALL_HALF_LENGTH - 0.65), PI, 0.028, Color(1.0, 0.5, 0.18))
 	# Shifted off-centre so the sealed legacy-sector doorway (and its own
 	# labels mounted by level/legacy_portal.gd) sits cleanly in the centre bay.
@@ -1279,16 +1226,132 @@ func _add_omni(pos: Vector3, color: Color, energy: float, light_range: float, at
 
 
 func _build_lights() -> void:
-	# 7 shadowless corridor omnis (one per ~20 m) keep the 140 m hall readable.
+	# Even white working light down the nave and over the rack aisles.
 	for z in [-58.0, -38.0, -18.0, 2.0, 22.0, 42.0, 60.0]:
-		_add_omni(Vector3(0.0, 14.5, z), Color(0.72, 0.85, 1.0), 10.0, 36.0, 0.85)
+		_hall_lights.append(_add_omni(Vector3(0.0, 17.0, z), Color(0.93, 0.96, 1.0), HALL_LIGHT, 40.0, 0.8))
 	# Cool rim light over the core bay (pulsed by the core telegraph FX in _process).
 	_core_rim_light = _add_omni(Vector3(0.0, 15.0, -44.0), Color(0.4, 0.76, 1.0), 6.5, 42.0, 0.95)
-	# Six alternating aisle accents (down from twelve) for colour variety with
-	# half the clustered-light cost.
-	for z in [-28.0, 2.0, 32.0]:
-		_add_omni(Vector3(-15.5, 6.0, z), Color(0.25, 0.75, 1.0), 3.4, 26.0, 1.2)
-		_add_omni(Vector3(15.5, 6.0, z + 14.0), Color(1.0, 0.6, 0.25), 3.0, 26.0, 1.2)
+	# Emergency beacons: dark until the breach.
+	for v in [Vector3(-17, 10, -34), Vector3(17, 10, -8), Vector3(-17, 10, 18)]:
+		var b := _add_omni(v, Color(1.0, 0.07, 0.03), 0.0, 28.0, 1.0)
+		b.visible = false
+		_beacons.append(b)
+	# Hard backlight that throws the Warden's shadow down the hall at the player.
+	_key_light = SpotLight3D.new()
+	_key_light.name = "BreachKey"
+	_key_light.light_color = Color(1.0, 0.80, 0.62)
+	_key_light.spot_range = 95.0
+	_key_light.spot_angle = 50.0
+	_key_light.spot_attenuation = 0.45
+	_key_light.spot_angle_attenuation = 0.6
+	_key_light.light_energy = 0.0
+	_key_light.shadow_enabled = true
+	_key_light.shadow_blur = 1.4
+	_key_light.visible = false
+	add_child(_key_light)
+	_boss_fill = _add_omni(Vector3.ZERO, Color(1.0, 0.62, 0.48), 0.0, 26.0, 0.8)
+	_boss_fill.visible = false
+	# One-shot captures so floor, racks and robots mirror the real hall.
+	for z in [-46.0, 0.0, 46.0]:
+		var pr := ReflectionProbe.new()
+		pr.update_mode = ReflectionProbe.UPDATE_ONCE
+		pr.box_projection = true
+		pr.interior = true
+		pr.ambient_mode = ReflectionProbe.AMBIENT_DISABLED
+		pr.size = Vector3(48.0, 32.0, 50.0)
+		pr.origin_offset = Vector3(0.0, -11.0, 0.0)
+		pr.position = Vector3(0.0, 16.0, z)
+		pr.max_distance = 90.0
+		pr.blend_distance = 3.0
+		add_child(pr)
+		_probes.append(pr)
+	_build_failure_sparks()
+
+
+## Arcing fixtures: bursts of sparks raining from dead ceiling lights.
+func _build_failure_sparks() -> void:
+	var pm := ParticleProcessMaterial.new()
+	pm.direction = Vector3(0, -1, 0)
+	pm.spread = 40.0
+	pm.initial_velocity_min = 2.0
+	pm.initial_velocity_max = 7.0
+	pm.gravity = Vector3(0, -9.8, 0)
+	pm.scale_min = 0.5
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.albedo_color = Color(6.0, 3.0, 1.1)
+	mat.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	mat.particles_anim_h_frames = 1
+	mat.particles_anim_v_frames = 1
+	var q := QuadMesh.new()
+	q.size = Vector2(0.045, 0.045)
+	q.material = mat
+	for v in [Vector3(-6, 31, -20), Vector3(6, 31, 6), Vector3(-12, 31, 19), Vector3(12, 31, -33)]:
+		var ps := GPUParticles3D.new()
+		ps.name = "FixtureSparks"
+		ps.amount = 90
+		ps.lifetime = 2.4
+		ps.explosiveness = 0.86
+		ps.randomness = 0.4
+		ps.process_material = pm
+		ps.draw_pass_1 = q
+		ps.position = v
+		ps.emitting = false
+		ps.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		ps.visibility_aabb = AABB(Vector3(-14, -32, -14), Vector3(28, 34, 28))
+		ps.add_to_group(&"dc_failure_sparks")
+		add_child(ps)
+
+
+## 0 = working hall, 1 = containment breach. Rolls in when the core opens and
+## eases back once the Warden is dead.
+func _update_alert(delta: float) -> void:
+	var target: float = 1.0 if core_was_activated and not boss_was_defeated else 0.0
+	if is_equal_approx(_alert, target) and target == 0.0:
+		return
+	var was: float = _alert
+	_alert = move_toward(_alert, target, delta / 2.6)
+	_lamp_mat.set_shader_parameter(&"alert", _alert)
+	if was == 0.0 or (_alert == 0.0 and was > 0.0):
+		var on: bool = target > 0.5
+		for b in _beacons:
+			b.visible = on
+		_key_light.visible = on
+		_boss_fill.visible = on
+		for ps in get_tree().get_nodes_in_group(&"dc_failure_sparks"):
+			(ps as GPUParticles3D).emitting = on
+		for i in _alarm_labels.size():
+			var a: Array = _alarm_labels[i]
+			(a[0] as Label3D).text = a[2] if on else a[1]
+			(a[0] as Label3D).modulate = Color(1.0, 0.16, 0.08) if on else a[3]
+	for i in _hall_lights.size():
+		var gone: float = smoothstep(0.0, 0.14, _alert * 1.3 - float(i) / 7.0)
+		_hall_lights[i].light_energy = lerpf(HALL_LIGHT, HALL_LIGHT * 0.45, gone)
+		_hall_lights[i].light_color = Color(0.93, 0.96, 1.0).lerp(Color(0.62, 0.76, 1.0), gone)
+	for i in _beacons.size():
+		# Sweeping-beacon rhythm, staggered along the hall.
+		var s: float = maxf(sin(_fx_time * 4.4 - float(i) * 1.05), 0.0)
+		_beacons[i].light_energy = _alert * (2.0 + 26.0 * s * s)
+	for p in _probes:
+		p.intensity = lerpf(1.0, 0.45, _alert)
+	environment.ambient_light_energy = lerpf(AMBIENT_CALM, AMBIENT_ALERT, _alert)
+	environment.ambient_light_color = Color(0.86, 0.91, 1.0).lerp(Color(0.62, 0.68, 0.86), _alert)
+	if _key_light.visible and boss != null and is_instance_valid(boss):
+		var pl: Node3D = _find_player()
+		var away := Vector3(0, 0, -1)
+		if pl != null:
+			away = (boss.global_position - pl.global_position) * Vector3(1, 0, 1)
+			away = away.normalized() if away.length() > 1.0 else Vector3(0, 0, -1)
+		var at: Vector3 = boss.global_position + away * 24.0
+		at = Vector3(clampf(at.x, -20.0, 20.0), 26.5, clampf(at.z, -66.0, 66.0))
+		_key_light.global_position = _key_light.global_position.lerp(at, 1.0 - exp(-delta * 1.6)) if was > 0.0 else at
+		var look: Vector3 = boss.global_position - away * 14.0 + Vector3.UP * 2.0
+		if _key_light.global_position.distance_to(look) > 1.0:
+			_key_light.look_at(look, Vector3.UP)
+		_key_light.light_energy = _alert * 26.0
+		# Low fill on the side facing the player so the armour never goes black.
+		_boss_fill.global_position = boss.global_position - away * 13.0 + Vector3.UP * 9.0
+		_boss_fill.light_energy = _alert * 9.0
 
 
 ## Floating dust/data motes drifting through the whole hall plus soft
@@ -1296,7 +1359,7 @@ func _build_lights() -> void:
 func _build_atmosphere() -> void:
 	var motes := GPUParticles3D.new()
 	motes.name = "AirMotes"
-	motes.amount = 1400
+	motes.amount = 700
 	motes.lifetime = 14.0
 	motes.preprocess = 14.0
 	motes.local_coords = false
@@ -1357,7 +1420,7 @@ func _build_atmosphere() -> void:
 shader_type spatial;
 render_mode blend_add, unshaded, cull_disabled, depth_draw_never, shadows_disabled;
 uniform vec3 color : source_color = vec3(0.45, 0.7, 1.0);
-uniform float intensity = 0.03;
+uniform float intensity = 0.014;
 void fragment() {
 	float ndv = abs(dot(NORMAL, VIEW));
 	float v = pow(UV.y, 1.6); // fade toward the floor
@@ -1412,7 +1475,12 @@ func get_objective_hud() -> CanvasLayer:
 ## station or the city: stops all processing (including the always-processing
 ## overclock director), hides its full-screen post/HUD CanvasLayers and stops
 ## the 1400 hall air motes. Nothing is freed, so the hall stays intact.
+func _exit_tree() -> void:
+	ViewQuality.end(get_window(), self)
+
+
 func park_for_transition() -> void:
+	ViewQuality.end(get_window(), self)
 	visible = false
 	process_mode = Node.PROCESS_MODE_DISABLED
 	set_process(false)
@@ -1539,6 +1607,7 @@ func _shake_player(amount: float) -> void:
 ## updates). Heats from cyan to red with core damage and flashes on every hit.
 func _process(delta: float) -> void:
 	_fx_time += delta
+	_update_alert(delta)
 	if director != null and (director.player == null or not is_instance_valid(director.player)):
 		director.attach_player(_find_player())
 	# Exponential decays/lerps keep every telegraph transition smooth (no pops).
