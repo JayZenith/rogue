@@ -114,7 +114,7 @@ func _ready() -> void:
 	_refresh_anchor()
 	_update_emitter_visuals(0.0)
 	_update_preview_visuals(0.0)
-	_play_audio(&"laser_charge", 0.0, 1.0)
+	_play_audio(&"warden_gaze", 1.0, 1.0)
 
 
 func _play_audio(sfx: StringName, volume_db: float = 0.0, pitch: float = 1.0) -> void:
@@ -492,7 +492,7 @@ func _physics_process(delta: float) -> void:
 					elapsed = -0.18
 					hit_player = false
 					_jumped_this_pass = false
-					_play_audio(&"laser_fire", 1.0, 1.15)
+					_play_audio(&"warden_beam", 0.0, 1.15)
 				elif elapsed >= sweep_t:
 					_enter_fade()
 		PHASE_FADE:
@@ -578,7 +578,7 @@ func _enter_fire() -> void:
 	_arc_root.visible = false
 	_beam_root.visible = true
 	_sparks.emitting = true
-	_play_audio(&"laser_fire", 1.0, 1.0)
+	_play_audio(&"warden_beam", 0.0, 1.0)
 	laser_fired.emit()
 	_refresh_anchor()
 	_update_beam_segment(deg_to_rad(SWEEP_START_DEG))
@@ -711,7 +711,7 @@ func _check_laser_hit() -> void:
 	var hit_origin: Vector3 = Vector3(cp.x, beam_center_y, cp.y) - _sweep_tangent * 2.4
 	if target_player.has_method(&"apply_laser_damage"):
 		target_player.rpc(&"apply_laser_damage", damage, hit_origin)
-	_play_audio(&"laser_hit", 0.0, 1.0)
+	_play_audio(&"laser_hit", -5.0, 1.0)
 	laser_hit_player.emit()
 
 

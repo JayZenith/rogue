@@ -1,11 +1,16 @@
 extends Node3D
 ## The Warden's entrance: the hall goes black, it hauls itself out of the core,
-## its eyes open, it roars and walks out. Owns the cinematic camera and drives
+## its eyes open, it roars and walks out. Then the view drops to the player, who
+## backs away as it walks up to them. Owns the cinematic camera and drives
 ## `dark` (0 = normal alarm lighting, 1 = blackout), which the datacenter reads.
 ## Jump, shoot or Escape skips the camera; the boss carries on regardless.
 
 const BossScript = preload("res://datacenter/datacenter_boss.gd")
-const HANDBACK: float = BossScript.RISE_TIME + BossScript.RISE_HOLD + 2.7
+const BACK_AWAY: float = BossScript.RISE_TIME + BossScript.RISE_HOLD
+const HANDBACK: float = BACK_AWAY + BossScript.STEP_OUT_TIME - 0.15
+## Where the fight opens: this far from where it stops, looking up at it.
+const FACE_OFF: float = 18.5
+const BACK_UP: float = 7.5
 const SKIP_AFTER: float = 1.0
 
 var dark: float = 0.0
@@ -28,6 +33,8 @@ var _beats: Array = []
 var _pit: OmniLight3D
 var _steam: GPUParticles3D
 var _debris: Node
+var _backing: bool = false
+var _placed: bool = false
 
 
 func start(boss: Node3D, player: Node3D, origin: Vector3, debris: Node) -> void:
@@ -45,11 +52,11 @@ func start(boss: Node3D, player: Node3D, origin: Vector3, debris: Node) -> void:
 	add_child(_pit)
 	_build_steam()
 	_beats = [
-		[0.0, func() -> void: _sound("sfx/core_destroy.wav", 0.0, 0.7)],
+		[0.0, func() -> void: _sound("sfx/core_destroy.wav", -9.0, 0.7)],
 		[BossScript.BLACKOUT_TIME, func() -> void: _heave(0.5)],
 		[BossScript.BLACKOUT_TIME + 1.4, func() -> void: _heave(0.6)],
 		[BossScript.BLACKOUT_TIME + 2.8, func() -> void: _heave(0.75)],
-		[BossScript.EYES_TIME, func() -> void: _sound("sfx/laser_charge2.wav", -4.0, 0.55)],
+		[BossScript.EYES_TIME, func() -> void: _sound("sfx/warden_croak2.wav", 6.0, 0.8)],
 		[BossScript.ROAR_TIME, _roar],
 	]
 	if DisplayServer.get_name() != "headless" and player != null and get_viewport().get_camera_3d() != null:
@@ -89,16 +96,60 @@ func _end_camera() -> void:
 	if not _watching:
 		return
 	_watching = false
+	if not _backing:
+		_place_player(FACE_OFF)
+		_to_player_view()
+	_backing = false
 	if is_instance_valid(_player):
-		_player.process_mode = _player_mode
-	if is_instance_valid(_prev_cam) and _prev_cam.is_inside_tree():
-		_prev_cam.make_current()
+		_pad().set(&"scripted", false)
 	for layer in _hidden:
 		if is_instance_valid(layer):
 			layer.visible = true
 	_hidden.clear()
-	_cam.queue_free()
 	_bar_layer.queue_free()
+
+
+func _pad() -> Node:
+	return _player.get(&"player_input")
+
+
+## Stands the player in the nave facing it, `gap` metres from where it will stop.
+func _place_player(gap: float) -> void:
+	if not is_instance_valid(_player) or _player.get(&"_dead") == true:
+		return
+	_player.global_position = _origin + Vector3(0.0, 0.1, BossScript.STEP_OUT_DISTANCE + gap)
+	(_player as CharacterBody3D).velocity = Vector3.ZERO
+	var pi: Node = _pad()
+	pi.call(&"clear_lock_on")
+	pi.set(&"scripted", true)
+	pi.set(&"lock_point", _look_at())
+	# Settle the damped camera before it is on screen.
+	for i in 90:
+		pi.call(&"_track_lock_camera", 1.0 / 60.0)
+
+
+## High enough to have to look up at it, low enough to keep its feet in the frame.
+func _look_at() -> Vector3:
+	var head: Vector3 = (_boss.get(&"_head") as Node3D).global_position
+	# Framed off to one side so the player does not stand in front of it.
+	var aside: float = -6.0 * (1.0 - smoothstep(HANDBACK - 1.0, HANDBACK - 0.1, _t))
+	return Vector3(head.x * 0.4 + aside, clampf(head.y * 0.56, 4.0, 17.0), head.z)
+
+
+func _to_player_view() -> void:
+	if is_instance_valid(_player):
+		_player.process_mode = _player_mode
+	if is_instance_valid(_prev_cam) and _prev_cam.is_inside_tree():
+		_prev_cam.make_current()
+	_cam.queue_free()
+
+
+## Your eyes again, but your feet are already moving.
+func _back_away() -> void:
+	var pi: Node = _pad()
+	var gap: float = _player.global_position.z - _origin.z - BossScript.STEP_OUT_DISTANCE
+	pi.set(&"scripted_motion", Vector2(0.0, 0.62) if gap < FACE_OFF else Vector2.ZERO)
+	pi.set(&"lock_point", _look_at())
 
 
 func _exit_tree() -> void:
@@ -125,11 +176,20 @@ func _process(delta: float) -> void:
 	flare *= exp(-1.6 * delta)
 	var climb: float = smoothstep(BossScript.BLACKOUT_TIME - 0.3, BossScript.BLACKOUT_TIME + 0.8, _t)
 	_pit.light_energy = climb * (9.0 + 2.5 * sin(_t * 9.0) + 30.0 * flare) * (1.0 - smoothstep(10.0, 12.0, _t))
-	if _watching:
-		_shoot(delta)
+	var ga: Node = get_node_or_null(^"/root/GameAudio")
+	if ga != null:
+		ga.call(&"set_dread", 0.6 if _t > BossScript.ROAR_TIME else 0.0, 1.0 if _t < BossScript.ROAR_TIME else 0.0)
+	if _watching and _t >= BACK_AWAY and is_instance_valid(_player):
+		if not _backing:
+			_backing = true
+			_place_player(FACE_OFF - BACK_UP)
+			_to_player_view()
+		_back_away()
 		if _t >= HANDBACK:
 			_end_camera()
-	if _t > 12.5 or _boss.get(&"state") != BossScript.State.EMERGING:
+	elif _watching:
+		_shoot(delta)
+	if _t > 13.5 or _boss.get(&"state") != BossScript.State.EMERGING:
 		_finish()
 
 
@@ -159,14 +219,10 @@ func _shoot(delta: float) -> void:
 		# Face. Eyes open in the dark.
 		var k: float = (_t - BossScript.RISE_TIME) / 1.5
 		_frame(head + Vector3(-2.6, -5.4, 11.5 - 2.5 * k), head + Vector3(0, 0.7, 0), 40.0)
-	elif _t < BossScript.RISE_TIME + BossScript.RISE_HOLD:
+	else:
 		# The roar, wide and low.
 		var k: float = (_t - BossScript.ROAR_TIME) / 1.6
 		_frame(o + Vector3(-2.5, 1.3, 25.0 + 5.0 * k), o + Vector3(0, 18.0, 0), 76.0)
-	else:
-		# First steps land beside the lens.
-		var k: float = _t - BossScript.RISE_TIME - BossScript.RISE_HOLD
-		_frame(o + Vector3(-1.2, 1.0, 30.0 + 1.5 * k), _boss.global_position + Vector3(1.0, 12.5, 0), 76.0)
 	_shake = maxf(_shake - delta * 0.9, 0.0)
 	var a: float = _shake * _shake
 	_cam.rotation += Vector3(sin(_t * 61.0), sin(_t * 53.0 + 1.0), sin(_t * 47.0 + 2.0)) * 0.05 * a
@@ -181,15 +237,16 @@ func _heave(strength: float) -> void:
 	_shake = maxf(_shake, strength)
 	_steam.emitting = true
 	flare = maxf(flare, 0.5)
-	_sound("sfx/collapse.wav", -3.0 + strength * 4.0, 0.62)
+	_sound("sfx/warden_step.wav", 2.0, 0.6)
+	_sound("sfx/warden_claw%d.wav" % randi_range(1, 3), 3.0, 0.7)
+	_sound("sfx/warden_growl%d.wav" % randi_range(1, 2), -5.0 + strength * 5.0, 0.85)
 	_dust(3.6)
 
 
 func _roar() -> void:
 	flare = 1.0
 	_shake = 1.15
-	_sound("sfx/boss_emerge.wav", 6.0, 0.62)
-	_sound("sfx/big_explosion.wav", 0.0, 0.6)
+	_sound("sfx/warden_roar.wav", 7.0, 0.9)
 	_dust(4.8)
 	if get_parent().has_method(&"_play_core_activation_fx"):
 		get_parent().call(&"_play_core_activation_fx")
@@ -214,6 +271,7 @@ func _sound(path: String, db: float, pitch: float) -> void:
 	p.stream = load("res://audio/" + path)
 	p.volume_db = db
 	p.pitch_scale = pitch
+	p.bus = &"Dread"
 	add_child(p)
 	p.finished.connect(p.queue_free)
 	p.play()

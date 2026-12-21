@@ -511,7 +511,9 @@ libraries/ = SubResource("AnimationLibrary_dbep6")
 
 [node name="ExplosionAudio" type="AudioStreamPlayer3D" parent="." unique_id=1916774121]
 stream = ExtResource("3")
-unit_size = 20.0
+volume_db = -9.0
+unit_size = 14.0
+bus = &"Boom"
 
 [node name="Blast" type="Node3D" parent="." unique_id=1036097429]
 

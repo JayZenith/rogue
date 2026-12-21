@@ -12,8 +12,22 @@ room_size = 0.74
 hipass = 0.14
 wet = 0.56
 
+[sub_resource type="AudioEffectCompressor" id="3"]
+resource_name = "DuckUnderDread"
+threshold = -20.0
+ratio = 3.0
+attack_us = 8000.0
+release_ms = 420.0
+sidechain = &"Dread"
+
+[sub_resource type="AudioEffectHardLimiter" id="4"]
+resource_name = "Limiter"
+ceiling_db = -1.0
+
 [resource]
-bus/0/volume_db = -10.0
+bus/0/volume_db = -7.0
+bus/0/effect/0/effect = SubResource("4")
+bus/0/effect/0/enabled = true
 bus/1/name = &"Outside"
 bus/1/solo = false
 bus/1/mute = false
@@ -30,3 +44,35 @@ bus/2/volume_db = 0.0
 bus/2/send = &"Master"
 bus/2/effect/0/effect = SubResource("2")
 bus/2/effect/0/enabled = true
+bus/3/name = &"Music"
+bus/3/solo = false
+bus/3/mute = false
+bus/3/bypass_fx = false
+bus/3/volume_db = 3.0
+bus/3/send = &"Master"
+bus/4/name = &"SFX"
+bus/4/solo = false
+bus/4/mute = false
+bus/4/bypass_fx = false
+bus/4/volume_db = 0.0
+bus/4/send = &"Master"
+bus/5/name = &"Boom"
+bus/5/solo = false
+bus/5/mute = false
+bus/5/bypass_fx = false
+bus/5/volume_db = 5.0
+bus/5/send = &"Master"
+bus/5/effect/0/effect = SubResource("3")
+bus/5/effect/0/enabled = true
+bus/6/name = &"Dread"
+bus/6/solo = false
+bus/6/mute = false
+bus/6/bypass_fx = false
+bus/6/volume_db = -5.0
+bus/6/send = &"Master"
+bus/7/name = &"Voice"
+bus/7/solo = false
+bus/7/mute = false
+bus/7/bypass_fx = false
+bus/7/volume_db = 0.0
+bus/7/send = &"Master"

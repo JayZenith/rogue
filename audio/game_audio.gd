@@ -6,6 +6,9 @@ extends Node
 
 const MUSIC_AMBIENT_PATH: String = "res://audio/music_datacenter.ogg"
 const MUSIC_BOSS_PATH: String = "res://audio/music_boss.ogg"
+## Shrieking strings over the boss loop; volume follows how close the Warden is.
+const MUSIC_FEAR_PATH: String = "res://audio/music_boss_fear.ogg"
+const FEAR_DB: float = -5.0
 const SFX_DIR: String = "res://audio/sfx/"
 
 const AMBIENT_DB: float = -4.0
@@ -17,7 +20,7 @@ const TENSION_PATH: String = "res://audio/low_health_loop.ogg"
 const TENSION_DB: float = -7.0
 const LOW_HEALTH_FRACTION: float = 0.32
 ## One-shot stinger fired when the boss fight begins.
-const STINGER_PATH: String = "res://audio/sfx/boss_emerge.wav"
+const STINGER_PATH: String = "res://audio/sfx/hall_moan.wav"
 const STINGER_DB: float = -4.0
 const STINGER_MIN_INTERVAL: float = 2.5
 
@@ -33,8 +36,8 @@ const VOICE_FILES: Dictionary = {
 	&"reminder": "unit07_reminder.wav",
 	&"activation": "unit07_activation.wav",
 }
-const VOICE_DB: float = 5.0
-const NARRATION_DUCK_DB: float = -13.0
+const VOICE_DB: float = 1.0
+const NARRATION_DUCK_DB: float = -6.0
 ## Extra trim (dB) applied to every active speech channel for each additional speech channel
 ## speaking at the same time. One speaker keeps full VOICE/BOSS_VOICE/RESPONSE boost (+5 dB);
 ## two overlapping speakers sit at +2.5 dB each; three overlap at +0 dB each. This keeps
@@ -65,9 +68,9 @@ const BOSS_VOICE_FILES: Dictionary = {
 	&"city_boss_hurt": "city_boss_hurt.wav",
 	&"city_boss_death": "city_boss_death.wav",
 }
-const BOSS_VOICE_DB: float = 5.0
+const BOSS_VOICE_DB: float = 1.0
 ## Music ducking while the boss speaks (player narration ducks by NARRATION_DUCK_DB).
-const BOSS_VOICE_DUCK_DB: float = -12.0
+const BOSS_VOICE_DUCK_DB: float = -5.0
 ## Higher value = higher priority. A playing boss line is only interrupted by a line of
 ## equal or higher priority; lower-priority requests wait as a single pending line.
 const BOSS_VOICE_PRIORITY: Dictionary = {
@@ -100,8 +103,8 @@ const RESPONSE_FILES: Dictionary = {
 	&"city_boss_swarm": "unit07_react_city_boss_swarm.wav",
 	&"city_boss_death": "unit07_react_city_boss_death.wav",
 }
-const RESPONSE_DB: float = 5.0
-const RESPONSE_DUCK_DB: float = -12.0
+const RESPONSE_DB: float = 1.0
+const RESPONSE_DUCK_DB: float = -6.0
 ## Higher value = higher priority. death > low > boss quips > hurt.
 const RESPONSE_PRIORITY: Dictionary = {
 	&"death": 100,
@@ -135,8 +138,6 @@ const RESPONSE_COOLDOWNS: Dictionary = {
 ## When a boss line finishes naturally, UNIT-07 automatically fires the matching quip.
 const AUTO_RESPONSE_FOR_BOSS: Dictionary = {
 	&"boss_spawn": &"boss_spawn",
-	&"boss_laser": &"boss_laser",
-	&"boss_blast": &"boss_blast",
 	&"boss_rage": &"boss_rage",
 	&"boss_death": &"boss_death",
 	&"city_boss_spawn": &"city_boss_spawn",
@@ -166,9 +167,31 @@ const SFX_FILES: Dictionary = {
 	&"whoosh": "whoosh.wav",
 	&"big_explosion": "big_explosion.wav",
 	&"boss_emerge": "boss_emerge.wav",
+	&"warden_step": "warden_step.wav",
+	&"warden_spit": "warden_spit.wav",
+	&"warden_gaze": "warden_gaze.wav",
+	&"warden_beam": "warden_beam.wav",
+	&"warden_inhale": "warden_inhale.wav",
+	&"warden_burst": "warden_burst.wav",
+	&"warden_die": "warden_die.wav",
+	&"warden_roar": "warden_roar.wav",
+}
+
+## Sounds that sit under everything else: quieter, ducked by the Warden, and never
+## stacked. Seconds before the same one may sound again.
+const BOOMS: Dictionary = {
+	&"explosion": 0.16, &"big_explosion": 0.30, &"collapse": 0.35, &"blast_fire": 0.3,
+	&"laser_fire": 0.2, &"warden_burst": 0.3,
 }
 
 var _ambient_player: AudioStreamPlayer
+var _fear_player: AudioStreamPlayer
+var _fear: float = 0.0
+var _fear_target: float = 0.0
+var _hush: float = 0.0
+var _hush_target: float = 0.0
+var _dread_msec: int = -100000
+var _last_boom: Dictionary = {}
 var _boss_player: AudioStreamPlayer
 var _ambient_gain: float = 0.0
 var _boss_gain: float = 0.0
@@ -228,6 +251,11 @@ func _ready() -> void:
 	_boss_player.volume_db = SILENCE_DB
 	add_child(_boss_player)
 
+	_fear_player = AudioStreamPlayer.new()
+	_fear_player.name = "FearMusic"
+	_fear_player.volume_db = SILENCE_DB
+	add_child(_fear_player)
+	_fear_player.stream = _load_music(MUSIC_FEAR_PATH)
 	_ambient_player.stream = _load_music(MUSIC_AMBIENT_PATH)
 	_boss_player.stream = _load_music(MUSIC_BOSS_PATH)
 
@@ -275,6 +303,12 @@ func _ready() -> void:
 		add_child(voice)
 		_sfx_players.append(voice)
 
+	for p: AudioStreamPlayer in [_ambient_player, _boss_player, _fear_player, _tension_player]:
+		p.bus = &"Music"
+	for p: AudioStreamPlayer in [_voice_player, _boss_voice_player, _response_player]:
+		p.bus = &"Voice"
+	_stinger_player.bus = &"Dread"
+
 	# Pick up the current scene immediately (may already be gameplay in tests).
 	_refresh_mode()
 
@@ -285,6 +319,8 @@ func _exit_tree() -> void:
 			voice.stop()
 	if is_instance_valid(_ambient_player):
 		_ambient_player.stop()
+	if is_instance_valid(_fear_player):
+		_fear_player.stop()
 	if is_instance_valid(_boss_player):
 		_boss_player.stop()
 	if is_instance_valid(_voice_player):
@@ -378,6 +414,9 @@ func _is_gameplay_scene(root: Window) -> bool:
 func _is_boss_active(root: Window) -> bool:
 	if root == null:
 		return false
+	var street: Node = root.find_child("CityEncounter", true, false)
+	if street != null and street.has_method(&"is_squad_active") and bool(street.call(&"is_squad_active")):
+		return true
 	var boss: Node = root.find_child("GiantRobot", true, false)
 	if boss == null or not is_instance_valid(boss) or boss.is_queued_for_deletion():
 		return false
@@ -488,7 +527,13 @@ func _update_music(delta: float) -> void:
 	_duck_level = move_toward(_duck_level, 1.0 if (narration_on or boss_voice_on or response_on) else 0.0, delta / 0.25)
 	var duck_goal_db: float = NARRATION_DUCK_DB if narration_on else (BOSS_VOICE_DUCK_DB if boss_voice_on else (RESPONSE_DUCK_DB if response_on else 0.0))
 	_duck_db = move_toward(_duck_db, duck_goal_db, delta * (absf(NARRATION_DUCK_DB) / 0.25))
-	var duck_db: float = _duck_db
+	# The Warden's reports expire, so the hush can never get stuck.
+	if Time.get_ticks_msec() - _dread_msec > 300:
+		_fear_target = 0.0
+		_hush_target = 0.0
+	_fear = lerpf(_fear, _fear_target, 1.0 - exp(-(5.0 if _fear_target > _fear else 0.9) * delta))
+	_hush = move_toward(_hush, _hush_target, delta * (7.0 if _hush_target > _hush else 1.6))
+	var duck_db: float = _duck_db - 38.0 * _hush
 
 	# Keep stacked speech channels from piling peaks into the Master bus: trim every active
 	# speech channel by VOICE_OVERLAP_TRIM_DB per extra simultaneous speaker.
@@ -504,6 +549,8 @@ func _update_music(delta: float) -> void:
 
 	_apply_music_volume(_ambient_player, _ambient_gain, AMBIENT_DB, ambient_target > 0.0, duck_db)
 	_apply_music_volume(_boss_player, _boss_gain, BOSS_DB, boss_target > 0.0, duck_db)
+
+	_apply_music_volume(_fear_player, _boss_gain * _fear, FEAR_DB, boss_target > 0.0, duck_db)
 
 	# Low-health tension layer: fades in over whichever gameplay music is active.
 	var tension_target: float = 1.0 if (_mode != MODE_MENU and _low_health and _music_enabled) else 0.0
@@ -522,6 +569,14 @@ func _apply_music_volume(player: AudioStreamPlayer, gain: float, base_db: float,
 		player.volume_db = SILENCE_DB
 	else:
 		player.volume_db = SILENCE_DB
+
+
+## Reported every frame by the Warden. `fear` 0..1 brings in the strings; `hush` 0..1
+## pulls all music out, because the frightening part is the silence before.
+func set_dread(fear: float, hush: float) -> void:
+	_fear_target = clampf(fear, 0.0, 1.0)
+	_hush_target = clampf(hush, 0.0, 1.0)
+	_dread_msec = Time.get_ticks_msec()
 
 
 ## Current music mode: &"menu", &"ambient" or &"boss".
@@ -547,6 +602,12 @@ func play_sfx(sfx_name: StringName, volume_db: float = 0.0, pitch: float = 1.0) 
 		return
 	if _sfx_players.is_empty():
 		return
+	var boom: bool = BOOMS.has(sfx_name)
+	if boom:
+		var now: int = Time.get_ticks_msec()
+		if now - int(_last_boom.get(sfx_name, -100000)) < int(BOOMS[sfx_name] * 1000.0):
+			return
+		_last_boom[sfx_name] = now
 	var active_before: int = 0
 	for other in _sfx_players:
 		if other.playing:
@@ -555,6 +616,7 @@ func play_sfx(sfx_name: StringName, volume_db: float = 0.0, pitch: float = 1.0) 
 		float(active_before - SFX_DENSITY_FREE_VOICES) * SFX_DENSITY_TRIM_PER_VOICE_DB,
 		SFX_DENSITY_TRIM_MAX_DB, 0.0)
 	var voice: AudioStreamPlayer = _pick_voice()
+	voice.bus = &"Boom" if boom else &"SFX"
 	voice.stream = stream
 	voice.volume_db = volume_db + SFX_HEADROOM_DB + density_trim
 	voice.pitch_scale = clampf(pitch, 0.25, 4.0)
@@ -618,7 +680,7 @@ func play_narration(narration_name: StringName, volume_db: float = 0.0) -> void:
 	_voice_base_db = VOICE_DB + volume_db
 	_voice_player.stop()
 	_voice_player.stream = stream
-	_voice_player.volume_db = volume_db + _voice_trim_db
+	_voice_player.volume_db = _voice_base_db + _voice_trim_db
 	_voice_player.play()
 
 

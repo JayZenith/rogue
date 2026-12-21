@@ -105,14 +105,14 @@ const LASER_EMITTER_LOCAL: Vector3 = Vector3(2.55, 0.85, 2.55)
 
 # Boss voice-over pacing. `*_LEN` are conservative spoken lengths used as a
 # local "mouth busy" timer so lines never talk over each other.
-const VOICE_LEN_SPAWN: float = 7.0
-const VOICE_LEN_LASER: float = 3.4
-const VOICE_LEN_BLAST: float = 2.6
-const VOICE_LEN_HURT: float = 4.8
-const VOICE_LEN_RAGE: float = 3.1
+const VOICE_LEN_SPAWN: float = 5.4
+const VOICE_LEN_LASER: float = 4.6
+const VOICE_LEN_BLAST: float = 4.7
+const VOICE_LEN_HURT: float = 5.1
+const VOICE_LEN_RAGE: float = 5.0
 const VOICE_LEN_DEATH: float = 6.2
-const VOICE_LASER_MIN_GAP: float = 18.0
-const VOICE_BLAST_MIN_GAP: float = 10.0
+const VOICE_LASER_MIN_GAP: float = 26.0
+const VOICE_BLAST_MIN_GAP: float = 24.0
 const VOICE_HURT_THRESHOLD: int = 20 # ~60% of HITS_TO_KILL
 const VOICE_RAGE_THRESHOLD: int = 9 # ~25% of HITS_TO_KILL
 
@@ -313,6 +313,7 @@ var _hit_light: OmniLight3D
 var _foot_dust: GPUParticles3D
 var _hit_sparks: GPUParticles3D
 var _step_audio: AudioStreamPlayer3D
+var _claw_audio: AudioStreamPlayer3D
 var _smash_query: PhysicsShapeQueryParameters3D
 
 var _body_mat: ShaderMaterial
@@ -590,12 +591,23 @@ func _build() -> void:
 	_chest_off.add_child(_blast_light)
 
 	_sculpt.flush()
-	_shoot_audio = _make_audio("res://audio/sfx/boss_shoot2.wav", 30.0)
-	_death_audio = _make_audio("res://audio/sfx/boss_die2.wav", 40.0)
+	_shoot_audio = _make_audio("res://audio/sfx/warden_spit.wav", 30.0)
+	_death_audio = _make_audio("res://audio/sfx/warden_die.wav", 40.0)
 	_hit_audio = _make_audio("res://audio/sfx/boss_hit2.wav", 22.0)
-	_blast_charge_audio = _make_audio("res://audio/sfx/blast_charge2.wav", 50.0)
-	_blast_fire_audio = _make_audio("res://audio/sfx/blast_fire2.wav", 60.0)
-	_step_audio = _make_audio("res://audio/sfx/boss_step.wav", 34.0)
+	_blast_charge_audio = _make_audio("res://audio/sfx/warden_inhale.wav", 50.0)
+	_blast_fire_audio = _make_audio("res://audio/sfx/warden_burst.wav", 60.0)
+	_step_audio = _make_audio("res://audio/sfx/warden_step.wav", 34.0)
+	_claw_audio = _make_audio("res://audio/sfx/warden_claw1.wav", 34.0)
+	var claws := AudioStreamRandomizer.new()
+	for i in 3:
+		claws.add_stream(i, load("res://audio/sfx/warden_claw%d.wav" % (i + 1)))
+	claws.random_pitch = 1.15
+	_claw_audio.stream = claws
+	_claw_audio.max_polyphony = 4
+	for p: AudioStreamPlayer3D in [_shoot_audio, _hit_audio, _blast_fire_audio]:
+		p.bus = &"Boom"
+	for p: AudioStreamPlayer3D in [_death_audio, _blast_charge_audio, _step_audio, _claw_audio]:
+		p.bus = &"Dread"
 
 	# Reusable FX nodes (persistent, restarted on events) for frame pacing.
 	_foot_dust = FxHelpers.make_dust(28, 1.0, Color(0.66, 0.78, 0.94), 0.85, 1.0, 3.6)
@@ -1081,8 +1093,6 @@ func begin_emergence(core_origin: Vector3, target_player: Node3D) -> void:
 	_health_bar.visible = false
 	_update_health_bar()
 	_reset_joint_state(true, true)
-	if _death_audio.stream != null:
-		_death_audio.play()
 	set_physics_process(true)
 
 
@@ -1234,6 +1244,7 @@ func _process_active(delta: float) -> void:
 
 	# ---- Dread: how it carries itself right now ----
 	var attacking: bool = _blast_charging or is_instance_valid(_active_laser)
+	_dread.mouth = _head.global_position
 	_dread.tick(delta, self, player if player_alive else null, attacking, _player_is_watching(), _phase2)
 	if _dread.wants_goal and player_alive:
 		_dread.goal = _pick_goal()
@@ -1756,7 +1767,7 @@ func _update_hands(delta: float) -> void:
 		h.to = _hand_home(i, base + vel * dur * (1.0 - h.t)) + (vel * dur * 0.7).limit_length(3.2)
 		h.pos = h.from.lerp(h.to, smoothstep(0.05, 0.9, h.t))
 		if h.t >= 1.0:
-			_on_footstep(h.pos, 0.75)
+			_on_footstep(h.pos, 0.45, true)
 	if busy:
 		return
 	var worst: float = 1.6
@@ -1805,7 +1816,7 @@ func _solve_arms() -> void:
 		elbow.quaternion = elbow.quaternion.slerp(elbow_b.get_rotation_quaternion(), k)
 
 
-func _on_footstep(at: Vector3, strength: float = 1.0) -> void:
+func _on_footstep(at: Vector3, strength: float = 1.0, claw: bool = false) -> void:
 	# Weight settle impulse: the damped `_step_impact` spring turns this into a
 	# rig dip + torso nod on each plant.
 	_step_impact_vel = clampf(_step_impact_vel - 3.4 * strength, -4.5, 0.0)
@@ -1815,9 +1826,11 @@ func _on_footstep(at: Vector3, strength: float = 1.0) -> void:
 		_foot_dust.global_position = Vector3(foot_world.x, global_position.y + 0.10, foot_world.z)
 		_foot_dust.restart()
 		_foot_dust.emitting = true
-	if _step_audio != null and _step_audio.stream != null:
+	if claw or _crawl > 0.5:
+		_claw_audio.play()
+	if not claw and _step_audio != null and _step_audio.stream != null:
 		_step_audio.pitch_scale = randf_range(0.72, 0.82)
-		_step_audio.volume_db = -1.0 + 3.0 * (1.0 - strength)
+		_step_audio.volume_db = -3.0 + 3.0 * (1.0 - strength)
 		_step_audio.play()
 	if player != null and is_instance_valid(player) and player is Node3D and player.has_method(&"add_camera_shake_trauma"):
 		var dist: float = (player as Node3D).global_position.distance_to(global_position)
@@ -2131,7 +2144,6 @@ func _fire(target_override = null) -> void:
 		_recoil_r_vel = 0.0
 	if _shoot_audio.stream != null:
 		_shoot_audio.play()
-	_play_sfx(&"boss_shoot", -6.0, randf_range(0.95, 1.06))
 
 
 ## Called by player bullets (`collider.hit.rpc()` in bullet.gd).
@@ -2155,6 +2167,7 @@ func hit() -> void:
 	_flinch_vel = clampf(_flinch_vel - 9.0, -20.0, 0.0)
 	_flinch = clampf(_flinch - 0.04, -0.25, 1.0)
 	_dread.on_hit()
+	_dread.pain()
 	_update_health_bar()
 	if _hit_sparks != null and _torso != null:
 		_hit_sparks.global_position = _torso.global_transform * Vector3(randf_range(-1.4, 1.4), randf_range(1.2, 3.6), 2.0)
@@ -2297,6 +2310,7 @@ func _voice_on_laser() -> void:
 	if not _can_voice() or not _is_player_alive():
 		return
 	if (laser_count % 2) != 1:
+		_warn_player(&"boss_laser")
 		return
 	if _t - _voice_laser_last_t < VOICE_LASER_MIN_GAP:
 		return
@@ -2304,10 +2318,18 @@ func _voice_on_laser() -> void:
 		_voice_laser_last_t = _t
 
 
+## UNIT-07 calls the attack out while there is still time to move.
+func _warn_player(line: StringName) -> void:
+	var ga: Node = _get_game_audio()
+	if ga != null and _voice_busy_t <= 0.0:
+		ga.call(&"play_player_response", line)
+
+
 func _voice_on_blast() -> void:
 	if not _can_voice() or not _is_player_alive():
 		return
 	if (_t - _voice_blast_last_t) < VOICE_BLAST_MIN_GAP:
+		_warn_player(&"boss_blast")
 		return
 	if _speak_voice(&"boss_blast", VOICE_LEN_BLAST):
 		_voice_blast_last_t = _t
@@ -2323,7 +2345,11 @@ func _voice_on_death() -> void:
 		return
 	var ga: Node = _get_game_audio()
 	if ga != null and ga.has_method(&"play_boss_voice"):
-		ga.call(&"play_boss_voice", &"boss_death")
+		ga.call(&"stop_boss_voice")
+		# The scream first. The words come once it is on the floor.
+		get_tree().create_timer(4.2).timeout.connect(func() -> void:
+			if is_instance_valid(ga) and ga.call(&"get_music_mode") != &"menu":
+				ga.call(&"play_boss_voice", &"boss_death"))
 
 
 func _update_health_bar() -> void:
@@ -2361,7 +2387,6 @@ func _die() -> void:
 	_voice_on_death()
 	if _death_audio.stream != null:
 		_death_audio.play()
-	_play_sfx(&"boss_die", 0.0, 1.0)
 	died.emit()
 	if player != null and is_instance_valid(player) and player is Node3D and player.has_method(&"add_camera_shake_trauma"):
 		player.rpc(&"add_camera_shake_trauma", 0.7)
@@ -2473,7 +2498,6 @@ func _start_blast_charge() -> void:
 		_on_footstep(_feet[1 - _last_foot].pos, 0.8)
 	if _blast_charge_audio.stream != null:
 		_blast_charge_audio.play()
-	_play_sfx(&"blast_charge", -2.0, 1.0)
 	_voice_on_blast()
 
 
@@ -2524,7 +2548,6 @@ func _release_blast() -> void:
 
 	if _blast_fire_audio.stream != null:
 		_blast_fire_audio.play()
-	_play_sfx(&"blast_fire", 0.0, 1.0)
 
 
 ## Fires the huge anchored jump-rope laser from the boss's own emitter mount:

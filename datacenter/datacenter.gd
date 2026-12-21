@@ -27,7 +27,7 @@ const OBSTACLE_GROUP: StringName = &"destructible_obstacles"
 
 const HALL_LIGHT: float = 7.5
 const AMBIENT_CALM: float = 0.85
-const AMBIENT_ALERT: float = 0.24
+const AMBIENT_ALERT: float = 0.11
 const HALL_HALF_WIDTH: float = 24.0
 const HALL_HALF_LENGTH: float = 70.0
 const CEILING_HEIGHT: float = 46.0
@@ -221,6 +221,9 @@ var _probes: Array[ReflectionProbe] = []
 var _key_light: SpotLight3D = null
 var _alarm_labels: Array = []
 var _boss_fill: OmniLight3D = null
+var _torch: SpotLight3D = null
+var _hall_cd: float = 12.0
+var _hall_voice: AudioStreamPlayer3D = null
 var _wall_mat: ShaderMaterial
 var _rack_mat: ShaderMaterial
 var _packet_mat: ShaderMaterial
@@ -1247,7 +1250,7 @@ func _build_lights() -> void:
 	_key_light.name = "BreachKey"
 	_key_light.light_color = Color(1.0, 0.80, 0.62)
 	_key_light.spot_range = 95.0
-	_key_light.spot_angle = 37.0
+	_key_light.spot_angle = 32.0
 	_key_light.spot_attenuation = 0.45
 	_key_light.spot_angle_attenuation = 0.6
 	_key_light.light_energy = 0.0
@@ -1257,6 +1260,23 @@ func _build_lights() -> void:
 	add_child(_key_light)
 	_boss_fill = _add_omni(Vector3.ZERO, Color(1.0, 0.62, 0.48), 0.0, 26.0, 0.8)
 	_boss_fill.visible = false
+	# UNIT-07's shoulder lamp, once the hall is dark. Its shadows do the work.
+	_torch = SpotLight3D.new()
+	_torch.name = "ShoulderLamp"
+	_torch.light_color = Color(0.86, 0.93, 1.0)
+	_torch.spot_range = 52.0
+	_torch.spot_angle = 24.0
+	_torch.spot_attenuation = 0.55
+	_torch.spot_angle_attenuation = 0.8
+	_torch.light_volumetric_fog_energy = 2.0
+	_torch.shadow_enabled = true
+	_torch.visible = false
+	add_child(_torch)
+	_hall_voice = AudioStreamPlayer3D.new()
+	_hall_voice.unit_size = 26.0
+	_hall_voice.max_distance = 200.0
+	_hall_voice.bus = &"Dread"
+	add_child(_hall_voice)
 	# One-shot captures so floor, racks and robots mirror the real hall.
 	for z in [-46.0, 0.0, 46.0]:
 		var pr := ReflectionProbe.new()
@@ -1341,18 +1361,18 @@ func _update_alert(delta: float) -> void:
 			(a[0] as Label3D).modulate = Color(1.0, 0.16, 0.08) if on else a[3]
 	for i in _hall_lights.size():
 		var gone: float = smoothstep(0.0, 0.14, _alert * 1.3 - float(i) / 7.0)
-		_hall_lights[i].light_energy = lerpf(HALL_LIGHT, HALL_LIGHT * 0.13, gone) * lerpf(0.05, 1.0, lit)
+		_hall_lights[i].light_energy = lerpf(HALL_LIGHT, HALL_LIGHT * 0.045, gone) * lerpf(0.05, 1.0, lit)
 		_hall_lights[i].light_color = Color(0.93, 0.96, 1.0).lerp(Color(0.62, 0.76, 1.0), gone)
 	for i in _beacons.size():
 		# Sweeping-beacon rhythm, staggered along the hall.
 		var s: float = maxf(sin(_fx_time * 4.4 - float(i) * 1.05), 0.0)
-		_beacons[i].light_energy = _alert * lit * (2.0 + 26.0 * s * s + 30.0 * flare)
+		_beacons[i].light_energy = _alert * lit * (0.6 + 24.0 * s * s * s + 30.0 * flare)
 	for p in _probes:
-		p.intensity = lerpf(1.0, 0.30, _alert) * lerpf(0.12, 1.0, lit)
+		p.intensity = lerpf(1.0, 0.20, _alert) * lerpf(0.12, 1.0, lit)
 	environment.ambient_light_energy = lerpf(AMBIENT_CALM, AMBIENT_ALERT, _alert) * lerpf(0.10, 1.0, lit)
 	# Smoke thickens until the far end of the hall is gone.
-	environment.fog_density = lerpf(0.0022, 0.0085, _alert)
-	environment.fog_light_color = Color(0.16, 0.18, 0.21).lerp(Color(0.045, 0.010, 0.012), _alert)
+	environment.fog_density = lerpf(0.0022, 0.0125, _alert)
+	environment.fog_light_color = Color(0.16, 0.18, 0.21).lerp(Color(0.020, 0.005, 0.007), _alert)
 	environment.ambient_light_color = Color(0.86, 0.91, 1.0).lerp(Color(0.62, 0.68, 0.86), _alert)
 	if _key_light.visible and boss != null and is_instance_valid(boss):
 		var pl: Node3D = _find_player()
@@ -1366,10 +1386,50 @@ func _update_alert(delta: float) -> void:
 		var look: Vector3 = boss.global_position - away * 14.0 + Vector3.UP * 2.0
 		if _key_light.global_position.distance_to(look) > 1.0:
 			_key_light.look_at(look, Vector3.UP)
-		_key_light.light_energy = _alert * lit * (20.0 + 40.0 * flare)
+		_key_light.light_energy = _alert * lit * (11.0 + 40.0 * flare)
 		# Low fill on the side facing the player so the armour never goes black.
 		_boss_fill.global_position = boss.global_position - away * 13.0 + Vector3.UP * 9.0
-		_boss_fill.light_energy = _alert * lit * 9.0
+		_boss_fill.light_energy = _alert * lit * 4.5
+
+
+func _update_torch(delta: float) -> void:
+	var pl: Node3D = director.player if director != null else null
+	var on: bool = _alert > 0.0 and pl != null and is_instance_valid(pl)
+	_torch.visible = on
+	if not on:
+		return
+	var cam: Camera3D = pl.player_input.camera_camera
+	var fwd: Vector3 = -cam.global_basis.z
+	_torch.global_position = pl.global_position + Vector3.UP * 1.75 + cam.global_basis.x * 0.45 + fwd * 0.7
+	var want := Basis.looking_at(fwd, Vector3.UP if absf(fwd.y) < 0.98 else Vector3.FORWARD)
+	# Lags the head a touch, like something strapped on.
+	_torch.global_basis = _torch.global_basis.orthonormalized().slerp(want, 1.0 - exp(-14.0 * delta))
+	# It falters when the thing gets close.
+	var near: float = 0.0
+	if boss != null and is_instance_valid(boss) and not boss_was_defeated:
+		near = 1.0 - smoothstep(9.0, 20.0, boss.global_position.distance_to(pl.global_position))
+	var cut: float = 1.0 if sin(_fx_time * 31.0) + sin(_fx_time * 47.3) + sin(_fx_time * 3.1) < 2.35 - 0.75 * near else 0.15
+	_torch.light_energy = 30.0 * _alert * cut * (1.0 - 0.9 * (boss._dread.dark if near >= 0.0 and boss != null and is_instance_valid(boss) and boss._dread != null else 0.0))
+
+
+## Before it wakes: knocking from inside the core, something large breathing out,
+## a whisper with nobody there.
+func _hall_noises(delta: float) -> void:
+	if core_was_activated or not is_visible_in_tree():
+		return
+	_hall_cd -= delta
+	if _hall_cd > 0.0:
+		return
+	_hall_cd = randf_range(11.0, 19.0)
+	var pick: int = randi() % 4
+	_hall_voice.global_position = CORE_POSITION + Vector3.UP * 3.0
+	_hall_voice.stream = load("res://audio/sfx/" + ["hall_knock", "hall_moan", "warden_scrape", "whisper_here"][pick] + ".wav")
+	_hall_voice.volume_db = [6.0, 6.0, -2.0, 2.0][pick]
+	if pick >= 2:
+		var pl: Node3D = director.player if director != null else null
+		if pl != null and is_instance_valid(pl):
+			_hall_voice.global_position = pl.global_position + Vector3([-9.0, 9.0].pick_random(), 5.0, 8.0)
+	_hall_voice.play()
 
 
 ## Floating dust/data motes drifting through the whole hall plus soft
@@ -1634,6 +1694,8 @@ func _shake_player(amount: float) -> void:
 func _process(delta: float) -> void:
 	_fx_time += delta
 	_update_alert(delta)
+	_update_torch(delta)
+	_hall_noises(delta)
 	if director != null and (director.player == null or not is_instance_valid(director.player)):
 		director.attach_player(_find_player())
 	# Exponential decays/lerps keep every telegraph transition smooth (no pops).

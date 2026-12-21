@@ -61,6 +61,10 @@ var _cam_zero_forward: Vector3 = Vector3(0.0, 0.0, -1.0)
 # Hold state for the tap-vs-charge high jump (synced like `shooting`).
 @export var jump_held: bool = false
 
+# Cinematic control: walk by `scripted_motion` while the view tracks `lock_point`.
+var scripted: bool = false
+var scripted_motion := Vector2.ZERO
+
 # Camera and effects
 @export var camera_animation: AnimationPlayer
 @export var crosshair: TextureRect
@@ -97,6 +101,17 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
+	if scripted:
+		motion = scripted_motion
+		aiming = true
+		shooting = false
+		jumping = false
+		jump_held = false
+		_pending_scroll = Vector2.ZERO
+		shoot_target = lock_point
+		_track_lock_camera(delta)
+		_update_camera_feel(delta)
+		return
 	motion = Vector2(
 			Input.get_action_strength(&"move_right") - Input.get_action_strength(&"move_left"),
 			Input.get_action_strength(&"move_back") - Input.get_action_strength(&"move_forward"))
@@ -446,7 +461,7 @@ func _has_lock_line_of_sight(target: Node3D, point: Vector3) -> bool:
 func _track_lock_camera(delta: float) -> void:
 	if camera_camera == null or camera_base == null or camera_rot == null:
 		return
-	if lock_target == null or not is_instance_valid(lock_target):
+	if not scripted and (lock_target == null or not is_instance_valid(lock_target)):
 		return
 	var cam_pos: Vector3 = camera_camera.global_position
 	var to_target: Vector3 = lock_point - cam_pos

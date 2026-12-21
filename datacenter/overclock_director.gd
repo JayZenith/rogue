@@ -110,7 +110,6 @@ func _exit_tree() -> void:
 	RenderingServer.global_shader_parameter_set(&"rk_wave", Vector4(0, 0, 0, -1))
 	RenderingServer.global_shader_parameter_set(&"rk_player", Vector4(0, -100, 0, 0))
 	Engine.time_scale = 1.0
-	AudioServer.playback_speed_scale = 1.0
 
 
 # ================================================================ rack link
@@ -273,7 +272,6 @@ func _process(_delta: float) -> void:
 	if parked:
 		if Engine.time_scale != 1.0:
 			Engine.time_scale = 1.0
-			AudioServer.playback_speed_scale = 1.0
 		return
 
 	if _hits_this_frame >= 2:
@@ -295,7 +293,6 @@ func _process(_delta: float) -> void:
 	else:
 		_time_scale = lerpf(_time_scale, target, 1.0 - exp(-real_dt * 7.0))
 	Engine.time_scale = _time_scale
-	AudioServer.playback_speed_scale = lerpf(0.55, 1.0, clampf(_time_scale, 0.0, 1.0))
 
 	_overclock_t = maxf(0.0, _overclock_t - real_dt * Engine.time_scale)
 	var slow_target: float = 1.0 if now < _slow_until else 0.0

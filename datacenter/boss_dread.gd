@@ -24,7 +24,17 @@ const DASH_SPEED: float = 25.0
 const CIRCLE_SPEED: float = 13.0
 const CLOSE: float = 11.0
 
+const CROAKS: Array = [preload("res://audio/sfx/warden_croak1.wav"), preload("res://audio/sfx/warden_croak2.wav"), preload("res://audio/sfx/warden_croak3.wav")]
+const SHRIEKS: Array = [preload("res://audio/sfx/warden_shriek1.wav"), preload("res://audio/sfx/warden_shriek2.wav")]
+const GROWLS: Array = [preload("res://audio/sfx/warden_growl1.wav"), preload("res://audio/sfx/warden_growl2.wav")]
+const PAINS: Array = [preload("res://audio/sfx/warden_pain1.wav"), preload("res://audio/sfx/warden_pain2.wav")]
+## It repeats things you said.
+const MIMICS: Array = [preload("res://audio/sfx/warden_mimic_quiet.wav"), preload("res://audio/sfx/warden_mimic_help.wav")]
+const WHISPERS: Array = [preload("res://audio/sfx/whisper_behind.wav"), preload("res://audio/sfx/whisper_see.wav"), preload("res://audio/sfx/whisper_run.wav"),
+	preload("res://audio/sfx/whisper_here.wav"), preload("res://audio/sfx/whisper_shh.wav"), preload("res://audio/sfx/whisper_up.wav")]
+
 var mode: Mode = Mode.NONE
+var mouth := Vector3.ZERO # world position its sounds come from
 var frozen: bool = false
 var stutter: bool = false
 var crouch: float = 0.0
@@ -56,22 +66,31 @@ var _go: bool = false
 var _bursts: int = 0
 var _crack_cd: float = 0.0
 var _last: Mode = Mode.NONE
-var _voice: AudioStreamPlayer3D
+var _throats: Array[AudioStreamPlayer3D] = [] # a small pool, so sounds never cut each other off
+var _next: int = 0
+var _cry_cd: float = 0.0
+var _pain_cd: float = 0.0
+var _whisper_cd: float = 7.0
+var _whisper_i: int = 0
 var _near: AudioStreamPlayer
 var _heart: AudioStreamPlayer
 
 
 func _ready() -> void:
-	_voice = AudioStreamPlayer3D.new()
-	_voice.unit_size = 34.0
-	_voice.max_distance = 160.0
-	_voice.max_polyphony = 4
-	_voice.position = Vector3(0, 24, 2)
-	add_child(_voice)
+	for i in 6:
+		var v := AudioStreamPlayer3D.new()
+		v.unit_size = 30.0
+		v.max_distance = 170.0
+		v.bus = &"Dread"
+		add_child(v)
+		_throats.append(v)
 	_near = AudioStreamPlayer.new()
+	_near.bus = &"Dread"
+	_near.max_polyphony = 3
 	add_child(_near)
 	_heart = AudioStreamPlayer.new()
 	_heart.stream = preload("res://audio/sfx/dread_heart.wav")
+	_heart.bus = &"Dread"
 	add_child(_heart)
 
 
@@ -140,7 +159,7 @@ func tick(delta: float, boss: Node3D, player: Node3D, busy: bool, seen: bool, en
 				if _go:
 					_bursts -= 1
 					wants_goal = true
-					_say(preload("res://audio/sfx/dread_groan.wav"), 3.0, 1.9)
+					_cry(SHRIEKS, 1.0, 1.25)
 		Mode.CIRCLE:
 			if fmod(_t, 0.3) < delta:
 				wants_goal = true
@@ -213,6 +232,7 @@ func _enter(m: Mode) -> void:
 			frozen = true
 			holds_fire = true
 			_say(preload("res://audio/sfx/dread_neck.wav"), 2.0, 0.85)
+			_cry(CROAKS, 5.0)
 		Mode.LUNGE:
 			_dur = 1.5
 			stutter = true
@@ -220,13 +240,14 @@ func _enter(m: Mode) -> void:
 			crouch = 0.65
 			speed = LUNGE_SPEED
 			min_dist = CLOSE
-			_say(preload("res://audio/sfx/dread_groan.wav"), 6.0, 1.35)
+			_cry(SHRIEKS, 4.0, 1.0)
 		Mode.STALK:
 			_dur = randf_range(4.0, 6.5)
 			crawl = true
 			speed = 7.5
 			min_dist = CLOSE
-			_say(preload("res://audio/sfx/dread_groan.wav"), 4.0, 0.75)
+			_cry(GROWLS, 4.0)
+			_say(preload("res://audio/sfx/warden_scrape.wav"), 2.0)
 		Mode.DASH:
 			_go = false
 			_bursts = randi_range(2, 4)
@@ -243,7 +264,7 @@ func _enter(m: Mode) -> void:
 			side = 1.0 if randf() < 0.5 else -1.0
 			speed = CIRCLE_SPEED
 			wants_goal = true
-			_say(preload("res://audio/sfx/dread_groan.wav"), 4.0, 1.2)
+			_cry(GROWLS, 3.0, 1.2)
 		Mode.SLUMP:
 			_dur = randf_range(1.0, 1.5)
 			limp = true
@@ -282,11 +303,31 @@ func _ambient(delta: float, dist: float, enraged: bool) -> void:
 	_breath_cd -= delta
 	if _breath_cd <= 0.0 and not frozen:
 		_breath_cd = randf_range(4.0, 7.0)
-		if not _voice.playing:
-			_say(preload("res://audio/sfx/dread_breath.wav"), 1.0, 0.7)
+		if randf() < 0.45:
+			_cry(CROAKS, 2.0)
+		else:
+			_say(preload("res://audio/sfx/warden_breath.wav"), 3.0)
+	for v in _throats:
+		v.global_position = mouth
+	_cry_cd -= delta
+	_pain_cd -= delta
+	# Something in one ear, or your own voice coming out of it.
+	_whisper_cd -= delta
+	if _whisper_cd <= 0.0 and mode in [Mode.NONE, Mode.STALK, Mode.STARE]:
+		_whisper_cd = randf_range(10.0, 17.0)
+		if randf() < 0.35:
+			_say(MIMICS.pick_random(), 5.0)
+		else:
+			_whisper_i = (_whisper_i + randi_range(1, WHISPERS.size() - 1)) % WHISPERS.size()
+			_play(WHISPERS[_whisper_i], 1.0)
 	var fear: float = 1.0 - smoothstep(12.0, 34.0, dist)
 	if dark > 0.5 or mode == Mode.STARE:
 		fear = 1.0
+	var ga: Node = get_node_or_null(^"/root/GameAudio")
+	if ga != null:
+		# Music drops out for the stillness and the dark, and shrieks when it moves.
+		var rush: float = 1.0 if mode in [Mode.LUNGE, Mode.DASH, Mode.CIRCLE, Mode.LOOM] else 0.55
+		ga.call(&"set_dread", (0.25 + 0.75 * fear) * rush, 1.0 if mode in [Mode.STARE, Mode.BLACKOUT, Mode.SLUMP] else 0.0)
 	_heart_cd -= delta
 	if fear > 0.05 and _heart_cd <= 0.0:
 		_heart_cd = lerpf(1.25, 0.62 if enraged else 0.72, fear)
@@ -296,10 +337,26 @@ func _ambient(delta: float, dist: float, enraged: bool) -> void:
 
 
 func _say(stream: AudioStream, db: float, pitch: float = 1.0) -> void:
-	_voice.stream = stream
-	_voice.volume_db = db
-	_voice.pitch_scale = pitch * randf_range(0.94, 1.06)
-	_voice.play()
+	var v: AudioStreamPlayer3D = _throats[_next]
+	_next = (_next + 1) % _throats.size()
+	v.stream = stream
+	v.volume_db = db
+	v.pitch_scale = pitch * randf_range(0.94, 1.06)
+	v.play()
+
+
+## The big vocal sounds, one at a time.
+func _cry(set_: Array, db: float, pitch: float = 1.0) -> void:
+	if _cry_cd > 0.0:
+		return
+	_cry_cd = 1.4
+	_say(set_.pick_random(), db, pitch)
+
+
+func pain() -> void:
+	if _pain_cd <= 0.0:
+		_pain_cd = randf_range(1.6, 3.2)
+		_say(PAINS.pick_random(), 2.0)
 
 
 func _play(stream: AudioStream, db: float) -> void:
