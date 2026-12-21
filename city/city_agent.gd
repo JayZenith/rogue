@@ -252,6 +252,13 @@ func _apply_cfg(cfg: Dictionary) -> void:
 	rim_energy = float(cfg.get("rim_energy", rim_energy))
 	idle_light_energy = float(cfg.get("idle_light_energy", idle_light_energy))
 	_orbit_sign = float(cfg.get("orbit_sign", _orbit_sign))
+	# Unified rogue livery: every swarm unit is gloss black with red glow; roles
+	# stay readable by silhouette / size and a slight shift in the red.
+	var red: Color = emitter_color
+	var hue_red: Color = Color(1.0, clampf(red.g * 0.35, 0.04, 0.2), clampf(red.b * 0.35, 0.04, 0.16))
+	armor_tint = Color(0.055, 0.055, 0.065)
+	glow_tint = hue_red
+	emitter_color = hue_red
 
 
 ## Called by the encounter before add_child().
@@ -414,9 +421,10 @@ func _style_model() -> void:
 				mat.emission_enabled = true
 				mat.emission_operator = BaseMaterial3D.EMISSION_OP_MULTIPLY
 				mat.emission = glow_tint
-				mat.emission_energy_multiplier = 2.2
+				mat.emission_energy_multiplier = 1.4
+				mat.roughness = 0.32
 				mat.clearcoat_enabled = true
-				mat.clearcoat = 0.65
+				mat.clearcoat = 0.8
 				mat.clearcoat_roughness = 0.16
 				mat.metallic = clampf(mat.metallic + 0.12, 0.0, 1.0)
 				mat.next_pass = _rim_mat

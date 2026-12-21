@@ -1321,7 +1321,7 @@ func _build_plaza_props() -> void:
 	var leaf_a: Material = Visuals.foliage(Color(0.2, 0.42, 0.16))
 	var leaf_b: Material = Visuals.foliage(Color(0.28, 0.5, 0.18))
 	var leaf_c: Material = Visuals.foliage(Color(0.4, 0.54, 0.2))
-	var trunk_mat: Material = Visuals.col(Color(0.26, 0.18, 0.12), 0.0, 0.92)
+	var trunk_mat: Material = Visuals.col(Color(0.36, 0.27, 0.2), 0.0, 0.9)
 	for def in [
 		[Vector3(-9.0, 0.0, 24.2), Vector3(3.2, 1.0, 1.3)],
 		[Vector3(9.0, 0.0, 24.2), Vector3(3.2, 1.0, 1.3)],
@@ -1416,19 +1416,32 @@ func _add_planter(parent: Node3D, pos: Vector3, size: Vector3, planter_mat: Mate
 	_box(holder, "PlanterRim", Vector3(size.x + 0.14, 0.12, size.z + 0.14), Vector3(0.0, size.y * 0.5 - 0.1, 0.0), Visuals.col(Color(0.5, 0.49, 0.46), 0.05, 0.86), Vector3.ZERO, false)
 	_box(holder, "PlanterSoil", Vector3(size.x - 0.28, 0.05, size.z - 0.28), Vector3(0.0, size.y * 0.5 - 0.02, 0.0), soil_mat, Vector3.ZERO, false)
 	# Low clipped shrubs along the top (rounded blobs, slight overlap).
-	var n: int = maxi(int(round(size.x / 0.8)), 2)
+	var n: int = maxi(int(round(size.x / 0.55)), 3)
+	var span: float = size.x - 0.5
+	var depth: float = maxf(size.z - 0.36, 0.4)
 	for i in n:
 		var t: float = (float(i) + 0.5) / float(n) - 0.5
 		var leaf: Material = [leaf_a, leaf_b, leaf_c][i % 3] as Material
-		_sphere(holder, "Shrub%d" % i, 0.42, Vector3(t * (size.x - 0.7), size.y * 0.5 + 0.22, 0.02 * (float(i % 2) * 2.0 - 1.0)), leaf, Vector3(1.15, 0.82, 1.0), true)
+		var r: float = 0.34 + 0.06 * float((i * 7) % 3) / 2.0
+		_sphere(holder, "Shrub%d" % i, r, Vector3(t * span, size.y * 0.5 + 0.2, 0.0), leaf, Vector3(span / float(n) / r * 0.8, 0.8, depth * 0.5 / r), i == 0)
 
 
 func _add_tree_at(parent: Node3D, base: Vector3, scale_k: float, trunk_mat: Material, leaf_a: Material, leaf_b: Material, leaf_c: Material, shadow: bool = true) -> void:
-	_cyl(parent, "TreeTrunk", 0.16 * scale_k, 0.25 * scale_k, 2.9 * scale_k, base + Vector3(0.0, 1.45 * scale_k, 0.0), trunk_mat, Vector3.ZERO, 8, shadow)
-	# Three overlapping canopy volumes = fuller street tree, very cheap.
-	_sphere(parent, "TreeCanopyA", 1.75 * scale_k, base + Vector3(0.0, 4.35 * scale_k, 0.0), leaf_a, Vector3(1.05, 0.92, 1.05), shadow)
-	_sphere(parent, "TreeCanopyB", 1.35 * scale_k, base + Vector3(0.95 * scale_k, 3.85 * scale_k, 0.45 * scale_k), leaf_b, Vector3(1.0, 0.9, 1.0), shadow)
-	_sphere(parent, "TreeCanopyC", 1.25 * scale_k, base + Vector3(-0.85 * scale_k, 4.0 * scale_k, -0.5 * scale_k), leaf_c, Vector3(1.0, 0.88, 1.0), shadow)
+	var k: float = scale_k
+	# Tapered trunk with a root flare and two limbs reaching into the crown.
+	_cyl(parent, "TreeTrunk", 0.13 * k, 0.21 * k, 3.1 * k, base + Vector3(0.0, 1.55 * k, 0.0), trunk_mat, Vector3.ZERO, 10, shadow)
+	_cyl(parent, "TreeFlare", 0.21 * k, 0.34 * k, 0.32 * k, base + Vector3(0.0, 0.16 * k, 0.0), trunk_mat, Vector3.ZERO, 10, false)
+	_cyl(parent, "TreeLimbA", 0.05 * k, 0.1 * k, 1.5 * k, base + Vector3(0.38 * k, 3.25 * k, 0.12 * k), trunk_mat, Vector3(0.2, 0.0, -0.62), 6, false)
+	_cyl(parent, "TreeLimbB", 0.05 * k, 0.09 * k, 1.3 * k, base + Vector3(-0.34 * k, 3.35 * k, -0.18 * k), trunk_mat, Vector3(-0.25, 0.0, 0.58), 6, false)
+	# Five-lobe crown: rounder, fuller silhouette than three blobs.
+	var lobes: Array = [
+		[Vector3(0.0, 4.55, 0.0), 1.6, leaf_a], [Vector3(0.95, 4.05, 0.35), 1.15, leaf_b], [Vector3(-0.9, 4.15, -0.4), 1.15, leaf_c],
+		[Vector3(0.25, 4.0, -0.95), 1.05, leaf_b], [Vector3(-0.3, 4.0, 0.95), 1.05, leaf_a]]
+	for i in lobes.size():
+		var l: Array = lobes[i]
+		_sphere(parent, "TreeCanopy%d" % i, float(l[1]) * k, base + (l[0] as Vector3) * k, l[2] as Material, Vector3(1.0, 0.86, 1.0), shadow and i == 0)
+	# Cast-iron tree grate around the trunk.
+	_cyl(parent, "TreeGrate", 0.62 * k, 0.62 * k, 0.03, base + Vector3(0.0, 0.015, 0.0), Visuals.col(Color(0.09, 0.09, 0.1), 0.7, 0.45), Vector3.ZERO, 16, false)
 
 
 func _add_streetlamp(parent: Node3D, pos: Vector3, arm_dir: Vector3, pole_mat: Material, lens_mat: Material) -> void:

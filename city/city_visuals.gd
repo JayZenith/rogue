@@ -116,8 +116,8 @@ void fragment() {
 		wall *= 1.0 + 0.16 * slab;
 		// Weathering: rain streaks under the sills, grime near the street, soot at the top edge of each bay.
 		float streak = vnoise(vec2(u * 3.0, y * 0.18)) * smoothstep(0.85, 0.2, f.y) * (1.0 - far_fade);
-		wall *= 1.0 - 0.16 * streak - 0.1 * vnoise(vec2(u, y) * 0.07);
-		wall *= mix(0.68, 1.0, smoothstep(0.0, 7.0, y));
+		wall *= 1.0 - 0.08 * streak - 0.05 * vnoise(vec2(u, y) * 0.07);
+		wall *= mix(0.82, 1.0, smoothstep(0.0, 6.0, y));
 		// Recess shadow around each opening.
 		float rim = (1.0 - mx * my) * smoothstep(0.06, 0.0, min(abs(f.x - 0.1), abs(f.x - 0.9)) * (1.0 - far_fade));
 		wall *= 1.0 - 0.35 * rim * step(0.18, f.y) * step(f.y, 0.88);
@@ -231,8 +231,8 @@ float vn3(vec3 p) {
 
 void vertex() {
 	vec3 w = mod((MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz, 61.0);
-	float lump = vn3(w * 2.2) * 0.6 + vn3(w * 5.0) * 0.4;
-	VERTEX += NORMAL * (lump - 0.45) * 0.22;
+	float lump = vn3(w * 2.2) * 0.7 + vn3(w * 5.0) * 0.3;
+	VERTEX += NORMAL * (lump - 0.45) * 0.14;
 	float sway = sin(TIME * 1.3 + w.x * 0.4 + w.z * 0.3) * 0.04 + sin(TIME * 3.1 + w.y * 2.0) * 0.012;
 	VERTEX.x += sway * max(VERTEX.y + 0.5, 0.0);
 	wpos = mod((MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz, 61.0);
@@ -342,7 +342,7 @@ const FACADE_PALETTES: Array[Dictionary] = [
 		"warm": Color(1.0, 0.88, 0.66), "win_w": 2.4, "floor_h": 3.4, "lit": 0.035, "seed": 0.0, "store": 1.0,
 	},
 	{   # 1 - blue glass curtain-wall
-		"wall": Color(0.5, 0.63, 0.79), "wall_b": Color(0.41, 0.54, 0.71),
+		"wall": Color(0.56, 0.63, 0.72), "wall_b": Color(0.48, 0.55, 0.65),
 		"trim": Color(0.3, 0.38, 0.5), "glass": Color(0.44, 0.68, 0.9),
 		"warm": Color(1.0, 0.9, 0.7), "win_w": 1.8, "floor_h": 3.6, "lit": 0.03, "seed": 0.37, "store": 1.0,
 	},

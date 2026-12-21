@@ -17,7 +17,7 @@ const SwarmFx = preload("res://city/city_swarm_fx.gd")
 const CityFx = preload("res://city/city_combat_fx.gd")
 
 var encounter: Node = null
-var _color: Color = Color(1.0, 0.8, 0.22)
+var _color: Color = Color(1.0, 0.12, 0.08)
 var _dir: Vector3 = Vector3(0.0, 0.0, 1.0)
 var _spawn_pos: Vector3 = Vector3.ZERO
 var _speed: float = 7.4

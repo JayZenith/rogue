@@ -40,11 +40,11 @@ const ROLE_SIGNATURE: Dictionary = {
 	&"vanguard": &"pounce", &"lancer": &"lanes", &"warden": &"wave", &"seer": &"seekers",
 }
 const ROLE_COLORS: Dictionary = {
-	&"leader": Color(1.0, 0.2, 0.1),
-	&"vanguard": Color(1.0, 0.45, 0.1),
-	&"lancer": Color(0.72, 0.34, 1.0),
-	&"warden": Color(0.18, 0.78, 1.0),
-	&"seer": Color(1.0, 0.8, 0.22),
+	&"leader": Color(1.0, 0.08, 0.05),
+	&"vanguard": Color(1.0, 0.14, 0.08),
+	&"lancer": Color(0.95, 0.06, 0.14),
+	&"warden": Color(1.0, 0.2, 0.12),
+	&"seer": Color(1.0, 0.1, 0.18),
 }
 
 # --- Scheduling / fairness --------------------------------------------------
@@ -764,7 +764,7 @@ func _agent_color(ag: Node) -> Color:
 		var c: Variant = ag.get("emitter_color")
 		if c is Color:
 			return c as Color
-	return Color(1.0, 0.5, 0.2)
+	return Color(1.0, 0.14, 0.08)
 
 
 func _bearing(pos: Vector3, center: Vector3) -> float:
