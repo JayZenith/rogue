@@ -65,9 +65,9 @@ const ROAR_TIME: float = 6.9
 const RISE_HOLD: float = 3.1
 const STEP_OUT_TIME: float = 4.2
 const STEP_OUT_DISTANCE: float = 16.0
-const RIG_SCALE: float = 1.6
+const RIG_SCALE: float = 1.75
 const BODY_RADIUS: float = 4.3
-const RISE_DEPTH: float = 18.0 * RIG_SCALE
+const RISE_DEPTH: float = 20.5 * RIG_SCALE
 
 const CHASE_SPEED: float = 5.5
 const CHASE_MIN_DISTANCE: float = 16.0
@@ -119,15 +119,19 @@ const VOICE_RAGE_THRESHOLD: int = 9 # ~25% of HITS_TO_KILL
 const YAW_SMOOTH_TIME: float = 0.46 # the head gets there first
 const VELOCITY_SMOOTH_TIME: float = 0.38
 const VELOCITY_MAX_SPEED: float = 9.0
-const NECK_LIMIT: float = 2.5 # it can look almost straight behind itself
 const AIM_LEAD_TIME: float = 0.28
 const LASER_RECOVERY_DELAY: float = 0.32
 # Legs, in rig units: hip height, thigh, shin, and ankle height above the sole.
-const HIP_Y: float = 8.3
-const THIGH: float = 3.75
-const SHIN: float = 3.65
+const LEG_K: float = 1.22 # long-legged and long-armed on purpose
+const ARM_K: float = 1.2
+const THIGH: float = 3.75 * LEG_K
+const SHIN: float = 3.65 * LEG_K
+const HIP_Y: float = 0.9 + THIGH + SHIN
+const TORSO_Y: float = HIP_Y + 0.7
+const UPPER_ARM: float = 3.3 * ARM_K
+const FOREARM: float = 3.35 * ARM_K # elbow to knuckles
 const ANKLE_H: float = 0.9
-const STANCE_X: float = 3.0 # metres from centre line to each foot
+const STANCE_X: float = 3.3 # metres from centre line to each foot
 
 # Per-joint-channel damping times (seconds); see enum J.
 const JOINT_SMOOTH_TIMES: Array[float] = [
@@ -227,8 +231,14 @@ var _dread: DreadScript
 var _crouch: float = 0.0
 var _j_show: PackedFloat32Array = PackedFloat32Array() # the pose on screen
 var _show_cd: float = 0.0
-var _neck_yaw: float = 0.0 # where the ratchet last stopped
-var _neck_pitch: float = 0.0
+var _gaze_yaw: float = 0.0 # where the head points, in the world
+var _gaze_pitch: float = 0.2
+var _spin_left: float = 0.0
+var _tilt_max: float = 0.7
+var _hands: Array[Foot] = [Foot.new(), Foot.new()]
+var _crawl: float = 0.0
+var _limp: float = 0.0
+var _twist: float = 0.0
 var _neck_cd: float = 0.0
 
 # Boss voice-over trigger state.
@@ -365,7 +375,7 @@ func _build() -> void:
 	var col := CollisionShape3D.new()
 	var capsule := CapsuleShape3D.new()
 	capsule.radius = BODY_RADIUS
-	capsule.height = 15.5 * RIG_SCALE
+	capsule.height = 17.0 * RIG_SCALE
 	col.shape = capsule
 	col.position = Vector3.UP * capsule.height * 0.5
 	add_child(col)
@@ -400,12 +410,12 @@ func _build() -> void:
 	_leg_r = _build_leg(1.75, "LegR")
 
 	# ---- Pelvis ----
-	_loft(Kit.pelvis_rings(2.6, 1.9, 1.7), _body_mat, _rig, Vector3(0, 7.35, 0), Vector3(0, 9.3, 0))
+	_loft(Kit.pelvis_rings(2.6, 1.9, 1.7), _body_mat, _rig, Vector3(0, TORSO_Y - 1.65, 0), Vector3(0, TORSO_Y + 0.3, 0))
 
 	# ---- Torso pivot ----
 	_torso = Node3D.new()
 	_torso.name = "Torso"
-	_torso.position = Vector3(0.0, 9.0, 0.0)
+	_torso.position = Vector3(0.0, TORSO_Y, 0.0)
 	_rig.add_child(_torso)
 	_chest = Node3D.new()
 	_chest.name = "Chest"
@@ -490,7 +500,7 @@ func _build() -> void:
 	# core instead of at the very top of the 25 m chassis: the old spot above
 	# the head sat outside the default camera frame during combat, while the
 	# collar height covered the boss's face in wide shots.
-	_health_bar.position = Vector3(0.0, 9.6, 2.5)
+	_health_bar.position = Vector3(0.0, TORSO_Y + 0.6, 2.5)
 	_health_bar.visible = false
 	_rig.add_child(_health_bar)
 	var seg_mesh := BoxMesh.new()
@@ -505,13 +515,13 @@ func _build() -> void:
 		_health_segments.append(seg)
 
 	_eye_light = OmniLight3D.new()
-	_eye_light.position = Vector3(0.0, 14.8, 2.4)
+	_eye_light.position = Vector3(0.0, 0.8, 1.6)
 	_eye_light.light_color = Color(1.0, 0.25, 0.12)
 	_eye_light.light_energy = 0.0
 	_eye_light.omni_range = 24.0
 	_eye_light.omni_attenuation = 1.4
 	_eye_light.shadow_enabled = false
-	_rig.add_child(_eye_light)
+	_head.add_child(_eye_light)
 
 	_muzzle_light = OmniLight3D.new()
 	_muzzle_light.position = Vector3(0.0, 7.2, 6.0)
@@ -760,22 +770,22 @@ func _build_leg(x: float, node_name: String) -> Node3D:
 	hip.position = Vector3(x, HIP_Y, 0.0)
 	_rig.add_child(hip)
 	# Thigh: heavy quads, hamstring mass at the back.
-	_loft(Kit.limb(4.6, 1.25, 1.42, 0.3, 0.85, 0.92, 1.0, 0.12), _body_mat, hip, Vector3(0, 0.6, 0), Vector3(0, -4.0, 0))
-	_shell(Kit.limb(3.6, 1.3, 1.48, 0.35, 0.95, 0.92, 1.0, 0.0), 2.4, _armor_mat, hip, Vector3(0, 0.2, 0.02), Vector3(0, -3.4, 0.02))
+	_loft(Kit.limb(4.6 * LEG_K, 1.25, 1.42, 0.3, 0.85, 0.92, 1.0, 0.12), _body_mat, hip, Vector3(0, 0.6, 0), Vector3(0, -4.0, 0))
+	_shell(Kit.limb(3.6 * LEG_K, 1.3, 1.48, 0.35, 0.95, 0.92, 1.0, 0.0), 2.4, _armor_mat, hip, Vector3(0, 0.2, 0.02), Vector3(0, -3.4, 0.02))
 
 	var knee := Node3D.new()
 	knee.name = node_name + "Knee"
-	knee.position = Vector3(0.0, -3.75, 0.0)
+	knee.position = Vector3(0.0, -THIGH, 0.0)
 	hip.add_child(knee)
 	_add_sphere(0.72, Vector3(0, 0, 0), _joint_plain, knee)
 	_loft(Kit.limb(1.2, 0.45, 0.62, 0.5, 0.4, 0.5, 1.0, 0.0, false, 8), _armor_mat, knee, Vector3(0, 0.55, 0.62), Vector3(0, -0.65, 0.66))
 	# Shin with a pronounced calf.
-	_loft(Kit.limb(4.0, 0.92, 1.08, 0.25, 0.6, 0.9, 1.0, 0.3), _body_mat, knee, Vector3(0, 0.3, 0), Vector3(0, -3.7, 0))
-	_shell(Kit.limb(3.3, 0.98, 1.12, 0.3, 0.72, 0.9, 1.0, 0.0), 2.6, _armor_mat, knee, Vector3(0, -0.2, 0.05), Vector3(0, -3.5, 0.05))
+	_loft(Kit.limb(4.0 * LEG_K, 0.92, 1.08, 0.25, 0.6, 0.9, 1.0, 0.3), _body_mat, knee, Vector3(0, 0.3, 0), Vector3(0, -3.7, 0))
+	_shell(Kit.limb(3.3 * LEG_K, 0.98, 1.12, 0.3, 0.72, 0.9, 1.0, 0.0), 2.6, _armor_mat, knee, Vector3(0, -0.2, 0.05), Vector3(0, -3.5, 0.05))
 
 	var ankle := Node3D.new()
 	ankle.name = node_name + "Ankle"
-	ankle.position = Vector3(0.0, -3.65, 0.0)
+	ankle.position = Vector3(0.0, -SHIN, 0.0)
 	knee.add_child(ankle)
 	_add_sphere(0.52, Vector3(0, 0, 0), _joint_plain, ankle)
 	_loft(Kit.foot_rings(3.6, 0.95, 0.9), _body_mat, ankle, Vector3(0, -0.12, -0.95), Vector3(0, -0.12, 1.0), Vector3.UP)
@@ -812,31 +822,31 @@ func _build_arm(x: float, node_name: String) -> Node3D:
 	for k in 3:
 		var kf: float = float(k)
 		_blade(2.3 - 0.45 * kf, 0.34, 0.26, -0.25, _cannon_mat, shoulder, Vector3((0.35 + 0.5 * kf) * side, 1.05 - 0.35 * kf, 0.1), Vector3((1.3 + 1.0 * kf) * side, 3.0 - 0.95 * kf, -0.35))
-	_loft(Kit.limb(3.7, 1.0, 1.14, 0.35, 0.8), _body_mat, shoulder, Vector3(0, -0.3, 0), Vector3(0, -3.5, 0))
+	_loft(Kit.limb(3.7 * ARM_K, 1.0, 1.14, 0.35, 0.8), _body_mat, shoulder, Vector3(0, -0.3, 0), Vector3(0, -3.5, 0))
 
 	var elbow := Node3D.new()
 	elbow.name = node_name + "Elbow"
-	elbow.position = Vector3(0.0, -3.3, 0.0)
+	elbow.position = Vector3(0.0, -UPPER_ARM, 0.0)
 	shoulder.add_child(elbow)
 	_add_sphere(0.62, Vector3.ZERO, _joint_plain, elbow)
-	_loft(Kit.limb(2.75, 0.84, 0.98, 0.3, 0.64, 0.88), _body_mat, elbow, Vector3(0, 0.2, 0), Vector3(0, -2.5, 0))
-	_shell(Kit.limb(2.3, 0.92, 1.06, 0.3, 0.78, 0.88, 1.0, 0.0), 3.4, _armor_mat, elbow, Vector3(0, -0.1, 0), Vector3(0, -2.4, 0))
+	_loft(Kit.limb(2.75 * ARM_K, 0.84, 0.98, 0.3, 0.64, 0.88), _body_mat, elbow, Vector3(0, 0.2, 0), Vector3(0, -2.5, 0))
+	_shell(Kit.limb(2.3 * ARM_K, 0.92, 1.06, 0.3, 0.78, 0.88, 1.0, 0.0), 3.4, _armor_mat, elbow, Vector3(0, -0.1, 0), Vector3(0, -2.4, 0))
 	_blade(1.6, 0.30, 0.18, 0.0, _cannon_mat, elbow, Vector3(0, 0.0, -0.5), Vector3(0, 0.75, -2.0))
 	# Hand gripping a sleek rail cannon that points forward (+Z).
-	_loft(Kit.limb(0.95, 0.42, 0.55, 0.5, 0.45, 0.55, 1.0, 0.0, false, 8), _joint_mat, elbow, Vector3(0, -2.35, 0.0), Vector3(0, -3.3, 0.1))
+	_loft(Kit.limb(0.95, 0.42, 0.55, 0.5, 0.45, 0.55, 1.0, 0.0, false, 8), _joint_mat, elbow, Vector3(0, -2.91, 0.0), Vector3(0, -3.86, 0.1))
 	var barrel: Array = [
 		Kit.ring(0.0, 0.3, 0.34, 0.0, 0.0), Kit.ring(0.3, 0.5, 0.58, 0.0, 1.0), Kit.ring(1.6, 0.56, 0.64, 0.0, 1.0),
 		Kit.ring(1.75, 0.5, 0.56, 0.0, 1.0, 1.0), Kit.ring(1.9, 0.5, 0.56, 0.0, 1.0), Kit.ring(3.9, 0.42, 0.46, 0.0, 1.0),
 		Kit.ring(4.1, 0.46, 0.5, 0.0, 1.0, 1.0), Kit.ring(5.15, 0.4, 0.42, 0.0, 1.0), Kit.ring(5.3, 0.3, 0.3, 0.0, 0.0, 1.0)]
-	_loft(barrel, _cannon_mat, elbow, Vector3(0.0, -2.7, -0.85), Vector3(0.0, -2.7, 4.45), Vector3.UP)
-	_add_torus(0.3, 0.42, Vector3(0.0, -2.7, 4.35), _vent_mat, elbow, Vector3(PI * 0.5, 0.0, 0.0))
+	_loft(barrel, _cannon_mat, elbow, Vector3(0.0, -3.26, -0.85), Vector3(0.0, -3.26, 4.45), Vector3.UP)
+	_add_torus(0.3, 0.42, Vector3(0.0, -3.26, 4.35), _vent_mat, elbow, Vector3(PI * 0.5, 0.0, 0.0))
 	for k in 4:
 		var fx: float = (float(k) - 1.5) * 0.24 * -side
-		_loft(Kit.limb(0.6, 0.13, 0.15, 0.5, 0.11, 1.0, 1.0, 0.0, false, 6), _joint_mat, elbow, Vector3(fx, -3.05, 0.25 + float(k) * 0.05), Vector3(fx, -3.35, 0.75))
-	_loft(Kit.limb(0.7, 0.15, 0.17, 0.5, 0.12, 1.0, 1.0, 0.0, false, 6), _joint_mat, elbow, Vector3(0.4 * side, -2.6, 0.15), Vector3(0.25 * side, -2.25, 0.7))
+		_loft(Kit.limb(0.6, 0.13, 0.15, 0.5, 0.11, 1.0, 1.0, 0.0, false, 6), _joint_mat, elbow, Vector3(fx, -3.61, 0.25 + float(k) * 0.05), Vector3(fx, -3.91, 0.75))
+	_loft(Kit.limb(0.7, 0.15, 0.17, 0.5, 0.12, 1.0, 1.0, 0.0, false, 6), _joint_mat, elbow, Vector3(0.4 * side, -3.16, 0.15), Vector3(0.25 * side, -2.81, 0.7))
 	var tip := Marker3D.new()
 	tip.name = "CannonTip"
-	tip.position = Vector3(0.0, -2.7, 4.45)
+	tip.position = Vector3(0.0, -3.26, 4.45)
 	elbow.add_child(tip)
 	if x < 0.0:
 		_elbow_l = elbow
@@ -898,8 +908,12 @@ func begin_emergence(core_origin: Vector3, target_player: Node3D) -> void:
 	_active_laser = null
 	_dread.reset()
 	_crouch = 0.0
-	_neck_yaw = 0.0
-	_neck_pitch = 0.0
+	_gaze_yaw = 0.0
+	_gaze_pitch = 0.2
+	_spin_left = 0.0
+	_crawl = 0.0
+	_limp = 0.0
+	_twist = 0.0
 	_planar_vel = Vector2.ZERO
 	_step_weight = 0.0
 	_bow = 1.0
@@ -1094,13 +1108,6 @@ func _push_player_from_step_out(delta: float, snap: bool) -> void:
 	(player as Node3D).global_position = Vector3(ppos.x + dir2.x * push * delta, ppos.y, ppos.z + dir2.y * push * delta)
 
 
-## Downward head pitch (radians) that keeps the giant's optics on the player
-## even at close range, where a fixed small pitch would stare over their head.
-func _look_down_pitch(planar_dist: float) -> float:
-	var eye_dy: float = (9.0 + 5.35) * RIG_SCALE - 1.2
-	return clampf(atan2(eye_dy, maxf(planar_dist, 5.0)), 0.12, 0.62)
-
-
 func _process_active(delta: float) -> void:
 	# Keep hold of a valid player target.
 	if not is_instance_valid(player):
@@ -1125,8 +1132,10 @@ func _process_active(delta: float) -> void:
 	# ---- Dread: how it carries itself right now ----
 	var attacking: bool = _blast_charging or is_instance_valid(_active_laser)
 	_dread.tick(delta, self, player if player_alive else null, attacking, _player_is_watching(), _phase2)
-	if _dread.mode == DreadScript.Mode.BLACKOUT and _dread.goal == Vector3.INF:
-		_dread.goal = _flank_point()
+	if _dread.wants_goal and player_alive:
+		_dread.goal = _pick_goal()
+		_dread.wants_goal = false
+	_twist = move_toward(_twist, PI if _dread.twist and not attacking else 0.0, delta * 7.0)
 	if _dread.holds_fire and not attacking:
 		# Attack timers wait, and it owes the player a beat afterwards.
 		_shoot_cd = maxf(_shoot_cd, 0.9)
@@ -1178,25 +1187,15 @@ func _process_active(delta: float) -> void:
 		# Plant the feet and ease the body turn to a stop so the anchored
 		# jump-rope sweep stays smooth and predictable in world space. The
 		# head still tracks the player so the boss feels alive.
-		if player_alive:
-			_head_yaw_target = clampf(angle_difference(_yaw, atan2(dir_player.x, dir_player.z)), -NECK_LIMIT, NECK_LIMIT)
-			_head_pitch_target = _look_down_pitch(dist_player)
-		else:
-			_head_yaw_target = 0.0
-			_head_pitch_target = 0.22
 		_yaw_vel *= exp(-7.0 * delta)
 		if absf(_yaw_vel) < 0.0005:
 			_yaw_vel = 0.0
 		_yaw = wrapf(_yaw + _yaw_vel * delta, -PI, PI)
 		rotation.y = _yaw
 	elif player_alive:
-		desired_yaw = atan2(dir_player.x, dir_player.z)
+		# Twisted at the waist, the legs walk backwards.
+		desired_yaw = atan2(dir_player.x, dir_player.z) + _twist
 		has_look_target = true
-		# Head leads into turns while the torso catches up.
-		var head_dir_err: float = angle_difference(_yaw, desired_yaw)
-		_head_yaw_target = clampf(head_dir_err, -NECK_LIMIT, NECK_LIMIT)
-		_head_pitch_target = _look_down_pitch(dist_player)
-
 		if not _blast_charging:
 			# Always steer straight at the player; `_smash_through` clears the way.
 			if dir_player.length_squared() > 0.001:
@@ -1224,13 +1223,14 @@ func _process_active(delta: float) -> void:
 					want_vx = go.x
 					want_vz = go.z
 	else:
-		_head_yaw_target = 0.0
-		_head_pitch_target = 0.22
 		if not _blast_charging:
 			_yaw_vel = lerpf(_yaw_vel, 0.0, 1.0 - exp(-4.0 * delta))
 		rotation.y = _yaw
 
 	# Critically damped yaw toward the chosen target.
+	if _dread.frozen or _dread.hold:
+		want_vx = 0.0
+		want_vz = 0.0
 	if _dread.frozen:
 		_yaw_vel = 0.0
 	elif has_look_target:
@@ -1259,7 +1259,7 @@ func _process_active(delta: float) -> void:
 
 	# Smooth planar velocity (acceleration and braking).
 	var quick: bool = _dread.speed > VELOCITY_MAX_SPEED
-	var ease_time: float = 0.14 if quick else VELOCITY_SMOOTH_TIME
+	var ease_time: float = (0.05 if _dread.speed > 18.0 else 0.14) if quick else VELOCITY_SMOOTH_TIME
 	var top: float = maxf(VELOCITY_MAX_SPEED, _dread.speed)
 	var dvx: Vector2 = _damp(velocity.x, want_vx, _vx_vel, ease_time, delta)
 	_vx_vel = dvx.y
@@ -1325,9 +1325,9 @@ func _update_animation(delta: float) -> void:
 	_last_anim_pos = pos
 	if state == State.ACTIVE and _dread.frozen:
 		_ratchet_neck(delta)
-		_head.rotation = Vector3(_neck_pitch, _neck_yaw, _tilt)
+		_point_head()
 		return
-	_planar_vel = _planar_vel.lerp((planar_delta / maxf(delta, 0.0001)).limit_length(18.0), 1.0 - exp(-10.0 * delta))
+	_planar_vel = _planar_vel.lerp((planar_delta / maxf(delta, 0.0001)).limit_length(26.0), 1.0 - exp(-10.0 * delta))
 	_actual_speed = lerpf(_actual_speed, instant_speed, 1.0 - exp(-10.0 * delta))
 	var speed_ratio: float = clampf(_actual_speed / CHASE_SPEED, 0.0, 1.25)
 
@@ -1406,6 +1406,10 @@ func _update_animation(delta: float) -> void:
 	_tilt = r.x
 	_tilt_vel = r.y
 
+	var crawling: bool = state == State.ACTIVE and _dread.crawl and not _blast_charging and not laser_alive
+	_crawl = move_toward(lerpf(_crawl, 1.0 if crawling else 0.0, 1.0 - exp(-4.5 * delta)), 1.0 if crawling else 0.0, delta * 0.15)
+	_limp = lerpf(_limp, 1.0 if _dread.limp and state == State.ACTIVE else 0.0, 1.0 - exp(-9.0 * delta))
+	_update_hands(delta)
 	_crouch = lerpf(_crouch, _dread.crouch if state == State.ACTIVE else 0.0, 1.0 - exp(-5.0 * delta))
 	_compute_pose_targets(speed_ratio)
 	for j in J.COUNT:
@@ -1414,13 +1418,11 @@ func _update_animation(delta: float) -> void:
 		_j_vel[j] = res.y
 	if state == State.ACTIVE:
 		_ratchet_neck(delta)
-		_j_cur[J.HEAD_YAW] = _neck_yaw
-		_j_cur[J.HEAD_PITCH] = _neck_pitch
 		if _dread.kick:
 			_misfire()
 	else:
-		_neck_yaw = _j_cur[J.HEAD_YAW]
-		_neck_pitch = _j_cur[J.HEAD_PITCH]
+		_gaze_yaw = _yaw
+		_gaze_pitch = 0.2
 	# Stuttering, the upper body only updates a few times a second while the
 	# legs and the ground speed stay smooth: film with frames missing.
 	_show_cd -= delta
@@ -1430,27 +1432,58 @@ func _update_animation(delta: float) -> void:
 	_apply_pose()
 
 
-## The neck does not turn, it clicks round in stops.
+## The neck does not turn, it clicks round in stops, and it has no end stop: it
+## will go all the way round. The head is aimed in world space, so the body can
+## crawl, twist or thrash underneath while the face stays on the player.
 func _ratchet_neck(delta: float) -> void:
-	_neck_cd -= delta
-	var yaw_err: float = _j_target[J.HEAD_YAW] - _neck_yaw
-	if _dread.frozen:
-		yaw_err = _head_yaw_target - _neck_yaw
-	var pitch_err: float = _j_target[J.HEAD_PITCH] - _neck_pitch
-	if _neck_cd > 0.0 or absf(yaw_err) + absf(pitch_err) < 0.04:
+	if _dread.spin:
+		_dread.spin = false
+		_spin_left = TAU * (1.0 if randf() < 0.5 else -1.0)
+	if _spin_left != 0.0:
+		var turn: float = clampf(_spin_left, -19.0 * delta, 19.0 * delta)
+		_gaze_yaw += turn
+		_spin_left -= turn
 		return
-	_neck_cd = randf_range(0.05, 0.17)
-	_neck_yaw += clampf(yaw_err, -0.34, 0.34)
-	_neck_pitch += clampf(pitch_err, -0.22, 0.22)
-	if _dread.frozen and absf(yaw_err) < 0.2 and randf() < 0.35:
-		_tilt = clampf(_tilt + randf_range(0.10, 0.24) * (1.0 if _tilt >= 0.0 else -1.0), -0.75, 0.75)
+	_neck_cd -= delta
+	if _neck_cd > 0.0:
+		return
+	var want_yaw: float = _yaw - _twist
+	var want_pitch: float = 0.2
+	if _dread.limp:
+		want_pitch = 1.15
+	elif is_instance_valid(player) and _is_player_alive():
+		var to: Vector3 = player.global_position + Vector3.UP * 1.2 - _head.global_position
+		want_yaw = atan2(to.x, to.z)
+		want_pitch = -atan2(to.y, Vector2(to.x, to.z).length())
+	var yaw_err: float = angle_difference(_gaze_yaw, want_yaw)
+	var pitch_err: float = want_pitch - _gaze_pitch
+	if absf(yaw_err) + absf(pitch_err) >= 0.05:
+		# Far off target it whips round in two or three cracks.
+		var far: bool = absf(yaw_err) > 0.5
+		_neck_cd = randf_range(0.03, 0.06) if far else randf_range(0.05, 0.16)
+		_gaze_yaw += clampf(yaw_err, -1.1, 1.1) if far else clampf(yaw_err, -0.3, 0.3)
+		_gaze_pitch += clampf(pitch_err, -0.3, 0.3)
+		if far:
+			_dread.crack()
+	if _dread.frozen and absf(yaw_err) < 0.2 and randf() < 0.4:
+		# Then it tips over, sometimes until the face is upside down.
+		if _tilt == 0.0 or absf(_tilt) < 0.05:
+			_tilt_max = PI if randf() < 0.35 else 0.7
+		_tilt = clampf(_tilt + randf_range(0.14, 0.34) * (_tilt_max / 0.9) * (1.0 if _tilt >= 0.0 else -1.0), -_tilt_max, _tilt_max)
 		_tilt_target = _tilt
+		_tilt_cd = 0.5
+		_neck_cd = randf_range(0.06, 0.14)
+
+
+func _point_head() -> void:
+	var face := Basis(Vector3.UP, _gaze_yaw) * Basis(Vector3.RIGHT, _gaze_pitch) * Basis(Vector3.BACK, _tilt)
+	_head.quaternion = (_chest_off.global_transform.basis.orthonormalized().inverse() * face).get_rotation_quaternion()
 
 
 ## A joint fires on its own.
 func _misfire() -> void:
 	var j: int = [J.SHOULDER_L_X, J.SHOULDER_R_X, J.SHOULDER_L_Z, J.SHOULDER_R_Z, J.ELBOW_L, J.ELBOW_R, J.TORSO_YAW, J.TORSO_ROLL].pick_random()
-	_j_vel[j] += randf_range(4.0, 8.5) * (1.0 if randf() < 0.5 else -1.0)
+	_j_vel[j] += randf_range(5.0, 11.0) * (1.0 if randf() < 0.5 else -1.0)
 	_spine_vel += Vector3(randf_range(-1.2, 1.2), randf_range(-1.8, 1.8), randf_range(-1.8, 1.8))
 	if randf() < 0.4:
 		_tilt_vel += randf_range(-14.0, 14.0)
@@ -1464,17 +1497,26 @@ func _player_is_watching() -> bool:
 	return to.dot(-cam.global_transform.basis.z) > 0.25
 
 
-## Somewhere close, off to one side of the player, inside the hall.
-func _flank_point() -> Vector3:
+## Where it is heading, inside the hall, for the modes that do not just walk at you.
+func _pick_goal() -> Vector3:
 	var away: Vector3 = ((global_position - player.global_position) * Vector3(1, 0, 1)).normalized()
 	var side: float = 1.0 if randf() < 0.5 else -1.0
-	var p: Vector3 = player.global_position + away.rotated(Vector3.UP, side * randf_range(0.7, 1.3)) * 13.0
-	return Vector3(clampf(p.x, -17.0, 17.0), global_position.y, clampf(p.z, -60.0, 62.0))
+	var p: Vector3
+	match _dread.mode:
+		DreadScript.Mode.DASH:
+			# Zigzags in, never closer than arm's length.
+			var gap: float = ((global_position - player.global_position) * Vector3(1, 0, 1)).length()
+			p = player.global_position + away.rotated(Vector3.UP, side * randf_range(0.15, 0.5)) * maxf(gap - randf_range(5.0, 8.0), DreadScript.CLOSE)
+		DreadScript.Mode.CIRCLE:
+			p = player.global_position + away.rotated(Vector3.UP, _dread.side * 0.7) * 15.0
+		_:
+			p = player.global_position + away.rotated(Vector3.UP, side * randf_range(0.7, 1.3)) * 13.0
+	return Vector3(clampf(p.x, -16.0, 16.0), global_position.y, clampf(p.z, -60.0, 62.0))
 
 
 ## Where a foot wants to stand for a body at `base` facing `yaw`.
 func _foot_home(i: int, base: Vector3, yaw: float) -> Vector3:
-	return base + Basis(Vector3.UP, yaw) * Vector3((-STANCE_X if i == 0 else STANCE_X) * (1.0 + 0.4 * _crouch), 0.0, 0.3)
+	return base + Basis(Vector3.UP, yaw) * Vector3((-STANCE_X if i == 0 else STANCE_X) * (1.0 + 0.4 * _crouch + 0.75 * _crawl), 0.0, 0.3 - 1.5 * _crawl)
 
 
 ## Plants, lifts and places the feet. Steps are chosen from where the body is
@@ -1491,7 +1533,7 @@ func _update_feet(delta: float) -> void:
 	var vel := Vector3(_planar_vel.x, 0.0, _planar_vel.y)
 	var speed: float = vel.length()
 	var quick: float = clampf((speed - 5.0) / 3.0, 0.0, 1.0)
-	var dur: float = lerpf(lerpf(0.78, 0.50, quick), 0.30, clampf((speed - 8.0) / 5.0, 0.0, 1.0))
+	var dur: float = lerpf(lerpf(0.78, 0.50, quick), 0.30, clampf((speed - 8.0) / 5.0, 0.0, 1.0)) * lerpf(1.0, 0.6, clampf((speed - 14.0) / 8.0, 0.0, 1.0))
 	var pause: float = lerpf(0.15, 0.04, quick)
 	var swinging: int = -1
 	for i in 2:
@@ -1504,7 +1546,7 @@ func _update_feet(delta: float) -> void:
 		f.t = minf(f.t + delta / dur, 1.0)
 		var ahead: float = dur * (1.0 - f.t)
 		var yaw_to: float = _yaw + clampf(_yaw_vel * (ahead + 0.25), -0.5, 0.5)
-		f.to = _foot_home(i, base + vel * ahead, yaw_to) + (vel * (dur * 0.5 + pause)).limit_length(3.8)
+		f.to = _foot_home(i, base + vel * ahead, yaw_to) + (vel * (dur * 0.5 + pause)).limit_length(4.4)
 		# Drags off the floor, hangs, then drives down.
 		var e: float = smoothstep(0.06, 0.90, f.t)
 		f.pos = f.from.lerp(f.to, e)
@@ -1515,7 +1557,7 @@ func _update_feet(delta: float) -> void:
 			f.since = 0.0
 			_last_foot = i
 			_double_support = 0.0
-			_on_footstep(i, clampf(0.75 + speed * 0.06, 0.75, 1.15))
+			_on_footstep(f.pos, clampf(0.75 + speed * 0.06, 0.75, 1.15))
 	_step_weight = lerpf(_step_weight, 1.0 if swinging >= 0 else 0.0, 1.0 - exp(-6.0 * delta))
 	if swinging >= 0:
 		return
@@ -1576,15 +1618,93 @@ func _solve_legs() -> void:
 		var bend: float = acos(clampf((THIGH * THIGH + l * l - SHIN * SHIN) / (2.0 * THIGH * l), -1.0, 1.0))
 		var knee_in: float = acos(clampf((THIGH * THIGH + SHIN * SHIN - l * l) / (2.0 * THIGH * SHIN), -1.0, 1.0))
 		hip.basis = Basis(Vector3.BACK, atan2(d.x, -d.y)) * Basis(Vector3.RIGHT, -(atan2(d.z, side) + bend))
+		if _crawl > 0.001:
+			# Crawling, the knees fold up and out like a spider's.
+			hip.basis = Basis(d.normalized(), (0.85 if i == 0 else -0.85) * _crawl) * hip.basis
 		knee.basis = Basis(Vector3.RIGHT, PI - knee_in)
 		ankle.basis = (hip.basis * knee.basis).inverse() * inv_rot * face
 
 
-func _on_footstep(foot: int, strength: float = 1.0) -> void:
+## Where a hand wants to be planted while crawling.
+func _hand_home(i: int, base: Vector3) -> Vector3:
+	return base + Basis(Vector3.UP, _yaw) * Vector3(-5.9 if i == 0 else 5.9, 0.0, 7.4)
+
+
+## The arms are front legs in the crawl: same rule as the feet, planted or moving.
+func _update_hands(delta: float) -> void:
+	var base: Vector3 = global_position
+	if _crawl < 0.25:
+		for i in 2:
+			_hands[i].pos = _hand_home(i, base)
+			_hands[i].t = 1.0
+		return
+	var vel := Vector3(_planar_vel.x, 0.0, _planar_vel.y)
+	var dur: float = lerpf(0.42, 0.15, clampf(vel.length() / 20.0, 0.0, 1.0))
+	var busy: bool = false
+	for i in 2:
+		var h: Foot = _hands[i]
+		h.pos.y = base.y
+		if h.t >= 1.0:
+			continue
+		busy = true
+		h.t = minf(h.t + delta / dur, 1.0)
+		h.to = _hand_home(i, base + vel * dur * (1.0 - h.t)) + (vel * dur * 0.7).limit_length(3.2)
+		h.pos = h.from.lerp(h.to, smoothstep(0.05, 0.9, h.t))
+		if h.t >= 1.0:
+			_on_footstep(h.pos, 0.75)
+	if busy:
+		return
+	var worst: float = 1.6
+	var next: int = -1
+	for i in 2:
+		var off: float = _hands[i].pos.distance_to(_hand_home(i, base))
+		if off > worst:
+			worst = off
+			next = i
+	if next >= 0:
+		_hands[next].t = 0.0
+		_hands[next].from = _hands[next].pos
+
+
+static func _limb_basis(down: Vector3, fwd: Vector3) -> Basis:
+	var y: Vector3 = -down.normalized()
+	var x: Vector3 = y.cross(fwd).normalized()
+	return Basis(x, y, x.cross(y))
+
+
+## Plants the knuckles, elbows cocked out and high, guns level along the floor.
+func _solve_arms() -> void:
+	if _crawl < 0.01 or not is_inside_tree():
+		return
+	var inv: Transform3D = _chest_off.global_transform.affine_inverse()
+	var ahead: Vector3 = Basis(Vector3.UP, _yaw) * Vector3(0, 0, 1)
+	var out: Vector3 = Basis(Vector3.UP, _yaw) * Vector3(1, 0, 0)
+	for i in 2:
+		var h: Foot = _hands[i]
+		var arm: Node3D = _arm_l if i == 0 else _arm_r
+		var elbow: Node3D = _elbow_l if i == 0 else _elbow_r
+		var lift: float = 2.6 * sin(PI * h.t) if h.t < 1.0 else 0.0
+		var d: Vector3 = inv * (h.pos + Vector3.UP * (0.5 + lift)) - arm.position
+		var l: float = clampf(d.length(), 1.5, (UPPER_ARM + FOREARM) * 0.997)
+		var dn: Vector3 = d.normalized()
+		var pole: Vector3 = inv.basis * (out * (-1.0 if i == 0 else 1.0) + Vector3.UP * 0.7 - ahead * 0.5)
+		pole = (pole - dn * pole.dot(dn)).normalized()
+		var a: float = acos(clampf((UPPER_ARM * UPPER_ARM + l * l - FOREARM * FOREARM) / (2.0 * UPPER_ARM * l), -1.0, 1.0))
+		var upper: Vector3 = dn * cos(a) + pole * sin(a)
+		var lower: Vector3 = (dn * l - upper * UPPER_ARM).normalized()
+		var fwd: Vector3 = (inv.basis * ahead).normalized()
+		var arm_b: Basis = _limb_basis(upper, fwd)
+		var elbow_b: Basis = arm_b.inverse() * _limb_basis(lower, fwd)
+		var k: float = smoothstep(0.0, 0.85, _crawl)
+		arm.quaternion = arm.quaternion.slerp(arm_b.get_rotation_quaternion(), k)
+		elbow.quaternion = elbow.quaternion.slerp(elbow_b.get_rotation_quaternion(), k)
+
+
+func _on_footstep(at: Vector3, strength: float = 1.0) -> void:
 	# Weight settle impulse: the damped `_step_impact` spring turns this into a
 	# rig dip + torso nod on each plant.
 	_step_impact_vel = clampf(_step_impact_vel - 3.4 * strength, -4.5, 0.0)
-	var foot_world: Vector3 = _feet[foot].pos + Basis(Vector3.UP, _yaw) * Vector3(0.0, 0.06, 0.8)
+	var foot_world: Vector3 = at + Basis(Vector3.UP, _yaw) * Vector3(0.0, 0.06, 0.8)
 	stomped.emit(foot_world, strength)
 	if _foot_dust != null:
 		_foot_dust.global_position = Vector3(foot_world.x, global_position.y + 0.10, foot_world.z)
@@ -1623,6 +1743,10 @@ func _compute_pose_targets(speed_ratio: float) -> void:
 	arm_r_x -= 0.40 * _crouch
 	elbow_l -= 0.18 * _crouch
 	elbow_r -= 0.18 * _crouch
+	arm_l_x -= 0.55 * _limp
+	arm_r_x -= 0.55 * _limp
+	elbow_l += 0.35 * _limp
+	elbow_r += 0.35 * _limp
 	var splay: float = 0.19 + 0.34 * _crouch + 0.02 * breathe * idle
 
 	# Brace toward the player when about to fire, then kick with recoil.
@@ -1663,9 +1787,9 @@ func _compute_pose_targets(speed_ratio: float) -> void:
 	var total_recoil: float = _recoil_l + _recoil_r
 	var flinch: float = clampf(_flinch, 0.0, 1.0)
 	var backstep: float = _backstep_blend
-	_j_target[J.TORSO_PITCH] = 0.17 + 0.42 * _crouch + 0.22 * _bow + 0.16 * _roar + 0.028 * breathe * idle + 0.07 * b * clampf(speed_ratio, 0.0, 1.0) - 0.03 * total_recoil - 0.14 * charge + 0.10 * kick + _emerge_torso_bias - 0.10 * flinch - 0.09 * step + 0.02 * laser - 0.07 * backstep
-	_j_target[J.TORSO_ROLL] = -0.10 * c * w + turn_lean + 0.03 * flinch * sin(_t * 38.0) + 0.03 * laser
-	_j_target[J.TORSO_YAW] = -0.17 * s * b + 0.03 * sin(_t * 0.5) * idle - 0.02 * (_recoil_l - _recoil_r) - 0.07 * laser
+	_j_target[J.TORSO_PITCH] = 0.17 + 0.42 * _crouch + 0.95 * _crawl + 0.55 * _limp + 0.22 * _bow + 0.16 * _roar + 0.028 * breathe * idle + 0.07 * b * clampf(speed_ratio, 0.0, 1.0) - 0.03 * total_recoil - 0.14 * charge + 0.10 * kick + _emerge_torso_bias - 0.10 * flinch - 0.09 * step + 0.02 * laser - 0.07 * backstep
+	_j_target[J.TORSO_ROLL] = -0.10 * c * w + turn_lean + 0.12 * c * _crawl + 0.12 * _limp + 0.03 * flinch * sin(_t * 38.0) + 0.03 * laser
+	_j_target[J.TORSO_YAW] = -_twist - 0.17 * s * b + 0.03 * sin(_t * 0.5) * idle - 0.02 * (_recoil_l - _recoil_r) - 0.07 * laser
 	_j_target[J.TORSO_Y] = 0.018 * sin(_t * 2.7) * b - 0.14 * flinch
 
 	# ---- Head: look toward the player, damped micro-sway at idle ----
@@ -1675,7 +1799,7 @@ func _compute_pose_targets(speed_ratio: float) -> void:
 	# ---- Rig: weight shift over the stance leg, bob, roll ----
 	# The body vaults over the planted leg and drops onto the next one.
 	var bob: float = 0.42 * absf(c) * w - 0.30 * b
-	_j_target[J.RIG_Y] = -1.05 - 3.3 * _crouch + bob + idle * 0.05 * breathe + _emerge_rig_y - 0.55 * charge + 0.06 * kick + 0.75 * step - 0.35 * backstep - 0.55 * _roar
+	_j_target[J.RIG_Y] = -1.15 - 3.6 * _crouch - 8.0 * _crawl - 1.6 * _limp + bob + idle * 0.05 * breathe + _emerge_rig_y - 0.55 * charge + 0.06 * kick + 0.75 * step - 0.35 * backstep - 0.55 * _roar
 	_j_target[J.RIG_X] = 0.85 * c * w + 0.05 * laser
 	_j_target[J.RIG_ROLL] = 0.05 * c * w + _emerge_roll + clampf(_yaw_vel * 0.014, -0.03, 0.03)
 	_j_target[J.RIG_PITCH] = 0.0
@@ -1694,27 +1818,28 @@ func _apply_pose() -> void:
 	_torso.rotation.x = _j_show[J.TORSO_PITCH]
 	_torso.rotation.z = _j_show[J.TORSO_ROLL]
 	_torso.rotation.y = _j_show[J.TORSO_YAW]
-	_torso.position.y = 9.0 + _j_show[J.TORSO_Y]
+	_torso.position.y = TORSO_Y + _j_show[J.TORSO_Y]
 
 	if _chest != null:
 		var sb: float = _pose_blend
 		var want := Vector3(
-			0.12 + 0.22 * _crouch + 0.10 * _roar + 0.05 * sin(_t * 1.35) * (1.0 - sb) + 0.06 * sb * cos(2.0 * _phase) - 0.6 * _j_show[J.TORSO_PITCH] * 0.4 + 0.18 * _blast_visual_charge - 0.12 * _blast_kick,
-			-0.12 * sin(_phase) * sb + 0.5 * clampf(_yaw_vel * 0.06, -0.12, 0.12) - 0.04 * _laser_pose,
-			0.06 * cos(_phase) * sb - 0.6 * _j_show[J.RIG_ROLL] + 0.02 * sin(_t * 0.9) * (1.0 - sb))
+			0.12 + 0.22 * _crouch + 0.30 * _crawl + 0.10 * _roar + 0.05 * sin(_t * 1.35) * (1.0 - sb) + 0.06 * sb * cos(2.0 * _phase) - 0.6 * _j_show[J.TORSO_PITCH] * 0.4 + 0.18 * _blast_visual_charge - 0.12 * _blast_kick,
+			-(0.12 + 0.26 * _crawl) * sin(_phase) * sb + 0.5 * clampf(_yaw_vel * 0.06, -0.12, 0.12) - 0.04 * _laser_pose,
+			(0.06 + 0.16 * _crawl) * cos(_phase) * sb - 0.6 * _j_show[J.RIG_ROLL] + 0.02 * sin(_t * 0.9) * (1.0 - sb))
 		var dt: float = get_physics_process_delta_time()
 		_spine_vel += ((want - _spine) * 38.0 - _spine_vel * 7.5) * dt
 		_spine += _spine_vel * dt
 		_chest.rotation = _spine
-	_head.rotation.y = _j_show[J.HEAD_YAW]
-	_head.rotation.x = _j_show[J.HEAD_PITCH]
-	_head.rotation.z = _tilt
-
-	_rig.position = Vector3(_j_show[J.RIG_X], _j_show[J.RIG_Y], _lunge_z)
+	_rig.position = Vector3(_j_show[J.RIG_X], _j_show[J.RIG_Y], _lunge_z - 3.5 * _crawl)
 	_rig.rotation.z = _j_show[J.RIG_ROLL]
 	_rig.rotation.x = _j_show[J.RIG_PITCH]
 	_rig.rotation.y = 0.10 * sin(_phase) * _pose_blend
 	_solve_legs()
+	_solve_arms()
+	if state == State.ACTIVE:
+		_point_head()
+	else:
+		_head.rotation = Vector3(_j_show[J.HEAD_PITCH], _j_show[J.HEAD_YAW], _tilt)
 
 
 # ---------------------------------------------------------------------------
@@ -2240,7 +2365,7 @@ func _start_blast_charge() -> void:
 	_blast_charge_t = 0.0
 	# Plant a heavy foot as the chassis anchors for the blast.
 	if state == State.ACTIVE and _is_player_alive():
-		_on_footstep(1 - _last_foot, 0.8)
+		_on_footstep(_feet[1 - _last_foot].pos, 0.8)
 	if _blast_charge_audio.stream != null:
 		_blast_charge_audio.play()
 	_play_sfx(&"blast_charge", -2.0, 1.0)
@@ -2387,7 +2512,7 @@ func _smash_through() -> void:
 	if going.length() < 0.5:
 		return
 	var dir: Vector3 = going.normalized()
-	_smash_band(LEG_REACH, 2.6, 1.6, dir)
+	_smash_band(lerpf(LEG_REACH, 6.0, _crawl), 2.6, 1.6, dir)
 	_smash_band(SHOULDER_REACH, 6.0, SHOULDER_Y, dir)
 
 
@@ -2517,7 +2642,7 @@ func get_player_hit_range() -> float:
 ## view this returns the exact torso core transform again.
 func get_lock_point() -> Vector3:
 	if _torso == null or not is_instance_valid(_torso) or not _torso.is_inside_tree():
-		return global_position + Vector3(0.0, (9.0 + 2.25) * RIG_SCALE, 0.9 * RIG_SCALE)
+		return global_position + Vector3(0.0, (TORSO_Y + 2.25) * RIG_SCALE, 0.9 * RIG_SCALE)
 	var chest: Vector3 = _torso.global_transform * Vector3(0.0, 2.25, 0.9)
 	if player == null or not is_instance_valid(player) or not (player is Node3D):
 		return chest

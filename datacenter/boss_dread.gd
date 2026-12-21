@@ -5,18 +5,23 @@ extends Node
 ##
 ##  STARE     stops dead mid-step, only the head ratchets round to you
 ##  LUNGE     breaks out of the stare at a scuttle, jerking like bad film
-##  STALK     drops low, arms out, and creeps in looking up from under its brow
+##  STALK     drops onto all fours and crawls in
+##  DASH      a few short zigzag rushes with dead stops between them
+##  CIRCLE    scuttles sideways round you on all fours, face locked on yours
+##  SLUMP     dies on its feet for a second, then comes at you
 ##  SPASM     joints fire at random for half a second
 ##  BLACKOUT  the lights go. The eyes move. The lights come back.
 ##  LOOM      ...and it is standing beside you, perfectly still
 ##
-## It never attacks during STARE, LUNGE, BLACKOUT or LOOM, and holds fire for a
+## It never attacks during STARE, LUNGE, DASH, CIRCLE, SLUMP, BLACKOUT or LOOM, and holds fire for a
 ## moment afterwards, so the scares cost nerve rather than health.
 
-enum Mode { NONE, STARE, LUNGE, STALK, SPASM, BLACKOUT, LOOM }
+enum Mode { NONE, STARE, LUNGE, STALK, SPASM, BLACKOUT, LOOM, DASH, CIRCLE, SLUMP }
 
 const LUNGE_SPEED: float = 13.0
-const DARK_SPEED: float = 15.0
+const DARK_SPEED: float = 16.0
+const DASH_SPEED: float = 25.0
+const CIRCLE_SPEED: float = 13.0
 const CLOSE: float = 11.0
 
 var mode: Mode = Mode.NONE
@@ -30,6 +35,13 @@ var holds_fire: bool = false
 var speed: float = 0.0
 var min_dist: float = 0.0
 var goal := Vector3.INF
+var wants_goal: bool = false # the boss fills in `goal`
+var side: float = 1.0
+var crawl: bool = false
+var limp: bool = false
+var hold: bool = false # stand where it is, but keep animating
+var twist: bool = false # legs one way, torso the other
+var spin: bool = false # one full turn of the head
 var kick: bool = false # one-frame request for a random joint to fire
 
 var _t: float = 0.0
@@ -39,6 +51,10 @@ var _dark_cd: float = 14.0
 var _kick_cd: float = 3.0
 var _breath_cd: float = 5.0
 var _heart_cd: float = 0.0
+var _spin_cd: float = 5.0
+var _go: bool = false
+var _bursts: int = 0
+var _crack_cd: float = 0.0
 var _last: Mode = Mode.NONE
 var _voice: AudioStreamPlayer3D
 var _near: AudioStreamPlayer
@@ -50,7 +66,7 @@ func _ready() -> void:
 	_voice.unit_size = 34.0
 	_voice.max_distance = 160.0
 	_voice.max_polyphony = 4
-	_voice.position = Vector3(0, 21, 2)
+	_voice.position = Vector3(0, 24, 2)
 	add_child(_voice)
 	_near = AudioStreamPlayer.new()
 	add_child(_near)
@@ -77,10 +93,20 @@ func tick(delta: float, boss: Node3D, player: Node3D, busy: bool, seen: bool, en
 	var dist: float = ((player.global_position - boss.global_position) * Vector3(1, 0, 1)).length()
 	_t += delta
 	_dark_cd -= delta
+	_crack_cd -= delta
+	_spin_cd -= delta
+	if _spin_cd <= 0.0 and not busy and mode != Mode.SLUMP:
+		_spin_cd = randf_range(5.0, 11.0)
+		spin = true
+		_say(preload("res://audio/sfx/dread_neck.wav"), 4.0, 1.5)
 	_ambient(delta, dist, enraged)
 	match mode:
 		Mode.NONE:
-			crouch = 0.25 if enraged else 0.0
+			crouch = 0.3
+			# Badly hurt, it stays down on all fours between attacks.
+			crawl = enraged and not busy
+			if busy:
+				twist = false
 			# Unwatched, it closes in quicker.
 			speed = 0.0 if seen else 9.0
 			stutter = not seen
@@ -89,7 +115,7 @@ func tick(delta: float, boss: Node3D, player: Node3D, busy: bool, seen: bool, en
 			if _kick_cd <= 0.0:
 				kick = true
 				# Twitches come in clusters.
-				_kick_cd = 0.07 if randf() < 0.62 else randf_range(1.4, 4.0)
+				_kick_cd = 0.07 if randf() < 0.62 else randf_range(0.7, 2.4)
 				if _kick_cd < 0.1 and randf() < 0.4:
 					_say(preload("res://audio/sfx/dread_click.wav"), -6.0)
 			if _cd <= 0.0 and not busy:
@@ -97,10 +123,32 @@ func tick(delta: float, boss: Node3D, player: Node3D, busy: bool, seen: bool, en
 		Mode.STARE:
 			eye = 0.12 if _t < 0.35 else 1.7
 			if _t >= _dur:
-				_enter(Mode.LUNGE if dist > CLOSE + 3.0 else Mode.SPASM)
+				_enter([Mode.LUNGE, Mode.DASH].pick_random() if dist > CLOSE + 3.0 else Mode.CIRCLE)
 		Mode.LUNGE:
 			if _t >= _dur or dist < CLOSE + 0.5:
 				_enter(Mode.NONE)
+		Mode.DASH:
+			if _t >= _dur:
+				_t = 0.0
+				_go = not _go
+				if _go and _bursts <= 0:
+					_enter(Mode.NONE)
+					return
+				frozen = not _go
+				speed = DASH_SPEED if _go else 0.0
+				_dur = randf_range(0.20, 0.32) if _go else randf_range(0.16, 0.55)
+				if _go:
+					_bursts -= 1
+					wants_goal = true
+					_say(preload("res://audio/sfx/dread_groan.wav"), 3.0, 1.9)
+		Mode.CIRCLE:
+			if fmod(_t, 0.3) < delta:
+				wants_goal = true
+			if _t >= _dur or busy:
+				_enter(Mode.NONE)
+		Mode.SLUMP:
+			if _t >= _dur:
+				_enter(Mode.DASH)
 		Mode.STALK:
 			if _t >= _dur or busy:
 				_enter(Mode.NONE)
@@ -114,7 +162,7 @@ func tick(delta: float, boss: Node3D, player: Node3D, busy: bool, seen: bool, en
 			if _t > 0.48:
 				dark = 1.0
 				speed = DARK_SPEED
-			if _t >= _dur or (_t > 1.0 and boss.global_position.distance_to(goal) < 2.0):
+			if _t >= _dur or (_t > 1.0 and goal != Vector3.INF and boss.global_position.distance_to(goal) < 2.0):
 				_enter(Mode.LOOM)
 		Mode.LOOM:
 			if _t >= _dur:
@@ -130,7 +178,7 @@ func on_hit() -> void:
 
 
 func _pick(dist: float) -> void:
-	var options: Array = [Mode.STARE, Mode.STARE, Mode.STALK, Mode.SPASM]
+	var options: Array = [Mode.STALK, Mode.STALK, Mode.STALK, Mode.DASH, Mode.DASH, Mode.CIRCLE, Mode.CIRCLE, Mode.STARE, Mode.STARE, Mode.SPASM, Mode.SLUMP]
 	if _dark_cd <= 0.0 and dist > 12.0:
 		_enter(Mode.BLACKOUT)
 		return
@@ -149,11 +197,17 @@ func _enter(m: Mode) -> void:
 	speed = 0.0
 	min_dist = 0.0
 	goal = Vector3.INF
+	wants_goal = false
 	eye = 1.0
 	crouch = 0.0
+	crawl = false
+	limp = false
+	hold = false
+	twist = false
 	match m:
 		Mode.NONE:
-			_cd = randf_range(1.6, 3.4)
+			_cd = randf_range(0.8, 2.0)
+			twist = randf() < 0.3
 		Mode.STARE:
 			_dur = randf_range(1.1, 1.8)
 			frozen = true
@@ -168,11 +222,35 @@ func _enter(m: Mode) -> void:
 			min_dist = CLOSE
 			_say(preload("res://audio/sfx/dread_groan.wav"), 6.0, 1.35)
 		Mode.STALK:
-			_dur = randf_range(3.0, 4.5)
-			crouch = 1.0
-			speed = 6.5
-			min_dist = 13.0
+			_dur = randf_range(4.0, 6.5)
+			crawl = true
+			speed = 7.5
+			min_dist = CLOSE
 			_say(preload("res://audio/sfx/dread_groan.wav"), 4.0, 0.75)
+		Mode.DASH:
+			_go = false
+			_bursts = randi_range(2, 4)
+			_dur = 0.25
+			frozen = true
+			holds_fire = true
+			crawl = randf() < 0.65
+			crouch = 0.0 if crawl else 0.6
+		Mode.CIRCLE:
+			_dur = randf_range(1.6, 2.8)
+			crawl = true
+			holds_fire = true
+			stutter = true
+			side = 1.0 if randf() < 0.5 else -1.0
+			speed = CIRCLE_SPEED
+			wants_goal = true
+			_say(preload("res://audio/sfx/dread_groan.wav"), 4.0, 1.2)
+		Mode.SLUMP:
+			_dur = randf_range(1.0, 1.5)
+			limp = true
+			hold = true
+			holds_fire = true
+			eye = 0.0
+			_say(preload("res://audio/sfx/dread_dark.wav"), 0.0, 1.1)
 		Mode.SPASM:
 			_dur = 0.55
 			_say(preload("res://audio/sfx/dread_neck.wav"), 3.0, 1.2)
@@ -180,7 +258,8 @@ func _enter(m: Mode) -> void:
 			_dur = 2.6
 			holds_fire = true
 			stutter = true
-			crouch = 0.5
+			crawl = true
+			wants_goal = true
 			_dark_cd = randf_range(18.0, 26.0)
 			_play(preload("res://audio/sfx/dread_dark.wav"), 2.0)
 		Mode.LOOM:
@@ -189,6 +268,13 @@ func _enter(m: Mode) -> void:
 			holds_fire = true
 			eye = 2.0
 			_play(preload("res://audio/sfx/dread_sting.wav"), 0.0)
+
+
+## The neck snapping round.
+func crack() -> void:
+	if _crack_cd <= 0.0:
+		_crack_cd = 0.25
+		_say(preload("res://audio/sfx/dread_click.wav"), 4.0, 0.8)
 
 
 ## Breathing, and a heartbeat that quickens as it gets near.

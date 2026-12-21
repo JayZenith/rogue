@@ -154,7 +154,7 @@ func _shoot(delta: float) -> void:
 	elif _t < BossScript.RISE_TIME + 0.1:
 		# At its feet, craning up as it climbs past.
 		var k: float = (_t - 2.5) / (BossScript.RISE_TIME - 2.4)
-		_frame(o + Vector3(3.6 - 1.4 * k, 1.1, 21.5), Vector3(o.x, clampf(head.y, 4.0, 30.0) * 0.82, o.z), 60.0)
+		_frame(o + Vector3(3.6 - 1.4 * k, 1.1, 21.5), Vector3(o.x, clampf(head.y, 4.0, 36.0) * 0.82, o.z), 60.0)
 	elif _t < BossScript.ROAR_TIME - 0.05:
 		# Face. Eyes open in the dark.
 		var k: float = (_t - BossScript.RISE_TIME) / 1.5
@@ -162,11 +162,11 @@ func _shoot(delta: float) -> void:
 	elif _t < BossScript.RISE_TIME + BossScript.RISE_HOLD:
 		# The roar, wide and low.
 		var k: float = (_t - BossScript.ROAR_TIME) / 1.6
-		_frame(o + Vector3(-2.5, 1.3, 21.0 + 5.0 * k), o + Vector3(0, 14.5, 0), 74.0)
+		_frame(o + Vector3(-2.5, 1.3, 25.0 + 5.0 * k), o + Vector3(0, 18.0, 0), 76.0)
 	else:
 		# First steps land beside the lens.
 		var k: float = _t - BossScript.RISE_TIME - BossScript.RISE_HOLD
-		_frame(o + Vector3(-1.2, 1.0, 27.0 + 1.5 * k), _boss.global_position + Vector3(1.0, 9.0, 0), 74.0)
+		_frame(o + Vector3(-1.2, 1.0, 30.0 + 1.5 * k), _boss.global_position + Vector3(1.0, 12.5, 0), 76.0)
 	_shake = maxf(_shake - delta * 0.9, 0.0)
 	var a: float = _shake * _shake
 	_cam.rotation += Vector3(sin(_t * 61.0), sin(_t * 53.0 + 1.0), sin(_t * 47.0 + 2.0)) * 0.05 * a
