@@ -53,6 +53,7 @@ const LaserEffectScript: Script = preload("res://datacenter/boss_laser.gd")
 const FxHelpers = preload("res://datacenter/fx_helpers.gd")
 const BossVisuals = preload("res://datacenter/boss_visuals.gd")
 const Kit = preload("res://effects_shared/android_kit.gd")
+const Sculpt = preload("res://datacenter/boss_sculpt.gd")
 const DreadScript = preload("res://datacenter/boss_dread.gd")
 const HITS_TO_KILL: int = 34
 const HEALTH_BAR_SEGMENTS: int = 10
@@ -238,6 +239,16 @@ var _tilt_max: float = 0.7
 var _hands: Array[Foot] = [Foot.new(), Foot.new()]
 var _crawl: float = 0.0
 var _limp: float = 0.0
+var _sculpt: Sculpt
+var _mats: Dictionary = {}
+var _bone_mat: ShaderMaterial
+var _fingers: Array = [[], []] # per hand: [base, middle, tip] joints, thumb last
+var _finger_kick: PackedFloat32Array = PackedFloat32Array()
+var _jaw: Node3D
+var _mandibles: Array[Node3D] = []
+var _jaw_open: float = 0.0
+var _danglers: Array[Node3D] = []
+var _dangle := Vector3.ZERO
 var _twist: float = 0.0
 var _neck_cd: float = 0.0
 
@@ -307,8 +318,6 @@ var _smash_query: PhysicsShapeQueryParameters3D
 var _body_mat: ShaderMaterial
 var _armor_mat: ShaderMaterial
 var _joint_mat: ShaderMaterial
-var _cannon_mat: ShaderMaterial
-var _chrome_mat: ShaderMaterial
 var _vent_mat: StandardMaterial3D
 var _armor_mats: Array[ShaderMaterial] = []
 var _chest: Node3D
@@ -382,18 +391,22 @@ func _build() -> void:
 
 	# Titan android finish: gunmetal ceramic plates over a black under-suit,
 	# red-hot seam bands; crimson lacquer accents; dark actuator metal.
-	_body_mat = Kit.material(Color(0.06, 0.064, 0.075), Color(0.01, 0.011, 0.014), Color(1.0, 0.16, 0.06), 1.2, 0.42, 0.3)
-	_armor_mat = Kit.material(Color(0.46, 0.05, 0.035), Color(0.02, 0.02, 0.025), Color(1.0, 0.25, 0.08), 1.6, 0.22, 0.2)
-	_joint_mat = Kit.material(Color(0.07, 0.075, 0.09), Color(0.015, 0.016, 0.02), Color(1.0, 0.2, 0.06), 0.8, 0.3, 0.7)
-	_cannon_mat = Kit.material(Color(0.12, 0.125, 0.14), Color(0.02, 0.02, 0.025), Color(1.0, 0.4, 0.12), 2.0, 0.2, 0.8)
-	_chrome_mat = Kit.material(Color(0.7, 0.72, 0.76), Color(0.1, 0.1, 0.12), Color(1.0, 0.3, 0.1), 0.5, 0.1, 1.0)
+	_body_mat = Kit.material(Color(0.035, 0.034, 0.038), Color(0.020, 0.012, 0.012), Color(1.0, 0.10, 0.03), 1.2, 0.30, 0.55)
+	_armor_mat = Kit.material(Color(0.36, 0.022, 0.015), Color(0.02, 0.012, 0.012), Color(1.0, 0.12, 0.04), 1.6, 0.20, 0.35)
+	_joint_mat = Kit.material(Color(0.05, 0.045, 0.046), Color(0.034, 0.018, 0.017), Color(1.0, 0.10, 0.03), 0.8, 0.28, 0.5)
+	_bone_mat = Kit.material(Color(0.46, 0.39, 0.30), Color(0.05, 0.035, 0.03), Color(1.0, 0.2, 0.06), 0.5, 0.40, 0.05)
 	_joint_plain = _make_mat(Color(0.05, 0.052, 0.06), 0.85, 0.32)
-	_armor_mats = [_body_mat, _armor_mat, _joint_mat, _cannon_mat, _chrome_mat]
+	_armor_mats = [_body_mat, _armor_mat, _joint_mat, _bone_mat]
+	for m: ShaderMaterial in _armor_mats:
+		m.set_shader_parameter("rim_color", Color(1.0, 0.10, 0.05))
+		m.set_shader_parameter("rim_energy", 0.55)
+	_mats = {"bone": _bone_mat, "sinew": _joint_mat, "vein": _body_mat, "plate": _armor_mat, "dark": _body_mat}
+	_sculpt = Sculpt.new()
 	for m in _armor_mats:
 		m.set_shader_parameter("rim_color", Color(0.4, 0.55, 0.8))
 		m.set_shader_parameter("rim_energy", 0.12)
 		m.set_shader_parameter("clearcoat_amount", 0.25)
-		m.set_shader_parameter("panels", 1.0)
+		m.set_shader_parameter("wear", 0.95)
 	_vent_mat = _make_glow_mat(Color(1.0, 0.32, 0.08), 2.5)
 	_eye_mat = _make_glow_mat(Color(1.0, 0.18, 0.08), 0.05)
 	_core_mat = _make_glow_mat(Color(1.0, 0.45, 0.1), 0.05)
@@ -410,7 +423,12 @@ func _build() -> void:
 	_leg_r = _build_leg(1.75, "LegR")
 
 	# ---- Pelvis ----
-	_loft(Kit.pelvis_rings(2.6, 1.9, 1.7), _body_mat, _rig, Vector3(0, TORSO_Y - 1.65, 0), Vector3(0, TORSO_Y + 0.3, 0))
+	_loft(Kit.pelvis_rings(1.9, 1.7, 1.2), _joint_mat, _rig, Vector3(0, TORSO_Y - 1.55, 0), Vector3(0, TORSO_Y + 0.3, 0))
+	for side in [-1.0, 1.0]:
+		# Flared hip bones and hanging tassets of torn plate.
+		_sculpt.path([Vector3(0.2 * side, TORSO_Y - 0.9, -0.9), Vector3(1.7 * side, TORSO_Y + 0.15, -0.5), Vector3(2.3 * side, TORSO_Y + 0.35, 0.6), Vector3(1.5 * side, TORSO_Y - 0.4, 1.3)], 0.34, 0.12, _bone_mat, _rig, 1.0, 0.0, 0.2)
+		for k in 3:
+			_sculpt.blade(2.2 - 0.4 * k, 0.42, 0.10, 0.2, _armor_mat, _rig, Vector3((0.4 + 0.6 * k) * side, TORSO_Y - 0.5, 1.0 - 0.25 * k), Vector3((0.5 + 0.85 * k) * side, TORSO_Y - 3.0, 1.35 - 0.2 * k))
 
 	# ---- Torso pivot ----
 	_torso = Node3D.new()
@@ -424,31 +442,7 @@ func _build() -> void:
 	_chest_off = Node3D.new()
 	_chest_off.position = Vector3(0.0, -1.4, 0.0)
 	_chest.add_child(_chest_off)
-	# Core: flexible abdomen, sculpted rib cage with pecs and lats.
-	_loft(Kit.limb(2.4, 1.5, 1.65, 0.5, 1.7, 0.74, 1.0, 0.0, false), _joint_mat, _torso, Vector3(0, -0.5, 0), Vector3(0, 1.9, 0))
-	_loft(Kit.torso_rings(3.0, 5.0, 1.95), _body_mat, _chest_off, Vector3(0, 0.6, 0), Vector3(0, 5.6, 0))
-	# Crimson chest plates over the pecs.
-	for side in [-1.0, 1.0]:
-		var pec: Array = []
-		for i in 7:
-			var t: float = float(i) / 6.0
-			var w: float = sin(t * PI)
-			pec.append(Kit.ring(t * 2.0, 0.95 * maxf(w, 0.08), 0.28 * maxf(w, 0.08), 0.0, 1.0, 1.0 if i == 3 else 0.0))
-		var pm := _loft(pec, _armor_mat, _chest_off, Vector3(1.25 * side, 2.85, 1.82), Vector3(1.15 * side, 4.85, 1.82))
-		pm.rotation.z += -0.25 * side
-	# Sternum reactor.
-	_add_torus(0.62, 0.86, Vector3(0.0, 2.4, 1.5), _joint_plain, _chest_off, Vector3(PI * 0.5, 0.0, 0.0))
-	_add_cylinder(0.62, 0.62, 0.16, Vector3(0.0, 2.4, 1.52), _core_mat, _chest_off, Vector3(PI * 0.5, 0.0, 0.0))
-	# Claws closed over the reactor.
-	for k in 6:
-		var ca: float = TAU * (float(k) + 0.5) / 6.0
-		var cd := Vector3(sin(ca), cos(ca), 0.0)
-		_blade(1.0, 0.16, 0.10, 0.10, _cannon_mat, _chest_off, Vector3(0, 2.4, 1.62) + cd * 0.98, Vector3(0, 2.4, 1.95) + cd * 0.08)
-	# Spine ridge with glowing vertebra vents.
-	for k in 6:
-		var y: float = 1.0 + float(k) * 0.72
-		var v := _loft(Kit.limb(0.5, 0.32, 0.42, 0.5, 0.3, 0.6, 1.0, 0.0, false, 6), _joint_mat, _chest_off, Vector3(0, y, -1.55 - 0.08 * sin(float(k) * 0.6)), Vector3(0, y + 0.5, -1.62))
-		_add_box(Vector3(0.5, 0.06, 0.1), Vector3(0.0, y + 0.25, -1.95), _vent_mat, _chest_off)
+	_build_ribcage()
 
 	# ---- Head (own pivot so it can track the player smoothly) ----
 	_head = Node3D.new()
@@ -456,25 +450,53 @@ func _build() -> void:
 	_head.position = Vector3(0.0, 5.05, 0.75)
 	_head.scale = Vector3.ONE * 1.3
 	_chest_off.add_child(_head)
-	_loft(Kit.limb(1.5, 0.75, 0.62, 0.5, 0.6, 1.0, 1.0, 0.0, false), _joint_mat, _head, Vector3(0, -1.2, -0.1), Vector3(0, 0.3, 0.0))
+	_sculpt.path([Vector3(0, -1.2, -0.3), Vector3(0, -0.4, -0.15), Vector3(0, 0.3, 0)], 0.30, 0.24, _bone_mat, _head, 1.0, 0.0, 0.3)
+	for k in 6:
+		var na: float = TAU * float(k) / 6.0
+		var no := Vector3(sin(na), 0, cos(na))
+		_sculpt.path([no * 0.62 + Vector3(0, -1.2, -0.2), no * 0.30 + Vector3(0, -0.4, -0.1), no * 0.42 + Vector3(0, 0.3, 0)], 0.10, 0.07, _joint_mat, _head, 0.0)
 	var hs: float = 7.4
-	_loft(Kit.head_rings(hs), _body_mat, _head, Vector3(0, -0.2, 0), Vector3(0, 0.8, 0))
-	# Skull: slanted eye slits under a heavy brow, tusked jaw, furnace throat.
+	var skull := _loft(Kit.head_rings(hs), _bone_mat, _head, Vector3(0, -0.2, 0), Vector3(0, 0.8, 0))
+	skull.scale = Vector3(0.86, 1.0, 1.12)
+	# Skull: slanted eyes sunk in black sockets, a second pair above, no nose,
+	# and a jaw that comes apart in three.
 	for side in [-1.0, 1.0]:
-		_blade(0.52, 0.055, 0.05, 0.0, _eye_mat, _head, Vector3(0.13 * side, 0.60, 0.90), Vector3(0.56 * side, 0.86, 0.62))
-		_blade(1.15, 0.17, 0.12, 0.10, _armor_mat, _head, Vector3(0.02 * side, 0.70, 0.98), Vector3(0.75 * side, 1.18, 0.45))
-		_blade(1.25, 0.20, 0.13, 0.12, _cannon_mat, _head, Vector3(0.62 * side, 0.45, 0.42), Vector3(0.20 * side, -0.50, 1.02))
-		_blade(2.5, 0.24, 0.24, 0.95, _cannon_mat, _head, Vector3(0.46 * side, 1.35, 0.05), Vector3(1.35 * side, 2.9, -1.1))
-		_blade(1.4, 0.15, 0.15, 0.45, _cannon_mat, _head, Vector3(0.60 * side, 0.95, -0.15), Vector3(1.5 * side, 1.5, -0.95))
-	for k in 5:
-		var tx: float = (float(k) - 2.0) * 0.105
-		_add_box(Vector3(0.045, 0.24 - 0.35 * absf(tx), 0.05), Vector3(tx, 0.20, 0.80 - 0.5 * absf(tx)), _vent_mat, _head)
+		var socket := _add_sphere(0.34, Vector3(0.33 * side, 0.74, 0.62), _joint_plain, _head)
+		socket.scale = Vector3(1.05, 0.72, 0.85)
+		socket.rotation.z = 0.45 * side
+		_blade(0.50, 0.055, 0.05, 0.0, _eye_mat, _head, Vector3(0.13 * side, 0.63, 0.94), Vector3(0.54 * side, 0.86, 0.72))
+		_blade(0.20, 0.035, 0.035, 0.0, _eye_mat, _head, Vector3(0.20 * side, 1.12, 0.84), Vector3(0.38 * side, 1.26, 0.70))
+		_blade(1.15, 0.17, 0.12, 0.10, _bone_mat, _head, Vector3(0.02 * side, 0.78, 0.98), Vector3(0.75 * side, 1.24, 0.45))
+		_sculpt.path([Vector3(0.42 * side, 1.25, 0.1), Vector3(1.0 * side, 1.9, -0.5), Vector3(1.35 * side, 2.9, -0.5), Vector3(1.05 * side, 3.7, 0.35)], 0.24, 0.015, _bone_mat, _head, 1.0, 0.0, 0.18)
+		_sculpt.path([Vector3(0.55 * side, 0.9, -0.1), Vector3(1.15 * side, 1.1, -0.7), Vector3(1.7 * side, 1.75, -0.8)], 0.16, 0.012, _bone_mat, _head, 1.0, 0.0, 0.18)
+		_sculpt.path([Vector3(0.09 * side, 0.52, 0.92), Vector3(0.05 * side, 0.36, 0.94)], 0.05, 0.02, _joint_plain, _head)
+		# Side mandible.
+		var hinge := Node3D.new()
+		hinge.position = Vector3(0.52 * side, 0.34, 0.30)
+		_head.add_child(hinge)
+		_mandibles.append(hinge)
+		_sculpt.path([Vector3.ZERO, Vector3(0.22 * side, -0.35, 0.45), Vector3(-0.05 * side, -0.62, 0.95), Vector3(-0.38 * side, -0.55, 1.10)], 0.17, 0.02, _bone_mat, hinge, 1.0, 0.0, 0.15)
+		for k in 3:
+			_blade(0.34, 0.05, 0.05, 0.0, _bone_mat, hinge, Vector3((0.15 - 0.10 * k) * side, -0.38 - 0.11 * k, 0.5 + 0.22 * k), Vector3((-0.25 - 0.10 * k) * side, -0.40 - 0.08 * k, 0.6 + 0.24 * k))
+	for k in 7:
+		var tx: float = (float(k) - 3.0) * 0.095
+		_blade(0.36 - 0.5 * absf(tx), 0.042, 0.042, 0.0, _bone_mat, _head, Vector3(tx, 0.28, 0.90 - 0.7 * absf(tx)), Vector3(tx * 1.05, -0.2, 0.96 - 0.7 * absf(tx)))
+	_jaw = Node3D.new()
+	_jaw.position = Vector3(0.0, 0.18, 0.05)
+	_head.add_child(_jaw)
+	_sculpt.path([Vector3(-0.50, 0.05, 0.1), Vector3(-0.38, -0.30, 0.6), Vector3(0, -0.42, 0.88), Vector3(0.38, -0.30, 0.6), Vector3(0.50, 0.05, 0.1)], 0.13, 0.13, _bone_mat, _jaw, 1.0, 0.0, 0.1)
+	for k in 7:
+		var tx: float = (float(k) - 3.0) * 0.10
+		_blade(0.34 - 0.4 * absf(tx), 0.04, 0.04, 0.0, _bone_mat, _jaw, Vector3(tx, -0.36 + 0.5 * absf(tx), 0.84 - 0.6 * absf(tx)), Vector3(tx, 0.2, 0.82 - 0.6 * absf(tx)))
+	# The furnace seen down its throat.
+	var throat := _add_sphere(0.30, Vector3(0.0, 0.05, 0.34), _vent_mat, _head)
+	throat.scale = Vector3(1.0, 1.0, 0.7)
 
 	# Blades fanning off the back, over the shoulders.
 	for side in [-1.0, 1.0]:
 		for k in 3:
 			var kf: float = float(k)
-			_blade(4.4 - 0.8 * kf, 0.34, 0.12, -0.5, _cannon_mat, _chest_off, Vector3((0.7 + 0.35 * kf) * side, 4.6 - 0.8 * kf, -1.5), Vector3((2.0 + 1.1 * kf) * side, 8.6 - 1.7 * kf, -3.6))
+			_blade(4.4 - 0.8 * kf, 0.34, 0.12, -0.5, _bone_mat, _chest_off, Vector3((0.7 + 0.35 * kf) * side, 4.6 - 0.8 * kf, -1.5), Vector3((2.0 + 1.1 * kf) * side, 8.6 - 1.7 * kf, -3.6))
 
 	# The stare: a red beam on whatever the head is tracking.
 	_gaze = SpotLight3D.new()
@@ -567,6 +589,7 @@ func _build() -> void:
 	_blast_light.shadow_enabled = false
 	_chest_off.add_child(_blast_light)
 
+	_sculpt.flush()
 	_shoot_audio = _make_audio("res://audio/sfx/boss_shoot2.wav", 30.0)
 	_death_audio = _make_audio("res://audio/sfx/boss_die2.wav", 40.0)
 	_hit_audio = _make_audio("res://audio/sfx/boss_hit2.wav", 22.0)
@@ -745,15 +768,8 @@ func _loft(rings: Array, mat: Material, parent: Node, from: Vector3, to: Vector3
 	return Kit.part(parent, Kit.loft(rings, 26), mat, Kit.along(from, from + (to - from).normalized(), fwd))
 
 
-## Tapered blade, spike or horn; `curve` bends the tip along +Z of its frame.
-func _blade(length: float, w: float, d: float, curve: float, mat: Material, parent: Node, from: Vector3, to: Vector3) -> MeshInstance3D:
-	var rings: Array = [Kit.ring(0.0, 0.0, 0.0, 0.0, 0.0)]
-	for i in 8:
-		var t: float = float(i) / 7.0
-		var k: float = maxf(1.0 - pow(t, 1.5), 0.02)
-		rings.append(Kit.ring(maxf(t, 0.004) * length, w * k, d * k, curve * t * t, 1.0))
-	var fwd: Vector3 = Vector3(0, 0, 1) if absf((to - from).normalized().z) < 0.95 else Vector3.UP
-	return Kit.part(parent, Kit.loft(rings, 10), mat, Kit.along(from, to, fwd))
+func _blade(length: float, w: float, d: float, curve: float, mat: Material, parent: Node3D, from: Vector3, to: Vector3) -> void:
+	_sculpt.blade(length, w, d, curve, mat, parent, from, to)
 
 
 func _shell(rings: Array, arc: float, mat: Material, parent: Node, from: Vector3, to: Vector3, fwd: Vector3 = Vector3(0, 0, 1)) -> MeshInstance3D:
@@ -763,37 +779,133 @@ func _shell(rings: Array, arc: float, mat: Material, parent: Node, from: Vector3
 	return Kit.part(parent, Kit.shell(rings, arc, 0.08), mat, Kit.along(from, from + (to - from).normalized(), fwd))
 
 
+## Open cage: spine, ribs that close like teeth, and the furnace behind them.
+func _build_ribcage() -> void:
+	# Column from pelvis to neck, bowed backwards.
+	for k in 11:
+		var y: float = -0.7 + 0.56 * float(k)
+		var z: float = -0.75 - 0.55 * sin(clampf((y + 0.7) / 6.0, 0.0, 1.0) * PI)
+		var host: Node3D = _torso if y < 1.2 else _chest_off
+		_sculpt.path([Vector3(-0.42, y, z), Vector3(0, y + 0.12, z + 0.1), Vector3(0.42, y, z)], 0.20, 0.20, _bone_mat, host, 1.0, 0.0, 0.3)
+		_sculpt.path([Vector3(0, y - 0.3, z), Vector3(0, y + 0.3, z)], 0.34, 0.34, _joint_mat, host, 0.0)
+		_blade(1.0 + 0.12 * float(k), 0.17, 0.26, 0.0, _bone_mat, host, Vector3(0, y, z - 0.2), Vector3(0, y + 0.55, z - 1.5))
+	# Sinew where a stomach should be.
+	for k in 9:
+		var a: float = lerpf(-2.3, 2.3, float(k) / 8.0)
+		var o := Vector3(sin(a), 0, cos(a) * 0.7)
+		_sculpt.path([o * 1.0 + Vector3(0, -0.6, 0), o * 0.62 + Vector3(0, 0.5, -0.15), o * 1.35 + Vector3(0, 1.8, 0)], 0.15, 0.10, _joint_mat if k % 4 != 1 else _body_mat, _torso, 0.0, 1.0 if k % 4 == 1 else 0.0)
+	# Dark lining, so the cage is a hollow and not a hole.
+	var lining := _loft(Kit.torso_rings(2.0, 4.6, 0.9), _joint_plain, _chest_off, Vector3(0, 0.9, -0.55), Vector3(0, 5.5, -0.55))
+	lining.scale.z = 0.8
+	var heart := _add_sphere(0.46, Vector3(0.15, 2.9, 0.45), _core_mat, _chest_off)
+	heart.scale = Vector3(1.0, 1.35, 0.9)
+	for k in 7:
+		var a: float = TAU * float(k) / 7.0
+		var o := Vector3(sin(a), cos(a), 0)
+		_sculpt.path([Vector3(0.15, 2.9, 0.6) + o * 0.4, Vector3(0.15, 2.9, 0.75) + o * 1.1, Vector3(0, 3.0, -0.3) + o * 1.9], 0.13, 0.06, _joint_mat if k % 2 == 0 else _body_mat, _chest_off, 0.0, float(k % 2))
+	for k in 6:
+		var a: float = TAU * float(k) / 6.0 + 0.3
+		var o := Vector3(sin(a), cos(a) * 1.3, 0)
+		_sculpt.path([Vector3(0.15, 2.9, 0.1) + o * 0.62, Vector3(0.15, 2.9, 0.72) + o * 0.40, Vector3(0.15, 2.9, 0.98) - o * 0.06], 0.13, 0.07, _joint_mat, _chest_off, 0.0, 0.0, 0.1, 6)
+	for k in 7:
+		var y: float = 4.9 - 0.62 * float(k)
+		var w: float = 2.75 - 0.05 * float(k * k)
+		var tip_x: float = 0.22 + 0.13 * float(k)
+		for side in [-1.0, 1.0]:
+			_sculpt.path([Vector3(0.3 * side, y + 0.35, -1.15), Vector3(w * 0.72 * side, y + 0.3, -1.05), Vector3(w * side, y - 0.1, 0.15), Vector3(w * 0.72 * side, y - 0.55, 1.35), Vector3(tip_x * side, y - 0.85, 1.85)], 0.22, 0.03, _bone_mat, _chest_off, 1.0, 0.0, 0.12)
+	# Collar: ragged plate and muscle carrying the shoulders.
+	for side in [-1.0, 1.0]:
+		_sculpt.path([Vector3(0, 4.7, -0.7), Vector3(1.7 * side, 4.9, -0.6), Vector3(3.4 * side, 4.0, 0)], 0.85, 0.55, _joint_mat, _chest_off, 0.0, 0.0, 0.0, 10)
+		_sculpt.path([Vector3(0.15 * side, 4.55, 1.2), Vector3(1.7 * side, 4.95, 0.9), Vector3(3.3 * side, 4.3, 0.3)], 0.17, 0.2, _bone_mat, _chest_off, 1.0, 0.0, 0.15)
+		for k in 5:
+			var fx: float = 0.5 + 0.65 * float(k)
+			_blade(2.0 - 0.12 * float(k), 0.55, 0.13, 0.3, _armor_mat, _chest_off, Vector3(fx * side, 5.15 - 0.12 * float(k), -0.7), Vector3((fx + 0.35) * side, 3.9 - 0.2 * float(k), 1.4))
+		_add_dangler(_chest_off, Vector3(1.1 * side, 1.0, 0.9), 2.4)
+		_add_dangler(_chest_off, Vector3(1.9 * side, 1.7, 0.2), 3.2)
+
+
+## Loose cable that always hangs straight down, whatever the body is doing.
+func _add_dangler(parent: Node3D, at: Vector3, length: float) -> void:
+	var n := Node3D.new()
+	n.position = at
+	parent.add_child(n)
+	var kink: float = _sculpt.rng.randf_range(-0.25, 0.25)
+	_sculpt.path([Vector3.ZERO, Vector3(kink, -length * 0.4, 0.1), Vector3(-kink, -length * 0.8, -0.1), Vector3(0, -length, 0)], 0.08, 0.05, _joint_mat, n, 0.0, 0.0, 0.0, 5)
+	_blade(0.45, 0.09, 0.05, 0.12, _bone_mat, n, Vector3(0, -length, 0), Vector3(0.05, -length - 0.5, 0.1))
+	_danglers.append(n)
+
+
+## Fingers, jaw and loose cable: the parts that never quite stop moving.
+func _animate_details(delta: float) -> void:
+	if _finger_kick.size() != 10:
+		_finger_kick.resize(10)
+	var frozen: bool = state == State.ACTIVE and _dread.frozen
+	for h in 2:
+		var open: float = clampf((_aim_l if h == 0 else _aim_r) + (_recoil_l if h == 0 else _recoil_r) + _blast_visual_charge + _roar, 0.0, 1.0)
+		for k in 5:
+			var i: int = h * 5 + k
+			if randf() < delta * (0.35 if not frozen else 0.9):
+				_finger_kick[i] = randf_range(-0.9, 0.9)
+			_finger_kick[i] *= exp(-9.0 * delta)
+			var drum: float = 0.13 * sin(_t * 2.6 - float(k) * 0.75 + float(h) * 1.7) if not frozen else 0.0
+			var rest := Vector3(-0.30, -0.42, -0.30) + Vector3.ONE * drum
+			rest = rest.lerp(Vector3(0.18, -0.10, -0.12), open)
+			rest = rest.lerp(Vector3(-1.32, 0.42, 0.30), _crawl)
+			var chain: Array = _fingers[h][k]
+			for j in 3:
+				(chain[j] as Node3D).rotation.x = lerp_angle((chain[j] as Node3D).rotation.x, rest[j] + _finger_kick[i] * (0.5 if j == 0 else 0.8), 1.0 - exp(-14.0 * delta))
+	var gape: float = maxf(_roar, _blast_visual_charge)
+	if state == State.ACTIVE:
+		if _dread.frozen:
+			gape = maxf(gape, 0.75)
+		elif _dread.speed > VELOCITY_MAX_SPEED:
+			gape = 1.0
+		gape = maxf(gape, 0.12 + 0.10 * absf(sin(_t * 21.0)) * step_noise(_t))
+	_jaw_open = lerpf(_jaw_open, gape, 1.0 - exp(-(5.0 if frozen else 13.0) * delta))
+	_jaw.rotation.x = 0.80 * _jaw_open
+	for i in 2:
+		_mandibles[i].rotation = Vector3(0.25 * _jaw_open, (-0.75 if i == 0 else 0.75) * _jaw_open, 0.0)
+	_dangle = _dangle.lerp(Vector3(_planar_vel.x, 0.0, _planar_vel.y) * 0.05, 1.0 - exp(-3.0 * delta))
+	for i in _danglers.size():
+		var ph: float = _t * 1.7 + float(i) * 1.3
+		var hang := Vector3(_dangle.x + 0.07 * sin(ph), 1.0, _dangle.z + 0.07 * cos(ph * 0.8)).normalized()
+		_danglers[i].global_basis = Basis(Quaternion(Vector3.UP, hang)).scaled(Vector3.ONE * RIG_SCALE)
+
+
+## 1 for short stretches, else 0: gates the teeth chattering.
+static func step_noise(t: float) -> float:
+	return 1.0 if sin(t * 0.9) + sin(t * 2.3) > 1.1 else 0.0
+
+
 func _build_leg(x: float, node_name: String) -> Node3D:
 	# Hip pivot (returns the hip; stores knee/ankle on the boss).
 	var hip := Node3D.new()
 	hip.name = node_name
 	hip.position = Vector3(x, HIP_Y, 0.0)
 	_rig.add_child(hip)
-	# Thigh: heavy quads, hamstring mass at the back.
-	_loft(Kit.limb(4.6 * LEG_K, 1.25, 1.42, 0.3, 0.85, 0.92, 1.0, 0.12), _body_mat, hip, Vector3(0, 0.6, 0), Vector3(0, -4.0, 0))
-	_shell(Kit.limb(3.6 * LEG_K, 1.3, 1.48, 0.35, 0.95, 0.92, 1.0, 0.0), 2.4, _armor_mat, hip, Vector3(0, 0.2, 0.02), Vector3(0, -3.4, 0.02))
+	_sculpt.limb(hip, THIGH, 1.25, signf(x), _mats, 9)
 
 	var knee := Node3D.new()
 	knee.name = node_name + "Knee"
 	knee.position = Vector3(0.0, -THIGH, 0.0)
 	hip.add_child(knee)
-	_add_sphere(0.72, Vector3(0, 0, 0), _joint_plain, knee)
-	_loft(Kit.limb(1.2, 0.45, 0.62, 0.5, 0.4, 0.5, 1.0, 0.0, false, 8), _armor_mat, knee, Vector3(0, 0.55, 0.62), Vector3(0, -0.65, 0.66))
-	# Shin with a pronounced calf.
-	_loft(Kit.limb(4.0 * LEG_K, 0.92, 1.08, 0.25, 0.6, 0.9, 1.0, 0.3), _body_mat, knee, Vector3(0, 0.3, 0), Vector3(0, -3.7, 0))
-	_shell(Kit.limb(3.3 * LEG_K, 0.98, 1.12, 0.3, 0.72, 0.9, 1.0, 0.0), 2.6, _armor_mat, knee, Vector3(0, -0.2, 0.05), Vector3(0, -3.5, 0.05))
+	_add_sphere(0.58, Vector3(0, 0, 0), _joint_plain, knee)
+	_sculpt.limb(knee, SHIN, 1.15, signf(x), _mats, 8)
 
 	var ankle := Node3D.new()
 	ankle.name = node_name + "Ankle"
 	ankle.position = Vector3(0.0, -SHIN, 0.0)
 	knee.add_child(ankle)
-	_add_sphere(0.52, Vector3(0, 0, 0), _joint_plain, ankle)
-	_loft(Kit.foot_rings(3.6, 0.95, 0.9), _body_mat, ankle, Vector3(0, -0.12, -0.95), Vector3(0, -0.12, 1.0), Vector3.UP)
-
-	for k in 3:
-		var cx: float = (float(k) - 1.0) * 0.62
-		_blade(1.25, 0.24, 0.20, 0.0, _cannon_mat, ankle, Vector3(cx, -0.45, 2.0 - 0.15 * absf(cx)), Vector3(cx * 1.35, -0.88, 3.3))
-	_blade(1.5, 0.30, 0.20, 0.25, _cannon_mat, knee, Vector3(0, 0.1, 0.85), Vector3(0, 1.5, 1.35))
+	_add_sphere(0.46, Vector3(0, 0, 0), _joint_plain, ankle)
+	# Bird foot: three long toes and a heel spur.
+	for k in 4:
+		var cx: float = float(k) - 1.0
+		if k == 3:
+			_sculpt.path([Vector3(0, 0.1, -0.1), Vector3(0, -0.25, -0.8), Vector3(0, -0.88, -1.5)], 0.30, 0.02, _bone_mat, ankle, 1.0, 0.0, 0.15)
+		else:
+			_sculpt.path([Vector3(0.1 * cx, 0.1, 0.1), Vector3(0.5 * cx, 0.05, 1.1), Vector3(0.95 * cx, -0.45, 2.1 - 0.2 * absf(cx)), Vector3(1.15 * cx, -0.62, 2.7 - 0.3 * absf(cx)), Vector3(1.3 * cx, -0.90, 3.5 - 0.4 * absf(cx))], 0.36, 0.015, _bone_mat, ankle, 1.0, 0.0, 0.28)
+			_sculpt.path([Vector3(0.1 * cx, 0.35, 0.0), Vector3(0.5 * cx, 0.42, 1.1), Vector3(0.95 * cx, -0.12, 2.0)], 0.10, 0.05, _joint_mat, ankle, 0.0)
+	_blade(1.5, 0.30, 0.20, 0.25, _bone_mat, knee, Vector3(0, 0.1, 0.85), Vector3(0, 1.5, 1.35))
 	if x < 0.0:
 		_knee_l = knee
 		_ankle_l = ankle
@@ -810,43 +922,34 @@ func _build_arm(x: float, node_name: String) -> Node3D:
 	shoulder.position = Vector3(x, 12.9 - 9.0, 0.0)
 	_chest_off.add_child(shoulder)
 	var side: float = signf(x)
-	# Deltoid + crimson pauldron shell.
-	_loft(Kit.limb(2.3, 1.25, 1.4, 0.5, 0.95, 0.95, 1.0, 0.0, false), _body_mat, shoulder, Vector3(0.05 * side, 1.0, 0), Vector3(0.1 * side, -1.3, 0))
-	var pad: Array = []
-	for i in 8:
-		var t: float = float(i) / 7.0
-		var w: float = sin(t * PI * 0.5 + 0.35)
-		pad.append(Kit.ring(t * 2.0, 1.55 * w, 1.5 * w, 0.0, 1.0, 1.0 if i == 4 else 0.0))
-	var pm := _loft(pad, _armor_mat, shoulder, Vector3(0.15 * side, 1.25, 0), Vector3(0.25 * side, -0.75, 0))
-	pm.rotation.z += 0.18 * side
+	# Bare shoulder joint under a ragged half-cap of plate.
+	_add_sphere(0.78, Vector3.ZERO, _joint_plain, shoulder)
+	for k in 7:
+		var ca: float = side * (-0.7 + 0.45 * float(k))
+		var co := Vector3(sin(ca), 0.0, cos(ca))
+		_blade(2.3 + 0.3 * sin(float(k) * 2.3), 0.62, 0.12, 0.35, _armor_mat, shoulder, Vector3(0, 1.0, 0) + co * 0.35, Vector3(0, -0.7, 0) + co * 1.75)
 	for k in 3:
 		var kf: float = float(k)
-		_blade(2.3 - 0.45 * kf, 0.34, 0.26, -0.25, _cannon_mat, shoulder, Vector3((0.35 + 0.5 * kf) * side, 1.05 - 0.35 * kf, 0.1), Vector3((1.3 + 1.0 * kf) * side, 3.0 - 0.95 * kf, -0.35))
-	_loft(Kit.limb(3.7 * ARM_K, 1.0, 1.14, 0.35, 0.8), _body_mat, shoulder, Vector3(0, -0.3, 0), Vector3(0, -3.5, 0))
+		_blade(2.3 - 0.45 * kf, 0.34, 0.26, -0.25, _bone_mat, shoulder, Vector3((0.35 + 0.5 * kf) * side, 1.05 - 0.35 * kf, 0.1), Vector3((1.3 + 1.0 * kf) * side, 3.0 - 0.95 * kf, -0.35))
+	_sculpt.limb(shoulder, UPPER_ARM, 1.12, side, _mats, 7)
 
 	var elbow := Node3D.new()
 	elbow.name = node_name + "Elbow"
 	elbow.position = Vector3(0.0, -UPPER_ARM, 0.0)
 	shoulder.add_child(elbow)
-	_add_sphere(0.62, Vector3.ZERO, _joint_plain, elbow)
-	_loft(Kit.limb(2.75 * ARM_K, 0.84, 0.98, 0.3, 0.64, 0.88), _body_mat, elbow, Vector3(0, 0.2, 0), Vector3(0, -2.5, 0))
-	_shell(Kit.limb(2.3 * ARM_K, 0.92, 1.06, 0.3, 0.78, 0.88, 1.0, 0.0), 3.4, _armor_mat, elbow, Vector3(0, -0.1, 0), Vector3(0, -2.4, 0))
-	_blade(1.6, 0.30, 0.18, 0.0, _cannon_mat, elbow, Vector3(0, 0.0, -0.5), Vector3(0, 0.75, -2.0))
-	# Hand gripping a sleek rail cannon that points forward (+Z).
-	_loft(Kit.limb(0.95, 0.42, 0.55, 0.5, 0.45, 0.55, 1.0, 0.0, false, 8), _joint_mat, elbow, Vector3(0, -2.91, 0.0), Vector3(0, -3.86, 0.1))
-	var barrel: Array = [
-		Kit.ring(0.0, 0.3, 0.34, 0.0, 0.0), Kit.ring(0.3, 0.5, 0.58, 0.0, 1.0), Kit.ring(1.6, 0.56, 0.64, 0.0, 1.0),
-		Kit.ring(1.75, 0.5, 0.56, 0.0, 1.0, 1.0), Kit.ring(1.9, 0.5, 0.56, 0.0, 1.0), Kit.ring(3.9, 0.42, 0.46, 0.0, 1.0),
-		Kit.ring(4.1, 0.46, 0.5, 0.0, 1.0, 1.0), Kit.ring(5.15, 0.4, 0.42, 0.0, 1.0), Kit.ring(5.3, 0.3, 0.3, 0.0, 0.0, 1.0)]
-	_loft(barrel, _cannon_mat, elbow, Vector3(0.0, -3.26, -0.85), Vector3(0.0, -3.26, 4.45), Vector3.UP)
-	_add_torus(0.3, 0.42, Vector3(0.0, -3.26, 4.35), _vent_mat, elbow, Vector3(PI * 0.5, 0.0, 0.0))
-	for k in 4:
-		var fx: float = (float(k) - 1.5) * 0.24 * -side
-		_loft(Kit.limb(0.6, 0.13, 0.15, 0.5, 0.11, 1.0, 1.0, 0.0, false, 6), _joint_mat, elbow, Vector3(fx, -3.61, 0.25 + float(k) * 0.05), Vector3(fx, -3.91, 0.75))
-	_loft(Kit.limb(0.7, 0.15, 0.17, 0.5, 0.12, 1.0, 1.0, 0.0, false, 6), _joint_mat, elbow, Vector3(0.4 * side, -3.16, 0.15), Vector3(0.25 * side, -2.81, 0.7))
+	_add_sphere(0.50, Vector3.ZERO, _joint_plain, elbow)
+	_sculpt.limb(elbow, FOREARM - 0.7, 0.95, side, _mats, 7)
+	_blade(1.6, 0.30, 0.18, 0.0, _bone_mat, elbow, Vector3(0, 0.0, -0.5), Vector3(0, 0.75, -2.0))
+	# No gun: a hand far too long for it, with a furnace burning in the palm.
+	var hand_i: int = 0 if x < 0.0 else 1
+	_fingers[hand_i] = _sculpt.hand(elbow, Vector3(0, -FOREARM + 0.75, 0), side, _mats)
+	var palm := _add_sphere(0.27, Vector3(0.0, -FOREARM + 0.35, 0.42), _vent_mat, elbow)
+	palm.scale = Vector3(1.0, 1.25, 0.45)
+	_add_dangler(elbow, Vector3(0.35 * side, -FOREARM * 0.55, -0.3), 2.6)
+	_add_dangler(elbow, Vector3(-0.3 * side, -FOREARM * 0.75, -0.2), 1.7)
 	var tip := Marker3D.new()
 	tip.name = "CannonTip"
-	tip.position = Vector3(0.0, -3.26, 4.45)
+	tip.position = Vector3(0.0, -FOREARM + 0.35, 1.0)
 	elbow.add_child(tip)
 	if x < 0.0:
 		_elbow_l = elbow
@@ -1326,6 +1429,7 @@ func _update_animation(delta: float) -> void:
 	if state == State.ACTIVE and _dread.frozen:
 		_ratchet_neck(delta)
 		_point_head()
+		_animate_details(delta)
 		return
 	_planar_vel = _planar_vel.lerp((planar_delta / maxf(delta, 0.0001)).limit_length(26.0), 1.0 - exp(-10.0 * delta))
 	_actual_speed = lerpf(_actual_speed, instant_speed, 1.0 - exp(-10.0 * delta))
@@ -1430,6 +1534,7 @@ func _update_animation(delta: float) -> void:
 		_j_show = _j_cur.duplicate()
 		_show_cd = randf_range(0.06, 0.15)
 	_apply_pose()
+	_animate_details(delta)
 
 
 ## The neck does not turn, it clicks round in stops, and it has no end stop: it
