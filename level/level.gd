@@ -38,10 +38,14 @@ const LEGACY_TRANSITION_HOLD: float = 0.16
 ## arrival deck next to the legacy spawn overlook, floor y = -1.2, ~6.5 m west
 ## of the player spawn, verified reachable on foot). LEGACY_WORLD_OFFSET is
 ## added so it travels with the relocated station.
-const LEGACY_ORB_LOCAL_FLOOR: Vector3 = Vector3(58.3, -1.2, 79.2)
+## The portal sits inside the original reactor core sphere (CoreModel
+## Sphere_001, centre local (0, -2.34, 0)); the orb script places its core
+## ORB_HEIGHT (1.62 m) above this point. The reactor floor is ~10 m below.
+const LEGACY_ORB_LOCAL_FLOOR: Vector3 = Vector3(0.0, -3.96, 0.0)
+const LEGACY_REACTOR_FLOOR_DROP: float = 8.45
 ## Within this horizontal distance the orb "notices" the player: the one-shot
 ## `orb_city` narration fires and the portal visual surges invitingly.
-const LEGACY_ORB_INVITE_RADIUS: float = 9.0
+const LEGACY_ORB_INVITE_RADIUS: float = 18.0
 const CITY_TRANSITION_FADE_OUT: float = 0.6
 const CITY_TRANSITION_HOLD: float = 0.3
 const CITY_TRANSITION_FADE_IN: float = 0.9
@@ -71,6 +75,9 @@ var _legacy_audio_nodes: Array[Node] = []
 var _legacy_door_open: bool = false
 var _in_legacy_world: bool = false
 var _legacy_transitioning: bool = false
+var _legacy_fade_tween: Tween = null
+var _legacy_transition_deadline_msec: int = 0
+var _city_transition_deadline_msec: int = 0
 var _legacy_exit_queued: bool = false
 var _legacy_robots_spawned: bool = false
 ## Orb portal (legacy sector) + metropolitan city sector state.
@@ -147,9 +154,15 @@ func _ready() -> void:
 	call_deferred(&"_dev_jump_to_city")
 
 
-## Dev launch shortcut: `godot --path . -- --city` skips straight to downtown.
+## Dev launch shortcut: `godot --path . -- --city` skips straight to downtown;
+## `-- --orb` (or `--legacy`) skips the datacenter and door and restores the
+## original station with the player on the arrival deck facing the orb portal.
 func _dev_jump_to_city() -> void:
-	if not OS.get_cmdline_user_args().has("--city"):
+	var args: PackedStringArray = OS.get_cmdline_user_args()
+	if args.has("--orb") or args.has("--legacy"):
+		_dev_jump_to_legacy_orb()
+		return
+	if not args.has("--city"):
 		return
 	if _in_city_world or _city_transitioning:
 		return
@@ -159,7 +172,31 @@ func _dev_jump_to_city() -> void:
 	_perform_city_teleport(player)
 
 
+func _dev_jump_to_legacy_orb() -> void:
+	if _in_legacy_world or _in_city_world or _legacy_transitioning:
+		return
+	var player: Node3D = _get_local_player()
+	if player == null:
+		return
+	# Restores the station (parks the datacenter hall, spawns the patrol robots,
+	# activates the orb) and places the player on the deck facing the orb.
+	_perform_legacy_teleport(player)
+
+
 func _physics_process(delta: float) -> void:
+	# Watchdogs: a killed/stalled fade tween must never leave a transition (or
+	# the orb trigger) locked forever.
+	var now_msec: int = Time.get_ticks_msec()
+	if _legacy_transitioning and _legacy_transition_deadline_msec > 0 and now_msec > _legacy_transition_deadline_msec:
+		var stuck_a: Node3D = _get_local_player()
+		if not _in_legacy_world:
+			_perform_legacy_teleport(stuck_a)
+		_finish_legacy_transition()
+	if _city_transitioning and _city_transition_deadline_msec > 0 and now_msec > _city_transition_deadline_msec:
+		var stuck_b: Node3D = _get_local_player()
+		if not _in_city_world:
+			_perform_city_teleport(stuck_b)
+		_finish_city_transition()
 	if _legacy_transitioning or _city_transitioning:
 		return
 	if _in_city_world:
@@ -230,6 +267,7 @@ func _prepare_legacy_station() -> void:
 		_legacy_atmosphere.position += LEGACY_WORLD_OFFSET
 
 	_thin_legacy_lights()
+	_apply_legacy_visibility_ranges()
 	_apply_legacy_parked_state()
 
 
@@ -247,6 +285,37 @@ func _thin_legacy_lights() -> void:
 			if light != null:
 				light.shadow_enabled = false
 				light.light_volumetric_fog_energy = 0.0
+
+
+## Performance: the authored station is ~2-3k mesh instances, most of them
+## small props. Size-scaled visibility ranges cull clutter that is only a few
+## pixels tall (with hysteresis to avoid flicker); large structure is untouched.
+func _apply_legacy_visibility_ranges() -> void:
+	if OS.get_environment("ROGUE_NO_VR") != "":
+		return
+	var culled: int = 0
+	for root in _legacy_roots:
+		if root == null or not is_instance_valid(root) or root == _legacy_atmosphere:
+			continue
+		for node in root.find_children("*", "GeometryInstance3D", true, false):
+			var gi := node as GeometryInstance3D
+			if gi == null or gi.visibility_range_end > 0.0:
+				continue
+			var sz: float = (gi.global_transform.basis * gi.get_aabb().size).length()
+			var end: float = 0.0
+			if sz < 0.6:
+				end = 22.0
+			elif sz < 1.5:
+				end = 38.0
+			elif sz < 3.5:
+				end = 60.0
+			elif sz < 8.0:
+				end = 95.0
+			if end > 0.0:
+				gi.visibility_range_end = end
+				gi.visibility_range_end_margin = end * 0.12
+				culled += 1
+	print("Level: legacy visibility ranges on %d meshes" % culled)
 
 
 func _snapshot_legacy_tree(node: Node) -> void:
@@ -464,11 +533,13 @@ func _begin_legacy_transition(player: Node3D) -> void:
 	if _legacy_transitioning or player == null or not is_instance_valid(player):
 		return
 	_legacy_transitioning = true
+	_legacy_transition_deadline_msec = Time.get_ticks_msec() + 4000
 	_ensure_legacy_fade_overlay()
 	_fade_rect.color = Color(0.004, 0.008, 0.014, 0.0)
 	_fade_layer.visible = true
 	_play_portal_sfx(&"whoosh", -4.0, 0.9)
-	var tw: Tween = create_tween()
+	_legacy_fade_tween = create_tween()
+	var tw: Tween = _legacy_fade_tween
 	tw.tween_property(_fade_rect, ^"color:a", 1.0, LEGACY_TRANSITION_FADE_OUT).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 	tw.tween_callback(_perform_legacy_teleport.bind(player))
 	tw.tween_interval(LEGACY_TRANSITION_HOLD)
@@ -480,6 +551,7 @@ func _perform_legacy_teleport(player: Node3D) -> void:
 	# Switch world state first so the original station is already restored and
 	# lit on the very frame the player lands (fully hidden by the black fade).
 	_set_legacy_world_mode(true)
+	print("Level: original station restored; orb at %s active=%s" % [str(get_legacy_orb_floor_position()), str(_orb_active)])
 	if player == null or not is_instance_valid(player):
 		return
 	var spawn_xf: Transform3D = get_legacy_world_spawn_transform()
@@ -519,6 +591,7 @@ func _finish_legacy_transition() -> void:
 	if _fade_layer != null and is_instance_valid(_fade_layer):
 		_fade_layer.visible = false
 	_legacy_transitioning = false
+	_legacy_transition_deadline_msec = 0
 
 
 func _set_legacy_world_mode(enter: bool) -> void:
@@ -531,6 +604,9 @@ func _set_legacy_world_mode(enter: bool) -> void:
 		# the post-boss door: park its world, HUD, overclock post layer and air
 		# motes so only the restored original station renders and ticks.
 		_park_datacenter_hall()
+		# Performance: the station's imported meshes carry auto-LODs; a coarser
+		# threshold cuts ~25% of triangles with no visible change at 1080p.
+		get_viewport().mesh_lod_threshold = 6.0
 		if _legacy_environment != null:
 			# Authored legacy environment has volumetric fog + SSAO baked on:
 			# apply the player's (GPU-tuned) graphics settings to it as well.
@@ -552,6 +628,7 @@ func _set_legacy_world_mode(enter: bool) -> void:
 	else:
 		_in_legacy_world = false
 		_legacy_exit_queued = false
+		get_viewport().mesh_lod_threshold = 1.0
 		_apply_legacy_parked_state()
 		_legacy_world_active = false
 		if not _datacenter_parked:
@@ -622,6 +699,8 @@ func _setup_legacy_orb() -> void:
 	legacy_orb.name = "LegacyOrbPortal"
 	add_child(legacy_orb)
 	legacy_orb.global_position = get_legacy_orb_floor_position()
+	if legacy_orb.has_method(&"use_reactor_mode"):
+		legacy_orb.call(&"use_reactor_mode", LEGACY_REACTOR_FLOOR_DROP)
 	_orb_active = false
 
 
@@ -637,8 +716,13 @@ func _play_orb_city_narration() -> void:
 
 
 func _update_legacy_orb() -> void:
-	if legacy_orb == null or not is_instance_valid(legacy_orb) or not _orb_active:
+	if legacy_orb == null or not is_instance_valid(legacy_orb):
 		return
+	if not _orb_active:
+		# Self-heal: the orb is the only exit from the restored station, so it
+		# must never sit there inert if its active flag was ever cleared.
+		legacy_orb.call(&"activate")
+		_orb_active = true
 	var player: Node3D = _get_local_player()
 	if player == null or _is_player_dead(player):
 		return
@@ -647,7 +731,12 @@ func _update_legacy_orb() -> void:
 	legacy_orb.call(&"set_invite_target", 1.0 if d <= LEGACY_ORB_INVITE_RADIUS else 0.0)
 	if not _orb_narration_requested and bool(legacy_orb.call(&"should_play_narration", p)):
 		_play_orb_city_narration()
-	if bool(legacy_orb.call(&"is_point_in_trigger", p)):
+	# Generous grab: inside the orb gate ring, OR within 5.2 m horizontally at
+	# any height between 4 m below and 14 m above the pad (covers tap jumps,
+	# charged/rocket jumps sailing over the gate and hops from lower walkways).
+	# Walk up to the reactor pedestal (or leap at the core from a walkway).
+	var grabbed: bool = bool(legacy_orb.call(&"is_point_in_reactor_trigger", p))
+	if grabbed:
 		_begin_city_transition(player)
 
 
@@ -657,6 +746,8 @@ func _begin_city_transition(player: Node3D) -> void:
 	if not _in_legacy_world:
 		return
 	_city_transitioning = true
+	_city_transition_deadline_msec = Time.get_ticks_msec() + 6000
+	print("Level: legacy orb grabbed the player -> entering downtown city")
 	_ensure_legacy_fade_overlay()
 	_fade_rect.color = Color(CITY_FADE_COLOR.r, CITY_FADE_COLOR.g, CITY_FADE_COLOR.b, 0.0)
 	_fade_layer.visible = true
@@ -735,6 +826,8 @@ func _perform_city_teleport(player: Node3D) -> void:
 		(world_environment.environment as Environment).sdfgi_enabled = false
 	_in_city_world = true
 	_legacy_world_active = false
+	_city_transition_deadline_msec = 0
+	print("Level: city world active; player at %s" % str(player.global_position if player != null and is_instance_valid(player) else Vector3.ZERO))
 	_show_legacy_hud(false)
 	_set_datacenter_hud_visible(false)
 	# Final safety pass on the player's motion/physics interpolation (the city
@@ -753,6 +846,7 @@ func _finish_city_transition() -> void:
 	if _fade_layer != null and is_instance_valid(_fade_layer):
 		_fade_layer.visible = false
 	_city_transitioning = false
+	_city_transition_deadline_msec = 0
 
 
 func _get_local_player() -> Node3D:
@@ -1210,6 +1304,7 @@ func _update_legacy_hud() -> void:
 	else:
 		_legacy_hud_label.text = "PATROL GRID CLEAR // RESPAWNING..."
 		_legacy_hud_label.add_theme_color_override(&"font_color", Color(0.62, 1.0, 0.86))
+	_legacy_hud_label.text += "\nOBJECTIVE // REACH THE REACTOR CORE"
 	for j in _legacy_hud_pips.size():
 		var pip: ColorRect = _legacy_hud_pips[j]
 		if is_instance_valid(pip):

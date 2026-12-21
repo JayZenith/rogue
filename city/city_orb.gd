@@ -16,9 +16,11 @@ const NARRATION_RADIUS: float = 8.5
 ## Generous touch / jump-through / landing-on-pad trigger: horizontal radius
 ## (3.4 m around the orb axis) + vertical window from 1.2 m below the pad up to
 ## 7.0 m above it, covering normal jumps, charged high-jumps and rocket flight.
-const TRIGGER_RADIUS: float = 3.4
-const TRIGGER_UP: float = 7.0
-const TRIGGER_DOWN: float = 1.2
+## Generous grab volume: any jump at the orb (tap, charged or rocket-jump over
+## the gate, or approaching from a lower walkway) counts as jumping INTO it.
+const TRIGGER_RADIUS: float = 4.2
+const TRIGGER_UP: float = 12.0
+const TRIGGER_DOWN: float = 4.0
 const ORB_HEIGHT: float = 1.62
 
 # ---------------------------------------------------------------------------
@@ -216,6 +218,52 @@ func activate() -> void:
 		_motes.emitting = true
 		_motes.restart()
 	_apply_visuals()
+
+
+## Reactor mode: the portal lives INSIDE the station's reactor core (the
+## sphere every emitter arm aims at). Pad / gate / floor swirl are hidden, the
+## beacon shaft is dropped (the pedestal fills the column below the core); the
+## reactor floor sits `floor_drop` metres below the core, and the orb's own blue lights are removed so the
+## station keeps its authored warm reactor lighting.
+var _reactor_mode: bool = false
+var _floor_drop: float = 0.0
+
+func use_reactor_mode(floor_drop: float) -> void:
+	if not _built:
+		_build()
+	_reactor_mode = true
+	_floor_drop = floor_drop
+	for c in get_children():
+		var nm: String = String(c.name)
+		if nm.begins_with("OrbPad") or nm == "OrbFloorSwirl":
+			(c as Node3D).visible = false
+	if _gate_facing != null:
+		_gate_facing.visible = false
+	if _floor_disc != null:
+		_floor_disc.visible = false
+	if _beam != null:
+		_beam.visible = false
+	if _main_light != null:
+		_main_light.light_color = Color(1.0, 0.62, 0.32)
+		_main_light.omni_range = 9.0
+	if _violet_light != null:
+		_violet_light.visible = false
+	if _core != null:
+		_core.scale = Vector3.ONE
+
+
+## Reactor trigger: walk up to the reactor pedestal on the floor below the
+## core, or leap at the core itself from the surrounding walkways.
+func is_point_in_reactor_trigger(world_point: Vector3) -> bool:
+	if not _active:
+		return false
+	var core: Vector3 = get_trigger_center()
+	var flat: float = Vector2(world_point.x - core.x, world_point.z - core.z).length()
+	var dy: float = world_point.y - core.y
+	# Touching the reactor pedestal base (radius ~4 m) or anywhere under the core.
+	if flat <= 5.4 and dy >= -_floor_drop - 1.5 and dy <= 2.0:
+		return true
+	return world_point.distance_to(core) <= 4.2
 
 
 func deactivate() -> void:
@@ -625,6 +673,6 @@ func _apply_visuals() -> void:
 	if _gate_facing != null:
 		_gate_facing.position = Vector3(0.0, ORB_HEIGHT + 0.05 * sin(t * 1.7), 0.0)
 	if _main_light != null:
-		_main_light.light_energy = 2.4 + 0.35 * sin(t * 3.0) + 0.9 * inv + 1.8 * surge
+		_main_light.light_energy = (2.4 + 0.35 * sin(t * 3.0) + 0.9 * inv + 1.8 * surge) * (0.45 if _reactor_mode else 1.0)
 	if _violet_light != null:
 		_violet_light.light_energy = 1.2 + 0.25 * sin(t * 2.1 + 0.8) + 0.7 * inv + 1.2 * surge
