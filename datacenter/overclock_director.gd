@@ -112,9 +112,59 @@ func _ready() -> void:
 
 
 func _exit_tree() -> void:
+	RenderingServer.global_shader_parameter_set(&"rk_boss", Vector4(0, -100, 0, -1))
+	RenderingServer.global_shader_parameter_set(&"rk_wave", Vector4(0, 0, 0, -1))
+	RenderingServer.global_shader_parameter_set(&"rk_player", Vector4(0, -100, 0, 0))
 	Engine.time_scale = 1.0
 	AudioServer.playback_speed_scale = 1.0
 	_save_brain()
+
+
+# ================================================================ rack link
+const GLOBALS: Array[StringName] = [&"rk_boss", &"rk_wave", &"rk_wave_col", &"rk_player"]
+var _wave_origin: Vector3 = Vector3.ZERO
+var _wave_age: float = -1.0
+var _wave_col: Color = Color(0, 0, 0, 0)
+
+
+## Global uniforms the rack shaders read; must exist before they compile.
+static var _globals_ready: bool = false
+
+
+static func ensure_globals() -> void:
+	if _globals_ready:
+		return
+	_globals_ready = true
+	for n in GLOBALS:
+		RenderingServer.global_shader_parameter_add(n, RenderingServer.GLOBAL_VAR_TYPE_VEC4, Vector4(0, -100, 0, -1))
+
+
+## Send a shockwave of light through every rack in the hall.
+func pulse(origin: Vector3, col: Color, strength: float = 1.0) -> void:
+	_wave_origin = origin
+	_wave_age = 0.0
+	_wave_col = Color(col.r, col.g, col.b, strength)
+
+
+func _update_racks(dt: float) -> void:
+	var bw: float = -1.0
+	var bp: Vector3 = Vector3(0, -100, 0)
+	if boss != null and is_instance_valid(boss) and boss.get(&"state") == 2:
+		bp = boss.global_position
+		bw = (0.6 if _phase2 else 0.15) + 0.6 * clampf(float(boss.get(&"_blast_charge_t")) / 0.85, 0.0, 1.0) * float(boss.get(&"_blast_charging") == true)
+	RenderingServer.global_shader_parameter_set(&"rk_boss", Vector4(bp.x, bp.y, bp.z, bw))
+	var pp: Vector3 = player.global_position if player != null and is_instance_valid(player) else Vector3(0, -100, 0)
+	RenderingServer.global_shader_parameter_set(&"rk_player", Vector4(pp.x, pp.y, pp.z, clampf(_overclock_t / 0.6, 0.0, 1.0)))
+	if _wave_age >= 0.0:
+		_wave_age += dt
+		if _wave_age > 6.0:
+			_wave_age = -1.0
+	RenderingServer.global_shader_parameter_set(&"rk_wave", Vector4(_wave_origin.x, _wave_origin.y, _wave_origin.z, _wave_age))
+	RenderingServer.global_shader_parameter_set(&"rk_wave_col", Vector4(_wave_col.r, _wave_col.g, _wave_col.b, _wave_col.a))
+
+
+func _boss_pos() -> Vector3:
+	return boss.global_position if boss != null and is_instance_valid(boss) else Vector3.ZERO
 
 
 # ================================================================ public API
@@ -162,6 +212,7 @@ func enter_phase2() -> void:
 	_glitch = 1.0
 	_flash = 0.5
 	_show_callout("OVERCLOCK PROTOCOL", "THE WARDEN IS RUNNING HOT", Color(1.0, 0.25, 0.12))
+	pulse(_boss_pos(), Color(1.0, 0.1, 0.03), 1.6)
 	_log("> THERMAL LIMITS DISABLED")
 	_log("> FIRE RATE +65% // BURST MODE")
 
@@ -171,6 +222,8 @@ func perfect_dodge(kind: String) -> void:
 	_overclock_t = OVERCLOCK_TIME
 	_flash = maxf(_flash, 0.35)
 	_ab = 1.0
+	if player != null and is_instance_valid(player):
+		pulse(player.global_position, Color(0.1, 0.9, 1.0), 1.2)
 	_show_callout("PERFECT DODGE", "OVERCLOCK  //  x%d DAMAGE" % OVERCLOCK_DAMAGE_MULT, Color(0.45, 0.95, 1.0))
 	if kind == "laser":
 		_learn_jump(true)
@@ -257,6 +310,7 @@ func _unlock(id: StringName) -> void:
 		return
 	_unlocked[id] = true
 	_log("> PATTERN LEARNED: %s" % _describe(id))
+	pulse(_boss_pos(), Color(0.85, 0.2, 1.0), 1.4)
 	_glitch = maxf(_glitch, 0.6)
 	adaptation_unlocked.emit(id)
 
@@ -347,6 +401,7 @@ func _process(_delta: float) -> void:
 	_ab = lerpf(_ab, 0.0, 1.0 - exp(-real_dt * 5.0))
 	_glitch = lerpf(_glitch, 0.0, 1.0 - exp(-real_dt * 4.0))
 	_flash = lerpf(_flash, 0.0, 1.0 - exp(-real_dt * 9.0))
+	_update_racks(get_process_delta_time())
 	_update_ui(real_dt)
 
 
@@ -381,6 +436,7 @@ func _watch_boss() -> void:
 		_boss_dead_seen = true
 		slowmo(0.12, 2.6)
 		_flash = 0.9
+		pulse(_boss_pos(), Color(1.0, 0.8, 0.35), 2.0)
 		_show_callout("WARDEN TERMINATED", "GENERATION %d OFFLINE" % generation, Color(1.0, 0.85, 0.45))
 		on_boss_killed()
 		_log("> FATAL. UPLOADING WEIGHTS TO GEN %d..." % (generation + 1))

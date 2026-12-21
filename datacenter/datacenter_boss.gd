@@ -2090,6 +2090,8 @@ func _release_blast() -> void:
 	# and obstacles; the visual effect is centered on the robot's chest.
 	var ground_center: Vector3 = global_position + Vector3(0.0, 1.5, 0.0)
 	var radius: float = _blast_radius()
+	if _dir() != null:
+		_director.pulse(ground_center, Color(1.0, 0.25, 0.05), 1.5)
 	var fx_center: Vector3 = _charge_orb.global_position
 
 	var host: Node = _get_effect_parent()
@@ -2155,6 +2157,8 @@ func _start_laser_sweep() -> void:
 	laser.global_position = Vector3.ZERO
 
 	_active_laser = laser
+	if d != null:
+		d.pulse(global_position, Color(1.0, 0.45, 0.1), 0.8)
 	laser.tree_exiting.connect(_on_laser_exiting.bind(laser), CONNECT_ONE_SHOT)
 	laser_count += 1
 	_voice_on_laser()

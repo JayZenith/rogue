@@ -308,6 +308,7 @@ var _halo_energy: float = 0.2
 var _floor_mat: ShaderMaterial
 var _wall_mat: ShaderMaterial
 var _rack_mat: ShaderMaterial
+var _packet_mat: ShaderMaterial
 var _dark_metal: StandardMaterial3D
 var _trim_metal: StandardMaterial3D
 var _ceiling_mat: StandardMaterial3D
@@ -436,7 +437,14 @@ func _shader_material(code: String, params: Dictionary) -> ShaderMaterial:
 func _make_materials() -> void:
 	_floor_mat = _shader_material(FLOOR_SHADER, {"tile_size": 2.0})
 	_wall_mat = _shader_material(WALL_SHADER, {})
-	_rack_mat = _shader_material(RACK_SHADER, {"led_energy": 3.8, "time_scale": 1.0})
+	DirectorScript.ensure_globals()
+	_rack_mat = ShaderMaterial.new()
+	_rack_mat.shader = preload("res://datacenter/rack_shader.gdshader")
+	if OS.get_environment("ROGUE_OLD_RACKS") != "":
+		_rack_mat = _shader_material(RACK_SHADER, {"led_energy": 3.8, "time_scale": 1.0})
+	_rack_mat.set_shader_parameter("led_energy", 3.8)
+	_packet_mat = ShaderMaterial.new()
+	_packet_mat.shader = preload("res://datacenter/packet_shader.gdshader")
 	_dark_metal = _make_standard_mat(Color(0.09, 0.11, 0.15), 0.3, 0.5)
 	_trim_metal = _make_standard_mat(Color(0.19, 0.23, 0.3), 0.35, 0.42)
 	_ceiling_mat = _make_standard_mat(Color(0.05, 0.06, 0.09), 0.2, 0.75)
@@ -894,7 +902,7 @@ func _build_racks() -> void:
 	# ledgers, ledger glow strips); destroying a unit blanks just its instances.
 	var rack_mesh := _make_box_mesh(Vector3(RACK_WIDTH, RACK_HEIGHT, 1.08), _rack_mat)
 	var cap_unit := _make_box_mesh(Vector3.ONE, _armor_metal)
-	var glow_unit := _make_box_mesh(Vector3.ONE, _cyan_soft)
+	var glow_unit := _make_box_mesh(Vector3.ONE, _packet_mat)
 	var bay_xforms: Array = []
 	var cap_xforms: Array = []
 	var strip_xforms: Array = []
