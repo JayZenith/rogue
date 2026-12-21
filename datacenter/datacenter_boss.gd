@@ -53,6 +53,7 @@ const LaserEffectScript: Script = preload("res://datacenter/boss_laser.gd")
 const FxHelpers = preload("res://datacenter/fx_helpers.gd")
 const BossVisuals = preload("res://datacenter/boss_visuals.gd")
 const Kit = preload("res://effects_shared/android_kit.gd")
+const DreadScript = preload("res://datacenter/boss_dread.gd")
 const HITS_TO_KILL: int = 34
 const HEALTH_BAR_SEGMENTS: int = 10
 
@@ -115,9 +116,10 @@ const VOICE_HURT_THRESHOLD: int = 20 # ~60% of HITS_TO_KILL
 const VOICE_RAGE_THRESHOLD: int = 9 # ~25% of HITS_TO_KILL
 
 # Motion tuning.
-const YAW_SMOOTH_TIME: float = 0.30
+const YAW_SMOOTH_TIME: float = 0.46 # the head gets there first
 const VELOCITY_SMOOTH_TIME: float = 0.38
 const VELOCITY_MAX_SPEED: float = 9.0
+const NECK_LIMIT: float = 2.5 # it can look almost straight behind itself
 const AIM_LEAD_TIME: float = 0.28
 const LASER_RECOVERY_DELAY: float = 0.32
 # Legs, in rig units: hip height, thigh, shin, and ankle height above the sole.
@@ -221,6 +223,13 @@ var _tilt_vel: float = 0.0
 var _tilt_target: float = 0.0
 var _tilt_cd: float = 4.0
 var _gaze: SpotLight3D
+var _dread: DreadScript
+var _crouch: float = 0.0
+var _j_show: PackedFloat32Array = PackedFloat32Array() # the pose on screen
+var _show_cd: float = 0.0
+var _neck_yaw: float = 0.0 # where the ratchet last stopped
+var _neck_pitch: float = 0.0
+var _neck_cd: float = 0.0
 
 # Boss voice-over trigger state.
 var _vo_spawn_done: bool = false
@@ -310,6 +319,9 @@ var _blast_fire_audio: AudioStreamPlayer3D
 
 
 func _ready() -> void:
+	_dread = DreadScript.new()
+	_dread.name = "Dread"
+	add_child(_dread)
 	_reset_joint_state(true, false)
 	_build()
 	_after_build_pose()
@@ -333,6 +345,7 @@ func _reset_joint_state(folded: bool, apply: bool = true) -> void:
 		_j_cur[J.SHOULDER_R_X] = -0.22
 		_j_cur[J.ELBOW_L] = 0.34
 		_j_cur[J.ELBOW_R] = 0.34
+	_j_show = _j_cur.duplicate()
 	if apply:
 		_apply_pose()
 
@@ -883,6 +896,10 @@ func begin_emergence(core_origin: Vector3, target_player: Node3D) -> void:
 	if _active_laser != null and is_instance_valid(_active_laser):
 		_active_laser.queue_free()
 	_active_laser = null
+	_dread.reset()
+	_crouch = 0.0
+	_neck_yaw = 0.0
+	_neck_pitch = 0.0
 	_planar_vel = Vector2.ZERO
 	_step_weight = 0.0
 	_bow = 1.0
@@ -1105,6 +1122,17 @@ func _process_active(delta: float) -> void:
 	if not has_player:
 		_clear_pending_voice()
 
+	# ---- Dread: how it carries itself right now ----
+	var attacking: bool = _blast_charging or is_instance_valid(_active_laser)
+	_dread.tick(delta, self, player if player_alive else null, attacking, _player_is_watching(), _phase2)
+	if _dread.mode == DreadScript.Mode.BLACKOUT and _dread.goal == Vector3.INF:
+		_dread.goal = _flank_point()
+	if _dread.holds_fire and not attacking:
+		# Attack timers wait, and it owes the player a beat afterwards.
+		_shoot_cd = maxf(_shoot_cd, 0.9)
+		_laser_cd = maxf(_laser_cd, 1.2)
+		_blast_cd = maxf(_blast_cd, 1.0)
+
 	# ---- Laser sweep timer (never overlaps blast charge/telegraph) ----
 	var laser_busy: bool = _active_laser != null and is_instance_valid(_active_laser) and not _active_laser.is_queued_for_deletion()
 	_laser_cd = maxf(_laser_cd - delta, 0.0)
@@ -1151,7 +1179,7 @@ func _process_active(delta: float) -> void:
 		# jump-rope sweep stays smooth and predictable in world space. The
 		# head still tracks the player so the boss feels alive.
 		if player_alive:
-			_head_yaw_target = clampf(angle_difference(_yaw, atan2(dir_player.x, dir_player.z)), -0.55, 0.55)
+			_head_yaw_target = clampf(angle_difference(_yaw, atan2(dir_player.x, dir_player.z)), -NECK_LIMIT, NECK_LIMIT)
 			_head_pitch_target = _look_down_pitch(dist_player)
 		else:
 			_head_yaw_target = 0.0
@@ -1166,7 +1194,7 @@ func _process_active(delta: float) -> void:
 		has_look_target = true
 		# Head leads into turns while the torso catches up.
 		var head_dir_err: float = angle_difference(_yaw, desired_yaw)
-		_head_yaw_target = clampf(head_dir_err, -0.55, 0.55)
+		_head_yaw_target = clampf(head_dir_err, -NECK_LIMIT, NECK_LIMIT)
 		_head_pitch_target = _look_down_pitch(dist_player)
 
 		if not _blast_charging:
@@ -1175,8 +1203,8 @@ func _process_active(delta: float) -> void:
 				# Smooth distance falloff + facing gate; the velocity spring
 				# below handles the actual acceleration/deceleration curl.
 				var facing: float = clampf(1.0 - (absf(angle_difference(_yaw, desired_yaw)) - 0.12) / 1.0, 0.0, 1.0)
-				var dist_factor: float = clampf((dist_player - CHASE_MIN_DISTANCE) / 2.5, 0.0, 1.0)
-				var want_speed: float = CHASE_SPEED * dist_factor * facing
+				var dist_factor: float = clampf((dist_player - (_dread.min_dist if _dread.min_dist > 0.0 else CHASE_MIN_DISTANCE)) / 2.5, 0.0, 1.0)
+				var want_speed: float = (_dread.speed if _dread.speed > 0.0 else CHASE_SPEED) * dist_factor * facing
 				# Agile back-step: if the player crowds inside the stand-off
 				# ring, yield ground smoothly instead of standing still and
 				# letting them hug the legs. Stops the moment they stop pushing.
@@ -1189,6 +1217,12 @@ func _process_active(delta: float) -> void:
 					want_speed -= retreat_speed
 				want_vx = dir_player.x * want_speed
 				want_vz = dir_player.z * want_speed
+				if _dread.goal != Vector3.INF:
+					# In the dark it goes round you, not at you.
+					var to_goal: Vector3 = (_dread.goal - global_position) * Vector3(1, 0, 1)
+					var go: Vector3 = to_goal.limit_length(1.0) * _dread.speed
+					want_vx = go.x
+					want_vz = go.z
 	else:
 		_head_yaw_target = 0.0
 		_head_pitch_target = 0.22
@@ -1197,7 +1231,9 @@ func _process_active(delta: float) -> void:
 		rotation.y = _yaw
 
 	# Critically damped yaw toward the chosen target.
-	if has_look_target:
+	if _dread.frozen:
+		_yaw_vel = 0.0
+	elif has_look_target:
 		var yaw_res: Vector2 = _damp_angle(_yaw, desired_yaw, _yaw_vel, YAW_SMOOTH_TIME, delta)
 		_yaw = yaw_res.x
 		_yaw_vel = yaw_res.y
@@ -1222,12 +1258,22 @@ func _process_active(delta: float) -> void:
 				_shoot_cd = 0.3
 
 	# Smooth planar velocity (acceleration and braking).
-	var dvx: Vector2 = _damp(velocity.x, want_vx, _vx_vel, VELOCITY_SMOOTH_TIME, delta)
+	var quick: bool = _dread.speed > VELOCITY_MAX_SPEED
+	var ease_time: float = 0.14 if quick else VELOCITY_SMOOTH_TIME
+	var top: float = maxf(VELOCITY_MAX_SPEED, _dread.speed)
+	var dvx: Vector2 = _damp(velocity.x, want_vx, _vx_vel, ease_time, delta)
 	_vx_vel = dvx.y
-	velocity.x = clampf(dvx.x, -VELOCITY_MAX_SPEED, VELOCITY_MAX_SPEED)
-	var dvz: Vector2 = _damp(velocity.z, want_vz, _vz_vel, VELOCITY_SMOOTH_TIME, delta)
+	velocity.x = clampf(dvx.x, -top, top)
+	var dvz: Vector2 = _damp(velocity.z, want_vz, _vz_vel, ease_time, delta)
 	_vz_vel = dvz.y
-	velocity.z = clampf(dvz.x, -VELOCITY_MAX_SPEED, VELOCITY_MAX_SPEED)
+	velocity.z = clampf(dvz.x, -top, top)
+
+	if _dread.frozen:
+		# Not a brake: a dead stop, one foot still in the air.
+		velocity.x = 0.0
+		velocity.z = 0.0
+		_vx_vel = 0.0
+		_vz_vel = 0.0
 
 	_walk_safe_reset_pose_layers()
 	_smash_through()
@@ -1277,7 +1323,11 @@ func _update_animation(delta: float) -> void:
 	var planar_delta := Vector2(pos.x - _last_anim_pos.x, pos.z - _last_anim_pos.z)
 	var instant_speed: float = planar_delta.length() / maxf(delta, 0.0001)
 	_last_anim_pos = pos
-	_planar_vel = _planar_vel.lerp((planar_delta / maxf(delta, 0.0001)).limit_length(CHASE_SPEED * 2.0), 1.0 - exp(-10.0 * delta))
+	if state == State.ACTIVE and _dread.frozen:
+		_ratchet_neck(delta)
+		_head.rotation = Vector3(_neck_pitch, _neck_yaw, _tilt)
+		return
+	_planar_vel = _planar_vel.lerp((planar_delta / maxf(delta, 0.0001)).limit_length(18.0), 1.0 - exp(-10.0 * delta))
 	_actual_speed = lerpf(_actual_speed, instant_speed, 1.0 - exp(-10.0 * delta))
 	var speed_ratio: float = clampf(_actual_speed / CHASE_SPEED, 0.0, 1.25)
 
@@ -1356,17 +1406,75 @@ func _update_animation(delta: float) -> void:
 	_tilt = r.x
 	_tilt_vel = r.y
 
+	_crouch = lerpf(_crouch, _dread.crouch if state == State.ACTIVE else 0.0, 1.0 - exp(-5.0 * delta))
 	_compute_pose_targets(speed_ratio)
 	for j in J.COUNT:
 		var res: Vector2 = _damp(_j_cur[j], _j_target[j], _j_vel[j], JOINT_SMOOTH_TIMES[j], delta)
 		_j_cur[j] = res.x
 		_j_vel[j] = res.y
+	if state == State.ACTIVE:
+		_ratchet_neck(delta)
+		_j_cur[J.HEAD_YAW] = _neck_yaw
+		_j_cur[J.HEAD_PITCH] = _neck_pitch
+		if _dread.kick:
+			_misfire()
+	else:
+		_neck_yaw = _j_cur[J.HEAD_YAW]
+		_neck_pitch = _j_cur[J.HEAD_PITCH]
+	# Stuttering, the upper body only updates a few times a second while the
+	# legs and the ground speed stay smooth: film with frames missing.
+	_show_cd -= delta
+	if not _dread.stutter or _show_cd <= 0.0:
+		_j_show = _j_cur.duplicate()
+		_show_cd = randf_range(0.06, 0.15)
 	_apply_pose()
+
+
+## The neck does not turn, it clicks round in stops.
+func _ratchet_neck(delta: float) -> void:
+	_neck_cd -= delta
+	var yaw_err: float = _j_target[J.HEAD_YAW] - _neck_yaw
+	if _dread.frozen:
+		yaw_err = _head_yaw_target - _neck_yaw
+	var pitch_err: float = _j_target[J.HEAD_PITCH] - _neck_pitch
+	if _neck_cd > 0.0 or absf(yaw_err) + absf(pitch_err) < 0.04:
+		return
+	_neck_cd = randf_range(0.05, 0.17)
+	_neck_yaw += clampf(yaw_err, -0.34, 0.34)
+	_neck_pitch += clampf(pitch_err, -0.22, 0.22)
+	if _dread.frozen and absf(yaw_err) < 0.2 and randf() < 0.35:
+		_tilt = clampf(_tilt + randf_range(0.10, 0.24) * (1.0 if _tilt >= 0.0 else -1.0), -0.75, 0.75)
+		_tilt_target = _tilt
+
+
+## A joint fires on its own.
+func _misfire() -> void:
+	var j: int = [J.SHOULDER_L_X, J.SHOULDER_R_X, J.SHOULDER_L_Z, J.SHOULDER_R_Z, J.ELBOW_L, J.ELBOW_R, J.TORSO_YAW, J.TORSO_ROLL].pick_random()
+	_j_vel[j] += randf_range(4.0, 8.5) * (1.0 if randf() < 0.5 else -1.0)
+	_spine_vel += Vector3(randf_range(-1.2, 1.2), randf_range(-1.8, 1.8), randf_range(-1.8, 1.8))
+	if randf() < 0.4:
+		_tilt_vel += randf_range(-14.0, 14.0)
+
+
+func _player_is_watching() -> bool:
+	var cam: Camera3D = get_viewport().get_camera_3d()
+	if cam == null:
+		return true
+	var to: Vector3 = (global_position + Vector3.UP * 10.0 - cam.global_position).normalized()
+	return to.dot(-cam.global_transform.basis.z) > 0.25
+
+
+## Somewhere close, off to one side of the player, inside the hall.
+func _flank_point() -> Vector3:
+	var away: Vector3 = ((global_position - player.global_position) * Vector3(1, 0, 1)).normalized()
+	var side: float = 1.0 if randf() < 0.5 else -1.0
+	var p: Vector3 = player.global_position + away.rotated(Vector3.UP, side * randf_range(0.7, 1.3)) * 13.0
+	return Vector3(clampf(p.x, -17.0, 17.0), global_position.y, clampf(p.z, -60.0, 62.0))
 
 
 ## Where a foot wants to stand for a body at `base` facing `yaw`.
 func _foot_home(i: int, base: Vector3, yaw: float) -> Vector3:
-	return base + Basis(Vector3.UP, yaw) * Vector3(-STANCE_X if i == 0 else STANCE_X, 0.0, 0.3)
+	return base + Basis(Vector3.UP, yaw) * Vector3((-STANCE_X if i == 0 else STANCE_X) * (1.0 + 0.4 * _crouch), 0.0, 0.3)
 
 
 ## Plants, lifts and places the feet. Steps are chosen from where the body is
@@ -1383,7 +1491,7 @@ func _update_feet(delta: float) -> void:
 	var vel := Vector3(_planar_vel.x, 0.0, _planar_vel.y)
 	var speed: float = vel.length()
 	var quick: float = clampf((speed - 5.0) / 3.0, 0.0, 1.0)
-	var dur: float = lerpf(0.78, 0.50, quick)
+	var dur: float = lerpf(lerpf(0.78, 0.50, quick), 0.30, clampf((speed - 8.0) / 5.0, 0.0, 1.0))
 	var pause: float = lerpf(0.15, 0.04, quick)
 	var swinging: int = -1
 	for i in 2:
@@ -1511,7 +1619,11 @@ func _compute_pose_targets(speed_ratio: float) -> void:
 	var arm_r_x: float = 0.34 - 0.13 * b * s
 	var elbow_l: float = -0.46 + 0.05 * breathe * idle + 0.10 * b * s
 	var elbow_r: float = -0.46 - 0.05 * breathe * idle - 0.10 * b * s
-	var splay: float = 0.19 + 0.02 * breathe * idle
+	arm_l_x -= 0.40 * _crouch
+	arm_r_x -= 0.40 * _crouch
+	elbow_l -= 0.18 * _crouch
+	elbow_r -= 0.18 * _crouch
+	var splay: float = 0.19 + 0.34 * _crouch + 0.02 * breathe * idle
 
 	# Brace toward the player when about to fire, then kick with recoil.
 	arm_l_x += -0.15 * _aim_l + 0.30 * _recoil_l
@@ -1551,19 +1663,19 @@ func _compute_pose_targets(speed_ratio: float) -> void:
 	var total_recoil: float = _recoil_l + _recoil_r
 	var flinch: float = clampf(_flinch, 0.0, 1.0)
 	var backstep: float = _backstep_blend
-	_j_target[J.TORSO_PITCH] = 0.17 + 0.22 * _bow + 0.16 * _roar + 0.028 * breathe * idle + 0.07 * b * clampf(speed_ratio, 0.0, 1.0) - 0.03 * total_recoil - 0.14 * charge + 0.10 * kick + _emerge_torso_bias - 0.10 * flinch - 0.09 * step + 0.02 * laser - 0.07 * backstep
+	_j_target[J.TORSO_PITCH] = 0.17 + 0.42 * _crouch + 0.22 * _bow + 0.16 * _roar + 0.028 * breathe * idle + 0.07 * b * clampf(speed_ratio, 0.0, 1.0) - 0.03 * total_recoil - 0.14 * charge + 0.10 * kick + _emerge_torso_bias - 0.10 * flinch - 0.09 * step + 0.02 * laser - 0.07 * backstep
 	_j_target[J.TORSO_ROLL] = -0.10 * c * w + turn_lean + 0.03 * flinch * sin(_t * 38.0) + 0.03 * laser
 	_j_target[J.TORSO_YAW] = -0.17 * s * b + 0.03 * sin(_t * 0.5) * idle - 0.02 * (_recoil_l - _recoil_r) - 0.07 * laser
 	_j_target[J.TORSO_Y] = 0.018 * sin(_t * 2.7) * b - 0.14 * flinch
 
 	# ---- Head: look toward the player, damped micro-sway at idle ----
 	_j_target[J.HEAD_YAW] = _head_yaw_target + 0.018 * sin(_t * 0.7) * idle
-	_j_target[J.HEAD_PITCH] = _head_pitch_target - 0.22 + 0.30 * _bow - 0.12 * _roar + 0.05 * sin(_t * 51.0) * _roar + 0.02 * breathe * idle - clampf(_yaw_vel * 0.02, -0.04, 0.04) + 0.10 * charge + 0.05 * kick + 0.15 * flinch + 0.05 * laser
+	_j_target[J.HEAD_PITCH] = _head_pitch_target - 0.22 - 0.60 * _crouch + 0.30 * _bow - 0.12 * _roar + 0.05 * sin(_t * 51.0) * _roar + 0.02 * breathe * idle - clampf(_yaw_vel * 0.02, -0.04, 0.04) + 0.10 * charge + 0.05 * kick + 0.15 * flinch + 0.05 * laser
 
 	# ---- Rig: weight shift over the stance leg, bob, roll ----
 	# The body vaults over the planted leg and drops onto the next one.
 	var bob: float = 0.42 * absf(c) * w - 0.30 * b
-	_j_target[J.RIG_Y] = -1.05 + bob + idle * 0.05 * breathe + _emerge_rig_y - 0.55 * charge + 0.06 * kick + 0.75 * step - 0.35 * backstep - 0.55 * _roar
+	_j_target[J.RIG_Y] = -1.05 - 3.3 * _crouch + bob + idle * 0.05 * breathe + _emerge_rig_y - 0.55 * charge + 0.06 * kick + 0.75 * step - 0.35 * backstep - 0.55 * _roar
 	_j_target[J.RIG_X] = 0.85 * c * w + 0.05 * laser
 	_j_target[J.RIG_ROLL] = 0.05 * c * w + _emerge_roll + clampf(_yaw_vel * 0.014, -0.03, 0.03)
 	_j_target[J.RIG_PITCH] = 0.0
@@ -1572,35 +1684,35 @@ func _compute_pose_targets(speed_ratio: float) -> void:
 func _apply_pose() -> void:
 	if _torso == null:
 		return
-	_arm_l.rotation.x = _j_cur[J.SHOULDER_L_X]
-	_arm_r.rotation.x = _j_cur[J.SHOULDER_R_X]
-	_arm_l.rotation.z = _j_cur[J.SHOULDER_L_Z]
-	_arm_r.rotation.z = _j_cur[J.SHOULDER_R_Z]
-	_elbow_l.rotation.x = _j_cur[J.ELBOW_L]
-	_elbow_r.rotation.x = _j_cur[J.ELBOW_R]
+	_arm_l.rotation.x = _j_show[J.SHOULDER_L_X]
+	_arm_r.rotation.x = _j_show[J.SHOULDER_R_X]
+	_arm_l.rotation.z = _j_show[J.SHOULDER_L_Z]
+	_arm_r.rotation.z = _j_show[J.SHOULDER_R_Z]
+	_elbow_l.rotation.x = _j_show[J.ELBOW_L]
+	_elbow_r.rotation.x = _j_show[J.ELBOW_R]
 
-	_torso.rotation.x = _j_cur[J.TORSO_PITCH]
-	_torso.rotation.z = _j_cur[J.TORSO_ROLL]
-	_torso.rotation.y = _j_cur[J.TORSO_YAW]
-	_torso.position.y = 9.0 + _j_cur[J.TORSO_Y]
+	_torso.rotation.x = _j_show[J.TORSO_PITCH]
+	_torso.rotation.z = _j_show[J.TORSO_ROLL]
+	_torso.rotation.y = _j_show[J.TORSO_YAW]
+	_torso.position.y = 9.0 + _j_show[J.TORSO_Y]
 
 	if _chest != null:
 		var sb: float = _pose_blend
 		var want := Vector3(
-			0.12 + 0.10 * _roar + 0.05 * sin(_t * 1.35) * (1.0 - sb) + 0.06 * sb * cos(2.0 * _phase) - 0.6 * _j_cur[J.TORSO_PITCH] * 0.4 + 0.18 * _blast_visual_charge - 0.12 * _blast_kick,
+			0.12 + 0.22 * _crouch + 0.10 * _roar + 0.05 * sin(_t * 1.35) * (1.0 - sb) + 0.06 * sb * cos(2.0 * _phase) - 0.6 * _j_show[J.TORSO_PITCH] * 0.4 + 0.18 * _blast_visual_charge - 0.12 * _blast_kick,
 			-0.12 * sin(_phase) * sb + 0.5 * clampf(_yaw_vel * 0.06, -0.12, 0.12) - 0.04 * _laser_pose,
-			0.06 * cos(_phase) * sb - 0.6 * _j_cur[J.RIG_ROLL] + 0.02 * sin(_t * 0.9) * (1.0 - sb))
+			0.06 * cos(_phase) * sb - 0.6 * _j_show[J.RIG_ROLL] + 0.02 * sin(_t * 0.9) * (1.0 - sb))
 		var dt: float = get_physics_process_delta_time()
 		_spine_vel += ((want - _spine) * 38.0 - _spine_vel * 7.5) * dt
 		_spine += _spine_vel * dt
 		_chest.rotation = _spine
-	_head.rotation.y = _j_cur[J.HEAD_YAW]
-	_head.rotation.x = _j_cur[J.HEAD_PITCH]
+	_head.rotation.y = _j_show[J.HEAD_YAW]
+	_head.rotation.x = _j_show[J.HEAD_PITCH]
 	_head.rotation.z = _tilt
 
-	_rig.position = Vector3(_j_cur[J.RIG_X], _j_cur[J.RIG_Y], _lunge_z)
-	_rig.rotation.z = _j_cur[J.RIG_ROLL]
-	_rig.rotation.x = _j_cur[J.RIG_PITCH]
+	_rig.position = Vector3(_j_show[J.RIG_X], _j_show[J.RIG_Y], _lunge_z)
+	_rig.rotation.z = _j_show[J.RIG_ROLL]
+	_rig.rotation.x = _j_show[J.RIG_PITCH]
 	_rig.rotation.y = 0.10 * sin(_phase) * _pose_blend
 	_solve_legs()
 
@@ -1658,6 +1770,8 @@ func _update_glow() -> void:
 	else:
 		_eye_mat.emission = base_eye_col
 		_core_mat.emission = base_core_col
+	eye_energy *= _dread.eye
+	light_energy *= _dread.eye
 	_eye_mat.emission_energy_multiplier = eye_energy
 	_core_mat.emission_energy_multiplier = core_energy
 	_eye_light.light_energy = light_energy
@@ -1810,6 +1924,7 @@ func hit() -> void:
 	# than a stepped pose target, so rapid hits stack without popping.
 	_flinch_vel = clampf(_flinch_vel - 9.0, -20.0, 0.0)
 	_flinch = clampf(_flinch - 0.04, -0.25, 1.0)
+	_dread.on_hit()
 	_update_health_bar()
 	if _hit_sparks != null and _torso != null:
 		_hit_sparks.global_position = _torso.global_transform * Vector3(randf_range(-1.4, 1.4), randf_range(1.2, 3.6), 2.0)
@@ -1990,6 +2105,7 @@ func _update_health_bar() -> void:
 func _die() -> void:
 	_dead = true
 	state = State.DEAD
+	_dread.reset()
 	collision_layer = 0
 	collision_mask = 0
 	velocity = Vector3.ZERO

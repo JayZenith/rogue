@@ -1318,6 +1318,8 @@ func _update_alert(delta: float) -> void:
 	if _intro != null and is_instance_valid(_intro):
 		lit = 1.0 - _intro.dark
 		flare = _intro.flare * lit
+	if boss != null and is_instance_valid(boss) and boss._dread != null:
+		lit *= 1.0 - boss._dread.dark
 	_alert = move_toward(_alert, target, delta / 2.6)
 	_lamp_mat.set_shader_parameter(&"alert", _alert)
 	_lamp_mat.set_shader_parameter(&"power", lit)
