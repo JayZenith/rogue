@@ -359,7 +359,7 @@ func _build() -> void:
 	_leg_r = _build_leg(1.75, "LegR")
 
 	# ---- Pelvis ----
-	_loft(Kit.pelvis_rings(2.3, 1.9, 1.5), _body_mat, _rig, Vector3(0, 7.35, 0), Vector3(0, 9.3, 0))
+	_loft(Kit.pelvis_rings(2.6, 1.9, 1.7), _body_mat, _rig, Vector3(0, 7.35, 0), Vector3(0, 9.3, 0))
 
 	# ---- Torso pivot ----
 	_torso = Node3D.new()
@@ -367,8 +367,8 @@ func _build() -> void:
 	_torso.position = Vector3(0.0, 9.0, 0.0)
 	_rig.add_child(_torso)
 	# Core: flexible abdomen, sculpted rib cage with pecs and lats.
-	_loft(Kit.limb(2.4, 1.3, 1.45, 0.5, 1.5, 0.74, 1.0, 0.0, false), _joint_mat, _torso, Vector3(0, -0.5, 0), Vector3(0, 1.9, 0))
-	_loft(Kit.torso_rings(2.75, 5.0, 1.75), _body_mat, _torso, Vector3(0, 0.6, 0), Vector3(0, 5.6, 0))
+	_loft(Kit.limb(2.4, 1.5, 1.65, 0.5, 1.7, 0.74, 1.0, 0.0, false), _joint_mat, _torso, Vector3(0, -0.5, 0), Vector3(0, 1.9, 0))
+	_loft(Kit.torso_rings(3.0, 5.0, 1.95), _body_mat, _torso, Vector3(0, 0.6, 0), Vector3(0, 5.6, 0))
 	# Crimson chest plates over the pecs.
 	for side in [-1.0, 1.0]:
 		var pec: Array = []
@@ -376,7 +376,7 @@ func _build() -> void:
 			var t: float = float(i) / 6.0
 			var w: float = sin(t * PI)
 			pec.append(Kit.ring(t * 2.0, 0.95 * maxf(w, 0.08), 0.28 * maxf(w, 0.08), 0.0, 1.0, 1.0 if i == 3 else 0.0))
-		var pm := _loft(pec, _armor_mat, _torso, Vector3(1.15 * side, 2.85, 1.62), Vector3(1.05 * side, 4.85, 1.62))
+		var pm := _loft(pec, _armor_mat, _torso, Vector3(1.25 * side, 2.85, 1.82), Vector3(1.15 * side, 4.85, 1.82))
 		pm.rotation.z += -0.25 * side
 	# Sternum reactor.
 	_add_torus(0.62, 0.86, Vector3(0.0, 2.4, 1.5), _joint_plain, _torso, Vector3(PI * 0.5, 0.0, 0.0))
@@ -662,6 +662,13 @@ func _loft(rings: Array, mat: Material, parent: Node, from: Vector3, to: Vector3
 	return Kit.part(parent, Kit.loft(rings, 26), mat, Kit.along(from, from + (to - from).normalized(), fwd))
 
 
+func _shell(rings: Array, arc: float, mat: Material, parent: Node, from: Vector3, to: Vector3, fwd: Vector3 = Vector3(0, 0, 1)) -> MeshInstance3D:
+	for r in rings:
+		r[4] = 1.0
+		r[5] = 0.0
+	return Kit.part(parent, Kit.shell(rings, arc, 0.08), mat, Kit.along(from, from + (to - from).normalized(), fwd))
+
+
 func _build_leg(x: float, node_name: String) -> Node3D:
 	# Hip pivot (returns the hip; stores knee/ankle on the boss).
 	var hip := Node3D.new()
@@ -669,8 +676,8 @@ func _build_leg(x: float, node_name: String) -> Node3D:
 	hip.position = Vector3(x, 8.3, 0.0)
 	_rig.add_child(hip)
 	# Thigh: heavy quads, hamstring mass at the back.
-	_loft(Kit.limb(4.6, 1.05, 1.22, 0.3, 0.72, 0.92, 1.0, 0.12), _body_mat, hip, Vector3(0, 0.6, 0), Vector3(0, -4.0, 0))
-	_loft(Kit.limb(2.4, 0.2, 0.6, 0.5, 0.2, 0.35, 1.0, 0.0, true, 8), _armor_mat, hip, Vector3(0.0, -0.8, 1.05), Vector3(0.0, -3.2, 0.9))
+	_loft(Kit.limb(4.6, 1.25, 1.42, 0.3, 0.85, 0.92, 1.0, 0.12), _body_mat, hip, Vector3(0, 0.6, 0), Vector3(0, -4.0, 0))
+	_shell(Kit.limb(3.6, 1.3, 1.48, 0.35, 0.95, 0.92, 1.0, 0.0), 2.4, _armor_mat, hip, Vector3(0, 0.2, 0.02), Vector3(0, -3.4, 0.02))
 
 	var knee := Node3D.new()
 	knee.name = node_name + "Knee"
@@ -679,14 +686,15 @@ func _build_leg(x: float, node_name: String) -> Node3D:
 	_add_sphere(0.72, Vector3(0, 0, 0), _joint_plain, knee)
 	_loft(Kit.limb(1.2, 0.45, 0.62, 0.5, 0.4, 0.5, 1.0, 0.0, false, 8), _armor_mat, knee, Vector3(0, 0.55, 0.62), Vector3(0, -0.65, 0.66))
 	# Shin with a pronounced calf.
-	_loft(Kit.limb(4.0, 0.76, 0.92, 0.25, 0.48, 0.9, 1.0, 0.3), _body_mat, knee, Vector3(0, 0.3, 0), Vector3(0, -3.7, 0))
+	_loft(Kit.limb(4.0, 0.92, 1.08, 0.25, 0.6, 0.9, 1.0, 0.3), _body_mat, knee, Vector3(0, 0.3, 0), Vector3(0, -3.7, 0))
+	_shell(Kit.limb(3.3, 0.98, 1.12, 0.3, 0.72, 0.9, 1.0, 0.0), 2.6, _armor_mat, knee, Vector3(0, -0.2, 0.05), Vector3(0, -3.5, 0.05))
 
 	var ankle := Node3D.new()
 	ankle.name = node_name + "Ankle"
 	ankle.position = Vector3(0.0, -3.65, 0.0)
 	knee.add_child(ankle)
 	_add_sphere(0.52, Vector3(0, 0, 0), _joint_plain, ankle)
-	_loft(Kit.foot_rings(3.3, 0.78, 0.78), _body_mat, ankle, Vector3(0, -0.12, -0.95), Vector3(0, -0.12, 1.0), Vector3.UP)
+	_loft(Kit.foot_rings(3.6, 0.95, 0.9), _body_mat, ankle, Vector3(0, -0.12, -0.95), Vector3(0, -0.12, 1.0), Vector3.UP)
 
 	if x < 0.0:
 		_knee_l = knee
@@ -705,22 +713,23 @@ func _build_arm(x: float, node_name: String) -> Node3D:
 	_rig.add_child(shoulder)
 	var side: float = signf(x)
 	# Deltoid + crimson pauldron shell.
-	_loft(Kit.limb(2.3, 1.05, 1.2, 0.5, 0.8, 0.95, 1.0, 0.0, false), _body_mat, shoulder, Vector3(0.05 * side, 1.0, 0), Vector3(0.1 * side, -1.3, 0))
+	_loft(Kit.limb(2.3, 1.25, 1.4, 0.5, 0.95, 0.95, 1.0, 0.0, false), _body_mat, shoulder, Vector3(0.05 * side, 1.0, 0), Vector3(0.1 * side, -1.3, 0))
 	var pad: Array = []
 	for i in 8:
 		var t: float = float(i) / 7.0
 		var w: float = sin(t * PI * 0.5 + 0.35)
-		pad.append(Kit.ring(t * 2.0, 1.32 * w, 1.3 * w, 0.0, 1.0, 1.0 if i == 4 else 0.0))
+		pad.append(Kit.ring(t * 2.0, 1.55 * w, 1.5 * w, 0.0, 1.0, 1.0 if i == 4 else 0.0))
 	var pm := _loft(pad, _armor_mat, shoulder, Vector3(0.15 * side, 1.25, 0), Vector3(0.25 * side, -0.75, 0))
 	pm.rotation.z += 0.18 * side
-	_loft(Kit.limb(3.7, 0.82, 0.95, 0.35, 0.66), _body_mat, shoulder, Vector3(0, -0.3, 0), Vector3(0, -3.5, 0))
+	_loft(Kit.limb(3.7, 1.0, 1.14, 0.35, 0.8), _body_mat, shoulder, Vector3(0, -0.3, 0), Vector3(0, -3.5, 0))
 
 	var elbow := Node3D.new()
 	elbow.name = node_name + "Elbow"
 	elbow.position = Vector3(0.0, -3.3, 0.0)
 	shoulder.add_child(elbow)
 	_add_sphere(0.62, Vector3.ZERO, _joint_plain, elbow)
-	_loft(Kit.limb(2.75, 0.68, 0.8, 0.3, 0.5, 0.88), _body_mat, elbow, Vector3(0, 0.2, 0), Vector3(0, -2.5, 0))
+	_loft(Kit.limb(2.75, 0.84, 0.98, 0.3, 0.64, 0.88), _body_mat, elbow, Vector3(0, 0.2, 0), Vector3(0, -2.5, 0))
+	_shell(Kit.limb(2.3, 0.92, 1.06, 0.3, 0.78, 0.88, 1.0, 0.0), 3.4, _armor_mat, elbow, Vector3(0, -0.1, 0), Vector3(0, -2.4, 0))
 	# Hand gripping a sleek rail cannon that points forward (+Z).
 	_loft(Kit.limb(0.95, 0.42, 0.55, 0.5, 0.45, 0.55, 1.0, 0.0, false, 8), _joint_mat, elbow, Vector3(0, -2.35, 0.0), Vector3(0, -3.3, 0.1))
 	var barrel: Array = [

@@ -716,9 +716,13 @@ func on_orb_destroyed(_orb: Node) -> void:
 # ---------------------------------------------------------------------------
 func _boss() -> Node3D:
 	var b: Variant = enc.call(&"get_boss") if enc != null else null
-	if b is Node3D and is_instance_valid(b) and bool((b as Node).call(&"is_alive")):
-		return b as Node3D
-	return null
+	# The boss node frees itself after its corpse linger, so validate the
+	# reference before any type test / method call.
+	if b == null or not is_instance_valid(b):
+		return null
+	if not (b is Node3D) or not bool((b as Node).call(&"is_alive")):
+		return null
+	return b as Node3D
 
 
 func _fx_host() -> Node:
@@ -871,7 +875,7 @@ func _trim_tokens_for_solo() -> void:
 
 func _boss_actively_firing() -> bool:
 	var b: Variant = enc.call(&"get_boss") if enc != null else null
-	if not (b is Node3D) or not is_instance_valid(b):
+	if b == null or not is_instance_valid(b) or not (b is Node3D):
 		return false
 	if not bool((b as Node).call(&"is_alive")):
 		return false

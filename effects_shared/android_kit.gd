@@ -108,7 +108,7 @@ static func loft(rings: Array, segs: int = 24) -> ArrayMesh:
 		for j in segs:
 			var a: int = i * w + j
 			var b: int = a + w
-			idx.append_array([a, a + 1, b, b, a + 1, b + 1])
+			idx.append_array([a, b, a + 1, b, b + 1, a + 1])
 	# Pole caps.
 	for end in [0, n - 1]:
 		var r: Array = rings[end]
@@ -121,9 +121,9 @@ static func loft(rings: Array, segs: int = 24) -> ArrayMesh:
 		for j in segs:
 			var a: int = end * w + j
 			if end == 0:
-				idx.append_array([pole, a + 1, a])
-			else:
 				idx.append_array([pole, a, a + 1])
+			else:
+				idx.append_array([pole, a + 1, a])
 	var arrays := []
 	arrays.resize(Mesh.ARRAY_MAX)
 	arrays[Mesh.ARRAY_VERTEX] = verts
@@ -268,7 +268,7 @@ static func shell(rings: Array, arc: float, thickness: float = 0.008, segs: int 
 					var th2: float = -arc * 0.5 + arc * float(c[1]) / float(segs)
 					uvq.append(Vector2(th2 / TAU, float(c[0]) / float(n - 1)))
 				var col := Color(1.0, 0.0, 1.0, 1.0)
-				var tri: Array = [0, 1, 2, 2, 1, 3] if side > 0.0 else [0, 2, 1, 2, 3, 1]
+				var tri: Array = [0, 2, 1, 2, 3, 1] if side > 0.0 else [0, 1, 2, 2, 1, 3]
 				for t in tri:
 					st.set_color(Color(rings[i + (1 if t >= 2 else 0)][4], rings[i + (1 if t >= 2 else 0)][5], 1.0, 1.0))
 					st.set_uv(uvq[t])
