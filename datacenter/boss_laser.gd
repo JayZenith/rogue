@@ -13,6 +13,10 @@ extends Node3D
 
 signal laser_fired()
 signal laser_hit_player()
+## Player cleared the beam by jumping over it (once per pass).
+signal laser_jumped()
+## Emitted when the effect ends; `was_hit` is whether any pass connected.
+signal laser_finished(was_hit: bool)
 
 const PHASE_CHARGE: int = 0
 const PHASE_FIRE: int = 1
@@ -41,6 +45,13 @@ var host_node: Node = null
 var floor_y: float = 0.0
 var damage: float = 24.0
 var target_player: Node3D = null
+## Adaptive extras set by the boss brain: sweep back after the first pass.
+var return_sweep: bool = false
+var return_speed: float = 1.0
+var sweep_speed: float = 1.0
+var _returning: bool = false
+var _jumped_this_pass: bool = false
+var _any_hit: bool = false
 
 # Readable state for tests/debugging.
 var phase: int = PHASE_CHARGE
@@ -444,7 +455,7 @@ func _update_beam_segment(theta: float) -> void:
 	beam_end = beam_origin + dir * BEAM_LENGTH
 	beam_angle_deg = rad_to_deg(theta)
 	# Tangential sweep direction (theta decreases from boss-left to boss-right).
-	var tan_angle: float = _world_yaw_for_theta(theta - PI * 0.5)
+	var tan_angle: float = _world_yaw_for_theta(theta + (PI * 0.5 if _returning else -PI * 0.5))
 	_sweep_tangent = Vector3(sin(tan_angle), 0.0, cos(tan_angle)).normalized()
 
 
@@ -462,9 +473,10 @@ func _physics_process(delta: float) -> void:
 			if elapsed >= CHARGE_TIME:
 				_enter_fire()
 		PHASE_FIRE:
-			var k: float = clampf(elapsed / SWEEP_TIME, 0.0, 1.0)
+			var sweep_t: float = SWEEP_TIME / (return_speed if _returning else sweep_speed)
+			var k: float = clampf(elapsed / sweep_t, 0.0, 1.0)
 			_refresh_anchor()
-			var theta: float = lerp(deg_to_rad(SWEEP_START_DEG), deg_to_rad(SWEEP_END_DEG), k)
+			var theta: float = lerp(deg_to_rad(SWEEP_START_DEG), deg_to_rad(SWEEP_END_DEG), (1.0 - k) if _returning else k)
 			_update_beam_segment(theta)
 			_update_emitter_visuals(1.0, true)
 			_update_fire_visuals(k)
@@ -472,8 +484,16 @@ func _physics_process(delta: float) -> void:
 			_prev_fire_theta = theta
 			_prev_fire_valid = true
 			_destroy_along_beam()
-			if elapsed >= SWEEP_TIME:
-				_enter_fade()
+			if elapsed >= sweep_t:
+				if return_sweep and not _returning:
+					# Double-dutch: brief hang at the far end, then sweep back.
+					_returning = true
+					elapsed = -0.18
+					hit_player = false
+					_jumped_this_pass = false
+					_play_audio(&"laser_fire", 1.0, 1.15)
+				elif elapsed >= sweep_t:
+					_enter_fade()
 		PHASE_FADE:
 			var k: float = clampf(elapsed / FADE_TIME, 0.0, 1.0)
 			_refresh_anchor()
@@ -595,6 +615,7 @@ func _update_fire_visuals(_k: float) -> void:
 
 
 func _enter_fade() -> void:
+	laser_finished.emit(_any_hit)
 	phase = PHASE_FADE
 	elapsed = 0.0
 	_sparks.emitting = false
@@ -658,6 +679,12 @@ func _check_laser_hit() -> void:
 	var beam_top_y: float = beam_center_y + HIT_HALF_THICKNESS
 	var beam_bottom_y: float = beam_center_y - HIT_HALF_THICKNESS
 	if feet_y >= beam_top_y:
+		# Airborne over the beam line: a clean jump if the beam is under us.
+		if not _jumped_this_pass and feet_y < beam_top_y + 2.6:
+			var cpj: Vector2 = _closest_point_on_beam_xz(beam_origin, beam_end, ppos)
+			if Vector2(ppos.x, ppos.z).distance_to(cpj) <= HIT_HALF_WIDTH + PLAYER_RADIUS + 0.9:
+				_jumped_this_pass = true
+				laser_jumped.emit()
 		return
 	if head_y <= beam_bottom_y:
 		return
@@ -678,6 +705,7 @@ func _check_laser_hit() -> void:
 		if not prev_hit:
 			return
 	hit_player = true
+	_any_hit = true
 	# Origin sits just behind the beam along its sweep direction for knockback.
 	var hit_origin: Vector3 = Vector3(cp.x, beam_center_y, cp.y) - _sweep_tangent * 2.4
 	if target_player.has_method(&"apply_laser_damage"):

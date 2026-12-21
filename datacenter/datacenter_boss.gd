@@ -543,6 +543,32 @@ func _build() -> void:
 	_blocker_query.exclude = _self_exclude
 
 
+## Overclock director (time/FX + the adaptive brain), owned by the datacenter.
+var _director: Node = null
+var _phase2: bool = false
+var _burst_left: int = 0
+
+
+func _dir() -> Node:
+	if _director == null or not is_instance_valid(_director):
+		var host: Node = get_parent()
+		_director = host.get(&"director") as Node if host != null else null
+	return _director
+
+
+func _blast_radius() -> float:
+	var d: Node = _dir()
+	return BLAST_RADIUS * (1.18 if d != null and d.has(&"wide_blast") else 1.0)
+
+
+func _blast_telegraph() -> float:
+	var d: Node = _dir()
+	var t: float = BLAST_TELEGRAPH_TIME
+	if d != null and d.has(&"wide_blast"):
+		t -= 0.12
+	return t * (0.85 if _phase2 else 1.0)
+
+
 func _make_mat(albedo: Color, metallic: float, roughness: float) -> StandardMaterial3D:
 	var mat := StandardMaterial3D.new()
 	mat.albedo_color = albedo
@@ -1045,6 +1071,9 @@ func _process_active(delta: float) -> void:
 	if not has_player:
 		_clear_pending_voice()
 
+	if player_alive and _dir() != null:
+		_director.observe(global_position, delta)
+
 	# ---- Laser sweep timer (never overlaps blast charge/telegraph) ----
 	var laser_busy: bool = _active_laser != null and is_instance_valid(_active_laser) and not _active_laser.is_queued_for_deletion()
 	_laser_cd = maxf(_laser_cd - delta, 0.0)
@@ -1059,7 +1088,7 @@ func _process_active(delta: float) -> void:
 		_blast_charge_audio.stop()
 	if _blast_charging:
 		_blast_charge_t += delta
-		if _blast_charge_t >= BLAST_TELEGRAPH_TIME:
+		if _blast_charge_t >= _blast_telegraph():
 			_release_blast()
 	else:
 		_blast_cd = maxf(_blast_cd - delta, 0.0)
@@ -1092,7 +1121,7 @@ func _process_active(delta: float) -> void:
 	# destructible obstacle is in the way (so it doubles as demolition). Waits
 	# for any live laser so the two big attacks never stack their telegraphs.
 	if not _blast_charging and _blast_cd <= 0.0 and not laser_busy and player_alive:
-		var player_in_reach: bool = dist_player <= BLAST_RADIUS * 1.15
+		var player_in_reach: bool = dist_player <= _blast_radius() * 1.15
 		if player_in_reach or blocking_obstacle != null:
 			_start_blast_charge()
 
@@ -1184,6 +1213,13 @@ func _process_active(delta: float) -> void:
 			elif _has_line_of_sight():
 				_fire()
 				_shoot_cd = SHOOT_INTERVAL
+				if _phase2:
+					# Overclocked: three-round bursts at a higher cadence.
+					if _burst_left <= 0:
+						_burst_left = 2
+					else:
+						_burst_left -= 1
+					_shoot_cd = 0.16 if _burst_left > 0 else SHOOT_INTERVAL * 0.6
 			else:
 				_shoot_cd = 0.3
 
@@ -1597,9 +1633,9 @@ func _update_charge_fx(charge: float) -> void:
 		_blast_light.omni_range = 22.0 + 14.0 * charge
 		if _blast_ring != null:
 			_blast_ring.visible = _blast_charging
-			var progress := clampf(_blast_charge_t / BLAST_TELEGRAPH_TIME, 0.0, 1.0)
+			var progress := clampf(_blast_charge_t / _blast_telegraph(), 0.0, 1.0)
 			# Keep the danger boundary fixed; brightness conveys time to release.
-			_blast_ring.scale = Vector3(BLAST_RADIUS, 1.0, BLAST_RADIUS)
+			_blast_ring.scale = Vector3(_blast_radius(), 1.0, _blast_radius())
 			_blast_ring_mat.albedo_color = Color(1.0, 0.48, 0.16, 0.26 + 0.46 * progress)
 			_blast_ring_mat.emission_energy_multiplier = 3.0 + 6.0 * progress
 	else:
@@ -1656,7 +1692,12 @@ func _fire(target_override = null) -> void:
 		target_pos = player.global_position + Vector3(0.0, 1.1, 0.0)
 		var dist: float = origin.distance_to(target_pos)
 		if player is CharacterBody3D:
-			lead = (player as CharacterBody3D).velocity * (dist / BULLET_SPEED) * BOSS_LEAD_FACTOR
+			var lf: float = BOSS_LEAD_FACTOR
+			var d: Node = _dir()
+			if d != null:
+				lf = d.lead_factor()
+				lead += d.habit_offset(global_position)
+			lead += (player as CharacterBody3D).velocity * (dist / BULLET_SPEED) * lf
 			lead.y = 0.0
 		spread = Vector3(randf_range(-0.9, 0.9), randf_range(-0.4, 0.5), randf_range(-0.9, 0.9))
 	var aim_point: Vector3 = target_pos + lead
@@ -1700,7 +1741,14 @@ func hit() -> void:
 		return
 	if _dead or state != State.ACTIVE:
 		return
-	health -= 1
+	var d: Node = _dir()
+	health -= d.boss_damage_mult() if d != null else 1
+	if d != null:
+		d.register_boss_hit()
+	if not _phase2 and health <= HITS_TO_KILL / 2 and health > 0:
+		_phase2 = true
+		if d != null:
+			d.enter_phase2()
 	_hit_flash = 1.0
 	# Smooth flinch: velocity impulse into the damped `_flinch` spring rather
 	# than a stepped pose target, so rapid hits stack without popping.
@@ -1831,6 +1879,8 @@ func _update_voice(delta: float) -> void:
 func _on_became_active() -> void:
 	# Spawn line: once, on the transition out of emergence, only if the player
 	# is actually alive; clears any stale pacing so it is never skipped.
+	if _dir() != null:
+		_director.on_fight_start()
 	if not _vo_spawn_done:
 		_vo_spawn_done = true
 		if not _is_player_alive():
@@ -2039,28 +2089,39 @@ func _release_blast() -> void:
 	# Ground-level center is used for fair distance checks against the player
 	# and obstacles; the visual effect is centered on the robot's chest.
 	var ground_center: Vector3 = global_position + Vector3(0.0, 1.5, 0.0)
+	var radius: float = _blast_radius()
+	if _dir() != null:
+		_director.pulse(ground_center, Color(1.0, 0.25, 0.05), 1.5)
 	var fx_center: Vector3 = _charge_orb.global_position
 
 	var host: Node = _get_effect_parent()
 	if host != null:
 		var fx: Node3D = BlastEffectScript.new()
-		fx.set("radius", BLAST_RADIUS)
+		fx.set("radius", radius)
 		fx.set("ground_y", global_position.y + 0.2)
 		host.add_child(fx)
 		fx.global_position = fx_center
 
 	# Heavy AOE damage to the player (player.gd computes falloff/knockback).
 	if _is_player_alive() and player.has_method(&"apply_blast_damage"):
-		player.rpc(&"apply_blast_damage", BLAST_DAMAGE, ground_center, BLAST_RADIUS, BLAST_KNOCKBACK)
+		player.rpc(&"apply_blast_damage", BLAST_DAMAGE, ground_center, radius, BLAST_KNOCKBACK)
+		var pd: Vector3 = player.global_position - ground_center
+		pd.y = 0.0
+		var d: Node = _dir()
+		if d != null and pd.length() <= radius * 1.4:
+			if pd.length() > radius and pd.length() <= radius + 4.0:
+				d.perfect_dodge("blast")
+			else:
+				d.learn_blast_result(pd.length() > radius)
 
 	# Destroy every destructible structure inside the blast radius with a
 	# radial impulse away from the blast center. Prefer the datacenter helper;
 	# fall back to the legacy damage helper (lethal damage, no partial results).
 	var blast_host: Node = _get_effect_parent()
 	if blast_host != null and blast_host.has_method(&"destroy_obstacles_in_radius"):
-		blast_host.call(&"destroy_obstacles_in_radius", ground_center, BLAST_RADIUS, ground_center, BLAST_KNOCKBACK)
+		blast_host.call(&"destroy_obstacles_in_radius", ground_center, radius, ground_center, BLAST_KNOCKBACK)
 	else:
-		_damage_obstacles_in_blast(ground_center, BLAST_RADIUS, 100000.0)
+		_damage_obstacles_in_blast(ground_center, radius, 100000.0)
 
 	if _blast_fire_audio.stream != null:
 		_blast_fire_audio.play()
@@ -2085,15 +2146,24 @@ func _start_laser_sweep() -> void:
 	laser.set("floor_y", LASER_FLOOR_Y)
 	laser.set("damage", LASER_DAMAGE)
 	laser.set("target_player", player)
+	var d: Node = _dir()
+	if d != null:
+		laser.set("return_sweep", d.has(&"double_dutch") or _phase2)
+		laser.set("return_speed", 1.4 if d.has(&"double_dutch_fast") else 1.0)
+		laser.set("sweep_speed", 1.15 if _phase2 else 1.0)
+		laser.connect(&"laser_jumped", d.perfect_dodge.bind("laser"))
+		laser.connect(&"laser_finished", d.learn_laser_result)
 	host.add_child(laser)
 	laser.global_position = Vector3.ZERO
 
 	_active_laser = laser
+	if d != null:
+		d.pulse(global_position, Color(1.0, 0.45, 0.1), 0.8)
 	laser.tree_exiting.connect(_on_laser_exiting.bind(laser), CONNECT_ONE_SHOT)
 	laser_count += 1
 	_voice_on_laser()
 	_laser_dir_z = -_laser_dir_z
-	_laser_cd = randf_range(LASER_COOLDOWN_MIN, LASER_COOLDOWN_MAX)
+	_laser_cd = randf_range(LASER_COOLDOWN_MIN, LASER_COOLDOWN_MAX) * (0.7 if _phase2 else 1.0)
 
 
 func _on_laser_exiting(laser: Node3D) -> void:
