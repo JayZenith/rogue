@@ -38,6 +38,7 @@ extends Node3D
 ## |x| > 70 or |z| > 70 (non-destructible, no colliders).
 
 const Visuals = preload("res://city/city_visuals.gd")
+const Real = preload("res://city/city_real.gd")
 const BuildingScript = preload("res://city/city_building.gd")
 const HumanScript = preload("res://city/city_human.gd")
 
@@ -68,50 +69,7 @@ const AGENT_SPAWNS_LOCAL: Array[Vector3] = [
 	Vector3(0.0, 0.0, 0.0),
 ]
 const HUMAN_COUNT: int = 18
-
-## Daytime sky: physically-flavoured gradient, sun disk + halo, two layers of
-## fbm cumulus lit from the sun, horizon haze. No TIME so the radiance map is
-## baked once (cheap).
-const CITY_SKY_SHADER: String = """
-shader_type sky;
-
-uniform vec3 zenith : source_color = vec3(0.16, 0.36, 0.72);
-uniform vec3 horizon : source_color = vec3(0.7, 0.8, 0.92);
-uniform vec3 ground_col : source_color = vec3(0.3, 0.33, 0.38);
-
-float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-float noise(vec2 p) {
-	vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f);
-	return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y);
-}
-float fbm(vec2 p) { float a = 0.5, s = 0.0; for (int i = 0; i < 5; i++) { s += a * noise(p); p = p * 2.02 + 3.1; a *= 0.5; } return s; }
-
-void sky() {
-	vec3 d = EYEDIR;
-	vec3 ld = LIGHT0_DIRECTION;
-	float h = d.y;
-	vec3 col = mix(horizon, zenith, pow(clamp(h, 0.0, 1.0), 0.55));
-	float mu = dot(d, ld);
-	// Warm forward scatter around the sun and a thin bright horizon band.
-	col += LIGHT0_COLOR * 0.25 * pow(max(mu, 0.0), 6.0) + vec3(1.0, 0.85, 0.65) * 0.1 * exp(-abs(h) * 18.0);
-	if (h > 0.0) {
-		vec2 uv = d.xz / (h + 0.12);
-		float c1 = fbm(uv * 1.1 + vec2(4.0, 1.0));
-		float c2 = fbm(uv * 3.3 + vec2(c1 * 1.5, 9.0));
-		float cover = smoothstep(0.5, 0.78, c1 * 0.75 + c2 * 0.35);
-		float shade = smoothstep(0.35, 0.95, fbm(uv * 1.1 + vec2(4.0, 1.0) - ld.xz * 0.12));
-		vec3 cloud = mix(vec3(1.0, 0.97, 0.92) * 1.15, vec3(0.6, 0.66, 0.76), shade * 0.85);
-		cloud += LIGHT0_COLOR * 0.35 * pow(max(mu, 0.0), 10.0);
-		col = mix(col, cloud, cover * smoothstep(0.0, 0.12, h) * 0.95);
-	} else {
-		col = mix(horizon * 0.9, ground_col, clamp(-h * 4.0, 0.0, 1.0));
-	}
-	if (!AT_CUBEMAP_PASS) {
-		col += LIGHT0_COLOR * LIGHT0_ENERGY * 6.0 * smoothstep(0.9997, 0.99985, mu);
-	}
-	COLOR = col;
-}
-"""
+const CITY_RENDER_SCALE: float = 0.5
 
 # --- Runtime state -----------------------------------------------------------
 var _built: bool = false
@@ -171,6 +129,7 @@ func activate(player: Node3D = null) -> void:
 	elif _player_ref == null or not is_instance_valid(_player_ref):
 		_player_ref = get_player()
 	_apply_world_environment()
+	_apply_view_quality()
 	_setup_encounter(player if (player != null and is_instance_valid(player)) else get_player())
 	_encounter_countdown = ARRIVAL_DELAY
 	_anim_t = 0.0
@@ -442,6 +401,7 @@ func _build() -> void:
 	_build_plaza_props()
 	_build_quarantine_perimeter()
 	_build_humans()
+	_add_reflections()
 
 
 # ===========================================================================
@@ -450,59 +410,77 @@ func _build() -> void:
 
 func _create_environment() -> Environment:
 	var env := Environment.new()
-	var sky_mat := ShaderMaterial.new()
-	var sky_sh := Shader.new()
-	sky_sh.code = CITY_SKY_SHADER
-	sky_mat.shader = sky_sh
-	var sky := Sky.new()
-	sky.sky_material = sky_mat
-	sky.radiance_size = Sky.RADIANCE_SIZE_256
-	sky.process_mode = Sky.PROCESS_MODE_QUALITY
 	env.background_mode = Environment.BG_SKY
-	env.sky = sky
-	env.background_energy_multiplier = 1.0
-	# Generous blue-sky ambient keeps shadowed streets bright (real daytime, not
-	# a dark dusk look); balanced against the warm sun so shadows and sunlit
-	# concrete still have crisp contrast.
+	env.sky = Real.sky()
+	# The photographed sky drives ambient and reflections; the sun below matches
+	# the sun in the photo (48 degrees up).
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	env.ambient_light_sky_contribution = 1.0
-	env.ambient_light_energy = 1.5
-	env.ambient_light_color = Color(0.7, 0.82, 0.97)
+	env.ambient_light_energy = 2.3
 	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
 	env.tonemap_mode = Environment.TONE_MAPPER_AGX
-	env.tonemap_exposure = 1.08
-	env.adjustment_enabled = true
-	env.adjustment_contrast = 1.08
-	env.adjustment_saturation = 0.92
+	env.tonemap_exposure = 1.9
 	env.glow_enabled = true
-	env.glow_intensity = 0.4
-	env.glow_strength = 0.95
-	env.glow_bloom = 0.02
+	env.glow_intensity = 0.35
+	env.glow_bloom = 0.0
 	env.glow_hdr_threshold = 1.3
-	env.glow_hdr_scale = 1.6
 	env.ssao_enabled = true
-	env.ssao_radius = 1.4
-	env.ssao_intensity = 1.6
-	env.ssil_enabled = true
-	env.ssil_radius = 4.0
-	env.ssil_intensity = 0.8
-	env.ssao_power = 1.25
-	env.ssil_enabled = false
-	env.ssr_enabled = false
-	env.sdfgi_enabled = false
-	env.volumetric_fog_enabled = false
+	env.ssao_radius = 1.6
+	env.ssao_intensity = 2.0
+	env.ssao_power = 1.4
 	env.fog_enabled = true
-	env.fog_light_color = Color(0.66, 0.76, 0.88)
-	env.fog_light_energy = 0.72
-	env.fog_density = 0.0016
+	env.fog_light_color = Color(0.72, 0.79, 0.9)
+	env.fog_light_energy = 0.7
+	env.fog_density = 0.0012
 	env.fog_sky_affect = 0.0
-	env.fog_aerial_perspective = 0.75
-	env.fog_sun_scatter = 0.35
-	env.adjustment_enabled = true
-	env.adjustment_contrast = 1.05
-	env.adjustment_saturation = 1.1
-	env.adjustment_brightness = 1.0
+	env.fog_aerial_perspective = 0.5
+	env.fog_sun_scatter = 0.1
 	return env
+
+
+## One-shot reflection capture of the plaza so cars, glass and robots mirror the
+## surrounding buildings instead of only sky.
+func _add_reflections() -> void:
+	var probe := ReflectionProbe.new()
+	probe.name = "PlazaReflections"
+	probe.update_mode = ReflectionProbe.UPDATE_ONCE
+	probe.ambient_mode = ReflectionProbe.AMBIENT_DISABLED
+	probe.size = Vector3(130.0, 60.0, 130.0)
+	probe.position = Vector3(0.0, 28.0, 8.0)
+	probe.origin_offset = Vector3(0.0, -24.0, 8.0)
+	probe.max_distance = 400.0
+	probe.blend_distance = 6.0
+	probe.intensity = 1.5
+	add_child(probe)
+
+
+# --- City-only render quality -----------------------------------------------
+# The game defaults to half-resolution FSR1 with no anti-aliasing, which turns
+# fine real-world texture into crawling pixels. TAA resolves it for well under
+# a millisecond (FSR2 looks similar but costs about 4 ms on integrated GPUs). Restored when the city is freed.
+var _saved_view: Dictionary = {}
+
+
+func _apply_view_quality() -> void:
+	if not _saved_view.is_empty() or DisplayServer.get_name() == "headless" or RenderingServer.get_current_rendering_method() != "forward_plus":
+		return
+	var w: Window = get_window()
+	_saved_view = {"scaling_3d_mode": w.scaling_3d_mode, "scaling_3d_scale": w.scaling_3d_scale, "use_taa": w.use_taa}
+	w.use_taa = true
+	# Half-resolution, lowest sample count: 5 ms down to about 1 on an iGPU.
+	RenderingServer.environment_set_ssao_quality(RenderingServer.ENV_SSAO_QUALITY_VERY_LOW, true, 0.5, 2, 50.0, 300.0)
+	w.scaling_3d_scale = maxf(w.scaling_3d_scale, CITY_RENDER_SCALE)
+
+
+func _exit_tree() -> void:
+	var w: Window = get_window()
+	for k in _saved_view:
+		w.set(k, _saved_view[k])
+	if not _saved_view.is_empty():
+		var q: String = "rendering/environment/ssao/"
+		RenderingServer.environment_set_ssao_quality(ProjectSettings.get_setting(q + "quality"), ProjectSettings.get_setting(q + "half_size"),
+			ProjectSettings.get_setting(q + "adaptive_target"), ProjectSettings.get_setting(q + "blur_passes"),
+			ProjectSettings.get_setting(q + "fadeout_from"), ProjectSettings.get_setting(q + "fadeout_to"))
+	_saved_view = {}
 
 
 func _create_sun() -> DirectionalLight3D:
@@ -512,10 +490,10 @@ func _create_sun() -> DirectionalLight3D:
 	# center facade and most of the block, throwing crisp shadows toward the
 	# north-east so the playable centre stays sunlit while towers shade only the
 	# west edge.
-	sun.rotation_degrees = Vector3(-38.0, -28.0, 0.0)
-	sun.light_color = Color(1.0, 0.9, 0.76)
-	sun.light_energy = 2.3
-	sun.light_specular = 0.6
+	sun.rotation_degrees = Vector3(-47.9, -34.2, 0.0)
+	sun.light_color = Color(1.0, 0.95, 0.87)
+	sun.light_energy = 3.0
+	sun.light_specular = 1.0
 	sun.light_angular_distance = 0.6
 	sun.shadow_enabled = true
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
@@ -524,11 +502,11 @@ func _create_sun() -> DirectionalLight3D:
 	sun.directional_shadow_split_3 = 0.45
 	sun.directional_shadow_blend_splits = true
 	sun.directional_shadow_fade_start = 0.85
-	sun.directional_shadow_max_distance = 220.0
+	sun.directional_shadow_max_distance = 150.0
 	sun.shadow_bias = 0.05
 	sun.shadow_normal_bias = 1.8
 	sun.shadow_blur = 0.6
-	sun.sky_mode = DirectionalLight3D.SKY_MODE_LIGHT_AND_SKY
+	sun.sky_mode = DirectionalLight3D.SKY_MODE_LIGHT_ONLY
 	add_child(sun)
 	return sun
 
@@ -692,18 +670,18 @@ func _build_ground_and_roads() -> void:
 	var root := Node3D.new()
 	root.name = "Ground"
 	add_child(root)
-	var asphalt: Material = Visuals.ground(Color(0.3, 0.305, 0.32), 0.88, 0.0, 0.55, 1.0, 0.22)
-	var asphalt_lane: Material = Visuals.ground(Color(0.33, 0.335, 0.35), 0.88, 0.0, 0.45, 1.0, 0.22)
-	var sidewalk: Material = Visuals.ground(Color(0.6, 0.59, 0.56), 0.88, 1.5, 0.25, 0.5, 0.14)
-	var plaza: Material = Visuals.ground(Color(0.64, 0.61, 0.55), 0.85, 2.0, 0.3, 0.3, 0.12)
-	var slate: Material = Visuals.ground(Color(0.34, 0.36, 0.4), 0.78, 3.0, 0.5, 0.2, 0.12)
-	var plaza_dark: Material = Visuals.ground(Color(0.38, 0.4, 0.44), 0.78, 1.0, 0.4, 0.2, 0.12)
-	var plaza_disc: Material = Visuals.ground(Color(0.4, 0.42, 0.46), 0.75, 1.2, 0.4, 0.2, 0.12)
-	var curb: Material = Visuals.col(Color(0.88, 0.87, 0.83), 0.0, 0.85)
-	var white: Material = Visuals.col(Color(0.87, 0.87, 0.83), 0.0, 0.82)
-	var yellow: Material = Visuals.col(Color(0.94, 0.73, 0.16), 0.0, 0.68, Color(0.94, 0.73, 0.16), 0.12)
-	var hazard_y: Material = Visuals.col(Color(0.98, 0.74, 0.1), 0.05, 0.62, Color(0.98, 0.74, 0.1), 0.18)
-	var seam: Material = Visuals.col(Color(0.58, 0.56, 0.52), 0.0, 0.9)
+	var asphalt: Material = Real.ground("asphalt_02", 4.0, Color.WHITE, 1.0, 0.8)
+	var asphalt_lane: Material = Real.ground("asphalt_02", 4.0, Color.WHITE, 1.15, 0.6)
+	var sidewalk: Material = Real.ground("concrete_pavement_02", 3.0, Color(0.86, 0.92, 1.0), 1.0, 0.3)
+	var plaza: Material = Real.ground("concrete_pavement_02", 3.0, Color(0.86, 0.92, 1.0), 1.12, 0.4)
+	var slate: Material = Real.ground("granite_tile_03", 2.4, Color(0.8, 0.85, 0.95), 0.75, 0.4)
+	var plaza_dark: Material = Real.ground("granite_tile_03", 1.6, Color(0.7, 0.75, 0.85), 0.55, 0.3)
+	var plaza_disc: Material = Real.ground("granite_tile_03", 2.4, Color(0.85, 0.9, 1.0), 0.95, 0.4)
+	var curb: Material = Real.ground("concrete_wall_008", 2.0, Color(0.95, 0.96, 1.0), 1.1)
+	var white: Material = Real.ground("asphalt_02", 4.0, Color.WHITE, 1.0, 0.0, Color(0.72, 0.72, 0.69, 1.0))
+	var yellow: Material = Real.ground("asphalt_02", 4.0, Color.WHITE, 1.0, 0.0, Color(0.78, 0.52, 0.10, 1.0))
+	var hazard_y: Material = Real.ground("asphalt_02", 4.0, Color.WHITE, 1.0, 0.0, Color(0.80, 0.55, 0.08, 1.0))
+	var seam: Material = Visuals.col(Color(0.2, 0.19, 0.18), 0.0, 0.95)
 
 	# Base asphalt plate (visual top at y = 0, collider below).
 	_box(root, "BaseAsphalt", Vector3(420.0, 1.0, 420.0), Vector3(0.0, -0.5, 0.0), asphalt, Vector3.ZERO, false)
@@ -1044,8 +1022,8 @@ func _build_datacenter() -> void:
 	add_child(dc)
 	_datacenter = dc
 
-	var body_mat: Material = Visuals.col(Color(0.4, 0.44, 0.51), 0.32, 0.52)
-	var body_mat_b: Material = Visuals.col(Color(0.29, 0.33, 0.4), 0.3, 0.55)
+	var body_mat: Material = Real.solid("concrete_wall_008", Color(0.5, 0.56, 0.68), 3.0)
+	var body_mat_b: Material = Real.solid("concrete_wall_008", Color(0.34, 0.39, 0.5), 3.0)
 	var trim_mat: Material = Visuals.col(Color(0.2, 0.23, 0.29), 0.42, 0.45)
 	var metal_mat: Material = Visuals.col(Color(0.56, 0.6, 0.66), 0.6, 0.38)
 	var glass_mat: Material = Visuals.col(Color(0.12, 0.18, 0.28), 0.6, 0.16)
@@ -1316,12 +1294,12 @@ func _build_plaza_props() -> void:
 	add_child(root)
 
 	# --- Solid cover planters (low concrete boxes with shrubs) -------------
-	var planter_mat: Material = Visuals.col(Color(0.78, 0.76, 0.71), 0.05, 0.88)
+	var planter_mat: Material = Real.solid("concrete_wall_008", Color(0.86, 0.93, 1.0), 2.0)
 	var soil_mat: Material = Visuals.col(Color(0.16, 0.12, 0.09), 0.0, 0.96)
-	var leaf_a: Material = Visuals.foliage(Color(0.2, 0.42, 0.16))
-	var leaf_b: Material = Visuals.foliage(Color(0.28, 0.5, 0.18))
-	var leaf_c: Material = Visuals.foliage(Color(0.4, 0.54, 0.2))
-	var trunk_mat: Material = Visuals.col(Color(0.36, 0.27, 0.2), 0.0, 0.9)
+	var leaf_a: Material = Real.leaves(Color(1.0, 0.86, 0.95))
+	var leaf_b: Material = Real.leaves(Color(1.15, 0.92, 0.95))
+	var leaf_c: Material = Real.leaves(Color(0.88, 0.76, 0.9))
+	var trunk_mat: Material = Real.solid("bark_platanus", Color(0.8, 0.8, 0.8), 1.1)
 	for def in [
 		[Vector3(-9.0, 0.0, 24.2), Vector3(3.2, 1.0, 1.3)],
 		[Vector3(9.0, 0.0, 24.2), Vector3(3.2, 1.0, 1.3)],
@@ -1335,7 +1313,7 @@ func _build_plaza_props() -> void:
 	for tp in [Vector3(-18.6, 0.0, 27.4), Vector3(18.6, 0.0, 27.4)]:
 		var body := _static_box_body(root, "TreePlanterBody", Vector3(1.9, 1.0, 1.9), tp + Vector3(0.0, 0.5, 0.0))
 		_box(body, "PlanterBox", tree_planter, Vector3(0.0, 0.02, 0.0), planter_mat)
-		_box(body, "PlanterRim", Vector3(2.04, 0.14, 2.04), Vector3(0.0, 0.41, 0.0), Visuals.col(Color(0.48, 0.47, 0.44), 0.05, 0.86), Vector3.ZERO, false)
+		_box(body, "PlanterRim", Vector3(2.04, 0.14, 2.04), Vector3(0.0, 0.41, 0.0), Real.solid("concrete_wall_008", Color(0.72, 0.72, 0.72), 1.5), Vector3.ZERO, false)
 		_box(body, "PlanterSoil", Vector3(1.64, 0.06, 1.64), Vector3(0.0, 0.42, 0.0), soil_mat, Vector3.ZERO, false)
 		_add_tree_at(body, Vector3(0.0, 0.42, 0.0), 1.0, trunk_mat, leaf_a, leaf_b, leaf_c)
 
@@ -1384,7 +1362,7 @@ func _build_plaza_props() -> void:
 	# --- Parked police cruisers (solid cover) + abandoned street cars ------
 	_add_car(root, "PoliceCruiserW", Vector3(-25.0, 0.0, 12.65), 0.05, &"police", true)
 	_add_car(root, "PoliceCruiserE", Vector3(24.5, 0.0, 3.45), PI + 0.04, &"police", true)
-	_add_car(root, "PoliceSUVGate", Vector3(2.0, 0.0, 54.8), 0.34, &"police", false)
+	_add_car(root, "PoliceSUVGate", Vector3(12.0, 0.0, 53.6), 0.34, &"police", false)
 	_add_car(root, "AbandonedSedanS1", Vector3(-15.5, 0.0, 52.8), 0.3, &"red", false)
 	_add_car(root, "AbandonedSedanS2", Vector3(27.0, 0.0, 55.2), PI - 0.2, &"silver", false)
 	_add_car(root, "AbandonedTaxiW", Vector3(-53.4, 0.0, 27.0), PI * 0.5, &"taxi", false)
@@ -1394,12 +1372,20 @@ func _build_plaza_props() -> void:
 	_add_car(root, "AbandonedSedanW2", Vector3(-53.0, 0.0, -28.0), PI * 0.5 + 0.06, &"green", false)
 	_add_car(root, "AbandonedSedanE2", Vector3(53.2, 0.0, 36.0), -PI * 0.5 - 0.05, &"red", false)
 
+	# --- Scanned kerbside clutter (decor, non-colliding) --------------------
+	var hydrant: PackedStringArray = ["fire_hydrant", "fire_hydrant_cap_01", "fire_hydrant_cap_02", "fire_hydrant_cap_03", "fire_hydrant_chain"]
+	for h in [[Vector3(-14.6, 0.04, 14.9), 0.4], [Vector3(22.2, 0.05, 30.0), 1.9]]:
+		Real.prop(root, "fire_hydrant", hydrant, Transform3D(Basis(Vector3.UP, h[1]), h[0]), Vector3(-0.3, 0.0, 0.0))
+	var can: PackedStringArray = ["metal_trash_can", "metal_trash_can_handle_left", "metal_trash_can_handle_right", "metal_trash_can_lid"]
+	for c in [[Vector3(-22.2, 0.05, 26.0), 0.3], [Vector3(-22.1, 0.05, 27.0), 2.0], [Vector3(14.7, 0.04, 14.9), 1.2], [Vector3(22.2, 0.05, 24.0), 4.0]]:
+		Real.prop(root, "metal_trash_can", can, Transform3D(Basis(Vector3.UP, c[1]), c[0]), Vector3(0.5, 0.0, 0.0))
+
 	# --- Forecourt cover: low concrete blast barriers by the road edge ------
 	for bb in [[Vector3(-5.2, 0.0, 3.4), 0.0], [Vector3(5.2, 0.0, 3.4), 0.0]]:
 		var bb_pos: Vector3 = bb[0] as Vector3
 		var body := _static_box_body(root, "ForecourtBarrier", Vector3(2.4, 0.95, 0.55), bb_pos + Vector3(0.0, 0.475, 0.0))
-		_box(body, "BarrierBody", Vector3(2.4, 0.95, 0.55), Vector3.ZERO, Visuals.col(Color(0.72, 0.7, 0.65), 0.0, 0.9))
-		_box(body, "BarrierStripe", Vector3(2.4, 0.18, 0.58), Vector3(0.0, 0.33, 0.0), Visuals.col(Color(0.96, 0.42, 0.08), 0.05, 0.6, Color(0.96, 0.42, 0.08), 0.15), Vector3.ZERO, false)
+		for hx in [-0.6, 0.6]:
+			Real.prop(body, "concrete_road_barrier_02", [], Transform3D(Basis.IDENTITY.scaled(Vector3(0.765, 0.86, 1.2)), Vector3(hx, -0.475, 0.0)))
 
 
 func _add_planter(parent: Node3D, pos: Vector3, size: Vector3, planter_mat: Material, soil_mat: Material, leaf_a: Material, leaf_b: Material, leaf_c: Material, collider: bool) -> void:
@@ -1413,17 +1399,15 @@ func _add_planter(parent: Node3D, pos: Vector3, size: Vector3, planter_mat: Mate
 		holder.position = pos
 		parent.add_child(holder)
 	_box(holder, "PlanterBox", Vector3(size.x, size.y - 0.12, size.z), Vector3(0.0, -0.06, 0.0), planter_mat)
-	_box(holder, "PlanterRim", Vector3(size.x + 0.14, 0.12, size.z + 0.14), Vector3(0.0, size.y * 0.5 - 0.1, 0.0), Visuals.col(Color(0.5, 0.49, 0.46), 0.05, 0.86), Vector3.ZERO, false)
+	_box(holder, "PlanterRim", Vector3(size.x + 0.14, 0.12, size.z + 0.14), Vector3(0.0, size.y * 0.5 - 0.1, 0.0), Real.solid("concrete_wall_008", Color(0.72, 0.72, 0.72), 1.5), Vector3.ZERO, false)
 	_box(holder, "PlanterSoil", Vector3(size.x - 0.28, 0.05, size.z - 0.28), Vector3(0.0, size.y * 0.5 - 0.02, 0.0), soil_mat, Vector3.ZERO, false)
-	# Low clipped shrubs along the top (rounded blobs, slight overlap).
-	var n: int = maxi(int(round(size.x / 0.55)), 3)
-	var span: float = size.x - 0.5
-	var depth: float = maxf(size.z - 0.36, 0.4)
-	for i in n:
-		var t: float = (float(i) + 0.5) / float(n) - 0.5
-		var leaf: Material = [leaf_a, leaf_b, leaf_c][i % 3] as Material
-		var r: float = 0.34 + 0.06 * float((i * 7) % 3) / 2.0
-		_sphere(holder, "Shrub%d" % i, r, Vector3(t * span, size.y * 0.5 + 0.2, 0.0), leaf, Vector3(span / float(n) / r * 0.8, 0.8, depth * 0.5 / r), i == 0)
+	# Clipped leaf-card hedge along the top.
+	var hedge := MeshInstance3D.new()
+	hedge.name = "Hedge"
+	hedge.mesh = Real.hedge(Vector3(size.x - 0.3, 0.62, size.z - 0.25))
+	hedge.material_override = leaf_c
+	hedge.position = Vector3(0.0, size.y * 0.5 - 0.06, 0.0)
+	holder.add_child(hedge)
 
 
 func _add_tree_at(parent: Node3D, base: Vector3, scale_k: float, trunk_mat: Material, leaf_a: Material, leaf_b: Material, leaf_c: Material, shadow: bool = true) -> void:
@@ -1433,13 +1417,15 @@ func _add_tree_at(parent: Node3D, base: Vector3, scale_k: float, trunk_mat: Mate
 	_cyl(parent, "TreeFlare", 0.21 * k, 0.34 * k, 0.32 * k, base + Vector3(0.0, 0.16 * k, 0.0), trunk_mat, Vector3.ZERO, 10, false)
 	_cyl(parent, "TreeLimbA", 0.05 * k, 0.1 * k, 1.5 * k, base + Vector3(0.38 * k, 3.25 * k, 0.12 * k), trunk_mat, Vector3(0.2, 0.0, -0.62), 6, false)
 	_cyl(parent, "TreeLimbB", 0.05 * k, 0.09 * k, 1.3 * k, base + Vector3(-0.34 * k, 3.35 * k, -0.18 * k), trunk_mat, Vector3(-0.25, 0.0, 0.58), 6, false)
-	# Five-lobe crown: rounder, fuller silhouette than three blobs.
-	var lobes: Array = [
-		[Vector3(0.0, 4.55, 0.0), 1.6, leaf_a], [Vector3(0.95, 4.05, 0.35), 1.15, leaf_b], [Vector3(-0.9, 4.15, -0.4), 1.15, leaf_c],
-		[Vector3(0.25, 4.0, -0.95), 1.05, leaf_b], [Vector3(-0.3, 4.0, 0.95), 1.05, leaf_a]]
-	for i in lobes.size():
-		var l: Array = lobes[i]
-		_sphere(parent, "TreeCanopy%d" % i, float(l[1]) * k, base + (l[0] as Vector3) * k, l[2] as Material, Vector3(1.0, 0.86, 1.0), shadow and i == 0)
+	# Leaf-card crown; only trees inside the arena cast its dappled shadow.
+	var v: int = int(absf(base.x * 3.0 + base.z)) % 3
+	var crown := MeshInstance3D.new()
+	crown.name = "TreeCrown"
+	crown.mesh = Real.tree_crown(v)
+	crown.material_override = [leaf_a, leaf_b, leaf_c][v] as Material
+	crown.transform = Transform3D(Basis(Vector3.UP, base.x + base.z).scaled(Vector3.ONE * k), base)
+	crown.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if shadow else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(crown)
 	# Cast-iron tree grate around the trunk.
 	_cyl(parent, "TreeGrate", 0.62 * k, 0.62 * k, 0.03, base + Vector3(0.0, 0.015, 0.0), Visuals.col(Color(0.09, 0.09, 0.1), 0.7, 0.45), Vector3.ZERO, 16, false)
 
@@ -1465,11 +1451,9 @@ func _add_bench(parent: Node3D, node_name: String, pos: Vector3, rot_y: float, w
 	holder.position = pos
 	holder.rotation.y = rot_y
 	parent.add_child(holder)
-	# Local +Z is the sitting direction; backrest at -Z.
-	_box(holder, "BenchSeat", Vector3(1.85, 0.09, 0.52), Vector3(0.0, 0.46, 0.0), wood, Vector3.ZERO, true)
-	_box(holder, "BenchBack", Vector3(1.85, 0.46, 0.08), Vector3(0.0, 0.74, -0.26), wood, Vector3(deg_to_rad(-12.0), 0.0, 0.0), true)
-	_box(holder, "BenchLegL", Vector3(0.08, 0.46, 0.5), Vector3(-0.78, 0.23, 0.0), metal, Vector3.ZERO, false)
-	_box(holder, "BenchLegR", Vector3(0.08, 0.46, 0.5), Vector3(0.78, 0.23, 0.0), metal, Vector3.ZERO, false)
+	# Scanned street bench (local +Z is the sitting direction).
+	Real.prop(holder, "modular_street_seating", ["crossbar", "legs_double", "legs_single", "suspended_support_01", "back_support_r",
+		"back_support_l", "arm_rest_01", "arm_rest_02", "seat", "seat_back"], Transform3D(Basis.IDENTITY.scaled(Vector3.ONE * 0.85), Vector3.ZERO), Vector3(-1.16, 0.0, 0.0))
 
 
 func _add_tent(parent: Node3D, node_name: String, pos: Vector3, backdrop: bool = false) -> void:
@@ -1588,51 +1572,42 @@ func _add_car(parent: Node3D, node_name: String, pos: Vector3, rot_y: float, kin
 			paint_col = Color(0.86, 0.86, 0.84)
 		&"green":
 			paint_col = Color(0.2, 0.42, 0.3)
-	var paint: Material = Visuals.col(paint_col, 0.35, 0.32)
+	var paint: Material = Real.car_paint(paint_col * Color(0.8, 0.8, 0.8), kind == &"police")
 	var dark_trim: Material = Visuals.col(Color(0.07, 0.075, 0.085), 0.25, 0.6)
-	var glass: Material = Visuals.col(Color(0.06, 0.085, 0.12), 0.7, 0.14)
+	var glass: Material = Visuals.col(Color(0.10, 0.12, 0.13), 1.0, 0.04)
 	var tire: Material = Visuals.col(Color(0.035, 0.035, 0.04), 0.0, 0.9)
-	var hub: Material = Visuals.col(Color(0.62, 0.65, 0.69), 0.6, 0.4)
+	var hub: Material = Visuals.col(Color(0.42, 0.43, 0.45), 0.9, 0.35)
 	var headl: Material = Visuals.col(Color(1.0, 0.95, 0.82), 0.1, 0.3, Color(1.0, 0.92, 0.75), 1.4)
 	var taill: Material = Visuals.col(Color(0.8, 0.1, 0.1), 0.1, 0.3, Color(1.0, 0.12, 0.12), 1.6)
 	var A := Vector3(0.0, oy, 0.0)
-	var small: bool = maxf(paint_col.r, maxf(paint_col.g, paint_col.b)) < 0.2
-	# Body, skirt, hood/trunk shaping, cabin + roof.
-	_box(holder, "CarBody", Vector3(4.42, 0.56, 1.86), A + Vector3(0.0, 0.7, 0.0), paint)
-	_box(holder, "CarSkirt", Vector3(4.5, 0.26, 1.8), A + Vector3(0.0, 0.4, 0.0), dark_trim, Vector3.ZERO, false)
-	_box(holder, "CarHood", Vector3(1.3, 0.12, 1.74), A + Vector3(1.5, 0.98, 0.0), paint, Vector3(deg_to_rad(-3.0), 0.0, 0.0))
-	_box(holder, "CarTrunk", Vector3(0.95, 0.12, 1.74), A + Vector3(-1.68, 0.99, 0.0), paint)
-	_box(holder, "CarCabin", Vector3(2.25, 0.52, 1.64), A + Vector3(-0.2, 1.25, 0.0), glass, Vector3.ZERO, true)
-	_box(holder, "CarRoof", Vector3(2.0, 0.1, 1.68), A + Vector3(-0.22, 1.55, 0.0), paint)
-	for px in [-1.2, 0.82]:
-		for pz in [-0.79, 0.79]:
-			_box(holder, "CarPillar", Vector3(0.1, 0.5, 0.1), A + Vector3(px, 1.25, pz), paint, Vector3.ZERO, false)
+	var shell := MeshInstance3D.new()
+	shell.name = "CarBody"
+	shell.mesh = Real.car_body()
+	shell.set_surface_override_material(0, paint)
+	shell.set_surface_override_material(1, glass)
+	shell.position = A
+	holder.add_child(shell)
 	# Bumpers, wheels, lights, mirrors.
-	_box(holder, "CarBumperF", Vector3(0.16, 0.24, 1.9), A + Vector3(2.22, 0.5, 0.0), dark_trim, Vector3.ZERO, false)
-	_box(holder, "CarBumperR", Vector3(0.16, 0.24, 1.9), A + Vector3(-2.22, 0.5, 0.0), dark_trim, Vector3.ZERO, false)
 	for wx in [-1.42, 1.42]:
-		for wz in [-0.9, 0.9]:
-			_cyl(holder, "CarWheel", 0.34, 0.34, 0.25, A + Vector3(wx, 0.34, wz), tire, Vector3(PI * 0.5, 0.0, 0.0), 12, false)
-			_cyl(holder, "CarHub", 0.17, 0.17, 0.27, A + Vector3(wx, 0.34, wz), hub, Vector3(PI * 0.5, 0.0, 0.0), 10, false)
+		for wz in [-0.84, 0.84]:
+			_cyl(holder, "CarWheel", 0.34, 0.34, 0.22, A + Vector3(wx, 0.34, wz), tire, Vector3(PI * 0.5, 0.0, 0.0), 24, false)
+			_cyl(holder, "CarHub", 0.21, 0.21, 0.235, A + Vector3(wx, 0.34, wz), hub, Vector3(PI * 0.5, 0.0, 0.0), 16, false)
 	for lz in [-0.62, 0.62]:
-		_box(holder, "CarHeadlight", Vector3(0.07, 0.15, 0.36), A + Vector3(2.22, 0.78, lz), headl, Vector3.ZERO, false)
-		_box(holder, "CarTaillight", Vector3(0.07, 0.15, 0.36), A + Vector3(-2.22, 0.8, lz), taill, Vector3.ZERO, false)
-		_box(holder, "CarMirror", Vector3(0.16, 0.1, 0.14), A + Vector3(0.82, 1.14, lz * 1.42), paint, Vector3.ZERO, false)
+		_box(holder, "CarHeadlight", Vector3(0.12, 0.10, 0.30), A + Vector3(2.12, 0.68, lz), headl, Vector3.ZERO, false)
+		_box(holder, "CarTaillight", Vector3(0.07, 0.11, 0.34), A + Vector3(-2.21, 0.78, lz), taill, Vector3.ZERO, false)
+		_box(holder, "CarMirror", Vector3(0.16, 0.1, 0.14), A + Vector3(0.82, 1.06, lz * 1.5), dark_trim, Vector3.ZERO, false)
 	if kind == &"police":
-		var stripe: Material = Visuals.col(Color(0.1, 0.26, 0.66), 0.35, 0.4)
 		var red_l: Material = Visuals.col(Color(0.9, 0.12, 0.12), 0.1, 0.3, Color(1.0, 0.14, 0.14), 3.2)
 		var blue_l: Material = Visuals.col(Color(0.12, 0.3, 0.95), 0.1, 0.3, Color(0.2, 0.4, 1.0), 3.2)
-		_box(holder, "PoliceStripe", Vector3(3.8, 0.13, 1.875), A + Vector3(0.05, 0.76, 0.0), stripe, Vector3.ZERO, false)
-		_box(holder, "PoliceLightBarBase", Vector3(0.28, 0.07, 1.05), A + Vector3(-0.32, 1.64, 0.0), dark_trim, Vector3.ZERO, false)
-		_box(holder, "PoliceLightBarRed", Vector3(0.24, 0.13, 0.44), A + Vector3(-0.32, 1.73, -0.25), red_l, Vector3.ZERO, false)
-		_box(holder, "PoliceLightBarBlue", Vector3(0.24, 0.13, 0.44), A + Vector3(-0.32, 1.73, 0.25), blue_l, Vector3.ZERO, false)
-		_box(holder, "PolicePushBar", Vector3(0.1, 0.22, 1.2), A + Vector3(2.36, 0.62, 0.0), dark_trim, Vector3.ZERO, false)
-		_box(holder, "PoliceDoorPanel", Vector3(1.25, 0.42, 1.89), A + Vector3(-0.25, 0.72, 0.0), Visuals.col(Color(0.12, 0.17, 0.32), 0.3, 0.45), Vector3.ZERO, false)
+		_box(holder, "PoliceLightBarBase", Vector3(0.28, 0.07, 1.05), A + Vector3(-0.32, 1.52, 0.0), dark_trim, Vector3.ZERO, false)
+		_box(holder, "PoliceLightBarRed", Vector3(0.24, 0.13, 0.44), A + Vector3(-0.32, 1.60, -0.25), red_l, Vector3.ZERO, false)
+		_box(holder, "PoliceLightBarBlue", Vector3(0.24, 0.13, 0.44), A + Vector3(-0.32, 1.60, 0.25), blue_l, Vector3.ZERO, false)
+		for by in [0.42, 0.62]:
+			_cyl(holder, "PolicePushBar", 0.025, 0.025, 0.9, A + Vector3(2.34, by, 0.0), dark_trim, Vector3(PI * 0.5, 0.0, 0.0), 8, false)
+		for bz in [-0.3, 0.3]:
+			_box(holder, "PolicePushPost", Vector3(0.05, 0.36, 0.05), A + Vector3(2.31, 0.5, bz), dark_trim, Vector3.ZERO, false)
 	elif kind == &"taxi":
-		_box(holder, "TaxiSign", Vector3(0.34, 0.16, 0.62), A + Vector3(-0.25, 1.69, 0.0), Visuals.col(Color(1.0, 0.92, 0.6), 0.1, 0.4, Color(1.0, 0.88, 0.5), 1.2), Vector3.ZERO, false)
-	elif kind == &"red" or kind == &"blue" or kind == &"silver":
-		# A parked civilian car may have a door swung open (evacuated hurry).
-		_box(holder, "CarDoorOpen", Vector3(0.92, 0.5, 0.1), A + Vector3(0.28, 0.82, -1.35), paint, Vector3(0.0, 0.55, 0.0), false)
+		_box(holder, "TaxiSign", Vector3(0.34, 0.16, 0.62), A + Vector3(-0.25, 1.56, 0.0), Visuals.col(Color(1.0, 0.92, 0.6), 0.1, 0.4, Color(1.0, 0.88, 0.5), 1.2), Vector3.ZERO, false)
 
 
 # ===========================================================================
@@ -1675,7 +1650,7 @@ func _build_quarantine_perimeter() -> void:
 	# Barrier multimeshes.
 	var b_mesh := BoxMesh.new()
 	b_mesh.size = Vector3(2.4, 0.95, 0.5)
-	b_mesh.material = Visuals.col(Color(0.84, 0.82, 0.77), 0.0, 0.9)
+	b_mesh.material = Real.solid("concrete_wall_008", Color(0.86, 0.93, 1.0), 2.0)
 	_multimesh(root, "JerseyBarriers", b_mesh, barrier_body_xf, true)
 	var s_mesh := BoxMesh.new()
 	s_mesh.size = Vector3(2.4, 0.17, 0.535)

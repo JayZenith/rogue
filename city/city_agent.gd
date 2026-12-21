@@ -13,6 +13,7 @@ extends CharacterBody3D
 
 const BulletScene: PackedScene = preload("res://player/bullet/bullet.tscn")
 const ModelScene: PackedScene = preload("res://player/model/player.glb")
+const AndroidBody = preload("res://player/android_body.gd")
 const CityFx = preload("res://city/city_combat_fx.gd")
 
 const STATE_EMERGING: int = 1
@@ -56,7 +57,7 @@ void fragment() {
 	float f = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 3.0);
 	float scan = 0.75 + 0.25 * sin(TIME * 3.5);
 	vec3 c = mix(rim_color, vec3(1.0, 0.95, 0.85), hit);
-	ALBEDO = c * f * rim_energy * scan;
+	ALBEDO = c * (f * rim_energy * scan + hit * (0.25 + f));
 }
 """
 
@@ -118,7 +119,7 @@ var _model_root: Node3D = null
 var _anim: AnimationPlayer = null
 var _col_shape: CollisionShape3D = null
 var _rim_mat: ShaderMaterial = null
-var _armor_mats: Array[StandardMaterial3D] = []
+var _armor_mats: Array[ShaderMaterial] = []
 var _emitter_mats: Array[StandardMaterial3D] = []
 var _core: MeshInstance3D = null
 var _core_mat: StandardMaterial3D = null
@@ -395,41 +396,22 @@ func _style_model() -> void:
 	_rim_mat.set_shader_parameter(&"hit", 0.0)
 	if _model_root == null:
 		return
-	for node in _model_root.find_children("*", "MeshInstance3D", true, false):
-		var mi: MeshInstance3D = node as MeshInstance3D
-		if mi.mesh == null:
-			continue
-		for i in mi.mesh.get_surface_count():
-			var src: Material = mi.mesh.surface_get_material(i)
-			if src == null:
-				src = mi.get_active_material(i)
-			if not (src is StandardMaterial3D):
-				continue
-			var base_mat: StandardMaterial3D = src as StandardMaterial3D
-			var mat: StandardMaterial3D = base_mat.duplicate() as StandardMaterial3D
-			var is_emitter_surface: bool = base_mat.resource_name == "robotemitter" or base_mat.emission_energy_multiplier >= 2.0
-			if is_emitter_surface:
-				mat.albedo_color = Color(emitter_color.r, emitter_color.g, emitter_color.b, 1.0)
-				mat.emission_enabled = true
-				mat.emission = emitter_color
-				mat.emission_energy_multiplier = 6.4
-				_emitter_mats.append(mat)
-			else:
-				# Corrupted armour: tint the albedo texture dark (obsidian/crimson
-				# for the leader, role-coloured elsewhere) with a glowing trim.
-				mat.albedo_color = armor_tint
-				mat.emission_enabled = true
-				mat.emission_operator = BaseMaterial3D.EMISSION_OP_MULTIPLY
-				mat.emission = glow_tint
-				mat.emission_energy_multiplier = 1.4
-				mat.roughness = 0.32
-				mat.clearcoat_enabled = true
-				mat.clearcoat = 0.8
-				mat.clearcoat_roughness = 0.16
-				mat.metallic = clampf(mat.metallic + 0.12, 0.0, 1.0)
-				mat.next_pass = _rim_mat
-				_armor_mats.append(mat)
-			mi.set_surface_override_material(i, mat)
+	# Same humanoid chassis as the player, in worn black with red optics.
+	var skels: Array = _model_root.find_children("*", "Skeleton3D", true, false)
+	if skels.is_empty():
+		return
+	var body := AndroidBody.build(skels[0], {
+		"plate": Color(0.22, 0.012, 0.01) if is_boss else Color(0.028, 0.028, 0.032),
+		"joint": Color(0.05, 0.05, 0.055), "glow": glow_tint}) as MeshInstance3D
+	_rim_mat.set_shader_parameter(&"rim_energy", 0.12)
+	_emitter_mats.append(body.get_surface_override_material(2) as StandardMaterial3D)
+	for i in 2:
+		var mat := body.get_surface_override_material(i) as ShaderMaterial
+		mat.set_shader_parameter(&"clearcoat_amount", 0.5)
+		mat.set_shader_parameter(&"plate_rough", 0.36)
+		mat.set_shader_parameter(&"rim_energy", 0.0)
+		mat.next_pass = _rim_mat
+		_armor_mats.append(mat)
 
 
 func _make_additive(color: Color, alpha: float, brightness: float) -> StandardMaterial3D:
@@ -1446,7 +1428,7 @@ func _update_fx(delta: float) -> void:
 	var armor_e: float = 2.2 + 1.4 * tele_p + 1.3 * f
 	var emit_e: float = 6.4 * (1.0 + 0.75 * tele_p + 0.55 * f)
 	for m in _armor_mats:
-		m.emission_energy_multiplier = armor_e
+		m.set_shader_parameter(&"seam_energy", armor_e)
 	for m in _emitter_mats:
 		m.emission_energy_multiplier = emit_e
 	if _core != null:

@@ -21,9 +21,18 @@ uniform vec3 rim_color : source_color = vec3(0.35, 0.65, 1.0);
 uniform float rim_energy = 0.25;
 uniform float hit_flash = 0.0;
 uniform float clearcoat_amount = 0.8;
+uniform float wear = 0.6;
+uniform bool baked = false; // position comes from CUSTOM0 (bone-local) on baked skins
+varying vec3 op;
 varying vec4 vc;
 varying vec2 uvv;
-void vertex() { vc = COLOR; uvv = UV; }
+float h31(vec3 p) { p = fract(p * vec3(0.1031, 0.1030, 0.0973)); p += dot(p, p.yxz + 33.33); return fract((p.x + p.y) * p.z); }
+float n3(vec3 p) {
+	vec3 i = floor(p); vec3 f = fract(p); f = f * f * (3.0 - 2.0 * f);
+	return mix(mix(mix(h31(i), h31(i + vec3(1, 0, 0)), f.x), mix(h31(i + vec3(0, 1, 0)), h31(i + vec3(1, 1, 0)), f.x), f.y),
+		mix(mix(h31(i + vec3(0, 0, 1)), h31(i + vec3(1, 0, 1)), f.x), mix(h31(i + vec3(0, 1, 1)), h31(i + vec3(1, 1, 1)), f.x), f.y), f.z);
+}
+void vertex() { vc = COLOR; uvv = UV; op = baked ? CUSTOM0.xyz : VERTEX; }
 void fragment() {
 	float a = abs(fract(uvv.x + 0.5) - 0.5) * 2.0;
 	float cov = vc.b;
@@ -38,10 +47,24 @@ void fragment() {
 	vec3 suit = suit_color * (0.7 + 0.45 * weave);
 	vec3 col = mix(suit, plate_color, plate);
 	col *= 1.0 - edge * 0.75;
+	// Used hardware: grime, chipped edges down to bare steel, hairline
+	// scratches and smudged gloss. Fades out before it can shimmer.
+	float px = length(fwidth(op));
+	float near = 1.0 - smoothstep(0.004, 0.02, px);
+	float g1 = n3(op * 9.0 + 3.0);
+	float g2 = n3(op * 70.0);
+	float g3 = mix(0.5, n3(op * 260.0), near);
+	float grime = smoothstep(0.42, 0.85, g1 * 0.65 + g2 * 0.35) * wear;
+	float rimband = 1.0 - smoothstep(0.0, 0.16, abs(pw - 0.62));
+	float chip = smoothstep(0.76, 0.82, g2 * 0.42 + g3 * 0.30 + rimband * 0.20 + g1 * 0.22) * plate * wear;
+	float scr = smoothstep(0.80, 0.86, n3(vec3(op.x * 14.0 + op.y * 9.0, op.y * 260.0 + op.x * 90.0, op.z * 14.0))) * smoothstep(0.5, 0.7, g1) * near * plate * wear;
+	col = mix(col, col * vec3(0.46, 0.42, 0.37), grime * 0.75);
+	col = mix(col, vec3(0.52, 0.51, 0.49), clamp(chip + scr * 0.6, 0.0, 1.0) * (1.0 - edge));
+	float bare = clamp(chip + scr * 0.6, 0.0, 1.0);
 	ALBEDO = col;
-	ROUGHNESS = mix(0.66, plate_rough, plate);
-	METALLIC = mix(0.4, plate_metal, plate);
-	CLEARCOAT = plate * clearcoat_amount;
+	ROUGHNESS = clamp(mix(mix(0.66, plate_rough + (g2 - 0.5) * 0.24 * wear, plate), 0.36, bare) + grime * 0.28, 0.08, 1.0);
+	METALLIC = mix(mix(0.4, plate_metal, plate), 1.0, bare) * (1.0 - grime * 0.5);
+	CLEARCOAT = plate * clearcoat_amount * (1.0 - max(bare, grime * 0.8));
 	CLEARCOAT_ROUGHNESS = 0.12;
 	float rim = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 3.0);
 	float glow = smoothstep(0.72, 0.9, vc.g);

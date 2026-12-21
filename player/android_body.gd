@@ -6,12 +6,17 @@ extends RefCounted
 const Kit = preload("res://effects_shared/android_kit.gd")
 
 
-static func build(skel: Skeleton3D) -> Node3D:
+static var _baked: ArrayMesh = null
+
+
+## `livery` may override plate / suit / joint / glow colours (rogue swarm).
+static func build(skel: Skeleton3D, livery: Dictionary = {}) -> Node3D:
 	for mi in skel.find_children("*", "MeshInstance3D", false, false):
 		if (mi as MeshInstance3D).skin != null or mi.name.begins_with("Robot") or mi.name.begins_with("00Robot"):
 			mi.visible = false
-	var plate := Kit.material(Color(0.5, 0.51, 0.53), Color(0.03, 0.032, 0.036), Color(0.2, 0.5, 1.0), 2.2, 0.48, 0.6)
-	var accent := Kit.material(Color(0.17, 0.175, 0.185), Color(0.05, 0.052, 0.058), Color(0.2, 0.5, 1.0), 3.0, 0.42, 0.65)
+	var glow: Color = livery.get("glow", Color(0.2, 0.5, 1.0))
+	var plate := Kit.material(livery.get("plate", Color(0.5, 0.51, 0.53)), Color(0.03, 0.032, 0.036), glow, 2.2, 0.48, 0.6)
+	var accent := Kit.material(livery.get("joint", Color(0.17, 0.175, 0.185)), Color(0.05, 0.052, 0.058), glow, 3.0, 0.42, 0.65)
 	plate.set_shader_parameter("clearcoat_amount", 0.12)
 	accent.set_shader_parameter("clearcoat_amount", 0.08)
 	plate.set_shader_parameter("rim_energy", 0.08)
@@ -19,12 +24,37 @@ static func build(skel: Skeleton3D) -> Node3D:
 	var eye := StandardMaterial3D.new()
 	eye.albedo_color = Color(0.02, 0.05, 0.08)
 	eye.emission_enabled = true
-	eye.emission = Color(0.2, 0.5, 1.0)
+	eye.emission = glow
 	eye.emission_energy_multiplier = 9.0
+	for m in [plate, accent]:
+		m.set_shader_parameter("baked", true)
+	if _baked == null:
+		_baked = _bake(skel, plate, accent, eye)
+	# One skinned mesh, three surfaces. Vertices live in bone space, so every
+	# bind pose is identity.
+	var skin := Skin.new()
+	for i in skel.get_bone_count():
+		skin.add_bind(i, Transform3D.IDENTITY)
+	var body := MeshInstance3D.new()
+	body.name = "AndroidBody"
+	body.mesh = _baked
+	for i in 3:
+		body.set_surface_override_material(i, [plate, accent, eye][i])
+	skel.add_child(body)
+	body.skin = skin
+	body.skeleton = NodePath("..")
+	body.custom_aabb = AABB(Vector3(-1.6, -0.6, -1.6), Vector3(3.2, 3.4, 3.2))
+	return body
 
-	var root := Node3D.new()
-	root.name = "AndroidBody"
-	skel.add_child(root)
+
+## Lofts every body part once and merges them into a rigidly weighted mesh.
+static func _bake(skel: Skeleton3D, plate: Material, accent: Material, eye: Material) -> ArrayMesh:
+	var mats: Array = [plate, accent, eye]
+	var buckets: Array = []
+	for i in 3:
+		buckets.append({"v": PackedVector3Array(), "n": PackedVector3Array(), "c": PackedColorArray(), "u": PackedVector2Array(),
+			"p": PackedFloat32Array(), "b": PackedInt32Array(), "w": PackedFloat32Array(), "i": PackedInt32Array()})
+
 	var fwd := Vector3(0, 0, 1)
 	var P := func(n: String) -> Vector3:
 		return skel.get_bone_global_pose(skel.find_bone(n)).origin
@@ -33,10 +63,29 @@ static func build(skel: Skeleton3D) -> Node3D:
 		var bi: int = skel.find_bone(bone)
 		if bi < 0:
 			return
-		var ba := BoneAttachment3D.new()
-		ba.bone_name = bone
-		skel.add_child(ba)
-		Kit.part(ba, mesh, mat, skel.get_bone_global_pose(bi).affine_inverse() * seg)
+		var xf: Transform3D = skel.get_bone_global_pose(bi).affine_inverse() * seg
+		var nb: Basis = xf.basis.inverse().transposed()
+		var k: Dictionary = buckets[mats.find(mat)]
+		for sf in mesh.get_surface_count():
+			var arr: Array = mesh.surface_get_arrays(sf)
+			var base: int = k.v.size()
+			var vs: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+			var ns: PackedVector3Array = arr[Mesh.ARRAY_NORMAL]
+			for q in vs.size():
+				var p: Vector3 = xf * vs[q]
+				k.v.append(p)
+				k.n.append((nb * ns[q]).normalized())
+				k.p.append_array([p.x, p.y, p.z])
+				k.b.append_array([bi, 0, 0, 0])
+				k.w.append_array([1.0, 0.0, 0.0, 0.0])
+			k.c.append_array(arr[Mesh.ARRAY_COLOR])
+			k.u.append_array(arr[Mesh.ARRAY_TEX_UV])
+			if arr[Mesh.ARRAY_INDEX] == null:
+				for q in vs.size():
+					k.i.append(base + q)
+			else:
+				for q in arr[Mesh.ARRAY_INDEX]:
+					k.i.append(base + q)
 
 	var limb := func(a: String, b: String, r0: float, rm: float, mt: float, r1: float, mat: Material, back: float = 0.0, flat: float = 0.9, extend: float = 0.0) -> void:
 		var pa: Vector3 = P.call(a)
@@ -222,4 +271,17 @@ static func build(skel: Skeleton3D) -> Node3D:
 		attach.call("foot." + s, Kit.loft(Kit.foot_rings(ft.distance_to(to) + 0.19, 0.075, 0.08), 18), plate, Kit.along(heel, heel + fdir, -sh))
 		# Ankle cuff.
 		attach.call("shin." + s, Kit.loft([Kit.ring(0.0, 0.07, 0.07, 0.0, 1.0), Kit.ring(0.03, 0.078, 0.078, 0.0, 1.0, 1.0), Kit.ring(0.06, 0.068, 0.068, 0.0, 1.0)], 18), accent, Kit.along(ft - sh * 0.06, ft - sh, fwd))
-	return root
+	var out := ArrayMesh.new()
+	for k in buckets:
+		var arr: Array = []
+		arr.resize(Mesh.ARRAY_MAX)
+		arr[Mesh.ARRAY_VERTEX] = k.v
+		arr[Mesh.ARRAY_NORMAL] = k.n
+		arr[Mesh.ARRAY_COLOR] = k.c
+		arr[Mesh.ARRAY_TEX_UV] = k.u
+		arr[Mesh.ARRAY_CUSTOM0] = k.p
+		arr[Mesh.ARRAY_BONES] = k.b
+		arr[Mesh.ARRAY_WEIGHTS] = k.w
+		arr[Mesh.ARRAY_INDEX] = k.i
+		out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr, [], {}, Mesh.ARRAY_CUSTOM_RGB_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT)
+	return out
