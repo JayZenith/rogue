@@ -22,6 +22,7 @@ uniform float rim_energy = 0.25;
 uniform float hit_flash = 0.0;
 uniform float clearcoat_amount = 0.8;
 uniform float wear = 0.6;
+uniform float panels = 0.0; // machined panel breakup for giant robots
 uniform bool baked = false; // position comes from CUSTOM0 (bone-local) on baked skins
 varying vec3 op;
 varying vec4 vc;
@@ -47,6 +48,26 @@ void fragment() {
 	vec3 suit = suit_color * (0.7 + 0.45 * weave);
 	vec3 col = mix(suit, plate_color, plate);
 	col *= 1.0 - edge * 0.75;
+	float inset = 0.0;
+	float pvar = 0.5;
+	if (panels > 0.0) {
+		vec2 pg = vec2(uvv.x * 10.0, uvv.y * 5.0);
+		pg.y += 0.5 * step(0.5, h31(vec3(floor(pg.x), 3.0, 1.0)));
+		vec2 pc = floor(pg);
+		vec2 pf = fract(pg);
+		pvar = h31(vec3(pc, 7.0));
+		vec2 w2 = fwidth(pg);
+		vec2 dd = min(pf, 1.0 - pf);
+		float seam = max(1.0 - smoothstep(0.012, 0.018 + w2.x, dd.x), 1.0 - smoothstep(0.016, 0.024 + w2.y, dd.y));
+		// Corner fasteners, and louvres on some panels.
+		vec2 bq = (dd - vec2(0.09, 0.12)) * vec2(1.0, 1.0);
+		float bolt = 1.0 - smoothstep(0.020, 0.026 + max(w2.x, w2.y), length(bq));
+		float louvre = step(0.80, pvar) * step(0.22, dd.x) * step(0.2, dd.y) * step(0.45, fract(pf.y * 9.0));
+		inset = max(seam, louvre * (1.0 - smoothstep(0.03, 0.12, w2.y))) * plate * panels;
+		col *= mix(1.0, 0.72 + 0.5 * pvar, plate * panels);
+		col = mix(col, vec3(0.32), bolt * plate * panels * 0.8);
+		col *= 1.0 - inset * 0.88;
+	}
 	// Used hardware: grime, chipped edges down to bare steel, hairline
 	// scratches and smudged gloss. Fades out before it can shimmer.
 	float px = length(fwidth(op));
@@ -62,9 +83,9 @@ void fragment() {
 	col = mix(col, vec3(0.52, 0.51, 0.49), clamp(chip + scr * 0.6, 0.0, 1.0) * (1.0 - edge));
 	float bare = clamp(chip + scr * 0.6, 0.0, 1.0);
 	ALBEDO = col;
-	ROUGHNESS = clamp(mix(mix(0.66, plate_rough + (g2 - 0.5) * 0.24 * wear, plate), 0.36, bare) + grime * 0.28, 0.08, 1.0);
+	ROUGHNESS = clamp(mix(mix(0.66, plate_rough + (g2 - 0.5) * 0.24 * wear + (pvar - 0.5) * 0.22 * panels + inset * 0.4, plate), 0.36, bare) + grime * 0.28, 0.08, 1.0);
 	METALLIC = mix(mix(0.4, plate_metal, plate), 1.0, bare) * (1.0 - grime * 0.5);
-	CLEARCOAT = plate * clearcoat_amount * (1.0 - max(bare, grime * 0.8));
+	CLEARCOAT = plate * clearcoat_amount * (1.0 - inset) * (1.0 - max(bare, grime * 0.8));
 	CLEARCOAT_ROUGHNESS = 0.12;
 	float rim = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 3.0);
 	float glow = smoothstep(0.72, 0.9, vc.g);

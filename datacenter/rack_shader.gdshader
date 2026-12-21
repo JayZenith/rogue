@@ -91,11 +91,11 @@ void fragment() {
 			float u = floor((m.y - 0.12) / 0.072);
 			float sid = h31(vec3(seed.xz, u));
 			float lane = floor(m.x / 0.035);
-			float on = step(0.6, h21(vec2(sid, lane))) * step(0.3, activity(sid * 40.0 + lane, 4.0 * speed));
+			float on = step(0.90, h21(vec2(sid, lane))) * step(0.3, activity(sid * 40.0 + lane, 4.0 * speed));
 			float inside = step(0.12, m.y) * step(m.y, 3.0) * step(0.05, m.x) * step(m.x, 1.03);
-			col = vec3(0.045, 0.052, 0.068) * (0.8 + 0.4 * sid);
+			col = vec3(0.095, 0.098, 0.105) * (0.7 + 0.7 * sid) * (1.0 - 0.6 * step(fract((m.y - 0.12) / 0.072), 0.14) * (1.0 - smoothstep(0.03, 0.07, px)));
 			vec3 lc = mix(mix(vec3(0.1, 0.95, 0.5), vec3(0.1, 0.6, 1.0), step(0.5, sid)), tint, clamp(length(tint), 0.0, 1.0));
-			emit = lc * on * inside * led_energy * 0.22 * (1.0 + 2.5 * band + 0.8 * rage) + rk_wave_col.rgb * band * 0.18 * inside;
+			emit = lc * on * inside * led_energy * 0.30 * (1.0 - 0.6 * smoothstep(0.03, 0.09, px)) * (1.0 + 2.5 * band + 0.8 * rage) + rk_wave_col.rgb * band * 0.18 * inside;
 			emit += mix(vec3(0.1, 0.6, 1.0), tint, length(tint) * 0.8) * step(3.04, m.y) * step(m.y, 3.06) * (1.2 + 6.0 * band);
 			ALBEDO = col; METALLIC = 0.6; ROUGHNESS = 0.45; EMISSION = emit;
 		} else {
@@ -132,7 +132,7 @@ void fragment() {
 			vec2 q = vec2(m.x - 0.05, m.y - y0); // slot-local metres, 0.98 x hh
 			float sid = h31(vec3(seed.xz, blk * 5.0 + s));
 			float seam = 1.0 - smoothstep(0.0, 0.0025 + px, min(q.y, hh - q.y));
-			col = vec3(0.055, 0.062, 0.08) * (0.85 + 0.3 * sid);
+			col = vec3(0.105, 0.108, 0.115) * (0.7 + 0.6 * sid);
 			// Ears + handles.
 			float ear = step(q.x, 0.03) + step(0.95, q.x);
 			col = mix(col, vec3(0.11, 0.12, 0.14), ear);

@@ -39,6 +39,8 @@ extends Node3D
 
 const Visuals = preload("res://city/city_visuals.gd")
 const Real = preload("res://city/city_real.gd")
+const ViewQuality = preload("res://effects_shared/view_quality.gd")
+const Details = preload("res://city/city_details.gd")
 const BuildingScript = preload("res://city/city_building.gd")
 const HumanScript = preload("res://city/city_human.gd")
 
@@ -69,7 +71,7 @@ const AGENT_SPAWNS_LOCAL: Array[Vector3] = [
 	Vector3(0.0, 0.0, 0.0),
 ]
 const HUMAN_COUNT: int = 18
-const CITY_RENDER_SCALE: float = 0.5
+const CITY_RENDER_SCALE: float = 0.56
 
 # --- Runtime state -----------------------------------------------------------
 var _built: bool = false
@@ -129,7 +131,8 @@ func activate(player: Node3D = null) -> void:
 	elif _player_ref == null or not is_instance_valid(_player_ref):
 		_player_ref = get_player()
 	_apply_world_environment()
-	_apply_view_quality()
+	ViewQuality.begin(get_window(), CITY_RENDER_SCALE, self)
+	_start_ambience()
 	_setup_encounter(player if (player != null and is_instance_valid(player)) else get_player())
 	_encounter_countdown = ARRIVAL_DELAY
 	_anim_t = 0.0
@@ -399,6 +402,7 @@ func _build() -> void:
 	_build_datacenter()
 	_build_destructible_buildings()
 	_build_plaza_props()
+	Details.build_street(self, [Vector3(-18.6, 0, 27.4), Vector3(18.6, 0, 27.4), Vector3(0, 0, 46.2), Vector3(34, 0, 46), Vector3(-34, 0, 46)])
 	_build_quarantine_perimeter()
 	_build_humans()
 	_add_reflections()
@@ -415,7 +419,7 @@ func _create_environment() -> Environment:
 	# The photographed sky drives ambient and reflections; the sun below matches
 	# the sun in the photo (48 degrees up).
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	env.ambient_light_energy = 2.3
+	env.ambient_light_energy = 2.8
 	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
 	env.tonemap_mode = Environment.TONE_MAPPER_AGX
 	env.tonemap_exposure = 1.9
@@ -427,6 +431,9 @@ func _create_environment() -> Environment:
 	env.ssao_radius = 1.6
 	env.ssao_intensity = 2.0
 	env.ssao_power = 1.4
+	env.adjustment_enabled = true
+	env.adjustment_contrast = 1.05
+	env.adjustment_saturation = 1.06
 	env.fog_enabled = true
 	env.fog_light_color = Color(0.72, 0.79, 0.9)
 	env.fog_light_energy = 0.7
@@ -453,34 +460,23 @@ func _add_reflections() -> void:
 	add_child(probe)
 
 
-# --- City-only render quality -----------------------------------------------
-# The game defaults to half-resolution FSR1 with no anti-aliasing, which turns
-# fine real-world texture into crawling pixels. TAA resolves it for well under
-# a millisecond (FSR2 looks similar but costs about 4 ms on integrated GPUs). Restored when the city is freed.
-var _saved_view: Dictionary = {}
-
-
-func _apply_view_quality() -> void:
-	if not _saved_view.is_empty() or DisplayServer.get_name() == "headless" or RenderingServer.get_current_rendering_method() != "forward_plus":
+func _start_ambience() -> void:
+	if get_node_or_null(^"Ambience") != null:
 		return
-	var w: Window = get_window()
-	_saved_view = {"scaling_3d_mode": w.scaling_3d_mode, "scaling_3d_scale": w.scaling_3d_scale, "use_taa": w.use_taa}
-	w.use_taa = true
-	# Half-resolution, lowest sample count: 5 ms down to about 1 on an iGPU.
-	RenderingServer.environment_set_ssao_quality(RenderingServer.ENV_SSAO_QUALITY_VERY_LOW, true, 0.5, 2, 50.0, 300.0)
-	w.scaling_3d_scale = maxf(w.scaling_3d_scale, CITY_RENDER_SCALE)
+	var st := load("res://city/real/city_ambience.ogg") as AudioStreamOggVorbis
+	if st == null:
+		return
+	st.loop = true
+	var pl := AudioStreamPlayer.new()
+	pl.name = "Ambience"
+	pl.stream = st
+	pl.volume_db = -15.0
+	add_child(pl)
+	pl.play()
 
 
 func _exit_tree() -> void:
-	var w: Window = get_window()
-	for k in _saved_view:
-		w.set(k, _saved_view[k])
-	if not _saved_view.is_empty():
-		var q: String = "rendering/environment/ssao/"
-		RenderingServer.environment_set_ssao_quality(ProjectSettings.get_setting(q + "quality"), ProjectSettings.get_setting(q + "half_size"),
-			ProjectSettings.get_setting(q + "adaptive_target"), ProjectSettings.get_setting(q + "blur_passes"),
-			ProjectSettings.get_setting(q + "fadeout_from"), ProjectSettings.get_setting(q + "fadeout_to"))
-	_saved_view = {}
+	ViewQuality.end(get_window(), self)
 
 
 func _create_sun() -> DirectionalLight3D:
@@ -1576,7 +1572,7 @@ func _add_car(parent: Node3D, node_name: String, pos: Vector3, rot_y: float, kin
 	var dark_trim: Material = Visuals.col(Color(0.07, 0.075, 0.085), 0.25, 0.6)
 	var glass: Material = Visuals.col(Color(0.10, 0.12, 0.13), 1.0, 0.04)
 	var tire: Material = Visuals.col(Color(0.035, 0.035, 0.04), 0.0, 0.9)
-	var hub: Material = Visuals.col(Color(0.42, 0.43, 0.45), 0.9, 0.35)
+	var hub: Material = Real.rim()
 	var headl: Material = Visuals.col(Color(1.0, 0.95, 0.82), 0.1, 0.3, Color(1.0, 0.92, 0.75), 1.4)
 	var taill: Material = Visuals.col(Color(0.8, 0.1, 0.1), 0.1, 0.3, Color(1.0, 0.12, 0.12), 1.6)
 	var A := Vector3(0.0, oy, 0.0)

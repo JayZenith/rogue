@@ -225,6 +225,14 @@ static func car_paint(c: Color, police: bool) -> ShaderMaterial:
 	return m
 
 
+static func rim() -> ShaderMaterial:
+	if not _mats.has("rim"):
+		var m := ShaderMaterial.new()
+		m.shader = load(DIR + "rim.gdshader")
+		_mats["rim"] = m
+	return _mats["rim"]
+
+
 ## Instances a scanned prop, keeping only nodes whose name is in `keep`.
 static func prop(parent: Node, model: String, keep: PackedStringArray, xf: Transform3D, recentre: Vector3 = Vector3.ZERO) -> void:
 	var ps := load(DIR + "models/%s/%s.gltf" % [model, model]) as PackedScene

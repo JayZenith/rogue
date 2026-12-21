@@ -347,6 +347,7 @@ func _build() -> void:
 		m.set_shader_parameter("rim_color", Color(0.4, 0.55, 0.8))
 		m.set_shader_parameter("rim_energy", 0.12)
 		m.set_shader_parameter("clearcoat_amount", 0.25)
+		m.set_shader_parameter("panels", 1.0)
 	_vent_mat = _make_glow_mat(Color(1.0, 0.32, 0.08), 2.5)
 	_eye_mat = _make_glow_mat(Color(1.0, 0.18, 0.08), 0.05)
 	_core_mat = _make_glow_mat(Color(1.0, 0.45, 0.1), 0.05)
