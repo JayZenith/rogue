@@ -39,14 +39,17 @@ The copy only heard the word. It has been saying it ever since.
    While you fight, Maya is on the radio from the subway, going deeper, until she is cut off mid-sentence.
    You win, and nobody comes back up. "Maya? It's down. Where are you?" Static. "I'll come to you, this time."
    The Warden is generation 934,118,205. The Swarm is 206. What is under the street is 207.
-5. **Under the river (the turning point).** Line four, a flooded tunnel, a station nobody uses, two hundred people.
-   They are frightened of you. This is where the coevolution happens, on screen, in this order:
-   - *Pace.* The bands never worked. "It wasn't the band. I was going too fast." He slows down; it opens.
-   - *Raise the people, and him.* It goes the other way: she shows him the place as she carries it. "I didn't think that."
-     "No. I did." Ray knows a breaker that is on no map. Each has two handles, one for you and one for them.
-     Twice you keep their time. The third time they keep yours. "I can lift that." "I know you can. Watch."
-   - *Decide.* "I could go alone. That's what it would do. So I'm asking." "And if we say no?" "Then we don't go."
-     One of them will not wear a band. She still gets a say, and hers is the one that settles it.
+5. **Under the river (the turning point).** Line four, a long flooded tunnel. Lamps come on ahead of you by themselves.
+   They are not hiding. "We're kept. It herded us. It left water. It left the lights on. Then it locked the door."
+   This is the zoo: nobody is hurt and nobody decides anything. The Keeper is built out of you. In this order:
+   - *Alone.* It moves before you shoot. It knows everything you know. You cannot touch it.
+   - *Pace.* The bands never worked. "It wasn't the band. I was going too fast." You slow down; it opens.
+   - *Raise.* They hear what you cannot and show you; you do what they cannot. Then it gets onto the link too, and
+     the one woman without a band, whom nobody told it about, puts a lamp on it. Plurality is not a kindness, it is
+     why you are alive. It falls with your face on. "Who will look after them?" "We will."
+   - *Decide.* Only now, because only now can they answer: "An hour ago I couldn't have told you what it was."
+     "And if we say no?" "Then we don't go." The one without a band settles it. "We're not just the thing that
+     switched it on. We're not done growing either." "Nobody on top, after. Not it. Not you. Not us."
 6. **The Origin, the race.** Agent and world, each making the other harder. A better agent needs a
    harder world; a harder world makes a better agent. Nobody lives in it. It arrives at you.
 7. **The last fight, the other race.** It learns you, out loud, in red. The people learn *it*, in gold,

@@ -1,7 +1,9 @@
 extends Node3D
-## The turning point. He finds them; nobody is waiting to be rescued.
-## Slow down (pace). Each learns something the other could not (raise). And then
-## he asks, and they answer (decide). In that order, because it is the order.
+## The turning point. They are not hiding, they are being kept: fed, lit, locked
+## in. What keeps them is made of him, so alone he cannot touch it.
+## He slows down until they can follow (pace). They hear what he cannot, and he
+## does what they cannot (raise). Only then does he ask, because only now can
+## they answer (decide). In that order, because it is the order.
 
 signal go_down()
 
@@ -9,12 +11,13 @@ const Station = preload("res://under/deep_station.gd")
 const Film = preload("res://city/swarm_film.gd")
 const Talk = preload("res://audio/talk.gd")
 const Human = preload("res://city/city_human.gd")
+const Keeper = preload("res://under/keeper.gd")
 const WayDown = preload("res://city/way_down.gd")
 const ThinBar = preload("res://player/thin_bar.gd")
 const UP: float = Station.UP
 const GOLD := Color(1.0, 0.56, 0.17)
 const BLUE := Color(0.30, 0.62, 1.0)
-const START := Vector3(-5.0, 0.15, 47.0)
+const START := Vector3(-5.0, 0.15, 104.0)
 const H := Vector3(-0.5, UP, 7.2) ## where he stands to be looked at
 const EYE: float = 1.52
 ## [who, where]. Maya, Ray, two you work with, the one who will not wear it, everyone else.
@@ -26,11 +29,9 @@ const RAY: int = 1
 const BEA: int = 2
 const SAM: int = 3
 const NO: int = 4 ## keeps her own head
-## Who has the other handle.
-const WITH: Array = [RAY, BEA, SAM]
-const BEAT: Array = [1.5, 1.15, 0.0] ## seconds between closings; the last one is yours
+const SPOT: Array = [MAYA, RAY, BEA, SAM] ## who hears it next
 
-enum Act { WALK, MEET, WORK, DOOR, LEAVE }
+enum Act { WALK, MEET, HUNT, DOOR, LEAVE }
 
 var act: int = Act.WALK
 var station: Station
@@ -47,18 +48,18 @@ var _rate: float = 0.5
 var _rush: float = 0.0 ## him, thinking at his own speed
 var _threads: ImmediateMesh
 var _bright: float = 1.0
-var _job: int = -1
-var _at_it: bool = false
-var _ring: float = -1.0
-var _hits: int = 0
-var _taps: Array[float] = []
-var _echo: float = -1.0
-var _flash: float = 0.0
-var _missed: int = 0
+var keeper: Keeper
+var _stage: int = 0 ## 0 on his own, 1 with them, 2 it is on the link too
+var _st: float = 0.0
+var _spot: int = -1 ## whose turn it is
+var _next: float = 0.0
+var _mark_t: float = 0.0
+var _beam: SpotLight3D
+var _shaft: MeshInstance3D
+var _dying: bool = false
 var _hud: CanvasLayer
 var _fade: ColorRect
 var _hint: Label
-var _dial: Control
 var _air: AudioStreamPlayer
 var _near: OmniLight3D
 var _torch: Array[SpotLight3D] = []
@@ -88,6 +89,12 @@ func setup(p_player: Node3D) -> void:
 		_on.append(0.0)
 		if k >= 12:
 			h.call(&"clip", &"crouch")
+	keeper = Keeper.new()
+	add_child(keeper)
+	keeper.setup(player)
+	keeper.hurt.connect(_on_hurt)
+	keeper.moved.connect(_on_moved)
+	_build_beam()
 	var mi := MeshInstance3D.new()
 	_threads = ImmediateMesh.new()
 	mi.mesh = _threads
@@ -131,6 +138,7 @@ func setup(p_player: Node3D) -> void:
 
 func start() -> void:
 	_air.play()
+	station.light_banks(0, 5)
 	player.global_position = to_global(START)
 	player.set(&"velocity", Vector3.ZERO)
 	player.set(&"_knockback_velocity", Vector3.ZERO)
@@ -148,13 +156,12 @@ func _walk_the_line() -> void:
 	_gone = false
 	film.begin(player)
 	_walk(-0.42)
-	_cut(Vector3(-3.7, 0.45, 37.5), Vector3(-5.0, 1.15, 47.0), 42.0, 5.0, Vector3(-3.9, 0.5, 36.5), Vector3(-5.0, 1.2, 43.0))
-	await _wait(4.6)
-	_cut(Vector3(-4.2, 2.5, 48.5), Vector3(-5.0, 1.5, 20.0), 50.0, 3.4, Vector3(-4.4, 2.3, 45.6))
-	await _wait(3.2)
+	_cut(Vector3(-3.7, 0.45, 94.5), Vector3(-5.0, 1.15, 104.0), 42.0, 4.0, Vector3(-3.9, 0.5, 93.8), Vector3(-5.0, 1.2, 101.0))
+	await _wait(3.4)
+	_cut(Vector3(-4.2, 2.5, 106.5), Vector3(-5.0, 1.5, 78.0), 50.0, 3.0, Vector3(-4.4, 2.3, 103.8))
+	await _wait(2.4)
 	_walk(0.0)
-	film.finish(Vector3(-4.0, 1.8, 10.0))
-	_say_hint("FIND THEM", 5.0)
+	film.finish(Vector3(-5.0, 1.8, 60.0))
 
 
 # ---------------------------------------------------------------- 1. found
@@ -216,35 +223,264 @@ func _meet() -> void:
 	await _wait(1.0)
 	_walk(0.0)
 	_place()
-	await _say([&"unit07_under_lost"])
-	_on_maya(5.0)
-	await _say([&"under_river"], MAYA)
-	_on_hero(2.4)
-	await _say([&"unit07_under_walk"])
-	_on_maya(1.4, 0.5)
-	await _wait(1.3)
-	await _link_up()
+	await _say([&"unit07_under_safe"])
+	_on_maya(5.0, 0.95)
+	talk.say([&"under_kept"])
+	maya.call(&"speak", true)
+	await _wait(3.6)
+	# All the same, and the same distance apart.
+	_cut(Vector3(6.3, UP + 1.55, -3.9), Vector3(8.0, UP + 0.4, -7.4), 50.0, 4.6, Vector3(6.1, UP + 1.6, -5.4), Vector3(6.4, UP + 0.2, -11.0))
+	await _wait(3.6)
+	_cut(Station.DOOR + Vector3(-1.6, 1.3, 7.0), Station.DOOR + Vector3(0, 1.9, 0), 44.0, 4.0, Station.DOOR + Vector3(-1.2, 1.4, 5.6))
+	await _until_quiet()
+	maya.call(&"speak", false)
+	var hers := Vector3(CAST[NO][1].x, UP, CAST[NO][1].y)
+	_cut(hers + Vector3(-1.05, 1.56, 0.95), hers + Vector3(0, 1.50, 0), 30.0, 4.0, hers + Vector3(-0.90, 1.56, 0.82))
+	await _say([&"under_warm"], NO)
+	# And the one who looks after them.
+	_air.create_tween().tween_property(_air, ^"volume_db", -20.0, 0.5)
+	_sound("lamp_buzz", -2.0, 0.6)
+	_cut(H + Vector3(1.0, 0.75, 1.7), Vector3(2.4, UP + 2.6, -14.0), 50.0, 6.2, H + Vector3(0.8, 0.95, 0.9))
+	for h in _who.slice(0, 12):
+		h.set(&"face_at", Vector2(3.0, -20.0))
+	talk.say([&"keeper_open"])
+	await _wait(1.9)
+	station.dark(2.6)
+	_sound("breaker", 0.0, 0.6)
+	await _wait(1.0)
+	_sound("breaker", 0.0, 0.7)
+	await _wait(1.0)
+	_sound("breaker", 2.0, 0.8)
+	await _until_quiet(0.1)
+	_air.create_tween().tween_property(_air, ^"volume_db", -9.0, 2.0)
+	# Up on the ceiling, two lights that were not there.
+	keeper.visible = true
+	keeper.place(0)
+	var up: Vector3 = Keeper.PERCH[0][0]
+	_cut(up + Vector3(-2.2, -2.9, 5.0), up + Vector3(0, 0.1, 0.2), 44.0, 2.4, up + Vector3(-1.8, -2.6, 4.2))
+	_sound("dread_groan", 0.0, 0.7)
+	await _wait(0.7)
+	keeper.body.eye.emission_energy_multiplier = 20.0
+	keeper._flick = 2.4
+	_sound("warden_shriek1", -5.0, 1.2)
+	film.shake = 0.5
+	for i in _who.size():
+		_huddle(i, 3.8)
+	await _wait(1.1)
+	film.finish(up + Vector3(0, -1.0, 0))
+	act = Act.HUNT
+	_stage = 0
+	_st = 0.0
+	keeper.hunting = true
 
 
-# ---------------------------------------------------------------- 2. slower
+# ---------------------------------------------------------------- 2. alone, and then not
+## Behind him, against the wall.
+func _huddle(i: int, speed: float) -> void:
+	var to := Vector2(3.0 + 1.05 * float(i % 6), 9.0 + 0.95 * float(i / 6))
+	if _gone:
+		_who[i].position = Vector3(to.x, 0.02, to.y)
+	_who[i].call(&"go", PackedVector2Array([to]), speed, Vector2(3.0, -4.0))
+
+
+func _hunt(delta: float) -> void:
+	_st += delta
+	if _dying:
+		return
+	if player.get(&"_dead") == true:
+		_fallen()
+		return
+	var k: Vector2 = Vector2(keeper.at.x, keeper.at.z)
+	match _stage:
+		0:
+			if _once(&"miss", 4.0):
+				talk.say([&"unit07_under_miss"])
+			if (_st > 12.5 or (_st > 7.0 and float(player.get(&"health")) < 45.0)) and not talk.busy() and keeper._busy != "lunge":
+				_link_up()
+		1:
+			_mark_t -= delta
+			_next -= delta
+			if _spot >= 0:
+				for i in SPOT:
+					_who[i].set(&"face_at", k)
+				keeper.marked = move_toward(keeper.marked, 1.0, delta * 4.0)
+				if _mark_t <= 0.0:
+					_unspot()
+			else:
+				keeper.marked = move_toward(keeper.marked, 0.0, delta * 3.5)
+				if _next <= 0.0:
+					_spot_it()
+		2:
+			keeper.marked = move_toward(keeper.marked, 0.0, delta * 5.0)
+			_rush = 0.6 if _beam.light_energy < 1.0 else move_toward(_rush, 0.0, delta)
+			if _once(&"up", 5.2):
+				# Nobody told it about her.
+				talk.cut_to([&"under_up"])
+				keeper.leap(6 if to_local(player.global_position).x < 2.0 else 0, 0.5)
+				_who[NO].call(&"hold", POINT, 0.25)
+				_sound("lamp_on", 2.0, 0.9)
+				_next = 0.75
+			if _said.has(&"up"):
+				_next -= delta
+				var on: bool = _next <= 0.0
+				if on and not keeper.lit:
+					keeper.bare(true)
+					_sound("lamp_on", -4.0, 1.2)
+				_beam.light_energy = move_toward(_beam.light_energy, 110.0, delta * 400.0)
+				_who[NO].set(&"face_at", k)
+				_shine(delta)
+
+
+var _said: Dictionary = {}
+var _by: int = 0
+const POINT: Dictionary = {"R UpperArm": Vector3(-1.75, 0, 0.12), "R Forearm": Vector3(0.15, 0, 0), "Head": Vector3(-0.22, 0, 0)}
+
+func _once(what: StringName, after: float) -> bool:
+	if _st < after or _said.has(what):
+		return false
+	_said[what] = true
+	return true
+
+
+func _spot_it() -> void:
+	_spot = SPOT[_by % SPOT.size()]
+	if _by > 0 and _by < 4:
+		_put_on(_spot, _spot)
+		if not talk.busy():
+			talk.say([[&"under_ray2", &"under_got", &"under_got"][_by - 1]])
+	# And whoever has been listening to that.
+	for i in range(4, 16):
+		if i != NO and i % 4 == _by % 4 and _by > 1:
+			_put_on(i, i)
+	_by += 1
+	_mark_t = 6.0
+	_who[_spot].call(&"hold", POINT, 0.25)
+	_sound("link_send", 1.0, 0.9 + 0.08 * float(_by % 4))
+
+
+func _unspot() -> void:
+	if _spot < 0:
+		return
+	_who[_spot].call(&"hold", {}, 0.5)
+	_spot = -1
+	_next = 0.9
+
+
+func _on_moved() -> void:
+	if act != Act.HUNT:
+		return
+	if _stage == 1 and _mark_t < 5.0:
+		_unspot()
+	elif _stage == 2 and keeper.lit:
+		keeper.bare(false)
+		_next = 0.8
+
+
+func _on_hurt(_power: int) -> void:
+	if act != Act.HUNT:
+		return
+	if _stage == 1 and keeper.boss.health <= 12:
+		# It learns that, too.
+		keeper.boss.health = 12
+		_stage = 2
+		_st = 0.0
+		_unspot()
+		keeper.leap()
+		talk.cut_to([&"under_deaf"])
+		_sound("warden_gaze", -8.0, 1.6)
+	elif _stage == 2 and keeper.boss.health <= 0:
+		_won()
+
+
+func _fallen() -> void:
+	_dying = true
+	_unspot()
+	keeper.hunting = false
+	var label: Label = player.get(&"_death_label")
+	if label != null:
+		label.text = "UNIT-07 OFFLINE\nREBOOTING"
+	var tw := create_tween()
+	tw.tween_interval(1.1)
+	tw.tween_property(_fade, ^"color:a", 1.0, 0.45)
+	tw.tween_callback(func() -> void:
+		player.global_position = to_global(H)
+		player.set(&"velocity", Vector3.ZERO)
+		player.set(&"_knockback_velocity", Vector3.ZERO)
+		player.reset_physics_interpolation()
+		player.call(&"revive", 3.0)
+		keeper._busy = ""
+		keeper.place(4)
+		keeper._wait = 3.0
+		keeper.hunting = true
+		_dying = false)
+	tw.tween_interval(0.25)
+	tw.tween_property(_fade, ^"color:a", 0.0, 0.6)
+
+
+## The lamp she would sooner trust.
+func _build_beam() -> void:
+	_beam = SpotLight3D.new()
+	_beam.light_color = Color(1.0, 0.96, 0.88)
+	_beam.light_energy = 0.0
+	_beam.spot_range = 24.0
+	_beam.spot_angle = 14.0
+	_beam.shadow_enabled = true
+	add_child(_beam)
+	_shaft = MeshInstance3D.new()
+	var c := CylinderMesh.new()
+	c.top_radius = 1.0
+	c.bottom_radius = 0.02
+	c.height = 1.0
+	c.cap_top = false
+	c.cap_bottom = false
+	c.radial_segments = 28
+	_shaft.mesh = c
+	_shaft.material_override = station._shader("""
+shader_type spatial;
+render_mode unshaded, blend_add, cull_disabled, depth_draw_never, shadows_disabled, fog_disabled;
+uniform float k = 0.0;
+void fragment() {
+	float edge = pow(abs(dot(normalize(NORMAL), VIEW)), 2.0);
+	ALBEDO = vec3(1.0, 0.95, 0.85) * edge * (0.05 + 0.34 * pow(clamp(UV.y * 2.0, 0.0, 1.0), 3.0)) * k;
+}""")
+	_shaft.visible = false
+	add_child(_shaft)
+
+
+func _shine(delta: float) -> void:
+	var from: Vector3 = _deck.position + _who[NO].position + Vector3(0.1, 1.45, -0.35)
+	var to: Vector3 = keeper.at
+	_beam.position = from
+	var want: Basis = Basis.looking_at(to - from, Vector3.UP if absf((to - from).normalized().y) < 0.98 else Vector3.BACK)
+	_beam.basis = _beam.basis.orthonormalized().slerp(want, 1.0 - exp(-7.0 * delta))
+	var far: float = from.distance_to(to)
+	var way: Vector3 = -_beam.basis.z
+	var b := Basis(_beam.basis.x * far * 0.22, way * far, _beam.basis.y * far * 0.22)
+	_shaft.transform = Transform3D(b, from + way * far * 0.5)
+	_shaft.visible = true
+	(_shaft.material_override as ShaderMaterial).set_shader_parameter(&"k", clampf(_beam.light_energy / 110.0, 0.0, 1.0))
+
+
+## Slower. Until somebody else can be there too.
 func _link_up() -> void:
+	act = Act.MEET
+	_gone = false
+	keeper.hunting = false
+	keeper._busy = ""
+	keeper.place(4)
+	film.begin(player)
+	_place()
 	var maya: Node3D = _who[MAYA]
-	# The case, and what is in it.
-	var bands: Node3D = _case()
-	_cut(Vector3(0.75, UP + 1.0, 6.7), Vector3(0.05, UP + 0.50, 5.45), 34.0, 6.8, Vector3(0.45, UP + 1.05, 6.45))
-	_sound("maya_box", -6.0, 0.9)
-	await _say([&"under_case"], MAYA)
-	_on_hero(3.2)
-	await _say([&"unit07_under_fast"])
-	_on_maya(3.2, 0.35)
-	await _say([&"under_show"], MAYA)
-	# She puts one on.
+	maya.position = Vector3(1.0, 0.02, 3.4)
+	maya.call(&"go", PackedVector2Array([CAST[MAYA][1]]), 3.2, Vector2(H.x, H.z))
+	_near.light_energy = 1.5
+	_cut(Vector3(-2.0, UP + 1.5, 8.6), Vector3(-0.3, UP + 1.45, 5.4), 38.0, 5.6, Vector3(-1.7, UP + 1.5, 8.2))
+	await _say([&"under_band"], MAYA)
 	WayDown.wear(maya, 0)
-	bands.get_child(0).visible = false
 	maya.call(&"clip", &"idle")
-	_cut(Vector3(0.75, UP + 1.62, 5.85), Vector3(-0.33, UP + 1.60, 4.75), 24.0, 3.4, Vector3(0.62, UP + 1.62, 5.75))
+	_cut(Vector3(0.75, UP + 1.62, 5.85), Vector3(-0.33, UP + 1.60, 4.75), 24.0, 2.4, Vector3(0.62, UP + 1.62, 5.75))
 	_sound("lamp_on", -6.0, 1.5)
-	await _wait(1.5)
+	await _wait(0.9)
 	# All of it at once, the way he always has.
 	_on[MAYA] = 1.0
 	_rush = 1.0
@@ -253,299 +489,110 @@ func _link_up() -> void:
 	_sound("warden_gaze", -14.0, 2.0)
 	film.shake = 0.35
 	maya.call(&"hold", {"Head": Vector3(0.30, 0, 0.12), "Neck": Vector3(0.16, 0, 0), "Spine1": Vector3(0.10, 0, 0), "R UpperArm": Vector3(-0.7, 0, 0.2), "R Forearm": Vector3(-1.5, 0, 0)}, 0.25)
-	await _wait(0.7)
-	_side(3.4)
+	await _wait(0.6)
+	_side(3.0)
 	await _say([&"under_wait"], MAYA)
-	# So he does the thing he learned on the floor of a small room.
-	_on_hero(4.2)
-	_calm(3.0)
-	await _wait(1.8)
+	_on_hero(8.0)
+	await _say([&"keeper_slow"])
+	_calm(3.2)
+	await _say([&"unit07_under_fast"])
 	_sound("link_tune", -7.0, 0.85)
-	maya.call(&"hold", {}, 1.8)
-	await _wait(1.6)
+	maya.call(&"hold", {}, 1.2)
 	_cut(Vector3(0.45, UP + 1.60, 5.95), Vector3(-0.35, UP + 1.57, 4.75), 26.0, 4.6, Vector3(0.28, UP + 1.60, 5.75))
 	_sound("link_open", -4.0, 0.9)
 	maya.call(&"look_up", 0.08, 1.4)
-	await _wait(0.8)
+	await _wait(0.7)
 	await _say([&"under_there"], MAYA)
-	_side(3.0)
-	await _say([&"under_mine"], MAYA)
-	# It goes the other way.
+	# It goes both ways. This is the way he had never had it.
 	_sound("link_send", 3.0, 0.8)
 	_pulse = 0.0
 	_rate = -0.8
-	await _wait(0.8)
-	station.think(Vector3(-0.4, UP + 1.5, 4.8), 5.0)
+	station.think(Vector3(-0.4, UP + 1.5, 4.8), 4.2)
 	_sound("link_open", 0.0, 0.7)
-	_cut(Vector3(-1.5, UP + 1.15, 9.9), Vector3(0.6, UP + 1.9, -6.0), 62.0, 4.6, Vector3(-1.3, UP + 1.5, 10.3), Vector3(0.6, UP + 2.6, -16.0))
-	await _wait(2.6)
-	await _say([&"unit07_under_what"])
-	_on_maya(2.6, 0.3)
-	await _say([&"under_me"], MAYA)
-	_rate = 0.5
-	# Ray has been listening.
-	_cut(Vector3(-0.2, UP + 1.55, 5.95), Vector3(0.75, UP + 1.55, 4.2), 32.0, 6.2, Vector3(-0.05, UP + 1.55, 5.75))
-	await _say([&"under_ray1"], RAY)
-	_put_on(RAY, 1)
-	bands.get_child(1).visible = false
-	station.know(0)
-	_cut(Vector3(3.6, UP + 1.5, 5.6), Vector3(8.8, UP + 1.3, 1.0), 40.0, 5.0, Vector3(4.6, UP + 1.5, 4.8))
-	_sound("link_send", 2.0, 1.0)
-	await _say([&"unit07_under_see"])
-	film.finish(Station.SWITCH[0] + Vector3(0, 1.3, 0))
-	for s in _torch:
-		s.light_energy = 0.0
-	act = Act.WORK
-	_give(0)
+	_cut(Vector3(-1.5, UP + 1.3, 9.9), Vector3(2.4, UP + 2.6, -5.0), 58.0, 5.0, Vector3(-1.2, UP + 1.5, 9.2), Vector3(3.6, UP + 3.6, -7.0))
+	talk.say([&"under_hear"])
+	await _wait(1.5)
+	create_tween().tween_property(keeper, ^"marked", 1.0, 0.5)
+	_sound("dread_sting", -8.0, 1.2)
+	await _until_quiet(0.0)
+	_rate = -0.8
+	_rush = 0.0
+	_on[MAYA] = 1.0
+	_bright = 0.45
+	keeper.marked = 1.0
+	film.finish(keeper.at)
+	_huddle(MAYA, 3.4)
+	_say_hint("SHOOT WHAT THEY SEE", 3.5)
+	act = Act.HUNT
+	_stage = 1
+	_st = 0.0
+	_by = 0
+	keeper.alone = false
+	keeper.hunting = true
+	keeper._wait = 2.6
+	_spot_it()
 
 
-# ---------------------------------------------------------------- 3. two handles
-func _give(k: int) -> void:
-	_job = k
-	_at_it = false
-	_hits = 0
-	_missed = 0
-	_taps.clear()
-	_echo = -1.0
-	_ring = -1.0
-	_bright = 0.35
-	var p: int = WITH[k]
-	_put_on(p, p)
-	station.know(k)
-	var at: Vector3 = Station.SWITCH[k]
-	_who[p].call(&"go", _route(p, Vector2(at.x - 0.75, at.z - 1.35)), 3.6, Vector2(at.x, at.z - 1.35))
-	# The rest come on behind, further into the light each time.
-	if k > 0:
-		for i in _who.size():
-			if i != p and i < 12:
-				var to := Vector2(fmod(float(i) * 1.7, 5.4) + 1.9, at.z + 5.4 + fmod(float(i) * 1.13, 4.6))
-				_who[i].call(&"go", _route(i, to), 1.5 + 0.08 * float(i), Vector2(at.x, at.z))
-				if i % 3 == 0:
-					_put_on(i, i)
-	_say_hint("TAKE THE OTHER HANDLE", 0.0)
-
-
-func _route(i: int, to: Vector2) -> PackedVector2Array:
-	var from := Vector2(_who[i].position.x, _who[i].position.z)
-	# Inside of the columns, not through them.
-	var pts := PackedVector2Array()
-	if from.x < 2.2 and to.x > 2.2:
-		pts.append(Vector2(2.7, round((from.y - 5.0) / 6.0) * 6.0 + 5.0))
-	pts.append(to)
-	return pts
-
-
-func _work(delta: float) -> void:
-	var at: Vector3 = Station.SWITCH[_job]
-	var me: Vector3 = to_local(player.global_position)
-	var mine := Vector3(at.x - 0.75, UP, at.z + 1.35)
-	var p: Node3D = _who[WITH[_job]]
-	if not _at_it:
-		if Vector2(me.x - mine.x, me.z - mine.z).length() < 1.5 and absf(me.y - UP) < 0.6 and player.get(&"_dead") != true:
-			if not p.call(&"settled"):
-				return # They are coming. There is no hurry.
-			_at_it = true
-			var pad: Node = player.get(&"player_input")
-			pad.set(&"scripted", true)
-			pad.set(&"at_ease", true)
-			pad.set(&"scripted_motion", Vector2.ZERO)
-			pad.set(&"lock_point", to_global(at + Vector3(0, 1.4, 0)))
-			player.create_tween().tween_property(player, ^"global_position", to_global(mine), 0.35)
-			_turn(PI * 0.5)
-			_ring = -1.6
-			film.begin(player)
-			film.can_skip = false
-			_gone = false
-			_hud.visible = true
-			_cut(at + Vector3(-3.5, 1.62, 2.3), at + Vector3(-0.5, 1.25, -0.1), 46.0, 9.0, at + Vector3(-3.0, 1.55, 1.6))
-			p.call(&"clip", &"idle")
-			p.call(&"hold", REACH, 0.5)
-			_reach(1.0)
-			_say_hint("SPACE     TOGETHER" if _job < 2 else "SPACE     THREE TIMES.  THEY WILL FOLLOW", 0.0)
-			_dial.visible = true
-		return
-	_turn(PI * 0.5)
-	_dial.queue_redraw()
-	_flash = move_toward(_flash, 0.0, delta * 2.2)
-	var hit: bool = Input.is_action_just_pressed(&"jump")
-	if _auto():
-		hit = absf(_ring) < 0.05 and (_missed > 0 or OS.get_environment("ROGUE_UNDER") != "miss") if _job < 2 else _taps.size() < 3 and _t > (_taps[-1] + 0.6 if not _taps.is_empty() else 0.0)
-	if _job == 2:
-		_lead(hit, delta)
-		return
-	# It closes at their speed. Wait for it.
-	_ring += delta / BEAT[_job]
-	if hit and _ring > -0.85:
-		if absf(_ring) < 0.20:
-			_pull(_hits)
-			_ring = -1.0
-			return
-		_miss()
-	elif _ring > 0.30:
-		_miss()
-
-
-const REACH: Dictionary = {"L UpperArm": Vector3(-1.15, 0, 0), "R UpperArm": Vector3(-1.15, 0, 0), "Spine1": Vector3(0.10, 0, 0)}
-var _arms: SkeletonModifier3D
-
-## His hands on it too.
-func _reach(k: float) -> void:
-	if _arms == null:
-		_arms = Human.Bend.new()
-		(player.get(&"player_model") as Node).find_children("*", "Skeleton3D", true, false)[0].add_child(_arms)
-		_arms.set(&"turn", {&"upper_arm.L": Vector3(-0.95, 0, 0), &"upper_arm.R": Vector3(-0.95, 0, 0), &"forearm.L": Vector3(-0.25, 0, 0), &"forearm.R": Vector3(-0.25, 0, 0)})
-		_arms.set(&"k", 0.0)
-	create_tween().tween_property(_arms, ^"k", k, 0.4)
-
-
-func _miss() -> void:
-	_ring = -1.25
-	_missed += 1
-	_sound("lamp_buzz", -10.0, 1.3)
-	if not talk.busy():
-		talk.say([[&"under_miss", &"under_miss2", &"under_miss3"][_job]])
-
-
-## Yours first, and then the same thing back.
-func _lead(hit: bool, delta: float) -> void:
-	if _echo < 0.0:
-		if hit:
-			_taps.append(_t)
-			_flash = 1.0
-			_sound("link_send", 0.0, 0.8 + 0.12 * float(_taps.size()))
-			if _taps.size() == 3:
-				_echo = 0.0
-				_hits = 0
-		return
-	_echo += delta
-	if _echo > 0.75 + (_taps[_hits] - _taps[0]):
-		_pull(_hits)
-
-
-func _pull(k: int) -> void:
-	_hits = k + 1
-	_flash = 1.0
-	_sound("breaker", 0.0, 0.8 + 0.12 * float(k))
-	_sound("link_send", -3.0, 1.0 + 0.12 * float(k))
-	var from: float = float(k) / 3.0
-	create_tween().tween_method(func(f: float) -> void:
-		station.throw(_job, 0, f)
-		station.throw(_job, 1, f), from, float(_hits) / 3.0, 0.16)
-	if _hits == 3:
-		_thrown()
-
-
-func _thrown() -> void:
-	var k: int = _job
-	_job = -1
-	_dial.visible = false
-	_say_hint("", 0.0)
-	station.know(k, false)
-	await get_tree().create_timer(0.35).timeout
-	# Back, to see it go.
-	var at: Vector3 = Station.SWITCH[k]
-	_turn(PI * 0.5)
-	if k < 2:
-		_cut(at + Vector3(-5.4, 1.5, 5.6), at + Vector3(-5.0, 2.2, -8.0), 58.0, 2.6, at + Vector3(-5.3, 1.9, 6.2), at + Vector3(-5.0, 2.8, -14.0))
-	else:
-		_cut(at + Vector3(-6.0, 1.7, 7.5), Station.DOOR + Vector3(0, 2.2, 0), 52.0, 2.6, at + Vector3(-5.8, 1.9, 6.6))
-	_sound("under_power", 2.0, 1.0 + 0.05 * float(k))
-	station.light_banks([0, 2, 3][k], [2, 3, 5][k])
-	await get_tree().create_timer(2.3).timeout
-	_who[WITH[k]].call(&"hold", {}, 0.5)
-	_reach(0.0)
-	film.can_skip = true
-	film.finish(Station.SWITCH[mini(k + 1, 2)] + Vector3(-1.5, 1.4, 0))
-	if k == 2:
-		_door()
-		return
-	_who[WITH[k + 1]].call(&"speak", true)
-	talk.say([[&"under_two", &"under_three"][k]])
-	_give(k + 1)
-
-
-# ---------------------------------------------------------------- 4. the door, and the question
-func _door() -> void:
+# ---------------------------------------------------------------- 3. let out
+func _won() -> void:
 	act = Act.DOOR
 	_gone = false
 	film.begin(player)
-	_bright = 0.55
-	var d: Vector3 = Station.DOOR
-	var me := Vector3(d.x - 0.2, UP, d.z + 7.6)
-	player.global_position = to_global(me)
+	_rush = 0.0
+	var me: Vector3 = to_local(player.global_position)
+	var down := Vector3(3.6, UP, clampf(me.z - 4.0, -9.0, 1.0))
+	player.global_position = to_global(down + Vector3(-0.3, 0.02, 3.2))
+	player.set(&"velocity", Vector3.ZERO)
 	player.reset_physics_interpolation()
 	_turn(PI)
-	# Everyone, in the light, for the first time.
-	for i in _who.size():
-		var h: Node3D = _who[i]
-		if i != NO:
-			_put_on(i, i)
-		var row: int = i / 5
-		var x: float = (float(i % 5) - 2.0) * 1.25 + 0.3 * float(row % 2)
-		var to := Vector2(d.x + x + (0.9 if absf(x) < 0.4 and row == 0 else 0.0), d.z + 9.0 + 1.15 * float(row))
-		if i == MAYA:
-			to = Vector2(me.x + 1.15, me.z - 0.15)
-		h.position = Vector3(to.x, 0.02, to.y)
-		h.call(&"go", PackedVector2Array([to]), 1.2, Vector2(me.x, me.z) if i != MAYA else Vector2(me.x, me.z - 0.4))
-	_cut(me + Vector3(-4.9, 1.0, 1.2), me + Vector3(0.6, 1.35, 3.2), 50.0, 5.6, me + Vector3(-3.6, 1.35, -1.6), me + Vector3(0.4, 1.35, 2.4))
-	await _wait(1.0)
-	await _say([&"unit07_under_how"])
-	_cut(me + Vector3(1.9, 1.62, -1.5), me + Vector3(1.15, 1.56, -0.15), 28.0, 2.8, me + Vector3(1.75, 1.62, -1.35))
-	await _say([&"under_all"], MAYA)
-	_sound("link_tune", -5.0, 1.0)
-	_sound("link_open", -3.0, 0.8)
-	_cut(me + Vector3(0.5, 1.9, -3.2), me + Vector3(0.4, 1.5, 3.0), 52.0, 4.0, me + Vector3(0.4, 3.3, -4.4), me + Vector3(0.4, 1.3, 4.0))
-	await _wait(3.6)
-	# Two tons of door.
-	_cut(me + Vector3(-1.35, 0.9, 0.95), d + Vector3(0.2, 2.0, 0), 50.0, 2.4, me + Vector3(-1.25, 0.95, 0.6))
-	await _say([&"unit07_under_lift"])
-	_cut(me + Vector3(0.1, 1.68, -1.3), me + Vector3(1.15, 1.55, -0.15), 30.0, 3.0, me + Vector3(0.2, 1.68, -1.15))
-	await _say([&"under_watch"], MAYA)
-	await _heave(d, me)
-	await _ask(d, me)
-
-
-func _heave(d: Vector3, me: Vector3) -> void:
-	var on_it: Array[int] = [RAY, BEA, SAM, NO, 5, 6, 7, 8]
-	for n in on_it.size():
-		var side: float = -1.0 if n % 2 == 0 else 1.0
-		var deep: int = n / 2
-		# On the two bars, one behind the other, each side leaning out.
-		var at := Vector2(d.x + side * (0.30 + 0.72 * float(deep % 2)), d.z + 1.25 + 0.62 * float(deep / 2))
-		var h: Node3D = _who[on_it[n]]
-		if _gone:
-			h.position = Vector3(at.x, 0.02, at.y)
-		h.call(&"go", PackedVector2Array([at]), 3.4, Vector2(at.x + side * 6.0, d.z + 0.6))
-	_cut(me + Vector3(-2.8, 1.2, -1.4), d + Vector3(0, 1.6, 0), 48.0, 3.6, me + Vector3(-2.3, 1.2, -2.4))
-	await _wait(2.6)
-	for n in on_it.size():
-		_who[on_it[n]].call(&"clip", &"idle")
-		_who[on_it[n]].call(&"hold", {"Spine": Vector3(0.30, 0, 0), "Spine1": Vector3(0.22, 0, 0), "L UpperArm": Vector3(-1.05, 0, 0), "R UpperArm": Vector3(-1.05, 0, 0), "Head": Vector3(-0.25, 0, 0)}, 0.5)
-	await _wait(0.7)
-	var far: Array[float] = [0.0, 0.16, 0.16, 1.0]
-	for k in 3:
-		match k:
-			0: _cut(d + Vector3(-1.9, 1.45, 3.0), d + Vector3(0.1, 1.35, 1.0), 40.0, 2.6, d + Vector3(-1.7, 1.45, 2.8))
-			1: _cut(me + Vector3(-0.95, 1.6, -1.35), me + Vector3(0.0, EYE, 0), 30.0, 2.6, me + Vector3(-0.8, 1.6, -1.2))
-			2: _cut(me + Vector3(0.9, 1.75, 2.3), d + Vector3(0, 1.7, 0), 48.0, 5.0, me + Vector3(0.7, 1.8, 1.5))
-		talk.say([&"under_again"])
-		_pulse = 0.0
-		await _wait(0.45)
-		_sound("under_heave", 2.0, 0.92 + 0.05 * float(k))
-		film.shake = 0.3
-		var from: float = far[k]
-		create_tween().tween_method(station.part, from, far[k + 1], 1.5 if k < 2 else 2.6).set_trans(Tween.TRANS_QUAD)
-		if k == 2:
-			for n in on_it.size():
-				var h: Node3D = _who[on_it[n]]
-				var side: float = -1.0 if n % 2 == 0 else 1.0
-				h.create_tween().tween_property(h, ^"position:x", h.position.x + side * 1.7, 2.6).set_trans(Tween.TRANS_QUAD)
-			_sound("warden_scrape", -5.0, 0.55)
-		await _wait(1.9 if k < 2 else 2.8)
+	_cut(down + Vector3(2.7, 0.6, 2.7), down + Vector3(0, 2.2, 0), 54.0, 1.8, down + Vector3(2.4, 0.7, 2.3), down + Vector3(0, 0.6, 0.2))
+	keeper.fall(down)
+	_sound("warden_die", -6.0, 1.3)
+	await _wait(0.75)
+	film.shake = 0.7
+	_beam.light_energy = 40.0
+	_beam.basis = Basis.looking_at(down - _beam.position, Vector3.UP)
+	_shaft.visible = false
+	await _wait(1.1)
+	# With the light on it, it is him.
+	var face: Vector3 = to_local(keeper.body.at_bone("head.001")) if not _gone else down
+	_cut(face + Vector3(-0.75, 0.72, 0.62), face, 34.0, 4.6, face + Vector3(-0.55, 0.62, 0.50))
+	await _wait(0.6)
+	await _say([&"keeper_end"])
+	_who[MAYA].position = Vector3(down.x + 0.9, 0.02, down.z + 2.9)
+	_who[MAYA].call(&"go", PackedVector2Array([Vector2(down.x + 0.9, down.z + 2.8)]), 1.2, Vector2(down.x, down.z))
+	var her := Vector3(down.x + 0.9, UP, down.z + 2.8)
+	_cut(her + Vector3(-0.75, 1.35, -1.2), her + Vector3(0, 1.52, 0), 30.0, 3.0, her + Vector3(-0.65, 1.38, -1.05))
+	await _wait(0.5)
+	await _say([&"under_wewill"], MAYA)
+	keeper.go_dark()
+	_beam.create_tween().tween_property(_beam, ^"light_energy", 0.0, 1.0)
+	# What it was holding, it lets go of: the lights, and then the lock.
+	_cut(down + Vector3(2.7, 1.2, 3.6), down + Vector3(0.6, 1.7, -14.0), 56.0, 4.4, down + Vector3(2.8, 1.9, 4.2))
+	_sound("under_power", 2.0, 1.0)
+	station.light_banks(0, 5)
+	await _wait(2.2)
+	var d: Vector3 = Station.DOOR
+	_cut(d + Vector3(-2.1, 1.0, 7.2), d + Vector3(0, 1.9, 0), 46.0, 3.6, d + Vector3(-1.4, 1.2, 5.6))
+	_sound("breaker", 2.0, 0.55)
+	await _wait(0.5)
+	_sound("under_heave", 0.0, 0.9)
+	_sound("warden_scrape", -6.0, 0.55)
+	create_tween().tween_method(station.part, 0.0, 1.0, 2.4).set_trans(Tween.TRANS_QUAD)
+	await _wait(2.5)
 	station.part(1.0)
 	station.unblock()
-	for i in on_it:
-		_who[i].call(&"hold", {}, 0.7)
+	var here := Vector3(d.x - 0.2, UP, d.z + 7.6)
+	player.global_position = to_global(here)
+	player.reset_physics_interpolation()
+	_turn(PI)
+	for i in _who.size():
+		if i != NO:
+			_put_on(i, i)
+		_who[i].call(&"hold", {}, 0.1)
+		_who[i].position = Vector3(here.x + (float(i % 5) - 2.0) * 1.2, 0.02, here.z + 2.6 + 1.1 * float(i / 5))
+	_bright = 0.5
+	await _ask(d, here)
 
 
 func _ask(d: Vector3, me: Vector3) -> void:
@@ -560,45 +607,39 @@ func _ask(d: Vector3, me: Vector3) -> void:
 			NO: to = Vector2(me.x - 0.1, me.z + 2.1)
 		if _gone:
 			_who[i].position = Vector3(to.x, 0.02, to.y)
-		_who[i].call(&"go", PackedVector2Array([to]), 2.2, Vector2(me.x, me.z))
-	_cut(me + Vector3(1.0, 1.55, 2.5), me + Vector3(0, 1.5, -1.0), 38.0, 3.6, me + Vector3(0.85, 1.55, 2.2))
-	await _wait(1.4)
-	_turn(0.0)
-	_near.light_energy = 1.2
-	await _say([&"unit07_city_faster"])
+		_who[i].call(&"go", PackedVector2Array([to]), 2.6, Vector2(me.x, me.z))
 	var her := Vector3(me.x + 1.0, UP, me.z + 1.15)
-	_cut(me + Vector3(0.80, 1.62, -0.60), her + Vector3(0, 1.52, 0), 28.0, 3.4, me + Vector3(0.82, 1.61, -0.42))
-	await _say([&"city_idea"], MAYA)
-	_cut(me + Vector3(1.8, 1.3, 0.2), d + Vector3(0, 1.9, -7.0), 46.0, 3.8, me + Vector3(1.2, 1.35, -0.8))
-	_sound("dread_groan", -5.0, 0.6)
-	await _say([&"city_under"], MAYA)
-	_cut(me + Vector3(-0.80, 1.62, -0.65), me + Vector3(-1.05, 1.56, 1.35), 30.0, 5.4, me + Vector3(-0.85, 1.62, -0.40))
-	await _say([&"city_gens"], RAY)
-	# This is the one.
+	_near.light_energy = 1.2
+	_cut(me + Vector3(1.0, 1.55, 2.5), me + Vector3(0, 1.5, -1.0), 38.0, 3.4, me + Vector3(0.85, 1.55, 2.2))
+	await _wait(1.0)
+	talk.say([&"unit07_under_ask2"])
+	await _wait(2.4)
+	_turn(0.0)
 	_air.create_tween().tween_property(_air, ^"volume_db", -17.0, 1.5)
-	_cut(me + Vector3(0.95, 1.60, 1.75), me + Vector3(0, EYE, 0), 28.0, 6.4, me + Vector3(0.6, 1.58, 1.25))
-	await _wait(0.4)
-	await _say([&"unit07_under_ask"])
-	_cut(me + Vector3(-3.3, 1.65, -0.4), me + Vector3(-1.2, 1.5, 2.4), 40.0, 3.4, me + Vector3(-2.2, 1.6, -0.9), me + Vector3(1.6, 1.5, 2.0))
-	await _wait(1.7)
+	_cut(me + Vector3(0.10, 1.58, 1.75), me + Vector3(0, EYE, 0), 30.0, 7.0, me + Vector3(0.06, 1.57, 1.25))
+	await _until_quiet()
+	_cut(me + Vector3(-0.80, 1.62, -0.65), me + Vector3(-1.05, 1.56, 1.35), 30.0, 9.0, me + Vector3(-0.90, 1.62, -0.25))
+	await _say([&"under_ray3"], RAY)
 	await _say([&"under_ifno"], RAY)
 	_on_him(me, 2.0)
 	await _say([&"unit07_under_no"])
-	await _wait(0.5)
+	await _wait(0.3)
 	var hers := Vector3(me.x - 0.1, UP, me.z + 2.1)
 	_cut(hers + Vector3(0.75, 1.58, -1.35), hers + Vector3(0, 1.52, 0), 28.0, 5.0, hers + Vector3(0.6, 1.58, -1.15))
 	await _say([&"under_hat"], NO)
 	_on_him(me, 2.6)
 	await _say([&"unit07_under_hat"])
 	_cut(hers + Vector3(0.55, 1.58, -1.10), hers + Vector3(0, 1.53, 0), 26.0, 3.0, hers + Vector3(0.45, 1.58, -1.0))
-	await _wait(0.6)
+	await _wait(0.4)
 	await _say([&"under_vote"], NO)
-	_cut(me + Vector3(0.70, 1.62, -0.45), her + Vector3(0, 1.54, 0), 26.0, 4.0, me + Vector3(0.76, 1.61, -0.25))
-	await _say([&"under_go"], MAYA)
+	_cut(me + Vector3(0.70, 1.62, -0.45), her + Vector3(0, 1.54, 0), 26.0, 11.0, me + Vector3(0.80, 1.61, -0.05))
+	await _say([&"under_eyes"], MAYA)
+	talk.say([&"under_none"])
+	await _wait(2.2)
 	_sound("link_open", 0.0, 1.0)
 	_sound("link_tune", -4.0, 1.12)
 	_cut(me + Vector3(0.2, 1.0, -4.6), me + Vector3(0.1, 1.5, 1.0), 44.0, 6.0, me + Vector3(0.1, 1.3, -5.6))
-	await _say([&"city_breakers"], MAYA)
+	await _until_quiet(0.8)
 	# They make way.
 	act = Act.LEAVE
 	_bright = 0.30
@@ -734,40 +775,6 @@ func _bar(h: Node3D) -> Node3D:
 	return hand
 
 
-func _case() -> Node3D:
-	var box := Node3D.new()
-	add_child(box)
-	box.position = Vector3(0.05, UP, 5.45)
-	var l := station._lamp(Vector3(0.35, UP + 1.0, 6.0), Color(1.0, 0.80, 0.55), 1.0, 2.2)
-	l.name = "CaseLight"
-	box.rotation.y = 0.35
-	station._box(Vector3(0.62, 0.38, 0.44), Vector3(0, 0.19, 0), station._mat(Color(0.07, 0.075, 0.08), 0.3, 0.5), Vector3.ZERO, box)
-	station._box(Vector3(0.56, 0.02, 0.38), Vector3(0, 0.385, 0), station._mat(Color(0.02, 0.02, 0.022), 0.0, 1.0), Vector3.ZERO, box)
-	station._box(Vector3(0.62, 0.40, 0.04), Vector3(0, 0.56, -0.26), station._mat(Color(0.07, 0.075, 0.08), 0.3, 0.5), Vector3(-0.25, 0, 0), box)
-	var rows := Node3D.new()
-	box.add_child(rows)
-	box.move_child(rows, 0)
-	for k in 6:
-		var hoop := TorusMesh.new()
-		hoop.inner_radius = 0.066
-		hoop.outer_radius = 0.078
-		var mi := MeshInstance3D.new()
-		mi.mesh = hoop
-		mi.material_override = station._mat(Color(0.35, 0.33, 0.30), 0.8, 0.3)
-		mi.position = Vector3(-0.18 + 0.18 * float(k % 3), 0.42, -0.09 + 0.18 * float(k / 3))
-		mi.rotation = Vector3(0.5, 0.3 * float(k), 0)
-		rows.add_child(mi)
-		var dot := MeshInstance3D.new()
-		var s := SphereMesh.new()
-		s.radius = 0.011
-		s.height = 0.022
-		dot.mesh = s
-		dot.material_override = station._glow(GOLD, 1.4)
-		dot.position = Vector3(0.072, 0.0, 0.02)
-		mi.add_child(dot)
-	return rows
-
-
 # ---------------------------------------------------------------- every frame
 func _process(delta: float) -> void:
 	if not is_instance_valid(player) or _left:
@@ -778,21 +785,25 @@ func _process(delta: float) -> void:
 	_near.position = me + Vector3(0, 1.5, 0) + (player.get(&"orientation") as Transform3D).basis.z * 0.9
 	match act:
 		Act.WALK:
+			if station.lead(me.z):
+				_sound("lamp_on", -9.0, 0.7)
 			if not film.on and me.z < 17.5:
 				_meet()
-		Act.WORK:
-			if _job >= 0:
-				_work(delta)
+		Act.HUNT:
+			_hunt(delta)
 		Act.LEAVE:
 			if not film.on and me.z < Station.DOOR.z - 4.5:
 				_leave()
+	# Nobody stands in front of the lens.
+	var cam: Camera3D = get_viewport().get_camera_3d()
+	if cam != null:
+		for h in _who:
+			h.visible = h.global_position.distance_to(cam.global_position - Vector3(0, cam.global_position.y - h.global_position.y, 0)) > (0.75 if film.on or act != Act.HUNT else 1.7)
 	_draw_threads()
 
 
 func _leave() -> void:
 	_left = true
-	if _arms != null:
-		_arms.queue_free()
 	talk.hush()
 	_sound("whoosh", -2.0, 0.6)
 	player.set(&"_invulnerability", 5.0)
@@ -812,8 +823,8 @@ func _draw_threads() -> void:
 	var any: bool = false
 	for i in _who.size():
 		var k: float = _on[i] * _bright
-		if _job >= 0 and i == WITH[_job]:
-			k = _on[i] * 0.9
+		if i == _spot:
+			k = 0.9
 		if k < 0.02:
 			continue
 		if not any:
@@ -837,6 +848,22 @@ func _draw_threads() -> void:
 			for v: Vector3 in [last - side, last + side, p + side, last - side, p + side, p - side]:
 				_threads.surface_add_vertex(v)
 			last = p
+	# From whoever hears it, to it.
+	if _spot >= 0 and keeper.marked > 0.05:
+		var p0: Vector3 = _deck.position + _who[_spot].position + Vector3(0, 1.6, 0)
+		var last: Vector3 = p0
+		for s in range(1, 25):
+			var f: float = float(s) / 24.0
+			var p: Vector3 = p0.lerp(keeper.at, f) + Vector3(0, sin(PI * f) * 0.35, 0)
+			var run: float = exp(-pow(fposmod(f - _t * 1.4, 1.0) - 0.5, 2.0) * 50.0)
+			var side: Vector3 = (p - last).cross(eye - p).normalized() * minf(0.006 + 0.010 * run, 0.003 * eye.distance_to(p))
+			if not any:
+				_threads.surface_begin(Mesh.PRIMITIVE_TRIANGLES)
+				any = true
+			_threads.surface_set_color(Color(GOLD.r, GOLD.g, GOLD.b, 1.0) * (0.5 + 2.6 * run) * keeper.marked)
+			for v: Vector3 in [last - side, last + side, p + side, last - side, p + side, p - side]:
+				_threads.surface_add_vertex(v)
+			last = p
 	if any:
 		_threads.surface_end()
 
@@ -846,12 +873,6 @@ func _build_hud() -> void:
 	_hud = CanvasLayer.new()
 	_hud.layer = 95
 	add_child(_hud)
-	_dial = Control.new()
-	_dial.set_anchors_preset(Control.PRESET_FULL_RECT)
-	_dial.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_dial.visible = false
-	_dial.draw.connect(_draw_dial)
-	_hud.add_child(_dial)
 	_hint = Label.new()
 	_hint.add_theme_font_override(&"font", ThinBar.lettering())
 	_hint.add_theme_font_size_override(&"font_size", 34)
@@ -884,23 +905,6 @@ func _say_hint(s: String, secs: float) -> void:
 	if secs > 0.0:
 		tw.tween_interval(secs)
 		tw.tween_property(_hint, ^"modulate:a", 0.0, 0.8)
-
-
-## Theirs is gold and it is on its way. Yours is blue and it is waiting.
-func _draw_dial() -> void:
-	var c := Vector2(_dial.size.x * 0.5, _dial.size.y * 0.62)
-	var r: float = _dial.size.y * 0.085
-	_dial.draw_circle(c, r * 1.02, Color(0, 0, 0, 0.45))
-	_dial.draw_arc(c, r, 0, TAU, 64, Color(BLUE, 0.85).lerp(Color(1, 1, 1), _flash), 6.0 + 6.0 * _flash, true)
-	for k in 3:
-		_dial.draw_circle(c + Vector2((float(k) - 1.0) * r * 0.45, 0), r * 0.11, Color(GOLD, 1.0) if k < _hits else Color(BLUE, 1.0) if k < _taps.size() else Color(1, 1, 1, 0.22))
-	if _job < 2 and _ring > -1.0:
-		var q: float = r * (1.0 - _ring * 1.6)
-		_dial.draw_arc(c, maxf(q, 2.0), 0, TAU, 64, Color(GOLD, clampf(1.0 + _ring, 0.0, 1.0)), 7.0, true)
-
-
-func _auto() -> bool:
-	return OS.get_environment("ROGUE_UNDER") != ""
 
 
 func _sound(n: String, db: float, pitch: float) -> void:

@@ -141,7 +141,6 @@ var _lights: Array[OmniLight3D] = []
 var _bulkhead: Array[Node3D] = []
 var _door_wall: StaticBody3D
 var _red: OmniLight3D
-var _switches: Array[Node3D] = []
 var _rng := RandomNumberGenerator.new()
 
 
@@ -165,7 +164,7 @@ func build() -> void:
 	var c := CylinderMesh.new()
 	c.top_radius = 2.9
 	c.bottom_radius = 2.9
-	c.height = 44.0
+	c.height = 104.0
 	c.radial_segments = 32
 	c.rings = 1
 	c.cap_top = false
@@ -174,9 +173,9 @@ func build() -> void:
 	tube.mesh = c
 	tube.material_override = plain
 	tube.rotation.x = PI * 0.5
-	tube.position = Vector3(-5.0, 1.75, 36.0)
+	tube.position = Vector3(-5.0, 1.75, 66.0)
 	add_child(tube)
-	for k in 11:
+	for k in 26:
 		var hoop := TorusMesh.new()
 		hoop.inner_radius = 2.72
 		hoop.outer_radius = 2.92
@@ -185,7 +184,7 @@ func build() -> void:
 		_put(hoop, Vector3(-5.0, 1.75, 16.0 + 4.0 * float(k)), steel).rotation.x = PI * 0.5
 	for x: float in [-2.55, 2.55]:
 		for y: float in [2.1, 2.3, 2.45]:
-			_box(Vector3(0.05, 0.05, 44.0), Vector3(-5.0 + x * (1.02 - 0.03 * (y - 2.1)), y, 36.0), dark)
+			_box(Vector3(0.05, 0.05, 104.0), Vector3(-5.0 + x * (1.02 - 0.03 * (y - 2.1)), y, 66.0), dark)
 	# ---- the hall
 	_box(Vector3(0.4, 7.0, 54.0), Vector3(-8.6, 3.5, -13.0), tile)
 	_box(Vector3(0.4, 7.0, 54.0), Vector3(9.2, 3.5, -13.0), tile)
@@ -219,17 +218,17 @@ func build() -> void:
 	_box(Vector3(4.0, 8.0, 0.8), Vector3(7.2, 4.0, -38.4), tile)
 	_box(Vector3(4.6, 3.6, 0.8), Vector3(3.0, 6.9, -38.4), tile)
 	# ---- floors
-	_box(Vector3(6.4, 0.4, 96.0), Vector3(-5.4, -0.2, 10.0), rough)
+	_box(Vector3(6.4, 0.4, 156.0), Vector3(-5.4, -0.2, 40.0), rough)
 	_box(Vector3(11.8, UP, 50.0), Vector3(3.3, UP * 0.5, -13.0), floor_mat)
 	_box(Vector3(11.8, 0.4, 2.4), Vector3(3.3, -0.2, 13.0), rough)
 	_box(Vector3(0.42, 0.02, 50.0), Vector3(-2.25, UP + 0.008, -13.0), yellow)
 	_box(Vector3(0.14, 0.10, 50.0), Vector3(-2.60, UP - 0.05, -13.0), _mat(Color(0.5, 0.5, 0.5), 0.0, 0.7))
 	var pool := PlaneMesh.new()
-	pool.size = Vector2(17.6, 96.0)
+	pool.size = Vector2(17.6, 156.0)
 	var water := _shader(WATER)
-	_put(pool, Vector3(0.3, 0.11, 10.0), water)
+	_put(pool, Vector3(0.3, 0.11, 40.0), water)
 	for x: float in [-5.75, -4.25]:
-		_box(Vector3(0.08, 0.17, 96.0), Vector3(x, 0.07, 10.0), _mat(Color(0.35, 0.30, 0.26), 0.8, 0.3))
+		_box(Vector3(0.08, 0.17, 156.0), Vector3(x, 0.07, 40.0), _mat(Color(0.35, 0.30, 0.26), 0.8, 0.3))
 	# Steps up out of the track.
 	for k in 5:
 		_box(Vector3(0.36, 0.21 * float(k + 1), 3.2), Vector3(-4.22 + 0.34 * float(k), 0.105 * float(k + 1), 9.6), rough)
@@ -267,23 +266,31 @@ func build() -> void:
 		_tubes.append(m)
 		_lights.append(_lamp(Vector3(2.2, 5.0, BANKS[b]), Color(1.0, 0.88, 0.70), 0.0, 13.0))
 	# What there is until then: work lights in the tunnel, a red one over the door.
-	for z: float in [44.0, 31.0, 19.0]:
-		_box(Vector3(0.10, 0.16, 0.26), Vector3(-7.62, 2.6, z), _glow(Color(0.45, 0.85, 1.0), 3.0))
-		_lamp(Vector3(-7.0, 2.6, z), Color(0.45, 0.80, 1.0), 3.6, 9.5)
+	for k in WAY.size():
+		var z: float = WAY[k]
+		var m := _glow(Color(0.45, 0.85, 1.0), 0.0)
+		_box(Vector3(0.10, 0.16, 0.26), Vector3(-7.62, 2.6, z), m)
+		_way.append([m, _lamp(Vector3(-7.0, 2.6, z), Color(0.45, 0.80, 1.0), 0.0, 9.5), false])
+	# It left things out for them, all the way along.
+	var case := _mat(Color(0.62, 0.65, 0.66), 0.0, 0.35)
+	var strip := _glow(Color(1.0, 0.12, 0.05), 1.6)
+	for z: float in [83.5, 57.5, 31.5]:
+		for k in 3:
+			var at := Vector3(-7.15, 0.28 + 0.36 * float(k / 2), z + 0.62 * float(k % 2) + 0.31 * float(k / 2))
+			_box(Vector3(0.54, 0.34, 0.58), at, case)
+			_box(Vector3(0.01, 0.03, 0.34), at + Vector3(0.275, 0.05, 0), strip)
 	_box(Vector3(0.5, 0.10, 0.10), DOOR + Vector3(0, 4.02, 0.50), _glow(Color(1.0, 0.08, 0.03), 4.0))
 	_red = _lamp(DOOR + Vector3(0, 3.6, 1.2), Color(1.0, 0.12, 0.05), 1.3, 7.0)
 	_build_camp()
 	_build_door(steel, dark, yellow)
-	for k in 3:
-		_build_switch(k, steel, dark)
 	# ---- what you can stand on and what you cannot walk through
-	_solid(Vector3(20.0, 1.0, 100.0), Vector3(0, -0.5, 10.0))
+	_solid(Vector3(20.0, 1.0, 160.0), Vector3(0, -0.5, 40.0))
 	_solid(Vector3(11.8, UP, 50.0), Vector3(3.3, UP * 0.5, -13.0))
 	var ramp := _solid(Vector3(2.15, 0.2, 3.2), Vector3(-3.56, 0.44, 9.6))
 	ramp.rotation.z = atan2(UP, 1.8)
-	_solid(Vector3(1.0, 9.0, 60.0), Vector3(-8.1 - 0.5, 4.5, 40.0))
-	_solid(Vector3(1.0, 9.0, 45.0), Vector3(-2.35 + 0.5, 4.5, 36.8))
-	_solid(Vector3(8.0, 9.0, 1.0), Vector3(-5.0, 4.5, 53.0))
+	_solid(Vector3(1.0, 9.0, 110.0), Vector3(-8.1 - 0.5, 4.5, 65.0))
+	_solid(Vector3(1.0, 9.0, 105.0), Vector3(-2.35 + 0.5, 4.5, 66.8))
+	_solid(Vector3(8.0, 9.0, 1.0), Vector3(-5.0, 4.5, 116.0))
 	_solid(Vector3(1.0, 9.0, 60.0), Vector3(-8.9, 4.5, -13.0))
 	_solid(Vector3(1.0, 9.0, 60.0), Vector3(9.5, 4.5, -13.0))
 	_solid(Vector3(11.6, 9.0, 1.0), Vector3(3.6, 4.5, 14.6))
@@ -320,8 +327,7 @@ func _air() -> Environment:
 ## Boxes, blankets, and a few lanterns to sit round.
 func _build_camp() -> void:
 	const M: String = "res://city/real/models/"
-	for s: Array in [["cardboard_box_01", Vector3(6.9, UP, -2.6), 0.4], ["cardboard_box_01", Vector3(7.5, UP, -3.3), 1.1], ["cardboard_box_01", Vector3(7.8, UP, -20.4), 0.2],
-			["trashbag", Vector3(8.2, UP, 4.6), 0.0], ["trashbag", Vector3(7.7, UP, 5.2), 1.7], ["metal_trash_can", Vector3(8.3, UP, 7.2), 0.0],
+	for s: Array in [["trashbag", Vector3(8.2, UP, 4.6), 0.0], ["trashbag", Vector3(7.7, UP, 5.2), 1.7], ["metal_trash_can", Vector3(8.3, UP, 7.2), 0.0],
 			["utility_box_02", Vector3(8.6, UP, -11.0), -PI * 0.5]]:
 		var dir: String = M + s[0]
 		for f in DirAccess.get_files_at(dir):
@@ -332,10 +338,20 @@ func _build_camp() -> void:
 				p.rotation.y = s[2]
 				add_child(p)
 				break
-	for k in 9:
-		var cloth := _mat([Color(0.22, 0.08, 0.06), Color(0.07, 0.10, 0.16), Color(0.18, 0.16, 0.11)][k % 3], 0.0, 1.0)
-		var at := Vector3(_rng.randf_range(5.2, 8.0), UP + 0.03, -1.0 - 3.4 * float(k))
-		_box(Vector3(0.85, 0.06, 1.8), at, cloth, Vector3(0, _rng.randf_range(-0.5, 0.5), 0))
+	# Somebody has been looking after them. Every blanket the same, every case
+	# the same, and the same distance between them.
+	var cloth := _mat(Color(0.40, 0.42, 0.42), 0.0, 1.0)
+	var fold := _mat(Color(0.52, 0.54, 0.54), 0.0, 1.0)
+	for k in 12:
+		var at := Vector3(5.4 + 1.5 * float(k % 2), UP + 0.03, -9.0 - 2.4 * float(k / 2))
+		_box(Vector3(0.80, 0.06, 1.8), at, cloth)
+		_box(Vector3(0.62, 0.09, 0.36), at + Vector3(0, 0.07, -0.62), fold)
+	var pack := _mat(Color(0.62, 0.65, 0.66), 0.0, 0.35)
+	var tape := _glow(Color(1.0, 0.12, 0.05), 0.9)
+	for k in 24:
+		var at := Vector3(8.45, UP + 0.18 + 0.38 * float(k / 8), -6.2 + 0.62 * float(k % 8) + 0.0)
+		_box(Vector3(0.62, 0.34, 0.54), at, pack)
+		_box(Vector3(0.01, 0.03, 0.30), at + Vector3(-0.315, 0.05, 0), tape)
 	# One hung on the first column, so there are faces.
 	_box(Vector3(0.05, 0.05, 0.42), Vector3(1.3, UP + 2.35, 7.5), _mat(Color(0.05, 0.05, 0.05), 0.5, 0.5))
 	_box(Vector3(0.14, 0.24, 0.14), Vector3(1.3, UP + 2.16, 7.34), _glow(Color(1.0, 0.66, 0.32), 3.4))
@@ -388,69 +404,69 @@ func _build_door(steel: Material, dark: Material, yellow: Material) -> void:
 	_box(Vector3(4.2, 4.0, 0.1), DOOR + Vector3(0, 2.0, -58.0), _glow(Color(1.0, 0.86, 0.78), 6.0))
 
 
-## Two handles, too far apart for one pair of arms.
-const SWITCH: Array = [Vector3(8.92, UP, 1.0), Vector3(8.92, UP, -17.5), Vector3(8.92, UP, -33.5)]
-
-func _build_switch(k: int, steel: Material, dark: Material) -> void:
-	var s := Node3D.new()
-	s.position = SWITCH[k]
-	add_child(s)
-	_switches.append(s)
-	for z: float in [-1.35, 1.35]:
-		_box(Vector3(0.16, 0.95, 0.62), Vector3(0, 1.35, z), steel, Vector3.ZERO, s)
-		_box(Vector3(0.05, 0.75, 0.42), Vector3(-0.09, 1.35, z), dark, Vector3.ZERO, s)
-		var arm := Node3D.new()
-		arm.name = "Arm%d" % (0 if z < 0.0 else 1)
-		arm.position = Vector3(-0.12, 1.25, z)
-		arm.rotation.z = 0.75
-		s.add_child(arm)
-		_box(Vector3(0.05, 0.42, 0.06), Vector3(0, 0.21, 0), steel, Vector3.ZERO, arm)
-		_box(Vector3(0.09, 0.09, 0.26), Vector3(0, 0.44, 0), _mat(Color(0.55, 0.07, 0.04), 0.1, 0.45), Vector3.ZERO, arm)
-	_box(Vector3(0.05, 0.05, 2.2), Vector3(0.02, 1.95, 0), dark, Vector3.ZERO, s)
-	# How somebody who knows it is there sees it.
-	var g := MeshInstance3D.new()
-	g.name = "Known"
-	var im := ImmediateMesh.new()
-	im.surface_begin(Mesh.PRIMITIVE_LINES)
-	for z: float in [-1.35, 1.35]:
-		for a in 2:
-			for b in 2:
-				for e: Array in [[Vector3(-0.12, a, b), Vector3(0.05, a, b)], [Vector3(a * 0.17 - 0.12, 0, b), Vector3(a * 0.17 - 0.12, 1, b)], [Vector3(a * 0.17 - 0.12, b, 0), Vector3(a * 0.17 - 0.12, b, 1)]]:
-					for q: Vector3 in e:
-						im.surface_add_vertex(Vector3(q.x, 0.84 + 1.02 * q.y, z - 0.35 + 0.70 * q.z))
-	im.surface_end()
-	g.mesh = im
-	var m := StandardMaterial3D.new()
-	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	m.albedo_color = GOLD * 2.2
-	m.no_depth_test = true
-	m.disable_fog = true
-	g.material_override = m
-	g.visible = false
-	s.add_child(g)
-
-
-func know(k: int, on: bool = true) -> void:
-	(_switches[k].get_node(^"Known") as Node3D).visible = on
-
-
-func throw(k: int, side: int, f: float) -> void:
-	(_switches[k].get_node("Arm%d" % side) as Node3D).rotation.z = lerpf(0.75, 2.5, f)
-
-
 ## One bank after another, away from you, with a catch in each.
+const WAY: Array[float] = [108.0, 95.0, 82.0, 69.0, 56.0, 43.0, 30.0, 19.0]
+var _way: Array = [] ## [lens, lamp, is it on]
+
+## The next lamp along comes on when he is near enough to want it.
+func lead(z: float) -> bool:
+	for k in WAY.size():
+		if not _way[k][2] and z - WAY[k] < 21.0:
+			_way[k][2] = true
+			var tw := create_tween()
+			for v: float in [1.0, 0.1, 0.8, 0.3, 1.0]:
+				tw.tween_callback(func() -> void:
+					(_way[k][0] as StandardMaterial3D).emission_energy_multiplier = 3.0 * v
+					(_way[k][1] as OmniLight3D).light_energy = 3.6 * v)
+				tw.tween_interval(0.06)
+			return true
+	return false
+
+
+var _power: Array[Tween] = []
+
+func _surge() -> Tween:
+	var tw := create_tween()
+	_power.append(tw)
+	return tw
+
+
+func _cut_power() -> void:
+	for tw in _power:
+		tw.kill()
+	_power.clear()
+
+
 func light_banks(from: int, to: int) -> void:
+	_cut_power()
 	for b in range(from, to):
-		var tw := create_tween()
+		var tw := _surge()
 		tw.tween_interval(0.34 * float(b - from))
 		for s: Array in [[0.7, 0.05], [0.1, 0.09], [1.0, 0.06], [0.35, 0.12], [1.0, 0.5]]:
 			tw.tween_method(func(f: float) -> void:
 				(_tubes[b] as StandardMaterial3D).emission_energy_multiplier = 3.4 * f
 				_lights[b].light_energy = 3.0 * f, _lights[b].light_energy / 3.0, s[0], s[1])
 	var lit: float = float(to) / float(BANKS.size())
-	create_tween().tween_property(environment, ^"ambient_light_energy", 1.05 + 0.25 * lit, 2.0)
-	create_tween().tween_property(environment, ^"ambient_light_color", Color(0.36, 0.52, 0.60).lerp(Color(0.72, 0.68, 0.60), lit), 2.0)
-	create_tween().tween_method(func(f: float) -> void: _train.set_shader_parameter(&"power", f), 0.0 if from == 0 else lit * 0.5, lit, 1.6)
+	_surge().tween_property(environment, ^"ambient_light_energy", 1.05 + 0.25 * lit, 2.0)
+	_surge().tween_property(environment, ^"ambient_light_color", Color(0.36, 0.52, 0.60).lerp(Color(0.72, 0.68, 0.60), lit), 2.0)
+	_surge().tween_method(func(f: float) -> void: _train.set_shader_parameter(&"power", f), 0.0 if from == 0 else lit * 0.5, lit, 1.6)
+
+
+## And off again, from the far end towards you.
+func dark(secs: float = 1.6) -> void:
+	_cut_power()
+	for b in BANKS.size():
+		var tw := _surge()
+		tw.tween_interval(secs * (1.0 - float(b + 1) / float(BANKS.size())))
+		for v: float in [0.0, 0.5, 0.0]:
+			tw.tween_callback(func() -> void:
+				(_tubes[b] as StandardMaterial3D).emission_energy_multiplier = 3.4 * v if _lights[b].light_energy > 0.0 or v == 0.0 else 0.0
+				_lights[b].light_energy = 3.0 * v if _lights[b].light_energy > 0.0 or v == 0.0 else 0.0)
+			tw.tween_interval(0.05)
+	var t2 := _surge().set_parallel()
+	t2.tween_property(environment, ^"ambient_light_energy", 0.80, secs)
+	t2.tween_property(environment, ^"ambient_light_color", Color(0.30, 0.48, 0.62), secs)
+	t2.tween_method(func(f: float) -> void: _train.set_shader_parameter(&"power", f), 0.4, 0.0, secs)
 
 
 ## The shape of the place, as she carries it.

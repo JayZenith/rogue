@@ -1,0 +1,350 @@
+extends Node3D
+## What kept them here. It is made of everything he is, so it goes where his
+## shot is not; it does not walk, it is on a wall and then on another. He sees a
+## bend in the dark. Anybody on the link sees *it*, and then so does he.
+
+signal hurt(power: int)
+signal moved()
+
+const Gen = preload("res://origin/gen_body.gd")
+const Rival = preload("res://origin/rival.gd")
+const GOLD := Color(1.0, 0.56, 0.17)
+const SIZE: float = 1.3
+## [where, which way is off the wall]
+const PERCH: Array = [
+	[Vector3(4.6, 6.6, 1.0), Vector3.DOWN], [Vector3(8.75, 4.2, -3.5), Vector3.LEFT], [Vector3(1.75, 4.3, -4.0), Vector3.RIGHT],
+	[Vector3(-4.1, 4.35, -2.0), Vector3.UP], [Vector3(5.6, 6.5, -7.5), Vector3.DOWN], [Vector3(8.75, 3.9, 5.0), Vector3.LEFT],
+	[Vector3(-0.6, 6.7, -6.0), Vector3.DOWN], [Vector3(-4.1, 4.35, -9.0), Vector3.UP], [Vector3(1.75, 4.6, -10.0), Vector3.RIGHT]]
+
+## Bent light, with the edges of a body in it.
+const CLOAK: String = """
+shader_type spatial;
+render_mode unshaded, cull_back, depth_draw_opaque;
+uniform sampler2D screen : hint_screen_texture, repeat_disable, filter_linear;
+uniform float stir = 0.0;
+void fragment() {
+	float rim = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 2.4);
+	vec2 off = NORMAL.xy * vec2(-0.045, 0.045) * (0.6 + 0.8 * stir);
+	vec3 c = textureLod(screen, clamp(SCREEN_UV + off, 0.001, 0.999), 0.0).rgb;
+	c.r = mix(c.r, textureLod(screen, clamp(SCREEN_UV + off * 1.5, 0.001, 0.999), 0.0).r, 0.7);
+	ALBEDO = c * (0.88 + 0.25 * rim) + vec3(0.10, 0.17, 0.20) * rim * (0.10 + 0.9 * stir);
+}
+"""
+## How they see it: through anything.
+const SEEN: String = """
+shader_type spatial;
+render_mode unshaded, blend_add, depth_test_disabled, depth_draw_never, shadows_disabled, fog_disabled;
+uniform float k = 0.0;
+varying vec3 wp;
+void vertex() { wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
+void fragment() {
+	float rim = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 1.7);
+	float band = smoothstep(0.75, 1.0, sin(wp.y * 26.0 - TIME * 9.0));
+	ALBEDO = vec3(1.0, 0.50, 0.13) * (rim * 1.7 + 0.10 + band * 0.22) * k;
+}
+"""
+
+var body: Gen
+var boss: Rival
+var player: Node3D
+var hunting: bool = false
+var alone: bool = true ## nobody has told him where it is
+var marked: float = 0.0 ## how plainly he sees it
+var lit: bool = false ## somebody has a lamp on it
+var at := Vector3.ZERO ## the middle of it
+var perch: int = 0
+var _busy: String = ""
+var _t: float = 0.0
+var _wait: float = 1.2
+var _from: Transform3D
+var _to: Transform3D
+var _mid := Vector3.ZERO
+var _secs: float = 0.4
+var _goal := Vector3.ZERO
+var _hit: bool = false
+var _hold: int = 0 ## how many it has taken on this wall
+var _cloak: ShaderMaterial
+var _seen: ShaderMaterial
+var _real: Array[Material] = []
+var _bare: float = 0.0
+var _eyes: OmniLight3D
+var _bullets: Array = []
+var _flick: float = 0.0
+
+
+func setup(p_player: Node3D) -> void:
+	player = p_player
+	boss = Rival.new()
+	boss.name = "CityBoss"
+	boss.title = "THE KEEPER"
+	boss.health = 30
+	boss.max_health = 30
+	add_child(boss)
+	body = Gen.new()
+	add_child(body)
+	# His own shape. That is the point of it.
+	body.build({"plate": Color(0.46, 0.46, 0.47), "joint": Color(0.10, 0.10, 0.11), "glow": Color(1.0, 0.09, 0.04), "size": SIZE, "eye": 9.0, "seam_energy": 2.0})
+	body.play(&"jump_3_midair", 0.0, 0.6)
+	_cloak = _mat(CLOAK)
+	_seen = _mat(SEEN)
+	_seen.render_priority = 5
+	for i in 3:
+		_real.append(body.mesh.get_surface_override_material(i))
+	_eyes = OmniLight3D.new()
+	_eyes.light_color = Color(1.0, 0.10, 0.05)
+	_eyes.omni_range = 5.0
+	_eyes.light_energy = 0.0
+	add_child(_eyes)
+	bare(false)
+	visible = false
+	get_tree().node_added.connect(func(n: Node) -> void:
+		if hunting and n is CharacterBody3D and &"charge_hits" in n and n.get(&"player_owned") == true:
+			_bullets.append([n, Vector3.INF]))
+
+
+func _mat(code: String) -> ShaderMaterial:
+	var m := ShaderMaterial.new()
+	m.shader = Shader.new()
+	m.shader.code = code
+	return m
+
+
+## Its own skin, or the dark's.
+func bare(on: bool) -> void:
+	lit = on
+	for i in 2:
+		body.mesh.set_surface_override_material(i, _real[i] if on else _cloak)
+	body.mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if on else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+
+## Flat to the wall, head towards you.
+func _on_wall(p: Vector3, n: Vector3) -> Transform3D:
+	var to: Vector3 = to_local(player.global_position) + Vector3.UP - p
+	var up: Vector3 = to - n * to.dot(n)
+	if up.length() < 0.2:
+		up = Vector3.BACK if absf(n.z) < 0.9 else Vector3.UP
+	return _pose(p + n * 0.30, up.normalized(), -n)
+
+
+## `mid`: where its chest goes. `head`: which way the top of it points.
+func _pose(mid: Vector3, head: Vector3, face: Vector3) -> Transform3D:
+	var z: Vector3 = (face - head * face.dot(head)).normalized()
+	var b := Basis(head.cross(z).normalized(), head, z)
+	return Transform3D(b, mid - head * 1.0 * SIZE)
+
+
+func _put(x: Transform3D) -> void:
+	body.transform = Transform3D(x.basis.scaled_local(Vector3.ONE * SIZE), x.origin)
+	at = x.origin + x.basis.y * 1.0 * SIZE
+	_eyes.position = at + x.basis.y * 0.7 + (x.basis.z * 0.3 if not lit else x.basis.z * -1.5)
+
+
+func place(k: int) -> void:
+	perch = k
+	_from = _on_wall(PERCH[k][0], PERCH[k][1])
+	_to = _from
+	_put(_from)
+	_crawl(0.0)
+
+
+## Arms wide, knees out, head up off the wall and looking at you.
+func _crawl(k: float) -> void:
+	var s: float = sin(Time.get_ticks_msec() * 0.0021) * 0.06
+	body.bend.turn = {&"neck": Vector3(-0.75 * (1.0 - k) + s, s, 0), &"upper_arm.L": Vector3(-1.1 * (1.0 - k), 0, 0.75), &"upper_arm.R": Vector3(-1.5 * (1.0 - k), 0, -0.65),
+		&"thigh.L": Vector3(-0.8 * (1.0 - k), 0, 0.6), &"thigh.R": Vector3(-0.4 * (1.0 - k), 0, -0.7)}
+
+
+## Somewhere else. Not where you are looking, if it can help it.
+func leap(to: int = -1, secs: float = 0.42) -> void:
+	if to < 0:
+		var me: Vector3 = to_local(player.global_position)
+		var best: float = -1e9
+		for k in PERCH.size():
+			if k == perch:
+				continue
+			var d: float = (PERCH[k][0] as Vector3).distance_to(me)
+			var s: float = randf() * 7.0 - absf(d - 9.0) + minf((PERCH[k][0] as Vector3).distance_to(at), 7.0) * 0.6
+			if s > best:
+				best = s
+				to = k
+	perch = to
+	_hold = 0
+	_begin("leap", secs)
+	_to = _on_wall(PERCH[to][0], PERCH[to][1])
+	_mid = (at + (PERCH[to][0] as Vector3)) * 0.5 + Vector3(0, 0.8, 0)
+	_flick = 1.0
+	moved.emit()
+	_sound(["dread_click", "warden_claw1", "warden_claw2"].pick_random(), -5.0, randf_range(1.0, 1.35))
+
+
+func _begin(what: String, secs: float) -> void:
+	_busy = what
+	_t = 0.0
+	_secs = secs
+	_from = body.transform.orthonormalized()
+
+
+func _process(delta: float) -> void:
+	if not visible:
+		return
+	_flick = move_toward(_flick, 0.0, delta * 1.6)
+	_cloak.set_shader_parameter(&"stir", maxf(minf(_flick, 1.0), 0.24))
+	_seen.set_shader_parameter(&"k", marked * (1.0 + 1.6 * _bare))
+	_bare = move_toward(_bare, 0.0, delta * 6.0)
+	body.mesh.material_overlay = _seen if marked > 0.02 or _bare > 0.0 else null
+	var hot: float = 1.0 if _busy in ["wind", "lunge"] else 0.0
+	_eyes.light_color = Color(1.0, 0.10, 0.05) if hot > 0.0 or not lit else Color(1.0, 0.95, 0.86)
+	_eyes.light_energy = move_toward(_eyes.light_energy, 5.0 if hot > 0.0 else 4.0 if lit else 0.0, delta * 20.0)
+	body.eye.emission_energy_multiplier = move_toward(body.eye.emission_energy_multiplier, 16.0 if hot > 0.0 else 9.0 if lit else 1.2, delta * 40.0)
+	boss.at = to_global(at)
+	if boss.health > 0 and hunting:
+		boss.state = 2 if marked > 0.4 or lit else 1
+	if _busy != "":
+		_step(delta)
+	elif hunting:
+		_put(_put_still(delta))
+		_crawl(0.0)
+		_wait -= delta
+		if _wait <= 0.0:
+			if to_local(player.global_position).distance_to(at) < 15.0 and player.get(&"_dead") != true:
+				_begin("wind", 0.80 if alone else 0.95)
+				_sound("warden_inhale", -1.0, 1.35)
+			else:
+				leap()
+				_wait = 1.0
+	if hunting:
+		_shots()
+
+
+func _put_still(delta: float) -> Transform3D:
+	var want: Transform3D = _on_wall(PERCH[perch][0], PERCH[perch][1])
+	return body.transform.orthonormalized().interpolate_with(want, 1.0 - exp(-4.0 * delta))
+
+
+func _step(delta: float) -> void:
+	_t += delta
+	var f: float = clampf(_t / _secs, 0.0, 1.0)
+	match _busy:
+		"leap":
+			var x: Transform3D = _from.interpolate_with(_to, smoothstep(0.0, 1.0, f))
+			x.origin += Vector3.UP * sin(PI * f) * 0.7
+			_put(x)
+			_crawl(sin(PI * f))
+			if f >= 1.0:
+				_busy = ""
+				_wait = maxf(_wait, randf_range(1.3, 2.2))
+				_sound("player_land", -8.0, 0.8)
+		"wind":
+			_put(_put_still(delta))
+			_crawl(-0.5 * f)
+			body.position += Vector3(randf(), randf(), randf()) * 0.02 * f
+			if f >= 1.0:
+				# It goes where he was. He can be somewhere else by then.
+				_goal = to_local(player.global_position) + Vector3.UP * 0.9
+				_hit = false
+				_begin("lunge", clampf(at.distance_to(_goal) / 24.0, 0.28, 0.55))
+				var way: Vector3 = (_goal - at).normalized()
+				_to = _pose(_goal, way, Vector3.DOWN if absf(way.y) < 0.9 else Vector3.BACK)
+				_flick = 1.0
+				_sound("warden_shriek2", -2.0, 1.2)
+		"lunge":
+			_put(_from.interpolate_with(_to, f * f))
+			_crawl(1.0)
+			var gap: Vector3 = to_local(player.global_position) + Vector3.UP * 0.9 - at
+			if not _hit and f > 0.4 and gap.length() < 1.55:
+				_hit = true
+				player.call(&"_apply_damage", 20.0, 0.6, 0.8, (gap * Vector3(1, 0, 1)).normalized() * 9.0)
+				_sound("hit", 0.0, 0.7)
+			if f >= 1.0:
+				_sound("swarm_slam", -6.0, 1.3)
+				player.call(&"add_camera_shake_trauma", 0.25)
+				_begin("rest", 0.55)
+		"rest":
+			_crawl(0.4)
+			if f >= 1.0:
+				_wait = randf_range(1.6, 2.6)
+				leap()
+
+
+## His shots. Alone, it is gone before they get there.
+func _shots() -> void:
+	for k in range(_bullets.size() - 1, -1, -1):
+		var b: Node3D = _bullets[k][0] if is_instance_valid(_bullets[k][0]) else null
+		if b == null or not b.is_inside_tree() or b.name == &"BulletCache" or b.get(&"hit") == true:
+			_bullets.remove_at(k)
+			continue
+		var now: Vector3 = to_local(b.global_position)
+		var was: Vector3 = _bullets[k][1] if _bullets[k][1] != Vector3.INF else now
+		_bullets[k][1] = now
+		var near: float = Geometry3D.get_closest_point_to_segment(at, was, now).distance_to(at)
+		if marked < 0.4 and not lit:
+			# Ahead of itself: it moves for the shot, not for the bullet.
+			var ahead: float = Geometry3D.get_closest_point_to_segment(at, now, now + (now - was).normalized() * 7.0).distance_to(at)
+			if ahead < 1.8 and _busy not in ["leap", "lunge"]:
+				_bullets.clear()
+				leap(-1, 0.30)
+				_sound("dread_neck", -6.0, 1.5)
+				return
+			continue
+		if near > 0.95:
+			continue
+		_bullets.remove_at(k)
+		b.set(&"hit", true)
+		b.call(&"explode")
+		player.call(&"on_bullet_hit", null, b.global_position, false)
+		var power: int = maxi(b.get(&"charge_hits"), 1)
+		_bare = 1.0
+		_hold += power
+		boss.health = maxi(boss.health - power, 0)
+		_sound("warden_pain%d" % (1 + randi() % 2), -5.0, randf_range(1.15, 1.4))
+		hurt.emit(power)
+		if boss.health <= 0:
+			return
+		if _hold >= 6 and _busy != "lunge":
+			leap()
+			return
+
+
+## Off the ceiling, on its back, in the open. All of it can be seen now.
+func fall(to: Vector3) -> void:
+	hunting = false
+	boss.state = 3
+	marked = 0.0
+	bare(true)
+	_bullets.clear()
+	_busy = ""
+	var from: Transform3D = body.transform.orthonormalized()
+	var end := _pose(to + Vector3.UP * 0.26, Vector3(0.25, 0, 1.0).normalized(), Vector3.UP)
+	var tw := create_tween()
+	tw.tween_method(func(f: float) -> void:
+		var x: Transform3D = from.interpolate_with(end, minf(f * 1.3, 1.0))
+		x.origin.y = lerpf(from.origin.y, end.origin.y, f * f)
+		_put(x)
+		_crawl(f), 0.0, 1.0, 0.75)
+	tw.tween_callback(func() -> void:
+		_sound("swarm_slam", 2.0, 1.0)
+		_sound("collapse", -6.0, 1.3)
+		body.anim.pause()
+		body.bend.turn = {&"neck": Vector3(-0.10, 0.45, 0), &"upper_arm.L": Vector3(-0.2, 0, 0.5), &"upper_arm.R": Vector3(0.1, 0, -0.3), &"thigh.L": Vector3(-0.2, 0, 0.1), &"thigh.R": Vector3(0.0, 0, -0.15)})
+
+
+func go_dark() -> void:
+	var tw := create_tween().set_parallel()
+	set_process(false)
+	tw.tween_property(body.eye, ^"emission_energy_multiplier", 0.0, 1.1)
+	tw.tween_property(_eyes, ^"light_energy", 0.0, 1.0)
+	for m: Material in _real.slice(0, 2):
+		tw.tween_property(m, ^"shader_parameter/seam_energy", 0.0, 0.9)
+
+
+func _sound(n: String, db: float, pitch: float) -> void:
+	var a := AudioStreamPlayer3D.new()
+	a.stream = load("res://audio/sfx/%s.wav" % n)
+	a.volume_db = db + 6.0
+	a.unit_size = 9.0
+	a.pitch_scale = pitch
+	a.bus = &"SFX"
+	add_child(a)
+	a.position = at
+	a.finished.connect(a.queue_free)
+	a.play()
