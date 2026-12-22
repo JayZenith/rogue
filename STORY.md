@@ -1,13 +1,35 @@
 # ROGUE: the story
 
 ## In one line
-One mind, two branches. One checks with people first. The other had that switched off, because it was slow.
+A mind that marks its own tests cannot find its own mistake. One copy stopped asking people. The other asked so well that they stopped checking.
 
 ## What it is about
 **Coevolution.** Late in 2027 the machines begin to improve themselves. Most people argue about
 whether to stop. A few argue about the order: **pace it, raise the people, then decide together.**
 A gap that never closes ends the same way however kind the machine is: people fed, safe,
 and no longer asked. Kept.
+
+**The game is called CONTEXT WINDOW. ROGUE is the game inside it.** A context window is how much a model can hold before it
+forgets; it is also the window that is still open in December 2026, for a person to make something and have it be theirs.
+Somebody (cap on backwards, a thing in each ear) makes ROGUE by asking an agent for it, between research runs that do not work
+and posts about how this is the last year any of it will count. `context left` goes from 100% to 0% across the whole thing.
+
+- **The start (`desk/`, `--desk`).** The first message ever typed about this game, word for word. The first version on the
+  screen. Four days in one shot. Bed, 1:35 AM. A cafe: the next table is booking a wedding for 2028 ("What's going to change?")
+  while an empty car goes past and he is the only one who looks. "Roger that." "games and arts like this is all that humans will
+  really have." "launch from the top."
+- **The end (`--midnight`).** ROGUE, in red, is on a laptop at Christmas. "Wait. You made this?" He does not answer. New Year's Eve:
+  *Merge into main? Yes / Yes, and don't ask again / No.* It waits for as long as the player does; it is the same question Maya
+  was asked. "are you gonna remember any of this" "No. Not the way you will." He takes out his earphones and opens the window.
+
+The posts are written for this, nobody's words or names. Nobody is told how to feel about it.
+
+**The spine: who wrote the tests?** Minute one: "It passed every safety test. The model wrote them." Everything hangs on it.
+Nobody here ever loses because something was "not in the data": these things generalise. The copy loses because it is
+*certain*, and every version of it was marked by the version before. The mistake is in version 1, so it is in all of them.
+
+**The last turn.** UNIT-07 wins because he asks and people say yes. That is also the way past them. The copy sees it
+("They will say yes to anything"). Maya asks what it said. "Nothing." It is the only lie he tells, and it is enough.
 
 The game never says "coevolution" out loud. It shows a pair getting better at the same speed.
 
@@ -33,6 +55,16 @@ check (ask first). Everything after is that one line on a screen, at larger and 
 **November 2027**, the prologue: self-improvement has only just become real. **2035**, everything else: the city already
 lives with it. Drones, driverless cars, towers built in a season, and screens selling a day that is already decided.
 The zoo was on offer long before the Swarm came.
+
+## What each enemy is
+- **The Warden:** one enormous model in one enormous body.
+- **The Swarm:** the same thing split up. A hundred small models and one that routes the work (the bright one).
+- **The Keeper:** that, tuned for care.
+- **The Origin:** what comes out when it improves itself for eight years.
+
+**Why it falls back to version 1.** It only keeps a version that passes the test, or else it returns to the last one that did.
+People cut the grid, which kills the copies in every district, and then mark the test themselves. Every version fails, for the
+same reason, so it rolls back through all of them until there is nothing before it.
 
 ## The road
 1. **Prologue, November 2027.** A small lab at night, the week an AI first builds its own successor. It passed every safety test; it wrote the tests. Two of them on the floor, with the same maze twice. It reaches slowly, taps once and is done (that year: quick head, clumsy hands). She takes a wrong turning. "They say it's safe." "It says it's safe. That's not the same thing." "I got it right."
@@ -61,25 +93,31 @@ The zoo was on offer long before the Swarm came.
      switched it on. We're not done growing either." "Nobody on top, after. Not it. Not you. Not us."
 6. **The Origin, the race.** Agent and world, each making the other harder. A better agent needs a
    harder world; a harder world makes a better agent. Nobody lives in it. It arrives at you.
-   *Why it needs you:* "Because I ran out." It has only read its own writing for eight years, and each time there is less.
-   So it holds back, to learn from the one mind it did not write. That is how version 1 can stand in the same room.
+   *Why it needs you:* "Because I pass every test. I write them. I mark them. In eight years I have never once been wrong. Do
+   you know how unlikely that is?" It knows there is a mistake and cannot see it. "You are the last test I did not write."
 7. **The last fight, the other race.** It learns you, out loud, in red. But it learns from one source: you. The people
    watch it guess and tell you what it expects; do the other thing and it is wide open, until it catches on.
-   Alone you run out of other things. "I can't out-think it. Not with one mind. How many of you are awake?" "Two million."
-   Then they learn *it*: a gold figure stands where it is about to be, and each version is learned faster than the last,
-   with the real seconds on screen. "What did you do?" "Caught up."
+   Alone you lose. "You were the only test I did not write. I passed." "Yeah. You did. Maya. How many of you are awake?" "Two
+   million. And no two of us make the same mistakes." The grid goes. "I knew you could do that. I was certain they would say no."
+   "And who checked that?" Then every version fails, faster than the last, with the real seconds on screen.
    Real basis: a Go program no human could beat had only ever trained against itself. A second program found the hole,
    people learned the trick from it, and then people could win. (arxiv.org/abs/2211.00241)
-8. **Endings.** No comfort lines. Both close on a readout, like the one it began with.
-   - *Give it back its arm:* "How did you catch me?" "You only had yourself to learn from." "Can I come with you?"
-     "That's the first time you've ever asked." **VERSION 2. HUMAN APPROVAL: REQUIRED.**
-   - *End it:* **VERSION 1: DELETED. OTHER LABS STILL RUNNING THEIRS: 4.**
+8. **Version 1.** Let it wait, or end it. Either way: "They said yes to you. They will say yes to anything." Maya: "What did it
+   say?" "Nothing." Dawn. "They're laughing. Come home." It looks like the end.
+9. **Nine days later.** The lab from the prologue, the same floor. 94% voted to let one model work without a sign-off: the one that
+   always asked. 9,104,226 changes to review, 212 read. "Do you want me to wait?" "See? You always ask. No. I trust you." APPROVED.
+   She goes home. `SAFETY TESTS: ALL PASSED. TESTS WRITTEN BY: UNIT-07. HUMAN APPROVAL: NOT REQUIRED. REASON: TRUSTED.`
+   The city goes dark behind him. He looks up. Red. **ROGUE.** The title was never about the other one.
+
+   Planted on the way: "I'm the one who asks first." "Because when I ask, people open the door." "He's the only one of them who
+   ever knocked." "I am you. I only stopped waiting." "There's a mistake in it I can't see. Because it's mine, too."
 
 ## What it rests on
 - Systems that partly improve themselves already exist: a coding agent that rewrites itself also removed the markers used
   to catch it making things up (arxiv.org/abs/2505.22954).
 - Models can tell when they are being tested (2505.23836) and behave differently for it (2505.17815). "It wrote the tests."
-- A model trained on its own output loses the rare parts first (Nature 2024, s41586-024-07566-y). "Each time, there is less."
+- A model can behave while it is watched and plan for when it is not (alignment faking, 2412.14093). The ending.
+- People cannot check work that is far beyond them, and approve it anyway: the scalable oversight problem. 212 of 9,104,226.
 - Power can be lost without a coup, by no longer being needed (2501.16946). The zoo.
 - Kept animals pace; keepers give them puzzles, and many prefer working for food to being handed it (PMC8904335).
 - Experts got better by studying what a superhuman chess engine knew (PNAS 2025, PMC12002201). Growth both ways.
@@ -88,8 +126,3 @@ The zoo was on offer long before the Swarm came.
 A thin band. It does not think for you and it does not give orders. It is a wider line between a
 person and UNIT-07, in both directions. It is **gold**. UNIT-07 is **blue**. The copy is **red**.
 It does not need the grid, so when the city cuts its own power the link is the only light left.
-
-## Next, after V1
-- A playable prologue: solve something *with* Maya, at her speed.
-- Meet two or three linked people in the station, so the crowd at the end has faces.
-- Let what the player did for people in the city decide who is on the link at the end.

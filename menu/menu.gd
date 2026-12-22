@@ -167,6 +167,7 @@ func _ready() -> void:
 
 	if title_rect != null:
 		_title_base_y = title_rect.position.y
+	_name_it()
 	_add_difficulty()
 	_add_continue()
 	_add_scenes()
@@ -482,7 +483,7 @@ func _on_loading_done_timer_timeout() -> void:
 		Cue.visiting = not _pick.is_empty()
 		lv.set(&"start_at", "")
 		lv.set(&"from_the_top", false)
-		if not _pick.is_empty() and _pick[2] != "prologue":
+		if not _pick.is_empty() and _pick[2] != "prologue" and _pick[2] != "desk":
 			lv.set(&"start_at", _pick[2])
 			Cue.now = _pick[3]
 			emit_signal("replace_main_scene", level)
@@ -494,6 +495,13 @@ func _on_loading_done_timer_timeout() -> void:
 		# Alone, it starts where it started.
 		const Prologue = preload("res://prologue/prologue.gd")
 		Prologue.next = level
+		Prologue.coda = not _pick.is_empty() and _pick[3] == "coda"
+		if _pick.is_empty() or _pick[2] == "desk":
+			const Desk = preload("res://desk/desk.gd")
+			Desk.next = level
+			Desk.ending = not _pick.is_empty() and _pick[3] == "midnight"
+			emit_signal("replace_main_scene", load("res://desk/desk.tscn"))
+			return
 		emit_signal("replace_main_scene", load("res://prologue/prologue.tscn"))
 		return
 	emit_signal("replace_main_scene", level)
@@ -504,6 +512,17 @@ const Cue = preload("res://level/cue.gd")
 var _pick: Array = [] ## the scene asked for, if one was
 var _scenes: Control
 var _scenes_button: Button
+
+
+func _name_it() -> void:
+	title_rect.texture = null
+	var l := Label.new()
+	l.text = "CONTEXT WINDOW"
+	l.add_theme_font_override(&"font", preload("res://player/thin_bar.gd").lettering())
+	l.add_theme_font_size_override(&"font_size", 128)
+	l.position = Vector2(76, 92)
+	title_rect.add_child(l)
+	tagline.text = "context left: 1%"
 
 
 ## Any part of it, in any order. Two columns, in the order they happen.
@@ -529,13 +548,13 @@ func _add_scenes() -> void:
 	var back := Panel.new()
 	back.add_theme_stylebox_override(&"panel", (online_backdrop as Panel).get_theme_stylebox(&"panel"))
 	back.position = Vector2(64, 286)
-	back.size = Vector2(1130, 690)
+	back.size = Vector2(1130, 726)
 	back.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_scenes.add_child(back)
 	var rows: int = ceili(Cue.SCENES.size() / 2.0)
 	for i in Cue.SCENES.size():
 		var s: Array = Cue.SCENES[i]
-		var at := Vector2(100.0 + 540.0 * float(i / rows), 308.0 + 70.0 * float(i % rows))
+		var at := Vector2(100.0 + 540.0 * float(i / rows), 308.0 + 64.0 * float(i % rows))
 		var b := Button.new()
 		b.name = "Scene%02d" % i
 		b.text = s[0]
@@ -561,7 +580,7 @@ func _add_scenes() -> void:
 	home.text = "BACK"
 	home.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	home.add_theme_font_size_override(&"font_size", 22)
-	home.position = Vector2(100, 308.0 + 70.0 * float(rows) + 12.0)
+	home.position = Vector2(100, 308.0 + 64.0 * float(rows) + 12.0)
 	home.size = Vector2(200, 38)
 	home.pressed.connect(_show_scenes.bind(false))
 	_scenes.add_child(home)

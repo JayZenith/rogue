@@ -25,7 +25,7 @@ const RED := Color(1.0, 0.10, 0.04)
 const COLD := Color(0.80, 0.90, 1.0)
 const HUES: Array[Color] = [Color(0.80, 0.90, 1.0), Color(1.0, 0.55, 0.42), Color(1.0, 0.12, 0.05)]
 ## Its way back: [which look, its number].
-const BACK: Array = [[7, 112], [6, 40], [5, 17], [4, 9], [3, 5], [2, 3], [1, 2]]
+const BACK: Array = [[7, "640,118,207"], [6, "31,554,012"], [5, "1,204,881"], [4, "40,961"], [3, "1,128"], [2, "17"], [1, "2"]]
 const FIGURES: int = 72
 const THREADS: int = 24
 
@@ -1642,6 +1642,9 @@ func _ask() -> void:
 			_relight(_lamps[0])
 		_sound_on("link_open", -2.0, 1.0, &"SFX")
 		_sound_on("link_tune", -8.0, 1.0, &"SFX"))
+	var race: float = 8.8 + _len(&"maya_awake")
+	var word: float = race + _len(&"unit07_fin_race") + 0.5
+	var cut: float = word + _len(&"city_word") + _len(&"unit07_fin_word") + 0.5
 	_at(12.0, func() -> void:
 		for i in range(1, _lamps.size()):
 			_relight(_lamps[i])
@@ -1649,17 +1652,17 @@ func _ask() -> void:
 	_at(12.8, func() -> void:
 		_play("music_together", -5.0, false)
 		create_tween().tween_method(_people, 0.0, 0.5, 7.0))
-	_at(14.2, func() -> void: talk.call(&"say", [&"unit07_fin_race"]))
-	_at(18.0, func() -> void:
-		film.call(&"cut", c + Vector3(-1.5, 0.75, -1.6), c + Vector3(0, 0.78, 0), 36.0, 11.0, c + Vector3(-1.15, 0.75, -1.3))
-		talk.call(&"say", [&"city_word"]))
-	_at(27.6, func() -> void: talk.call(&"say", [&"unit07_fin_word"]))
-	_at(28.8, _cut_power)
-	_at(32.6, func() -> void:
+	_at(race, func() -> void: talk.call(&"say", [&"unit07_fin_race"]))
+	_at(word, func() -> void:
+		film.call(&"cut", c + Vector3(-1.5, 0.75, -1.6), c + Vector3(0, 0.78, 0), 36.0, 14.0, c + Vector3(-1.15, 0.75, -1.3))
+		talk.call(&"say", [&"city_word", &"unit07_fin_word"]))
+	_at(cut, _cut_power)
+	_at(cut + 3.8, func() -> void:
 		film.call(&"cut", _body.position + Vector3(0.75, 1.35, 1.9), _body.position + Vector3(0, 1.45, 0), 32.0, 4.0, _body.position + Vector3(0.6, 1.4, 1.6))
 		_body.eye.emission_energy_multiplier = 2.0
 		talk.call(&"say", [&"rsi_dark"]))
-	_at(36.3, func() -> void:
+	var back: float = cut + 4.1 + _len(&"rsi_dark")
+	_at(back, func() -> void:
 		_me.visible = false
 		player.visible = true
 		player.global_position = to_global(Vector3(0, 0.05, 9.0))
@@ -1668,8 +1671,12 @@ func _ask() -> void:
 		film.call(&"cut", Vector3(1.6, 0.7, 6.4), Vector3(0, 1.4, 11.0), 52.0, 5.0, Vector3(1.2, 0.9, 5.4))
 		for L: Array in _lamps:
 			L[3] = false)
-	_at(37.3, func() -> void: talk.call(&"say", [&"unit07_fin_them"]))
-	_at(39.0, _together)
+	_at(back + 0.8, func() -> void: talk.call(&"say", [&"unit07_fin_them"]))
+	_at(back + 2.7, _together)
+
+
+func _len(line: StringName) -> float:
+	return (load("res://audio/voice/%s.wav" % line) as AudioStream).get_length()
 
 
 func _people(f: float) -> void:
@@ -1706,7 +1713,7 @@ func _together() -> void:
 	_wait = 2.0
 	_clip = &""
 	_note.add_theme_color_override(&"font_color", Color(1.0, 0.82, 0.5))
-	_say_note("2,100,000 PEOPLE ON THE LINK.   NOW WE LEARN IT", 3.6)
+	_say_note("2,100,000 PEOPLE ON THE LINK.   NOW WE MARK THE TEST", 3.6)
 	_at(1.2, func() -> void: talk.call(&"say", [&"maya_show"]))
 	_learn_t = 0.0
 	_hop_t = 2.6
@@ -1763,11 +1770,11 @@ func _one_back() -> void:
 	_wait = 1.6
 	_place_figures(mini(FIGURES, 5 + _back * 10))
 	# The real number. It comes down because you do.
-	_say_note("VERSION %s:   LEARNED IN %.1f SECONDS" % [_count(65817338) if _back == 1 else str(BACK[_back - 2][1]), _learn_t], 1.6)
+	_say_note("VERSION %s:   FAILED IN %.1f SECONDS.   ROLLING BACK" % [_count(65817338) if _back == 1 else str(BACK[_back - 2][1]), _learn_t], 1.6)
 	_learn_t = 0.0
 	Clutch.near(player)
 	match _back:
-		1: talk.call(&"cut_to", [&"rsi_many"])
+		1: talk.call(&"cut_to", [&"city_failed", &"rsi_many"])
 		3: talk.call(&"cut_to", [&"city_ahead"])
 		5: talk.call(&"cut_to", [&"rsi_stop"])
 		7: talk.call(&"cut_to", [&"rsi_almost"])
@@ -1802,7 +1809,7 @@ func _all_the_way() -> void:
 	_lay_arm(torn, at + to.normalized() * 0.9 + to.normalized().cross(Vector3.UP) * 0.6)
 	create_tween().tween_property(_music, ^"volume_db", -40.0, 3.0)
 	_sound("rsi_tone", -8.0, 0.75)
-	_say_note("VERSION 1.   THERE IS NOTHING BEFORE THIS", 3.0)
+	_say_note("VERSION 1.   NOTHING LEFT TO ROLL BACK TO", 3.0)
 	create_tween().tween_method(func(f: float) -> void:
 		world.set(&"hush", f)
 		world.call(&"set_look"), 1.0, 0.35, 4.0)
@@ -1822,12 +1829,12 @@ func _all_the_way() -> void:
 	_found.omni_range = 6.0
 	_found.position = at + to.normalized() * 1.7 - side * 0.9 + Vector3.UP * 1.5
 	enc.call(&"_bend", first, {&"neck": Vector3(-0.15, 0, 0.1), &"spine1": Vector3(0.22, 0, 0)}, 2.5)
-	_at(1.8, func() -> void: talk.call(&"cut_to", [&"gen_end"]))
-	_at(5.6, func() -> void:
+	_at(1.8, func() -> void: talk.call(&"say", [&"gen_end"]))
+	_at(7.2, func() -> void:
 		film.call(&"finish", at + Vector3.UP * 0.6)
 		_play("music_home", -8.0, false)
 		_hold = 0.0
-		_hint.text = "HOLD  SPACE     GIVE IT BACK ITS ARM\n\nFIRE     END IT"
+		_hint.text = "HOLD  SPACE     LET IT WAIT\n\nFIRE     END IT"
 		create_tween().tween_property(_hint, ^"modulate:a", 1.0, 1.2))
 
 
@@ -1864,19 +1871,44 @@ func _spare() -> void:
 		first.create_tween().tween_method(func(k: float) -> void: first.regrow("forearm.L", k), 0.05, 1.0, 1.2).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 		enc.call(&"_bend", first, {&"upper_arm.L": Vector3(-0.75, 0, -0.1), &"forearm.L": Vector3(-0.8, 0, -0.1), &"neck": Vector3(0.24, 0.3, 0)}, 2.0)
 		first.create_tween().tween_property(first.eye, ^"emission_energy_multiplier", 7.0, 3.0))
-	_at(4.4, func() -> void: talk.call(&"say", [&"gen_how", &"maya_ask", &"gen_come", &"maya_yes"]))
-	_at(10.2, func() -> void: enc.call(&"_bend", first, {&"neck": Vector3(-0.25, 0.5, 0), &"spine1": Vector3(0.10, 0, 0)}, 1.8))
-	_at(14.0, func() -> void:
-		if not _lamps.is_empty():
-			_lamps[0][3] = true
-			var n: Node3D = _lamps[0][0]
-			n.create_tween().tween_property(n, ^"position", at + f * 0.75 - s * 0.45 + Vector3.UP * 0.32, 2.0).set_trans(Tween.TRANS_SINE))
-	_at(16.6, func() -> void:
+	var said: float = 4.4 + _len(&"gen_how") + _len(&"unit07_fin_asked") + 0.5
+	_at(4.4, func() -> void: talk.call(&"say", [&"gen_how", &"unit07_fin_asked"]))
+	_at(said - 1.4, func() -> void: enc.call(&"_bend", first, {&"neck": Vector3(-0.25, 0.5, 0), &"spine1": Vector3(0.10, 0, 0)}, 1.8))
+	_at(said + 0.6, func() -> void:
+		# What it has worked out, close to.
+		film.call(&"cut", at + f * 1.25 - s * 0.35 + Vector3.UP * 0.80, at + Vector3.UP * 0.74, 30.0, 7.0, at + f * 0.95 - s * 0.28 + Vector3.UP * 0.80)
+		talk.call(&"say", [&"gen_yes"]))
+	_lie(said + 1.2 + _len(&"gen_yes"), at, f, s)
+
+
+## She asks him what it said. It is the only time he does not tell her.
+func _lie(when: float, at: Vector3, f: Vector3, s: Vector3) -> void:
+	_at(when - 0.4, func() -> void:
+		_music.create_tween().tween_property(_music, ^"volume_db", -40.0, 1.2))
+	_at(when, func() -> void:
+		var his: Vector3 = to_local(_me.at_bone("head.001")) if spared else at + f * 3.0 + Vector3.UP * 1.62
+		if not spared:
+			player.visible = true
+			(enc.get(&"_mine") as OmniLight3D).position = at + f * 0.6 + s * 1.6 + Vector3.UP * 2.2
+		var face: Vector3 = _me.global_basis.z.normalized() if spared else (at - his).normalized()
+		face.y = 0.0
+		var side: Vector3 = face.cross(Vector3.UP)
+		film.call(&"cut", his + face * 1.25 + side * 0.40, his + Vector3.UP * 0.02, 30.0, 7.0, his + face * 0.90 + side * 0.22)
+		if spared:
+			enc.call(&"_bend", _me, {&"neck": Vector3(0.02, 0.05, 0)}, 1.6))
+	_at(when + 0.7, func() -> void: talk.call(&"say", [&"maya_what"]))
+	# A little too long.
+	_at(when + 2.2 + _len(&"maya_what"), func() -> void: talk.call(&"say", [&"unit07_fin_lie"]))
+	var out: float = when + 4.4 + _len(&"maya_what")
+	_at(out, func() -> void:
+		_play("music_home", -10.0, false)
 		_morning(at, f, 1.0)
-		film.call(&"cut", at - f * 3.0 - s * 0.45 + Vector3.UP * 0.75, at - s * 0.45 + f * 4.0 + Vector3.UP * 1.0, 46.0, 15.0, at - f * 7.5 - s * 0.45 + Vector3.UP * 1.5, at - s * 0.45 + f * 6.0 + Vector3.UP * 2.0))
-	# What she said on the floor of the lab, eight years ago.
-	_at(24.0, func() -> void: talk.call(&"say", [&"gen_next", &"maya_next"], 0.4))
-	_at(30.0, _close.bind("VERSION 2\nHUMAN APPROVAL:   REQUIRED"))
+		if spared:
+			film.call(&"cut", at - f * 3.0 - s * 0.45 + Vector3.UP * 0.75, at - s * 0.45 + f * 4.0 + Vector3.UP * 1.0, 46.0, 13.0, at - f * 7.5 - s * 0.45 + Vector3.UP * 1.5, at - s * 0.45 + f * 6.0 + Vector3.UP * 2.0)
+		else:
+			film.call(&"cut", at + f * 4.6 + s * 0.5 + Vector3.UP * 1.5, at - f * 4.0 + Vector3.UP * 1.3, 46.0, 13.0, at + f * 8.5 + s * 0.7 + Vector3.UP * 1.9, at - f * 6.0 + Vector3.UP * 2.0))
+	_at(out + 3.0, func() -> void: talk.call(&"say", [&"maya_dawn"]))
+	_at(out + 4.4 + _len(&"maya_dawn"), _close)
 
 
 func _end_it() -> void:
@@ -1886,11 +1918,11 @@ func _end_it() -> void:
 	var at: Vector3 = _small_at()
 	var first: Gen = _body
 	# It only lets its head down, and the light goes out of it.
-	enc.call(&"_bend", first, {&"neck": Vector3(0.75, 0, 0.12), &"spine1": Vector3(0.38, 0, 0.06)}, 2.2)
-	first.create_tween().tween_property(first.eye, ^"emission_energy_multiplier", 0.0, 2.6)
+	_at(1.5 + _len(&"gen_yes"), func() -> void: enc.call(&"_bend", first, {&"neck": Vector3(0.75, 0, 0.12), &"spine1": Vector3(0.38, 0, 0.06)}, 2.0))
+	first.create_tween().tween_property(first.eye, ^"emission_energy_multiplier", 0.0, 2.0).set_delay(1.5 + _len(&"gen_yes"))
 	first.create_tween().tween_method(func(k: float) -> void:
 		first.plate.set_shader_parameter(&"seam_energy", k)
-		first.joint.set_shader_parameter(&"seam_energy", k), 1.6, 0.0, 2.6)
+		first.joint.set_shader_parameter(&"seam_energy", k), 1.6, 0.0, 2.0).set_delay(1.5 + _len(&"gen_yes"))
 	_music.stop()
 	film.call(&"begin", player)
 	_hud.visible = true
@@ -1898,17 +1930,13 @@ func _end_it() -> void:
 	f.y = 0.0
 	var s: Vector3 = f.cross(Vector3.UP)
 	enc.call(&"_spark", at + Vector3.UP * 0.6)
-	film.call(&"cut", at + f * 3.0 + s * 1.0 + Vector3.UP * 0.8, at + Vector3.UP * 0.4, 42.0, 7.0, at + f * 3.6 + s * 1.2 + Vector3.UP * 0.9)
-	_at(3.4, func() -> void: talk.call(&"cut_to", [&"unit07_fin_kill"]))
-	_at(7.4, func() -> void:
-		_play("music_home", -12.0, false)
-		player.global_position = to_global(at + f * 3.0)
-		film.call(&"cut", at + f * 1.6 + s * 0.8 + Vector3.UP * 1.2, at + f * 3.0 + Vector3.UP * 1.3, 38.0, 6.0))
-	_at(8.6, func() -> void: talk.call(&"say", [&"maya_home", &"unit07_fin_home"]))
-	_at(13.4, func() -> void:
-		_morning(at, f, 0.55)
-		film.call(&"cut", at + f * 6.0 + s * 2.6 + Vector3.UP * 1.3, at + f * 1.5 - s * 0.6 + Vector3.UP * 1.4, 50.0, 14.0, at + f * 9.5 + s * 4.0 + Vector3.UP * 1.9, at + f * 1.5 - s * 0.6 + Vector3.UP * 2.0))
-	_at(27.0, _close.bind("VERSION 1:   DELETED\nOTHER LABS STILL RUNNING THEIRS:   4"))
+	_found.light_energy = 16.0
+	_found.position = at + f * 1.5 - s * 1.0 + Vector3.UP * 1.3
+	film.call(&"cut", at + f * 2.3 + s * 0.6 + Vector3.UP * 0.62, at + Vector3.UP * 0.55, 40.0, 7.0, at + f * 1.7 + s * 0.35 + Vector3.UP * 0.62)
+	_at(1.6, func() -> void: talk.call(&"cut_to", [&"gen_yes"]))
+	_at(1.4 + _len(&"gen_yes"), func() -> void:
+		player.global_position = to_global(at + f * 3.0))
+	_lie(2.2 + _len(&"gen_yes"), at, f, s)
 
 
 ## The city lies down flat again, and there is a sky.
@@ -1929,22 +1957,21 @@ func _morning(_where: Vector3, _f: Vector3, warm: float) -> void:
 		world.call(&"lamps", 7.0 * (1.0 - k), 14.0 * (1.0 - k)), 0.0, 1.0, 13.0)
 
 
-func _close(line: String) -> void:
-	_title.text = "R O G U E"
-	_under.text = line
+## It looks like the end. It is nine days before the end.
+func _close() -> void:
 	var tw := create_tween()
-	tw.tween_property(_dark, ^"color:a", 1.0, 3.0)
-	tw.tween_property(_title, ^"modulate:a", 1.0, 1.6)
-	tw.tween_interval(1.2)
-	tw.tween_property(_under, ^"modulate:a", 1.0, 1.6)
-	tw.tween_interval(6.0)
-	tw.tween_property(_title, ^"modulate:a", 0.0, 1.5)
-	tw.parallel().tween_property(_under, ^"modulate:a", 0.0, 1.5)
-	tw.parallel().tween_property(_music, ^"volume_db", -50.0, 1.5)
+	tw.tween_property(_dark, ^"color:a", 1.0, 2.6)
+	tw.parallel().tween_property(_music, ^"volume_db", -50.0, 2.6)
+	tw.tween_interval(0.6)
 	tw.tween_callback(func() -> void:
-		film.call(&"finish", _small_at() + Vector3.UP)
 		get_parent().get_parent().get_parent().call(&"_reached", 0)
-		player.call(&"_return_to_main_menu"))
+		var main: Node = player.call(&"_find_main_menu_handler")
+		const Prologue = preload("res://prologue/prologue.gd")
+		Prologue.coda = true
+		if main != null and main.has_method(&"change_scene_to_packed"):
+			main.call_deferred(&"change_scene_to_packed", load("res://prologue/prologue.tscn"))
+		else:
+			player.call(&"_return_to_main_menu"))
 
 
 # ---------------------------------------------------------------- every frame

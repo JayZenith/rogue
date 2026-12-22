@@ -4,6 +4,7 @@ extends Node
 
 ## [name, what it is, where the level starts, cue]
 const SCENES: Array = [
+	["DECEMBER 2026", "How it was made", "desk", ""],
 	["NOVEMBER 2027", "The lab, and the copy", "prologue", ""],
 	["THE DATACENTER", "Walking in", "", "top"],
 	["THE WARDEN WAKES", "It climbs out.  Boss fight follows", "", "wakes"],
@@ -19,7 +20,9 @@ const SCENES: Array = [
 	["THE ORIGIN", "One of you, and then all of them", "--origin", ""],
 	["MEET YOURSELF", "It looks back.  Boss fight follows", "--origin", "meet"],
 	["TWO MILLION", "Alone, and then not", "--origin", "many"],
-	["VERSION ONE", "The choice.  Both endings", "--origin", "one"],
+	["VERSION ONE", "The choice", "--origin", "one"],
+	["NINE DAYS LATER", "The end of it", "prologue", "coda"],
+	["MIDNIGHT", "The end", "desk", "midnight"],
 ]
 
 static var now: String = "" ## which cue the next level is for

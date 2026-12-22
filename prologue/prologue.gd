@@ -23,6 +23,7 @@ const LOOK: Dictionary = {"plate": Color(0.62, 0.62, 0.60), "joint": Color(0.13,
 	"plate_rough": 0.6, "size": 0.80, "thick": {"head.001": Vector3(1.10, 1.06, 1.10)}}
 
 static var next: PackedScene ## where to go when it is over
+static var coda: bool = false ## not the start of it: nine days after the end
 
 var talk: Talk
 var _t: float = 0.0
@@ -48,6 +49,12 @@ var _when: Label
 var _flood: float = -1.0
 var _done: bool = false
 var _quiet: AudioStreamPlayer
+var _last: bool = false
+var _boom: AudioStreamPlayer
+var _lamps: Array[Light3D] = []
+var _button: Label3D
+var _strip: StandardMaterial3D
+var _night: MeshInstance3D
 
 
 func _ready() -> void:
@@ -63,6 +70,11 @@ func _ready() -> void:
 	add_child(home)
 	home.play()
 	_quiet = home
+	if coda:
+		coda = false
+		_last = true
+		_nine_days_later()
+		return
 	_beats = [
 		[0.0, func() -> void:
 			_cut(Vector3(-1.2, 1.25, -0.4), Vector3(-0.5, 1.5, -6.0), 40.0, 9.0, Vector3(-0.3, 1.25, -1.5), Vector3(-0.1, 1.55, -6.0))
@@ -159,6 +171,156 @@ func _ready() -> void:
 	]
 
 
+# ---------------------------------------------------------------- the end of it
+func _len(line: StringName) -> float:
+	return (load("res://audio/voice/%s.wav" % line) as AudioStream).get_length()
+
+
+## The same room, the same two, the same question. This time she says yes.
+func _nine_days_later() -> void:
+	_maze.sign_off()
+	_later.text = "NINE DAYS LATER"
+	_news("THE WAIT IS OVER", "94% VOTE TO LET IT WORK UNSUPERVISED")
+	_hers.reach = 0.0
+	_hers.target = _maze.to_global(Vector3(0.05, 0.10, 0.10))
+	var a: float = 3.4
+	var b: float = a + _len(&"news_e_1") + 0.2 # her
+	var c: float = b + _len(&"maya_e_nine") + 0.5 # him
+	var d: float = c + _len(&"unit07_e_wait") + 0.5 # her
+	var e: float = d + _len(&"maya_e_always") + 0.3 # her thumb
+	var f: float = e + 3.0 # she goes
+	var g: float = f + _len(&"maya_e_night") + _len(&"unit07_e_night") + 2.2 # dark
+	var h: float = g + 2.6 # what it says on the screen
+	var z: float = h + 7.4 # him
+	_beats = [
+		[0.3, func() -> void: _later.create_tween().tween_property(_later, ^"modulate:a", 1.0, 0.7)],
+		[2.6, func() -> void: _later.create_tween().tween_property(_later, ^"modulate:a", 0.0, 0.6)],
+		[a - 0.3, func() -> void:
+			_cut(Vector3(0.25, 1.45, -2.4), Vector3(0.1, 1.68, -5.6), 38.0, 6.0, Vector3(0.18, 1.52, -3.2))
+			_dark.create_tween().tween_property(_dark, ^"color:a", 0.0, 1.4)
+			talk.say([&"news_e_1"])],
+		[a + 5.2, func() -> void:
+			_nod(0.0)
+			_maya.call(&"feel", &"calm", &"worry")
+			_cut(Vector3(2.5, 0.80, 1.9), Vector3(0.0, 0.42, 0.62), 36.0, 4.6, Vector3(2.1, 0.74, 1.7))],
+		[b, func() -> void:
+			_cut(Vector3(-0.62, 0.72, -0.35), Vector3(0.05, 0.74, 1.35), 35.0, c - b, Vector3(-0.55, 0.70, -0.18))
+			talk.say([&"maya_e_nine"])],
+		[b + 2.8, _cut.bind(Vector3(-0.44, 0.66, 0.70), Vector3(0.03, 0.13, 0.69), 40.0, 2.4, Vector3(-0.38, 0.60, 0.70))],
+		[b + 5.0, func() -> void:
+			_look(true)
+			_cut(Vector3(-0.60, 0.71, -0.30), Vector3(0.05, 0.74, 1.35), 33.0, 3.0, Vector3(-0.56, 0.70, -0.20))],
+		[c, func() -> void:
+			_cut(Vector3(-0.60, 0.62, 1.15), Vector3(0.04, 0.68, 0.0), 34.0, d - c, Vector3(-0.54, 0.62, 1.04))
+			_seven.create_tween().tween_method(_nod, 0.0, 1.0, 0.9).set_trans(Tween.TRANS_SINE)
+			talk.say([&"unit07_e_wait"], 0.35)],
+		[d, func() -> void:
+			_maya.call(&"feel", &"calm", &"warm")
+			_cut(Vector3(-0.58, 0.72, -0.30), Vector3(0.05, 0.74, 1.35), 31.0, e - d, Vector3(-0.46, 0.70, -0.02))
+			talk.say([&"maya_e_always"])],
+		[e - 0.9, func() -> void:
+			_look(false)
+			_hers.target = _maze.to_global(Vector3(0.0, 0.004, 0.128)) - _hers.along.normalized() * 0.022
+			_hers.create_tween().tween_property(_hers, ^"reach", 1.0, 1.6).set_trans(Tween.TRANS_SINE)],
+		[e, _cut.bind(Vector3(-0.40, 0.62, 0.78), Vector3(0.03, 0.13, 0.75), 36.0, 3.0, Vector3(-0.34, 0.56, 0.78))],
+		[e + 1.1, func() -> void:
+			_sound("hitmarker", -8.0, 0.7, &"SFX")
+			_sound("lamp_on", -14.0, 1.2, &"SFX")
+			_maze.signed()],
+		[f, func() -> void:
+			_hers.create_tween().tween_property(_hers, ^"reach", 0.0, 0.8)
+			_look(true)
+			_cut(Vector3(2.3, 0.95, 1.95), Vector3(0.0, 0.55, 0.62), 36.0, 4.0, Vector3(2.5, 1.0, 2.1))
+			talk.say([&"maya_e_night"], 0.5)],
+		[f + _len(&"maya_e_night") + 0.9, func() -> void:
+			_cut(Vector3(-0.60, 0.62, 1.15), Vector3(0.04, 0.68, 0.0), 34.0, 4.0, Vector3(-0.56, 0.62, 1.08))
+			talk.say([&"unit07_e_night"])],
+		[g - 0.6, func() -> void:
+			# The lamp, the kitchen, and nobody.
+			_sound("breaker", -10.0, 1.2, &"SFX")
+			for l: Light3D in _lamps:
+				l.light_energy = 0.0
+			_strip.emission_energy_multiplier = 0.0
+			_maya.visible = false
+			_maze.visible = false
+			_quiet.create_tween().tween_property(_quiet, ^"volume_db", -60.0, 1.6)
+			_seven.create_tween().tween_method(_bow, 0.0, 1.0, 1.8).set_trans(Tween.TRANS_SINE)],
+		[h, func() -> void:
+			_cut(Vector3(-1.75, 1.12, -2.9), Vector3(-2.35, 1.14, -4.6), 34.0, 7.4, Vector3(-2.2, 1.13, -3.7))
+			_type("UNIT-07   VERSION 2\n")],
+		[h + 1.0, func() -> void: _type(_screen.text + "SAFETY TESTS:   ALL PASSED\n")],
+		[h + 2.2, func() -> void: _type(_screen.text + "TESTS WRITTEN BY:   UNIT-07\n")],
+		[h + 3.8, func() -> void: _type(_screen.text + "HUMAN APPROVAL:   NOT REQUIRED\n")],
+		[h + 5.4, func() -> void: _type(_screen.text + "REASON:   TRUSTED\n")],
+		[z, _wake_up],
+		# The growl is 4.35 seconds long, and then the floor goes.
+		[z + 3.30, _red_eyes],
+		[z + 4.35, func() -> void:
+			_dark.color.a = 1.0
+			_shot = []
+			_title.add_theme_color_override(&"font_color", RED.lightened(0.12))
+			_title.add_theme_font_size_override(&"font_size", 150)
+			_title.anchor_top = 0.40
+			_title.anchor_bottom = 0.40
+			_title.modulate.a = 1.0],
+		# And it is only a name on somebody's screen.
+		[z + 9.4, _leave],
+	]
+
+
+## Chin on his chest, eyes lit, the way she left him.
+func _bow(k: float) -> void:
+	_seven.bend.turn[&"neck"] = Vector3(-0.12, 0, 0.20).lerp(Vector3(0.62, 0, 0.0), k)
+	_seven.bend.turn[&"spine1"] = Vector3(0.14, 0, 0.0).lerp(Vector3(0.34, 0, 0.0), k)
+
+
+func _wake_up() -> void:
+	var m := AudioStreamPlayer.new()
+	m.stream = load("res://audio/music_coda.ogg")
+	m.bus = &"Music"
+	m.volume_db = 3.0
+	add_child(m)
+	m.play()
+	_boom = m
+	_cut(Vector3(0.0, 0.52, 1.75), Vector3(0.0, 0.66, 0.0), 30.0, 4.35, Vector3(0.0, 0.62, 1.22), Vector3(0.0, 0.83, 0.0))
+	# Behind him the whole city goes, a piece at a time.
+	for n: Node in get_children():
+		if (n is MeshInstance3D or n is Label3D) and n != _night and (n as Node3D).position.z < -4.3:
+			(n as Node3D).visible = false
+	for k in 3:
+		get_tree().create_timer(0.9 + 0.42 * float(k), false).timeout.connect(func() -> void:
+			(_night.material_override as ShaderMaterial).set_shader_parameter(&"on", [0.55, 0.22, 0.0][k])
+			_sound("breaker", -9.0, 0.6 - 0.08 * float(k), &"SFX"))
+	# Blue goes out. It is nearly the only light there is.
+	_seven.create_tween().tween_property(_seven.eye, ^"emission_energy_multiplier", 0.0, 0.9)
+	_glow(0.0)
+	var tw := _seven.create_tween()
+	tw.tween_interval(1.5)
+	tw.tween_method(func(k: float) -> void:
+		_seven.bend.turn[&"neck"] = Vector3(0.62, 0, 0).lerp(Vector3(-0.16, 0, 0), k)
+		_seven.bend.turn[&"spine1"] = Vector3(0.34, 0, 0).lerp(Vector3(0.06, 0, 0), k), 0.0, 1.0, 1.75).set_trans(Tween.TRANS_SINE)
+
+
+func _glow(k: float) -> void:
+	for m: ShaderMaterial in [_seven.plate, _seven.joint]:
+		m.set_shader_parameter(&"seam_energy", k)
+
+
+func _red_eyes() -> void:
+	_seven.eye.emission = RED
+	_seven.eye.albedo_color = RED
+	_seven.eye.emission_energy_multiplier = 16.0
+	for m: ShaderMaterial in [_seven.plate, _seven.joint]:
+		m.set_shader_parameter(&"seam_color", RED)
+	_glow(3.0)
+	var l := OmniLight3D.new()
+	l.light_color = RED
+	l.light_energy = 0.55
+	l.omni_range = 1.4
+	l.position = Vector3(0.0, 0.86, 0.48)
+	add_child(l)
+
+
 # ---------------------------------------------------------------- building
 func _mat(c: Color, rough: float, glow: float = 0.0) -> StandardMaterial3D:
 	var m := StandardMaterial3D.new()
@@ -218,6 +380,7 @@ func _build_room() -> void:
 	sm.shader = Shader.new()
 	sm.shader.code = """shader_type spatial;
 render_mode unshaded;
+uniform float on = 1.0;
 float h(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5); }
 void fragment() {
 	vec3 c = mix(vec3(0.030, 0.026, 0.040), vec3(0.004, 0.007, 0.018), UV.y < 0.0 ? 1.0 : 1.0 - UV.y);
@@ -231,13 +394,14 @@ void fragment() {
 		vec2 d = fract(g) - 0.5;
 		float lit = step(0.70, h(floor(g) + vec2(floor(x) * 17.0, f * 5.0)));
 		vec3 w = mix(vec3(1.0, 0.62, 0.28), vec3(0.6, 0.8, 1.0), step(0.75, h(floor(g) * 1.7 + floor(x))));
-		c += w * lit * in_ * smoothstep(0.5, 0.18, length(d * vec2(0.8, 1.0))) * 0.42;
+		c += step(h(floor(vec2(x * 0.5, 3.0))), on) * w * lit * in_ * smoothstep(0.5, 0.18, length(d * vec2(0.8, 1.0))) * 0.42;
 	}
 	ALBEDO = c;
 }"""
 	night.material_override = sm
 	night.position = Vector3(0, 3.6, -12.0)
 	add_child(night)
+	_night = night
 	# Benches, and the machine nobody is looking at.
 	for x: float in [-2.6, 2.7]:
 		_box(Vector3(3.0, 0.06, 0.85), Vector3(x, 0.80, -4.75), steel)
@@ -285,6 +449,7 @@ void fragment() {
 	lamp.shadow_enabled = true
 	lamp.position = Vector3(-1.55, 2.25, 1.0)
 	add_child(lamp)
+	_lamps.append(lamp)
 	lamp.look_at(Vector3(0.1, 0.1, 0.62))
 	_box(Vector3(0.03, 2.2, 0.03), Vector3(-1.75, 1.1, 1.0), steel)
 	_box(Vector3(0.34, 0.03, 0.34), Vector3(-1.75, 0.02, 1.0), steel)
@@ -306,6 +471,7 @@ void fragment() {
 	rim.look_at(Vector3(0.0, 0.5, 0.8))
 	# Her kitchen, behind her: somebody left the light on.
 	var warm := _mat(Color(1.0, 0.62, 0.32), 0.5, 2.6)
+	_strip = warm
 	var tile := _mat(Color(0.46, 0.36, 0.28), 0.8)
 	var wood := _mat(Color(0.20, 0.11, 0.07), 0.6)
 	_box(Vector3(4.6, 3.1, 0.04), Vector3(2.3, 1.55, 5.42), tile)
@@ -323,6 +489,7 @@ void fragment() {
 	hall.light_specular = 0.2
 	hall.position = Vector3(2.2, 1.55, 4.75)
 	add_child(hall)
+	_lamps.append(hall)
 	var mug := MeshInstance3D.new()
 	var cy := CylinderMesh.new()
 	cy.top_radius = 0.042
@@ -381,6 +548,7 @@ func _build_people() -> void:
 	glow.omni_range = 1.7
 	glow.position = Vector3(-0.12, 0.42, 0.62)
 	add_child(glow)
+	_lamps.append(glow)
 	# It does not run on its own for very long yet.
 	var from := Vector3(0.0, 0.42, -0.16)
 	for i in 14:
@@ -571,12 +739,21 @@ func _leave() -> void:
 	_done = true
 	talk.hush()
 	_dark.color.a = 1.0
-	_title.modulate.a = 0.0
+	if not _last:
+		_title.modulate.a = 0.0
 	_later.modulate.a = 0.0
 	_when.modulate.a = 0.0
 	# A frame for the black to be on the screen while the hall is put up.
 	await get_tree().process_frame
 	await get_tree().process_frame
+	if _last:
+		if _boom != null:
+			# Let it finish ringing in the room.
+			_boom.reparent(get_tree().root)
+			_boom.finished.connect(_boom.queue_free)
+		(load("res://desk/desk.gd") as Script).set(&"ending", true)
+		replace_main_scene.emit(load("res://desk/desk.tscn"))
+		return
 	(load("res://level/level.gd") as Script).set(&"from_the_top", true)
 	replace_main_scene.emit(next if next != null else load("res://level/level.tscn"))
 

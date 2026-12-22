@@ -304,7 +304,7 @@ theme_override_colors/font_color = Color(0.62, 0.78, 0.9, 0.5)
 theme_override_colors/font_outline_color = Color(0.01, 0.03, 0.06, 0.8)
 theme_override_constants/outline_size = 3
 theme_override_font_sizes/font_size = 16
-text = "ROGUE v1.0  //  NODE 07  //  SECURE LINK"
+text = "DECEMBER 2026"
 horizontal_alignment = 2
 
 [node name="OnlineBackdrop" type="Panel" parent="UI"]

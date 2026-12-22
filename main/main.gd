@@ -68,7 +68,13 @@ func _ready() -> void:
 	# original station right at the orb portal) skip the menu and load the
 	# level straight away; level.gd jumps to the requested sector.
 	var user_args: PackedStringArray = OS.get_cmdline_user_args()
-	if user_args.has("--prologue"):
+	if user_args.has("--coda"):
+		(load("res://prologue/prologue.gd") as Script).set(&"coda", true)
+	if user_args.has("--desk") or user_args.has("--midnight"):
+		(load("res://desk/desk.gd") as Script).set(&"ending", user_args.has("--midnight"))
+		call_deferred(&"change_scene_to_packed", load("res://desk/desk.tscn"))
+		return
+	if user_args.has("--prologue") or user_args.has("--coda"):
 		call_deferred(&"change_scene_to_packed", load("res://prologue/prologue.tscn"))
 		return
 	if user_args.has("--city") or user_args.has("--origin") or user_args.has("--under") or user_args.has("--orb") or user_args.has("--legacy") or Array(user_args).any(func(a: String) -> bool: return a.begins_with("--scene=")):
@@ -119,7 +125,7 @@ func _update_finish_for_scene(scene_root: Node) -> void:
 		return
 	# Only 3D gameplay gets the cinematic edge shading; the menu owns its own
 	# terminal-style backdrop and stays crisp.
-	_finish_layer.visible = scene_root.has_method(&"setup_datacenter_scene") or scene_root.name == &"Prologue"
+	_finish_layer.visible = scene_root.has_method(&"setup_datacenter_scene") or scene_root.name == &"Prologue" or scene_root.name == &"Desk"
 
 
 func go_to_main_menu() -> void:
@@ -184,7 +190,7 @@ func _polish_scene_overlays(scene_root: Node) -> void:
 ## Brief dark-to-scene fade after each scene swap hides the pop of fullscreen
 ## transitions, shader warm-up and the player model spawn. Purely cosmetic.
 func _play_scene_fade_in() -> void:
-	if _is_headless or _fade_rect == null:
+	if _is_headless or _fade_rect == null or _scene.get(&"_is_end") == true:
 		return
 	if _fade_tween != null and _fade_tween.is_valid():
 		_fade_tween.kill()
