@@ -351,7 +351,6 @@ func _watch_boss() -> void:
 		slowmo(0.12, 2.6)
 		_flash = 0.9
 		pulse(_boss_pos(), Color(1.0, 0.8, 0.35), 2.0)
-		_show_callout("WARDEN TERMINATED", "", Color(1.0, 0.85, 0.45))
 		on_boss_killed()
 
 

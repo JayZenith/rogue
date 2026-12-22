@@ -2700,11 +2700,8 @@ func _voice_on_death() -> void:
 		return
 	var ga: Node = _get_game_audio()
 	if ga != null and ga.has_method(&"play_boss_voice"):
+		# Only the scream. What it has left to say is in boss_end.gd.
 		ga.call(&"stop_boss_voice")
-		# The scream first. The words come once it is on the floor.
-		get_tree().create_timer(4.2).timeout.connect(func() -> void:
-			if is_instance_valid(ga) and ga.call(&"get_music_mode") != &"menu":
-				ga.call(&"play_boss_voice", &"boss_death"))
 
 
 func _update_health_bar() -> void:
@@ -2777,25 +2774,19 @@ func _die() -> void:
 	var fwd_w: Vector3 = global_transform.basis.z
 	fwd_w.y = 0.0
 	fwd_w = fwd_w.normalized()
-	# A full flat topple lands the chassis below the third-person silhouette (or
-	# over the camera); a heavy ~45 degree back-lean keeps the collapsing torso
-	# readable above the player silhouette while still settling away from them.
-	var fall_angle: float = 0.78
+	var fall_angle: float = 1.32
 	var fall_dz: float = fwd_w.z * fall_sign
 	if absf(fall_dz) > 0.05:
 		var z_bound: float = 66.0 if fall_dz > 0.0 else -66.0
 		var reach_z: float = clampf((z_bound - global_position.z) / fall_dz, 5.0, 25.0)
-		fall_angle = clampf(asin(clampf(reach_z / 25.0, 0.2, 1.0)), 0.4, 0.78)
+		fall_angle = clampf(asin(clampf(reach_z / 25.0, 0.2, 1.0)), 0.4, 1.32)
 
-	# Collapse, settle with fire/smoke, then sink into the floor and clean up.
+	# Down, and it stays down; boss_end.gd takes the body away in the dark.
 	var tween := create_tween()
 	tween.set_parallel(true)
 	tween.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 	tween.tween_property(_rig, ^"rotation:x", fall_angle * fall_sign, 1.7)
 	tween.tween_property(_rig, ^"position:y", -1.9, 1.7)
-	tween.chain().tween_interval(1.55)
-	tween.chain().tween_property(self, ^"position:y", position.y - RISE_DEPTH, 5.0)
-	tween.chain().tween_callback(queue_free)
 	set_physics_process(false)
 
 

@@ -9,6 +9,7 @@ global uniform vec4 rk_wave_col;  // rgb colour, a strength
 global uniform vec4 rk_player;    // xyz player pos, w overclock 0..1
 uniform float led_energy = 3.8;
 uniform float time_scale = 1.0;
+uniform float turned = 1000.0;    // racks past this z have gone over to red
 varying vec3 lp;
 varying vec3 ln;
 varying vec3 wp;
@@ -73,6 +74,9 @@ void fragment() {
 	vec3 tint = mix(vec3(0.0), vec3(1.0, 0.08, 0.03), rage);
 	tint = mix(tint, vec3(0.1, 0.9, 1.0), oc);
 	tint = mix(tint, rk_wave_col.rgb, clamp(band, 0.0, 1.0));
+	float over = smoothstep(turned - 1.0, turned + 1.0, wp.z);
+	tint = mix(tint, vec3(1.0, 0.03, 0.015), over);
+	float power = mix(led_energy, max(led_energy, 2.6) + 9.0 * exp(-abs(wp.z - turned) * 0.6), over);
 	float speed = 1.0 + 4.0 * rage + 3.0 * band;
 
 	if (an.x > 0.5) {
@@ -95,7 +99,7 @@ void fragment() {
 			float inside = step(0.12, m.y) * step(m.y, 3.0) * step(0.05, m.x) * step(m.x, 1.03);
 			col = vec3(0.095, 0.098, 0.105) * (0.7 + 0.7 * sid) * (1.0 - 0.6 * step(fract((m.y - 0.12) / 0.072), 0.14) * (1.0 - smoothstep(0.03, 0.07, px)));
 			vec3 lc = mix(mix(vec3(0.1, 0.95, 0.5), vec3(0.1, 0.6, 1.0), step(0.5, sid)), tint, clamp(length(tint), 0.0, 1.0));
-			emit = lc * on * inside * led_energy * 0.30 * (1.0 - 0.6 * smoothstep(0.03, 0.09, px)) * (1.0 + 2.5 * band + 0.8 * rage) + rk_wave_col.rgb * band * 0.18 * inside;
+			emit = lc * on * inside * power * 0.30 * (1.0 - 0.6 * smoothstep(0.03, 0.09, px)) * (1.0 + 2.5 * band + 0.8 * rage) + rk_wave_col.rgb * band * 0.18 * inside;
 			emit += mix(vec3(0.1, 0.6, 1.0), tint, length(tint) * 0.8) * step(3.04, m.y) * step(m.y, 3.06) * (1.2 + 6.0 * band);
 			ALBEDO = col; METALLIC = 0.6; ROUGHNESS = 0.45; EMISSION = emit;
 		} else {
@@ -219,7 +223,8 @@ void fragment() {
 			}
 			col *= 1.0 - 0.85 * seam;
 			led_col = mix(led_col, tint, clamp(length(tint), 0.0, 1.0));
-			emit += led_col * led_mask * led_energy * 1.6 * (1.0 + 2.5 * band + 0.8 * rage);
+			emit += vec3(0.10, 0.003, 0.001) * over * (1.0 - seam);
+			emit += led_col * led_mask * power * 1.6 * (1.0 + 2.5 * band + 0.8 * rage);
 			// Wave washes the whole server face, like a power surge.
 			emit += rk_wave_col.rgb * band * 0.18 * (1.0 - seam);
 		}

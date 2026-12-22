@@ -16,6 +16,7 @@ const Real = preload("res://city/city_real.gd")
 const Vaults = preload("res://datacenter/vaults.gd")
 const HallScares = preload("res://datacenter/hall_scares.gd")
 const IntroScript = preload("res://datacenter/boss_intro.gd")
+const EndScript = preload("res://datacenter/boss_end.gd")
 const ViewQuality = preload("res://effects_shared/view_quality.gd")
 const CoreScript = preload("res://datacenter/datacenter_core.gd")
 const BossScript = preload("res://datacenter/datacenter_boss.gd")
@@ -178,6 +179,7 @@ var boss: CharacterBody3D
 var core_was_activated: bool = false
 var boss_was_spawned: bool = false
 var boss_was_defeated: bool = false
+var _end: Node3D = null
 var pillars_retracting: bool = false
 var pillars_retracted: bool = false
 
@@ -1358,7 +1360,8 @@ func _build_failure_sparks() -> void:
 ## 0 = working hall, 1 = containment breach. Rolls in when the core opens and
 ## eases back once the Warden is dead.
 func _update_alert(delta: float) -> void:
-	var target: float = 1.0 if core_was_activated and not boss_was_defeated else 0.0
+	var ending: bool = _end != null and _end.active
+	var target: float = 1.0 if core_was_activated and (ending or not boss_was_defeated) else 0.0
 	if is_equal_approx(_alert, target) and target == 0.0 and not _scares.busy and _scares.cut > 900.0:
 		return
 	var was: float = _alert
@@ -1370,6 +1373,10 @@ func _update_alert(delta: float) -> void:
 		flare = _intro.flare * lit
 	if boss != null and is_instance_valid(boss) and boss._dread != null:
 		lit *= (1.0 - boss._dread.dark) * (1.0 - 0.5 * boss._dread.gloom)
+	if ending:
+		lit *= 1.0 - _end.dark
+	if _end != null:
+		_rack_mat.set_shader_parameter(&"turned", _end.turned)
 	_alert = move_toward(_alert, target, delta / 2.6)
 	# How much of the hall still has lamps burning over it.
 	var room: float = lerpf(0.16, 1.0, smoothstep(-45.0, 45.0, _scares.cut)) if _scares.cut < 900.0 else 1.0
@@ -1791,7 +1798,12 @@ func _on_boss_died() -> void:
 		if not actually_dead:
 			return
 	boss_was_defeated = true
-	boss_defeated.emit()
+	# The door waits for what it has to say.
+	_end = EndScript.new()
+	_end.name = "BossEnd"
+	add_child(_end)
+	_end.door_wanted.connect(func() -> void: boss_defeated.emit())
+	_end.start(boss, _find_player())
 
 
 func is_boss_defeated() -> bool:
@@ -1917,6 +1929,8 @@ func _process(delta: float) -> void:
 			live = 1.0 - _intro.dark
 		if boss != null and is_instance_valid(boss) and boss._dread != null:
 			live *= 1.0 - boss._dread.dark
+		if _end != null and _end.active:
+			live *= 1.0 - _end.dark
 	_core_halo_mat.emission_energy_multiplier = maxf(_halo_energy, 0.15) * lerpf(0.04, 1.0, live)
 	if _core_beam_mat != null:
 		var beam_target: float = 0.0

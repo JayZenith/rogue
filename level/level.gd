@@ -7,6 +7,7 @@ const PlayerScene: PackedScene = preload("res://player/player.tscn")
 const DatacenterScript: Script = preload("res://datacenter/datacenter.gd")
 const LegacyPortalScript: Script = preload("res://level/legacy_portal.gd")
 const LegacyAtmosphereScript: Script = preload("res://level/legacy_atmosphere.gd")
+const StationKeeper = preload("res://level/station_keeper.gd")
 ## Orb portal in the original station (legacy sector) + the metropolitan
 ## downtown city world it teleports the SAME player into (see city/city_world.gd).
 const LegacyOrbScript: Script = preload("res://city/city_orb.gd")
@@ -91,6 +92,7 @@ var _city_fade_tween: Tween = null
 var _fade_layer: CanvasLayer = null
 var _fade_rect: ColorRect = null
 var _legacy_atmosphere: Node3D = null
+var _station: StationKeeper = null
 var _legacy_robots: Array[Node3D] = []
 var _legacy_ui_built: bool = false
 var _legacy_hud_layer: CanvasLayer = null
@@ -459,7 +461,9 @@ func _apply_legacy_gi_visibility() -> void:
 		return
 	var gi_type: int = int(Settings.config_file.get_value("rendering", "gi_type", Settings.GIType.VOXEL_GI))
 	var gi_quality: int = int(Settings.config_file.get_value("rendering", "gi_quality", Settings.GIQuality.LOW))
-	var use_voxel: bool = gi_type == Settings.GIType.VOXEL_GI and gi_quality != Settings.GIQuality.DISABLED
+	# It costs more than the rest of the station put together, so only at High.
+	# StationKeeper's fill lights and ambient stand in for it otherwise.
+	var use_voxel: bool = gi_type == Settings.GIType.VOXEL_GI and gi_quality == Settings.GIQuality.HIGH
 	(voxel as VoxelGI).visible = use_voxel
 	# Match the renderer's VoxelGI quality to the setting (it otherwise stays at
 	# the engine default High and ignores the configured Low quality).
@@ -578,6 +582,7 @@ func _perform_legacy_teleport(player: Node3D) -> void:
 		player.call(&"reset_physics_interpolation")
 	if player.has_method(&"add_camera_shake_trauma"):
 		player.call(&"add_camera_shake_trauma", 0.2)
+	_station.start(player)
 	# Landing FX + sector title card timed with the fade-in.
 	if _legacy_atmosphere != null and is_instance_valid(_legacy_atmosphere):
 		var exclude: Array = []
@@ -624,6 +629,12 @@ func _set_legacy_world_mode(enter: bool) -> void:
 			legacy_orb.call(&"activate")
 			_orb_active = true
 		_spawn_legacy_robots()
+		if _station == null:
+			_station = StationKeeper.new()
+			_station.name = "StationKeeper"
+			_station.position = LEGACY_WORLD_OFFSET
+			add_child(_station)
+			_station.setup(_legacy_environment)
 		_update_legacy_hud()
 	else:
 		_in_legacy_world = false
@@ -631,6 +642,8 @@ func _set_legacy_world_mode(enter: bool) -> void:
 		get_viewport().mesh_lod_threshold = 1.0
 		_apply_legacy_parked_state()
 		_legacy_world_active = false
+		if _station != null:
+			_station.stop()
 		if not _datacenter_parked:
 			_set_datacenter_hud_visible(true)
 		_show_legacy_hud(false)

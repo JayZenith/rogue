@@ -70,7 +70,7 @@ func _process(delta: float) -> void:
 	if pl == null or not is_instance_valid(pl):
 		return
 	if hall.core_was_activated:
-		if hall.boss_was_defeated and _beat < 9:
+		if hall.boss_was_defeated and _beat < 9 and hall._end != null and not hall._end.active:
 			_beat = 9
 			_last_look()
 		return
