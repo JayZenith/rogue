@@ -2,6 +2,7 @@ shader_type spatial;
 // Raised access floor: 0.6 m laminate tiles on a steel grid, perforated
 // airflow tiles in the rack aisles, trolley scuffs, painted safety lanes.
 varying vec3 wp;
+uniform float wet = 0.0; // black coolant spreading over the tiles once the core is breached
 float h21(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
 float vn(vec2 p) {
 	vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f);
@@ -39,11 +40,22 @@ void fragment() {
 	c = mix(c, vec3(0.62, 0.42, 0.04), lane);
 	r = mix(r, 0.5, lane);
 	c = mix(c, vec3(0.06), seam * 0.6);
+	float pool = vn(wp.xz * 0.16 + 4.0) * 0.62 + vn(wp.xz * 0.7) * 0.28 + vn(wp.xz * 3.1) * 0.10;
+	float soak = wet * smoothstep(0.40, 0.52, pool);
+	pool = wet * smoothstep(0.50, 0.56, pool);
+	c *= mix(vec3(1.0), vec3(0.34, 0.26, 0.26), soak);
+	r = mix(r, 0.13, soak);
+	c = mix(c, vec3(0.010, 0.003, 0.003), pool * 0.9);
+	r = mix(r, 0.045, pool);
+	seam *= 1.0 - pool;
 	ALBEDO = c;
 	ROUGHNESS = clamp(r + seam * 0.4, 0.07, 0.95);
 	SPECULAR = 0.75;
 	vec2 e = vec2(smoothstep(0.03, 0.0, f.x) - smoothstep(0.97, 1.0, f.x), smoothstep(0.03, 0.0, f.y) - smoothstep(0.97, 1.0, f.y)) * (1.0 - smoothstep(0.02, 0.08, px));
 	// Every tile sits a hair off level, so reflections break at the seams.
 	vec2 tilt = (vec2(n, h21(cell + 3.0)) - 0.5) * 0.012;
+	e *= 1.0 - pool;
+	vec2 rip = vec2(vn(wp.xz * 2.2 + TIME * 0.5), vn(wp.xz * 2.2 - TIME * 0.45 + 9.0)) - 0.5;
+	tilt = mix(tilt, rip * 0.035 * (1.0 - smoothstep(0.05, 0.3, px)), pool);
 	NORMAL = normalize((VIEW_MATRIX * vec4(normalize(vec3(-e.x * 0.25 + tilt.x, 1.0, -e.y * 0.25 + tilt.y)), 0.0)).xyz);
 }

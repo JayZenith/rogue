@@ -222,7 +222,7 @@ func _refresh_objective() -> void:
 		return
 	match _mode:
 		ObjMode.WARNING:
-			_objective_label.text = "WARNING // GIANT ROBOT AWAKENED"
+			_objective_label.text = "WARNING // IT IS AWAKE"
 			_objective_label.add_theme_color_override(&"font_color", Color(1.0, 0.46, 0.32))
 			_objective_accent.color = Color(1.0, 0.24, 0.14)
 			_objective_bg.color = Color(0.085, 0.024, 0.02, 0.8)
@@ -232,7 +232,7 @@ func _refresh_objective() -> void:
 			_progress_fill.modulate = Color(1.0, 1.0, 1.0, 1.0)
 			_progress_shown = 1.0
 		ObjMode.SURVIVE:
-			_objective_label.text = "OBJECTIVE // SURVIVE THE GIANT ROBOT"
+			_objective_label.text = "OBJECTIVE // SURVIVE"
 			_objective_label.add_theme_color_override(&"font_color", Color(1.0, 0.76, 0.38))
 			_objective_accent.color = Color(1.0, 0.58, 0.18)
 			_objective_bg.color = Color(0.03, 0.055, 0.09, 0.72)

@@ -36,7 +36,7 @@ const VOICE_FILES: Dictionary = {
 	&"reminder": "unit07_reminder.wav",
 	&"activation": "unit07_activation.wav",
 }
-const VOICE_DB: float = 1.0
+const VOICE_DB: float = -3.0
 const NARRATION_DUCK_DB: float = -6.0
 ## Extra trim (dB) applied to every active speech channel for each additional speech channel
 ## speaking at the same time. One speaker keeps full VOICE/BOSS_VOICE/RESPONSE boost (+5 dB);
@@ -103,7 +103,7 @@ const RESPONSE_FILES: Dictionary = {
 	&"city_boss_swarm": "unit07_react_city_boss_swarm.wav",
 	&"city_boss_death": "unit07_react_city_boss_death.wav",
 }
-const RESPONSE_DB: float = 1.0
+const RESPONSE_DB: float = -5.0
 const RESPONSE_DUCK_DB: float = -6.0
 ## Higher value = higher priority. death > low > boss quips > hurt.
 const RESPONSE_PRIORITY: Dictionary = {
@@ -123,11 +123,11 @@ const RESPONSE_PRIORITY: Dictionary = {
 ## Minimum seconds between two plays of the same response line.
 const RESPONSE_COOLDOWNS: Dictionary = {
 	&"boss_spawn": 6.0,
-	&"boss_laser": 1.5,
-	&"boss_blast": 1.5,
+	&"boss_laser": 20.0,
+	&"boss_blast": 20.0,
 	&"boss_rage": 6.0,
 	&"boss_death": 3.0,
-	&"hurt": 7.0,
+	&"hurt": 16.0,
 	&"low": 20.0,
 	&"death": 4.0,
 	&"orb_city": 3.0,

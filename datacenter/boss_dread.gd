@@ -11,18 +11,28 @@ extends Node
 ##  SLUMP     dies on its feet for a second, then comes at you
 ##  SPASM     joints fire at random for half a second
 ##  BLACKOUT  the lights go. The eyes move. The lights come back.
-##  LOOM      ...and it is standing beside you, perfectly still
+##  LOOM      ...and its face is in yours
+##  LURK      ...or there is nothing there, because it is behind you
+##  WALL      up the side of the hall, along it, and off it at you
+##  HUSH      every light and every sound goes, its eyes last. You hear it, barely,
+##            moving about. Then it is in your face, or behind you, or the lights
+##            come back on an empty hall and it is up on the wall.
 ##
-## It never attacks during STARE, LUNGE, DASH, CIRCLE, SLUMP, BLACKOUT or LOOM, and holds fire for a
-## moment afterwards, so the scares cost nerve rather than health.
+## The laser and the blast wait while any of the fast or still modes play out, so
+## apart from the landing off the wall the scares cost nerve rather than health.
 
-enum Mode { NONE, STARE, LUNGE, STALK, SPASM, BLACKOUT, LOOM, DASH, CIRCLE, SLUMP }
+enum Mode { NONE, STARE, LUNGE, STALK, SPASM, BLACKOUT, LOOM, DASH, CIRCLE, SLUMP, WALL, LURK, HUSH }
 
 const LUNGE_SPEED: float = 13.0
-const DARK_SPEED: float = 16.0
-const DASH_SPEED: float = 25.0
-const CIRCLE_SPEED: float = 13.0
+const DARK_SPEED: float = 26.0
+const DASH_SPEED: float = 27.0
+const CIRCLE_SPEED: float = 15.0
 const CLOSE: float = 11.0
+## How far the hall lights drop in each mode; the fast crawls happen in near dark.
+const DIM: Dictionary = {
+	Mode.NONE: 0.15, Mode.STARE: 0.45, Mode.LUNGE: 0.7, Mode.STALK: 0.6, Mode.SPASM: 0.3,
+	Mode.LOOM: 0.0, Mode.DASH: 0.78, Mode.CIRCLE: 0.72, Mode.SLUMP: 0.5, Mode.WALL: 0.8, Mode.LURK: 0.55, Mode.HUSH: 1.0,
+}
 
 const CROAKS: Array = [preload("res://audio/sfx/warden_croak1.wav"), preload("res://audio/sfx/warden_croak2.wav"), preload("res://audio/sfx/warden_croak3.wav")]
 const SHRIEKS: Array = [preload("res://audio/sfx/warden_shriek1.wav"), preload("res://audio/sfx/warden_shriek2.wav")]
@@ -49,6 +59,22 @@ var wants_goal: bool = false # the boss fills in `goal`
 var side: float = 1.0
 var crawl: bool = false
 var limp: bool = false
+var wall: bool = false
+var perch_time: float = 1.0
+var lean: bool = false # face thrust forward and down
+var behind: bool = false # the dark run ends at the player's back
+var scare: bool = false # one-frame request: jolt the player, and make them look
+var gloom: float = 0.0 # set by the boss: how hurt it is; the hall dies with it
+var still: float = 0.0 # 0..1: how completely everything has gone dead
+var closing: bool = false # HUSH: it is coming now
+var _hush_cd: float = 20.0
+var _peek: float = 0.0
+var _tick_cd: float = 0.0
+var _bus_db: Dictionary = {}
+var _dim: float = 0.0
+var _flick: float = 0.0
+var _flick_cd: float = 3.0
+var _hitch: float = 0.6
 var hold: bool = false # stand where it is, but keep animating
 var twist: bool = false # legs one way, torso the other
 var spin: bool = false # one full turn of the head
@@ -57,7 +83,7 @@ var kick: bool = false # one-frame request for a random joint to fire
 var _t: float = 0.0
 var _dur: float = 0.0
 var _cd: float = 4.0
-var _dark_cd: float = 14.0
+var _dark_cd: float = 7.0
 var _kick_cd: float = 3.0
 var _breath_cd: float = 5.0
 var _heart_cd: float = 0.0
@@ -69,6 +95,7 @@ var _last: Mode = Mode.NONE
 var _throats: Array[AudioStreamPlayer3D] = [] # a small pool, so sounds never cut each other off
 var _next: int = 0
 var _cry_cd: float = 0.0
+var _prowl: bool = true
 var _pain_cd: float = 0.0
 var _whisper_cd: float = 7.0
 var _whisper_i: int = 0
@@ -92,13 +119,32 @@ func _ready() -> void:
 	_heart.stream = preload("res://audio/sfx/dread_heart.wav")
 	_heart.bus = &"Dread"
 	add_child(_heart)
+	for b: StringName in [&"Reactor", &"SFX", &"Boom", &"Outside", &"Voice"]:
+		var at: int = AudioServer.get_bus_index(b)
+		if at >= 0:
+			_bus_db[b] = AudioServer.get_bus_volume_db(at)
+
+
+func _exit_tree() -> void:
+	still = 0.0
+	_quieten()
+
+
+## Everything that is not the creature sinks away with `still`.
+func _quieten() -> void:
+	for b: StringName in _bus_db:
+		AudioServer.set_bus_volume_db(AudioServer.get_bus_index(b), _bus_db[b] - 34.0 * still)
 
 
 func reset() -> void:
 	_enter(Mode.NONE)
 	crouch = 0.0
 	dark = 0.0
-	_dark_cd = 14.0
+	_dim = 0.0
+	_dark_cd = 7.0
+	_hush_cd = 20.0
+	still = 0.0
+	_quieten()
 
 
 ## `busy` = mid laser or blast. `seen` = the player is looking its way.
@@ -108,33 +154,43 @@ func tick(delta: float, boss: Node3D, player: Node3D, busy: bool, seen: bool, en
 		if mode != Mode.NONE:
 			_enter(Mode.NONE)
 		dark = move_toward(dark, 0.0, delta * 4.0)
+		if still > 0.0:
+			still = move_toward(still, 0.0, delta * 2.0)
+			_quieten()
 		return
 	var dist: float = ((player.global_position - boss.global_position) * Vector3(1, 0, 1)).length()
 	_t += delta
 	_dark_cd -= delta
+	_hush_cd -= delta
+	var was: float = still
+	still = move_toward(still, 1.0 if mode == Mode.HUSH and _t > 0.5 else 0.0, delta * (1.6 if mode == Mode.HUSH else 8.0))
+	if still != was:
+		_quieten()
 	_crack_cd -= delta
 	_spin_cd -= delta
-	if _spin_cd <= 0.0 and not busy and mode != Mode.SLUMP:
-		_spin_cd = randf_range(5.0, 11.0)
+	if _spin_cd <= 0.0 and not busy and mode not in [Mode.SLUMP, Mode.LOOM, Mode.LURK, Mode.HUSH]:
+		_spin_cd = randf_range(3.0, 8.0)
 		spin = true
 		_say(preload("res://audio/sfx/dread_neck.wav"), 4.0, 1.5)
 	_ambient(delta, dist, enraged)
 	match mode:
 		Mode.NONE:
 			crouch = 0.3
-			# Badly hurt, it stays down on all fours between attacks.
-			crawl = enraged and not busy
+			# Mostly it stays down on all fours. Badly hurt, always.
+			crawl = (_prowl or enraged) and not busy
+			min_dist = 12.5 if crawl else 0.0
+			_stop_start(delta, busy)
 			if busy:
 				twist = false
 			# Unwatched, it closes in quicker.
-			speed = 0.0 if seen else 9.0
+			speed = (7.5 if crawl else 0.0) if seen else 12.0
 			stutter = not seen
 			_cd -= delta * (1.6 if enraged else 1.0)
 			_kick_cd -= delta
 			if _kick_cd <= 0.0:
 				kick = true
 				# Twitches come in clusters.
-				_kick_cd = 0.07 if randf() < 0.62 else randf_range(0.7, 2.4)
+				_kick_cd = 0.06 if randf() < 0.68 else randf_range(0.4, 1.6)
 				if _kick_cd < 0.1 and randf() < 0.4:
 					_say(preload("res://audio/sfx/dread_click.wav"), -6.0)
 			if _cd <= 0.0 and not busy:
@@ -161,6 +217,7 @@ func tick(delta: float, boss: Node3D, player: Node3D, busy: bool, seen: bool, en
 					wants_goal = true
 					_cry(SHRIEKS, 1.0, 1.25)
 		Mode.CIRCLE:
+			_stop_start(delta, busy)
 			if fmod(_t, 0.3) < delta:
 				wants_goal = true
 			if _t >= _dur or busy:
@@ -169,6 +226,7 @@ func tick(delta: float, boss: Node3D, player: Node3D, busy: bool, seen: bool, en
 			if _t >= _dur:
 				_enter(Mode.DASH)
 		Mode.STALK:
+			_stop_start(delta, busy)
 			if _t >= _dur or busy:
 				_enter(Mode.NONE)
 		Mode.SPASM:
@@ -181,24 +239,48 @@ func tick(delta: float, boss: Node3D, player: Node3D, busy: bool, seen: bool, en
 			if _t > 0.48:
 				dark = 1.0
 				speed = DARK_SPEED
-			if _t >= _dur or (_t > 1.0 and goal != Vector3.INF and boss.global_position.distance_to(goal) < 2.0):
-				_enter(Mode.LOOM)
+			if fmod(_t, 0.25) < delta:
+				wants_goal = true
+			if _t >= _dur or (_t > 0.9 and goal != Vector3.INF and boss.global_position.distance_to(goal) < 2.0):
+				_enter(Mode.LURK if behind else Mode.LOOM)
+		Mode.HUSH:
+			_hush(delta, boss)
+		Mode.LURK:
+			# It waits to be found.
+			if (_t > 0.8 and seen) or _t >= _dur:
+				_enter(Mode.LOOM if dist < 20.0 else Mode.LUNGE)
+		Mode.WALL:
+			if _t > 14.0:
+				wall = false
 		Mode.LOOM:
 			if _t >= _dur:
 				_enter(Mode.NONE)
-	if mode != Mode.BLACKOUT:
-		dark = move_toward(dark, 0.0, delta * 9.0)
+	# The lamps go down whenever it is about to move, and stay down while it does.
+	var want: float = DIM.get(mode, 0.1)
+	_flick_cd -= delta
+	if _flick_cd <= 0.0:
+		_flick_cd = 0.05 if randf() < 0.6 else randf_range(1.2, 4.0)
+		_flick = 0.0 if _flick > 0.0 else randf_range(0.5, 0.95)
+	_dim = move_toward(_dim, want, delta * (3.5 if want > _dim else 0.9))
+	if mode != Mode.BLACKOUT and mode != Mode.HUSH:
+		dark = move_toward(dark, maxf(_dim, _flick if _flick_cd < 0.06 else 0.0), delta * 12.0)
 
 
 ## Shooting it while it stares sets it off.
 func on_hit() -> void:
 	if mode == Mode.STARE and _t > 0.3:
 		_t = _dur
+	# Shooting into the dark tells it where you are.
+	elif mode == Mode.HUSH and not closing and _t > 2.0:
+		_t = _dur
 
 
 func _pick(dist: float) -> void:
-	var options: Array = [Mode.STALK, Mode.STALK, Mode.STALK, Mode.DASH, Mode.DASH, Mode.CIRCLE, Mode.CIRCLE, Mode.STARE, Mode.STARE, Mode.SPASM, Mode.SLUMP]
-	if _dark_cd <= 0.0 and dist > 12.0:
+	var options: Array = [Mode.WALL, Mode.WALL, Mode.WALL, Mode.WALL, Mode.STALK, Mode.STALK, Mode.DASH, Mode.DASH, Mode.CIRCLE, Mode.CIRCLE, Mode.STARE, Mode.SPASM, Mode.SLUMP]
+	if _hush_cd <= 0.0:
+		_enter(Mode.HUSH)
+		return
+	if _dark_cd <= 0.0:
 		_enter(Mode.BLACKOUT)
 		return
 	options = options.filter(func(m: Mode) -> bool: return m != _last)
@@ -223,9 +305,12 @@ func _enter(m: Mode) -> void:
 	limp = false
 	hold = false
 	twist = false
+	wall = false
+	lean = false
 	match m:
 		Mode.NONE:
-			_cd = randf_range(0.8, 2.0)
+			_cd = randf_range(0.4, 1.2)
+			_prowl = randf() < 0.85
 			twist = randf() < 0.3
 		Mode.STARE:
 			_dur = randf_range(1.1, 1.8)
@@ -276,19 +361,123 @@ func _enter(m: Mode) -> void:
 			_dur = 0.55
 			_say(preload("res://audio/sfx/dread_neck.wav"), 3.0, 1.2)
 		Mode.BLACKOUT:
-			_dur = 2.6
+			_dur = 3.2
+			behind = randf() < 0.35
 			holds_fire = true
 			stutter = true
 			crawl = true
 			wants_goal = true
-			_dark_cd = randf_range(18.0, 26.0)
+			_dark_cd = randf_range(9.0, 16.0)
 			_play(preload("res://audio/sfx/dread_dark.wav"), 2.0)
 		Mode.LOOM:
-			_dur = 0.9
+			_dur = 1.0
+			crawl = true
+			lean = true
+			hold = true
+			holds_fire = true
+			eye = 2.4
+			scare = true
+			_play(preload("res://audio/sfx/dread_sting.wav"), 2.0)
+			_cry_cd = 0.0
+			_cry(SHRIEKS, 6.0, 0.9)
+		Mode.HUSH:
+			_dur = randf_range(6.5, 10.0)
+			closing = false
+			behind = false
 			frozen = true
 			holds_fire = true
-			eye = 2.0
-			_play(preload("res://audio/sfx/dread_sting.wav"), 0.0)
+			crawl = true
+			_peek = randf_range(3.6, 4.8)
+			_tick_cd = 2.6
+			_hush_cd = randf_range(30.0, 46.0)
+			_dark_cd = randf_range(12.0, 18.0)
+			_play(preload("res://audio/sfx/dread_dark.wav"), 0.0)
+		Mode.LURK:
+			_dur = 3.2
+			crawl = true
+			frozen = true
+			holds_fire = true
+			eye = 0.4
+			_play(WHISPERS[0], 3.0)
+			_whisper_cd = 9.0
+		Mode.WALL:
+			crawl = true
+			wall = true
+			holds_fire = true
+			perch_time = randf_range(0.9, 1.9)
+			_cry(GROWLS, 4.0, 1.1)
+			_say(preload("res://audio/sfx/warden_scrape.wav"), 4.0)
+
+
+func _hush(delta: float, boss: Node3D) -> void:
+	# The lamps stutter out. Its eyes stay, looking at you. Then they close.
+	dark = 0.8 if _t < 0.12 or (_t > 0.3 and _t < 0.42) else 0.15
+	if _t > 0.55:
+		dark = 1.0
+	eye = 1.8 if _t < 1.7 else 0.0
+	if closing:
+		eye = 0.0
+		if (_t > 0.35 and goal != Vector3.INF and boss.global_position.distance_to(goal) < 2.5) or _t > 1.6:
+			_enter(Mode.LOOM)
+		return
+	if _t < 2.3:
+		return
+	# Once, somewhere, they open.
+	if _t > _peek and _t < _peek + 0.45:
+		eye = 2.2
+		frozen = true
+		return
+	_stop_start(delta, false)
+	speed = 11.0
+	if fmod(_t, 2.2) < delta or goal == Vector3.INF:
+		wants_goal = true
+	_tick_cd -= delta
+	if _tick_cd <= 0.0:
+		_tick_cd = randf_range(0.9, 2.3)
+		_say([preload("res://audio/sfx/dread_click.wav"), preload("res://audio/sfx/warden_breath.wav"), preload("res://audio/sfx/warden_scrape.wav")].pick_random(), -11.0, 0.9)
+	if _t >= _dur:
+		var r: float = randf()
+		if r < 0.6:
+			closing = true
+			frozen = false
+			speed = DARK_SPEED
+			goal = Vector3.INF
+			wants_goal = true
+			_t = 0.0
+		else:
+			# Lights up: nothing there. It is behind you, or above you.
+			_enter(Mode.LURK if r < 0.8 else Mode.WALL)
+
+
+## Crawling, it moves like something that keeps forgetting how: go, stop dead, go.
+func _stop_start(delta: float, busy: bool) -> void:
+	if not crawl or busy:
+		frozen = false
+		return
+	_hitch -= delta
+	if _hitch <= 0.0:
+		frozen = not frozen
+		_hitch = randf_range(0.06, 0.24) if frozen else randf_range(0.25, 1.1)
+
+
+# ---- called by the boss as the wall run plays out
+func perched() -> void:
+	_cry_cd = 0.0
+	_cry(CROAKS, 7.0, 0.9)
+
+
+func leaping() -> void:
+	dark = 1.0
+
+
+func landed() -> void:
+	_enter(Mode.LOOM)
+
+
+## Shot off the wall.
+func fell() -> void:
+	_enter(Mode.SLUMP)
+	pain()
 
 
 ## The neck snapping round.
@@ -300,6 +489,20 @@ func crack() -> void:
 
 ## Breathing, and a heartbeat that quickens as it gets near.
 func _ambient(delta: float, dist: float, enraged: bool) -> void:
+	for v in _throats:
+		v.global_position = mouth
+	if mode == Mode.HUSH:
+		var quiet: Node = get_node_or_null(^"/root/GameAudio")
+		if quiet != null:
+			quiet.call(&"set_dread", 0.0, 1.0)
+		# Your own heart, a long way down.
+		_heart_cd -= delta
+		if _heart_cd <= 0.0:
+			_heart_cd = 1.15
+			_heart.volume_db = -20.0
+			_heart.pitch_scale = 0.9
+			_heart.play()
+		return
 	_breath_cd -= delta
 	if _breath_cd <= 0.0 and not frozen:
 		_breath_cd = randf_range(4.0, 7.0)
@@ -307,8 +510,6 @@ func _ambient(delta: float, dist: float, enraged: bool) -> void:
 			_cry(CROAKS, 2.0)
 		else:
 			_say(preload("res://audio/sfx/warden_breath.wav"), 3.0)
-	for v in _throats:
-		v.global_position = mouth
 	_cry_cd -= delta
 	_pain_cd -= delta
 	# Something in one ear, or your own voice coming out of it.
@@ -326,8 +527,8 @@ func _ambient(delta: float, dist: float, enraged: bool) -> void:
 	var ga: Node = get_node_or_null(^"/root/GameAudio")
 	if ga != null:
 		# Music drops out for the stillness and the dark, and shrieks when it moves.
-		var rush: float = 1.0 if mode in [Mode.LUNGE, Mode.DASH, Mode.CIRCLE, Mode.LOOM] else 0.55
-		ga.call(&"set_dread", (0.25 + 0.75 * fear) * rush, 1.0 if mode in [Mode.STARE, Mode.BLACKOUT, Mode.SLUMP] else 0.0)
+		var rush: float = 1.0 if mode in [Mode.LUNGE, Mode.DASH, Mode.CIRCLE, Mode.LOOM, Mode.WALL] else 0.55
+		ga.call(&"set_dread", (0.25 + 0.75 * fear) * rush, 1.0 if mode in [Mode.STARE, Mode.BLACKOUT, Mode.SLUMP, Mode.LURK] else 0.0)
 	_heart_cd -= delta
 	if fear > 0.05 and _heart_cd <= 0.0:
 		_heart_cd = lerpf(1.25, 0.62 if enraged else 0.72, fear)

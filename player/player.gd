@@ -1146,7 +1146,7 @@ func _emit_footstep(speed: float, small: bool = false) -> void:
 		_foot_dust.emitting = true
 	if not small and sound_effect_step != null and sound_effect_step.stream != null:
 		sound_effect_step.pitch_scale = randf_range(0.88, 1.12)
-		sound_effect_step.volume_db = -9.0
+		sound_effect_step.volume_db = -19.0
 		sound_effect_step.play()
 
 
@@ -1187,7 +1187,7 @@ func _play_sfx(sfx_name: StringName, volume_db: float = 0.0, pitch: float = 1.0)
 			var files: Variant = consts["SFX_FILES"]
 			if files is Dictionary and not (files as Dictionary).has(sfx_name):
 				return false
-	ga.call(&"play_sfx", sfx_name, volume_db, pitch)
+	ga.call(&"play_sfx", sfx_name, volume_db - 10.0, pitch)
 	return true
 
 

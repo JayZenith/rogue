@@ -1,11 +1,9 @@
 extends Node3D
 ## Anchored jump-rope laser sweep for the datacenter boss.
-## The beam physically originates from an emitter mount on the big robot,
-## follows the boss transform every frame, fires out to the boss's LEFT side,
-## then sweeps ~190 degrees through its front to its right at low height
+## The boss reaches one arm out along the floor and the beam comes from that
+## hand: out to its LEFT first, then swept across its front at low height
 ## (~0.85 m) so the player must jump over it like a jump rope.
-## Telegraph (~0.75 s) shows a charging emitter on the boss, a glowing preview
-## beam at the left-start line and a direction label. One sweep can hit the
+## Telegraph (~0.95 s): the hand goes out and glows, with a thin preview beam. One sweep can hit the
 ## player once; hit detection is geometry-aware (segment vs player capsule and
 ## low beam vertical band, so feet clearing the beam height are safe).
 ## During the sweep, destructible structures touched by the beam are destroyed
@@ -22,13 +20,14 @@ const PHASE_CHARGE: int = 0
 const PHASE_FIRE: int = 1
 const PHASE_FADE: int = 2
 
-const CHARGE_TIME: float = 0.75
+const ARM_LENGTH: float = 6.0 # the arm behind the beam sweeps too: no hiding under it
+const CHARGE_TIME: float = 0.95
 const SWEEP_TIME: float = 1.75
 const FADE_TIME: float = 0.25
 const BEAM_Y: float = 0.85
 const BEAM_LENGTH: float = 42.0
-const SWEEP_START_DEG: float = 100.0 # boss-left, slightly behind the left axis
-const SWEEP_END_DEG: float = -90.0 # boss-right (190 degree sweep through front)
+const SWEEP_START_DEG: float = 85.0 # boss-left
+const SWEEP_END_DEG: float = -72.0 # as far across its body as the arm goes
 const BEAM_RADIUS: float = 0.28
 const GLOW_RADIUS: float = 0.85
 const HIT_HALF_THICKNESS: float = 0.58
@@ -40,7 +39,6 @@ const DESTROY_FORCE: float = 18.0
 
 # Configured by the boss before add_child().
 var boss_node: Node3D = null
-var emitter_local: Vector3 = Vector3(2.5, 0.85, 2.6)
 var host_node: Node = null
 var floor_y: float = 0.0
 var damage: float = 24.0
@@ -55,6 +53,8 @@ var _any_hit: bool = false
 
 # Readable state for tests/debugging.
 var phase: int = PHASE_CHARGE
+var aim_yaw: float = 0.0 # world yaw of the beam; the boss points its hand along it
+var _theta: float = deg_to_rad(SWEEP_START_DEG)
 var elapsed: float = 0.0
 var hit_player: bool = false
 var beam_origin: Vector3 = Vector3.ZERO
@@ -83,7 +83,6 @@ var _preview_mi: MeshInstance3D
 var _preview_mat: StandardMaterial3D
 var _preview_floor_mi: MeshInstance3D
 var _preview_floor_mat: StandardMaterial3D
-var _direction_label: Label3D
 var _arc_root: Node3D
 var _arc_markers: Array[MeshInstance3D] = []
 var _arc_mat: StandardMaterial3D
@@ -243,27 +242,6 @@ func _build() -> void:
 	_preview_floor_mi.position = Vector3(0.0, 0.05 - BEAM_Y, BEAM_LENGTH * 0.5)
 	_preview_floor_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_preview_root.add_child(_preview_floor_mi)
-
-	_direction_label = Label3D.new()
-	_direction_label.name = "SweepDirectionLabel"
-	_direction_label.text = "JUMP-ROPE LASER // JUMP TO EVADE"
-	_direction_label.font_size = 96
-	_direction_label.pixel_size = 0.0115
-	_direction_label.modulate = Color(1.0, 0.68, 0.28)
-	_direction_label.outline_size = 14
-	_direction_label.outline_modulate = Color(0.06, 0.01, 0.0, 0.95)
-	_direction_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	# Always draw the telegraph text on top of the boss forearms/cannons so
-	# the ends of the callout are never occluded by the raised arms.
-	_direction_label.no_depth_test = true
-	# Preview root is rotated to the sweep-start angle; this local offset
-	# cancels that rotation so the billboard floats centred in front of the
-	# boss (about 4.6 m ahead, ~11.5 m up) for any facing. That height lands
-	# above the third-person player silhouette and below the ceiling, readable
-	# at combat distances without sliding off-screen as the boss turns.
-	_direction_label.position = Vector3(0.2, 10.7, -4.1)
-	_direction_label.visible = false
-	_preview_root.add_child(_direction_label)
 
 	# Floor arc chevrons around the boss showing the left -> right sweep path.
 	_arc_root = Node3D.new()
@@ -432,7 +410,8 @@ func _refresh_anchor() -> void:
 	# Follow the boss transform every frame; fall back to last known anchor.
 	if boss_node != null and is_instance_valid(boss_node) and boss_node.is_inside_tree():
 		_last_yaw = boss_node.global_rotation.y
-		var p: Vector3 = boss_node.global_transform * emitter_local
+		aim_yaw = _last_yaw + _theta
+		var p: Vector3 = boss_node.call(&"laser_hand", aim_yaw)
 		_last_emitter = Vector3(p.x, _world_floor_y + BEAM_Y, p.z)
 	if _emitter_root == null:
 		return
@@ -476,8 +455,9 @@ func _physics_process(delta: float) -> void:
 		PHASE_FIRE:
 			var sweep_t: float = SWEEP_TIME / (return_speed if _returning else sweep_speed)
 			var k: float = clampf(elapsed / sweep_t, 0.0, 1.0)
-			_refresh_anchor()
 			var theta: float = lerp(deg_to_rad(SWEEP_START_DEG), deg_to_rad(SWEEP_END_DEG), (1.0 - k) if _returning else k)
+			_theta = theta
+			_refresh_anchor()
 			_update_beam_segment(theta)
 			_update_emitter_visuals(1.0, true)
 			_update_fire_visuals(k)
@@ -498,7 +478,7 @@ func _physics_process(delta: float) -> void:
 		PHASE_FADE:
 			var k: float = clampf(elapsed / FADE_TIME, 0.0, 1.0)
 			_refresh_anchor()
-			_update_beam_segment(deg_to_rad(SWEEP_END_DEG))
+			_update_beam_segment(_theta)
 			_update_fade_visuals(k)
 			if elapsed >= FADE_TIME:
 				queue_free()
@@ -510,11 +490,12 @@ func _update_emitter_visuals(k: float, firing: bool = false) -> void:
 	var charge_scale: float = (0.42 + 1.1 * k) * (0.92 + 0.08 * flicker)
 	if firing:
 		charge_scale = 1.16 + 0.10 * flicker
-	_emitter_orb.scale = Vector3.ONE * charge_scale
+	_emitter_orb.scale = Vector3.ONE * charge_scale * 0.75
 	_emitter_mat.albedo_color = Color(1.0, 0.55, 0.18, 0.42 + 0.48 * k)
 	_emitter_mat.emission_energy_multiplier = 3.0 + (14.0 if not firing else 16.0) * k * flicker
 
-	_emitter_column.visible = not firing
+	_emitter_column.visible = false
+	_beacon_ring.visible = false
 	_emitter_column.scale = Vector3(0.7 + 0.6 * k, 0.35 + 0.65 * k, 0.7 + 0.6 * k)
 	_emitter_column_mat.albedo_color = Color(1.0, 0.38, 0.1, 0.08 + 0.26 * k)
 	_emitter_column_mat.emission_energy_multiplier = 2.0 + 8.0 * k * flicker
@@ -537,16 +518,13 @@ func _update_preview_visuals(k: float) -> void:
 	_preview_mat.emission_energy_multiplier = 3.0 + 12.0 * k * flicker
 	_preview_floor_mat.albedo_color = Color(1.0, 0.42, 0.12, 0.14 + 0.42 * k)
 	_preview_floor_mat.emission_energy_multiplier = 1.5 + 5.5 * k
-	var label_col: Color = _direction_label.modulate
-	label_col.a = 0.55 + 0.45 * k
-	_direction_label.modulate = label_col
 	_update_arc_markers(k)
 
 
 func _update_arc_markers(k: float) -> void:
 	if _arc_root == null:
 		return
-	_arc_root.visible = true
+	_arc_root.visible = false
 	_arc_mat.emission_energy_multiplier = 2.0 + 7.0 * k
 	_arc_mat.albedo_color = Color(1.0, 0.55, 0.16, 0.28 + 0.48 * k)
 	var count: int = _arc_markers.size()
@@ -690,7 +668,7 @@ func _check_laser_hit() -> void:
 	if head_y <= beam_bottom_y:
 		return
 	# Closest point on the current horizontal beam segment to the player (XZ).
-	var cp: Vector2 = _closest_point_on_beam_xz(beam_origin, beam_end, ppos)
+	var cp: Vector2 = _closest_point_on_beam_xz(beam_origin - (beam_end - beam_origin).normalized() * ARM_LENGTH, beam_end, ppos)
 	if Vector2(ppos.x, ppos.z).distance_to(cp) > HIT_HALF_WIDTH + PLAYER_RADIUS:
 		# Fast sweeps travel ~1.3 m per tick near max range, so also test the
 		# previous tick's beam angle; this closes any angular tunnelling gap
@@ -699,7 +677,7 @@ func _check_laser_hit() -> void:
 		if _prev_fire_valid:
 			var pdir := Vector3(sin(_world_yaw_for_theta(_prev_fire_theta)), 0.0, cos(_world_yaw_for_theta(_prev_fire_theta)))
 			var prev_end: Vector3 = _last_emitter + pdir * BEAM_LENGTH
-			var cp_prev: Vector2 = _closest_point_on_beam_xz(_last_emitter, prev_end, ppos)
+			var cp_prev: Vector2 = _closest_point_on_beam_xz(_last_emitter - pdir * ARM_LENGTH, prev_end, ppos)
 			if Vector2(ppos.x, ppos.z).distance_to(cp_prev) <= HIT_HALF_WIDTH + PLAYER_RADIUS:
 				prev_hit = true
 				cp = cp_prev

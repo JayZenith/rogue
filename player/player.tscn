@@ -669,15 +669,19 @@ color = Color(0, 0, 0, 1)
 
 [node name="Step" type="AudioStreamPlayer" parent="SoundEffects" unique_id=520963664]
 stream = ExtResource("4")
+bus = &"Player"
 
 [node name="Jump" type="AudioStreamPlayer" parent="SoundEffects" unique_id=930187811]
 stream = ExtResource("5")
+bus = &"Player"
 
 [node name="Land" type="AudioStreamPlayer" parent="SoundEffects" unique_id=23679176]
 stream = ExtResource("6")
+bus = &"Player"
 
 [node name="Shoot" type="AudioStreamPlayer" parent="SoundEffects" unique_id=1543139070]
 stream = SubResource("35")
+bus = &"Player"
 
 [node name="FireCooldown" type="Timer" parent="." unique_id=865601316]
 wait_time = 0.4

@@ -392,7 +392,7 @@ func _play_sfx(sfx_name: StringName, volume_db: float = 0.0, pitch: float = 1.0)
 			var files: Variant = consts["SFX_FILES"]
 			if files is Dictionary and not (files as Dictionary).has(sfx_name):
 				return
-	ga.call(&"play_sfx", sfx_name, volume_db, pitch)
+	ga.call(&"play_sfx", sfx_name, volume_db - 7.0, pitch)
 
 
 @rpc("call_local")

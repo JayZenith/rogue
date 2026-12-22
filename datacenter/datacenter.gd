@@ -13,6 +13,7 @@ signal boss_spawned(boss: Node3D)
 signal boss_defeated()
 
 const Real = preload("res://city/city_real.gd")
+const HallScares = preload("res://datacenter/hall_scares.gd")
 const IntroScript = preload("res://datacenter/boss_intro.gd")
 const ViewQuality = preload("res://effects_shared/view_quality.gd")
 const CoreScript = preload("res://datacenter/datacenter_core.gd")
@@ -222,8 +223,9 @@ var _key_light: SpotLight3D = null
 var _alarm_labels: Array = []
 var _boss_fill: OmniLight3D = null
 var _torch: SpotLight3D = null
-var _hall_cd: float = 12.0
-var _hall_voice: AudioStreamPlayer3D = null
+var _mist: FogMaterial = null
+var _mist_box: FogVolume = null
+var _scares: HallScares = null
 var _wall_mat: ShaderMaterial
 var _rack_mat: ShaderMaterial
 var _packet_mat: ShaderMaterial
@@ -1272,11 +1274,22 @@ func _build_lights() -> void:
 	_torch.shadow_enabled = true
 	_torch.visible = false
 	add_child(_torch)
-	_hall_voice = AudioStreamPlayer3D.new()
-	_hall_voice.unit_size = 26.0
-	_hall_voice.max_distance = 200.0
-	_hall_voice.bus = &"Dread"
-	add_child(_hall_voice)
+	# Cold vapour lying on the floor; it crawls out of this.
+	_mist = FogMaterial.new()
+	_mist.density = 0.0
+	_mist.albedo = Color(0.55, 0.5, 0.55)
+	_mist.height_falloff = 0.9
+	_mist.edge_fade = 0.2
+	_mist_box = FogVolume.new()
+	_mist_box.size = Vector3(48.0, 6.0, 136.0)
+	_mist_box.position.y = 2.6
+	_mist_box.material = _mist
+	_mist_box.visible = false
+	add_child(_mist_box)
+	_scares = HallScares.new()
+	_scares.name = "HallScares"
+	_scares.hall = self
+	add_child(_scares)
 	# One-shot captures so floor, racks and robots mirror the real hall.
 	for z in [-46.0, 0.0, 46.0]:
 		var pr := ReflectionProbe.new()
@@ -1333,21 +1346,24 @@ func _build_failure_sparks() -> void:
 ## eases back once the Warden is dead.
 func _update_alert(delta: float) -> void:
 	var target: float = 1.0 if core_was_activated and not boss_was_defeated else 0.0
-	if is_equal_approx(_alert, target) and target == 0.0:
+	if is_equal_approx(_alert, target) and target == 0.0 and not _scares.busy:
 		return
 	var was: float = _alert
 	# Blackout while the Warden climbs out; `flare` is the roar.
-	var lit: float = 1.0
+	var lit: float = 1.0 - _scares.dark
 	var flare: float = 0.0
 	if _intro != null and is_instance_valid(_intro):
 		lit = 1.0 - _intro.dark
 		flare = _intro.flare * lit
 	if boss != null and is_instance_valid(boss) and boss._dread != null:
-		lit *= 1.0 - boss._dread.dark
+		lit *= (1.0 - boss._dread.dark) * (1.0 - 0.5 * boss._dread.gloom)
 	_alert = move_toward(_alert, target, delta / 2.6)
 	_lamp_mat.set_shader_parameter(&"alert", _alert)
 	_lamp_mat.set_shader_parameter(&"power", lit)
-	if was == 0.0 or (_alert == 0.0 and was > 0.0):
+	_floor_mat.set_shader_parameter(&"wet", smoothstep(0.0, 1.0, _alert))
+	_mist.density = 0.11 * _alert
+	_mist_box.visible = _alert > 0.0
+	if (was == 0.0) != (_alert == 0.0):
 		var on: bool = target > 0.5
 		for b in _beacons:
 			b.visible = on
@@ -1386,10 +1402,21 @@ func _update_alert(delta: float) -> void:
 		var look: Vector3 = boss.global_position - away * 14.0 + Vector3.UP * 2.0
 		if _key_light.global_position.distance_to(look) > 1.0:
 			_key_light.look_at(look, Vector3.UP)
-		_key_light.light_energy = _alert * lit * (11.0 + 40.0 * flare)
+		var key: float = lit
+		if boss._walled and not boss._airborne:
+			# On the wall a failing lamp rakes down it, so it is seen in flashes, all edges.
+			var out: float = signf(boss._flat.x)
+			_key_light.global_position = Vector3(out * 8.0, boss.global_position.y + 15.0, boss.global_position.z - 12.0)
+			_key_light.look_at(boss.global_position, Vector3.UP)
+			var beat: float = sin(_fx_time * 23.0) + sin(_fx_time * 37.0 + 1.3) + sin(_fx_time * 5.1)
+			key = 7.0 if beat > 0.7 else 1.6
+		_key_light.light_energy = _alert * key * (11.0 + 40.0 * flare)
 		# Low fill on the side facing the player so the armour never goes black.
 		_boss_fill.global_position = boss.global_position - away * 13.0 + Vector3.UP * 9.0
 		_boss_fill.light_energy = _alert * lit * 4.5
+		if boss._walled and not boss._airborne:
+			_boss_fill.global_position = Vector3(signf(boss._flat.x) * 9.0, boss.global_position.y + 1.0, boss.global_position.z)
+			_boss_fill.light_energy = _alert * (3.0 + 7.0 * lit)
 
 
 func _update_torch(delta: float) -> void:
@@ -1409,27 +1436,10 @@ func _update_torch(delta: float) -> void:
 	if boss != null and is_instance_valid(boss) and not boss_was_defeated:
 		near = 1.0 - smoothstep(9.0, 20.0, boss.global_position.distance_to(pl.global_position))
 	var cut: float = 1.0 if sin(_fx_time * 31.0) + sin(_fx_time * 47.3) + sin(_fx_time * 3.1) < 2.35 - 0.75 * near else 0.15
-	_torch.light_energy = 30.0 * _alert * cut * (1.0 - 0.9 * (boss._dread.dark if near >= 0.0 and boss != null and is_instance_valid(boss) and boss._dread != null else 0.0))
-
-
-## Before it wakes: knocking from inside the core, something large breathing out,
-## a whisper with nobody there.
-func _hall_noises(delta: float) -> void:
-	if core_was_activated or not is_visible_in_tree():
-		return
-	_hall_cd -= delta
-	if _hall_cd > 0.0:
-		return
-	_hall_cd = randf_range(11.0, 19.0)
-	var pick: int = randi() % 4
-	_hall_voice.global_position = CORE_POSITION + Vector3.UP * 3.0
-	_hall_voice.stream = load("res://audio/sfx/" + ["hall_knock", "hall_moan", "warden_scrape", "whisper_here"][pick] + ".wav")
-	_hall_voice.volume_db = [6.0, 6.0, -2.0, 2.0][pick]
-	if pick >= 2:
-		var pl: Node3D = director.player if director != null else null
-		if pl != null and is_instance_valid(pl):
-			_hall_voice.global_position = pl.global_position + Vector3([-9.0, 9.0].pick_random(), 5.0, 8.0)
-	_hall_voice.play()
+	var out: float = 0.0
+	if boss != null and is_instance_valid(boss) and boss._dread != null:
+		out = smoothstep(0.88, 1.0, boss._dread.dark)
+	_torch.light_energy = 30.0 * _alert * cut * (1.0 - 0.97 * out)
 
 
 ## Floating dust/data motes drifting through the whole hall plus soft
@@ -1695,7 +1705,6 @@ func _process(delta: float) -> void:
 	_fx_time += delta
 	_update_alert(delta)
 	_update_torch(delta)
-	_hall_noises(delta)
 	if director != null and (director.player == null or not is_instance_valid(director.player)):
 		director.attach_player(_find_player())
 	# Exponential decays/lerps keep every telegraph transition smooth (no pops).

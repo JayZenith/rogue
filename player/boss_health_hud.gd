@@ -8,7 +8,7 @@ extends Control
 
 const BOSS_NAME: StringName = &"GiantRobot"
 const CITY_BOSS_NAME: StringName = &"CityBoss"
-const TITLE_GIANT_ROBOT: String = "GIANT ROBOT"
+const TITLE_GIANT_ROBOT: String = "THE WARDEN"
 const TITLE_CITY_BOSS: String = "ROGUE OVERSEER"
 const FIND_INTERVAL: float = 0.25
 const BAR_WIDTH: float = 640.0

@@ -21,9 +21,15 @@ uniform float danger = 0.0;
 uniform float overclock = 0.0;
 uniform float flash = 0.0;
 uniform float seed = 0.0;
+uniform float dread = 0.0;
+uniform float scare = 0.0;
+uniform float still = 0.0;
 float h(float n) { return fract(sin(n * 91.345 + seed) * 47453.5453); }
 void fragment() {
 	vec2 uv = SCREEN_UV;
+	// A jump scare snaps the picture in on its face.
+	uv = 0.5 + (uv - 0.5) * (1.0 - 0.20 * scare);
+	uv += (vec2(h(floor(TIME * 40.0)), h(floor(TIME * 40.0) + 5.0)) - 0.5) * 0.022 * scare;
 	vec2 c = uv - 0.5;
 	float r = length(c);
 	// Glitch: horizontal slice displacement in random bands.
@@ -50,6 +56,14 @@ void fragment() {
 	col = mix(col, vec3(0.9, 0.05, 0.03), edge * edge * danger * (0.16 + 0.08 * sin(TIME * 7.0)));
 	// Overclock: electric cyan rim.
 	col += vec3(0.1, 0.7, 1.0) * edge * edge * overclock * (0.45 + 0.2 * sin(TIME * 22.0));
+	// Fear: colour drains to the reds, the corners close in, the image gets grainy.
+	float grey = dot(col, vec3(0.299, 0.587, 0.114));
+	float red = clamp((col.r - max(col.g, col.b)) * 4.0, 0.0, 1.0);
+	col = mix(col, vec3(grey) * vec3(0.95, 1.0, 1.04), dread * 0.55 * (1.0 - red));
+	col *= 1.0 - dread * 0.75 * smoothstep(0.30, 0.85, length((SCREEN_UV - 0.5) * vec2(1.15, 1.0)));
+	// Dead hall: all that is left is a little grey, and anything burning red.
+	col *= 1.0 - still * 0.80 * (1.0 - red * smoothstep(0.35, 0.8, col.r));
+	col += (h(dot(floor(FRAGCOORD.xy * 0.75), vec2(1.0, 0.7371)) + fract(TIME) * 7.0) - 0.5) * 0.055 * dread;
 	col = mix(col, vec3(1.0), flash);
 	COLOR = vec4(col, 1.0);
 }
@@ -196,7 +210,7 @@ func enter_phase2() -> void:
 	_show_callout("OVERCLOCK PROTOCOL", "THE WARDEN IS RUNNING HOT", Color(1.0, 0.25, 0.12))
 	pulse(_boss_pos(), Color(1.0, 0.1, 0.03), 1.6)
 	_log("> THERMAL LIMITS DISABLED")
-	_log("> FIRE RATE +65% // BURST MODE")
+	_log("> IT IS NOT SLOWING DOWN")
 
 
 func perfect_dodge(kind: String) -> void:
@@ -433,6 +447,14 @@ func _log(line: String) -> void:
 
 
 var _type_accum: float = 0.0
+var _dread_fx: float = 0.0
+var _scare_fx: float = 0.0
+
+
+func scare() -> void:
+	_scare_fx = 1.0
+	_ab = maxf(_ab, 1.2)
+	_glitch = maxf(_glitch, 0.6)
 
 
 func _update_ui(real_dt: float) -> void:
@@ -450,6 +472,14 @@ func _update_ui(real_dt: float) -> void:
 	_post_mat.set_shader_parameter("slowmo", _slowfx)
 	_post_mat.set_shader_parameter("danger", danger)
 	_post_mat.set_shader_parameter("overclock", clampf(_overclock_t / 0.6, 0.0, 1.0))
+	var fear: float = 0.0
+	if boss != null and is_instance_valid(boss) and not _boss_dead_seen and boss.visible:
+		fear = 0.45 + 0.55 * boss._dread.dark
+	_dread_fx = move_toward(_dread_fx, fear, real_dt * 1.5)
+	_scare_fx = move_toward(_scare_fx, 0.0, real_dt * 1.7)
+	_post_mat.set_shader_parameter("dread", _dread_fx)
+	_post_mat.set_shader_parameter("still", boss._dread.still if fear > 0.0 else 0.0)
+	_post_mat.set_shader_parameter("scare", _scare_fx * _scare_fx)
 	_post_mat.set_shader_parameter("flash", _flash)
 	_post_mat.set_shader_parameter("seed", float(Time.get_ticks_msec() % 997))
 
