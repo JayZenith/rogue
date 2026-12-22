@@ -193,6 +193,7 @@ var _jump_charge_ring_mat: ShaderMaterial
 var _jump_charge_particles: GPUParticles3D
 var _jump_charge_light: OmniLight3D
 var _charge_hud: Control
+var nova: Node3D
 var _boss_health_hud: Control
 var _charge_orb: MeshInstance3D
 var _charge_orb_mat: StandardMaterial3D
@@ -328,6 +329,10 @@ func _ready() -> void:
 	_build_charge_hud()
 	_build_jump_charge_hud()
 	_build_boss_health_hud()
+	nova = preload("res://player/nova.gd").new()
+	nova.name = "Nova"
+	add_child(nova)
+	nova.setup(self, skeleton, _hud_layer)
 	_build_movement_fx()
 	_build_charge_fx()
 	_build_jump_charge_fx()
@@ -494,13 +499,18 @@ func apply_input(delta: float) -> void:
 	# Server-authoritative tap-vs-charge shooting runs every tick (walk/strafe/
 	# jump/idle, aiming or hip fire, mantling included so charge timing stays
 	# consistent).
-	_try_shoot(delta)
+	if nova.tick(delta):
+		if charge_state != ChargeState.IDLE:
+			_cancel_charge(false)
+		charge_latched = bool(player_input.shooting)
+	else:
+		_try_shoot(delta)
 	if _mantle_active:
 		_update_mantle(delta)
 		return
 	# Frame-rate independent ground intent smoothing with snappier braking and
 	# direction reversal for agile strafing while preserving a little weight.
-	var target_input: Vector2 = player_input.motion
+	var target_input: Vector2 = player_input.motion * (0.55 if nova.busy() else 1.0)
 	var motion_response: float = MOTION_INTERPOLATE_SPEED
 	if target_input.length_squared() < 0.01:
 		motion_response = MOTION_BRAKE_RESPONSE
@@ -632,7 +642,7 @@ func apply_input(delta: float) -> void:
 			animate(Animations.JUMP_UP, delta)
 		else:
 			animate(Animations.JUMP_DOWN, delta)
-	elif player_input.aiming:
+	elif player_input.aiming or nova.busy():
 		# Convert orientation to quaternions for interpolating rotation.
 		var q_from: Quaternion = orientation.basis.get_rotation_quaternion()
 		var q_to: Quaternion = player_input.get_camera_base_quaternion()
@@ -1005,7 +1015,7 @@ func _is_hip_arm_ready() -> bool:
 
 
 func get_hip_aim_weight() -> float:
-	return _hip_aim_weight
+	return _hip_aim_weight * (1.0 - nova.weight)
 
 
 func get_hip_aim_target() -> Vector3:

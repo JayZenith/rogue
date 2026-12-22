@@ -15,12 +15,13 @@ static func build(skel: Skeleton3D, livery: Dictionary = {}) -> Node3D:
 		if (mi as MeshInstance3D).skin != null or mi.name.begins_with("Robot") or mi.name.begins_with("00Robot"):
 			mi.visible = false
 	var glow: Color = livery.get("glow", Color(0.2, 0.5, 1.0))
-	var plate := Kit.material(livery.get("plate", Color(0.5, 0.51, 0.53)), Color(0.03, 0.032, 0.036), glow, 2.2, 0.48, 0.6)
+	var plate := Kit.material(livery.get("plate", Color(0.60, 0.62, 0.66)), Color(0.03, 0.032, 0.036), glow, 3.0, 0.34, 0.5)
 	var accent := Kit.material(livery.get("joint", Color(0.17, 0.175, 0.185)), Color(0.05, 0.052, 0.058), glow, 3.0, 0.42, 0.65)
-	plate.set_shader_parameter("clearcoat_amount", 0.12)
+	plate.set_shader_parameter("clearcoat_amount", 0.55)
+	plate.set_shader_parameter("wear", 0.42)
 	accent.set_shader_parameter("clearcoat_amount", 0.08)
-	plate.set_shader_parameter("rim_energy", 0.08)
-	accent.set_shader_parameter("rim_energy", 0.05)
+	plate.set_shader_parameter("rim_energy", 0.22)
+	accent.set_shader_parameter("rim_energy", 0.12)
 	var eye := StandardMaterial3D.new()
 	eye.albedo_color = Color(0.02, 0.05, 0.08)
 	eye.emission_enabled = true

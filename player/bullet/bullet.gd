@@ -19,6 +19,8 @@ var player_owned: bool = true
 var charge_hits: int = 1
 var charge_ratio: float = 0.0
 var heavy: bool = false
+var nova: float = 0.0 ## the size of the globe, when this is one
+var _nova_hit: Object = null
 
 static var _tracer_meshes: Dictionary[float, CylinderMesh] = {}
 
@@ -30,6 +32,7 @@ var _explode_sfx_played: bool = false
 @onready var omni_light: OmniLight3D = $OmniLight3D
 
 
+var Nova: GDScript = load("res://player/nova.gd")
 const EnergyFx = preload("res://effects_shared/energy_fx.gd")
 const FxHelpers = preload("res://datacenter/fx_helpers.gd")
 const SoftParticleTexture = preload("res://player/particle_soft_texture.gd")
@@ -43,17 +46,29 @@ func _ready() -> void:
 		set_physics_process(false)
 		collision_shape.disabled = true
 		return
-	_build_tracer()
+	if nova > 0.0:
+		_become_nova()
+	else:
+		_build_tracer()
 	if not player_owned:
 		# Boss projectiles: smaller physical hit radius so strafing/running at
 		# an angle actually dodges them, even though the visual mesh is scaled up.
 		if collision_shape != null:
 			collision_shape.scale = Vector3(0.42, 0.42, 0.42)
-	else:
+	elif nova <= 0.0:
 		_apply_charge_visuals()
 	if not multiplayer.is_server():
 		set_physics_process(false)
 		collision_shape.disabled = true
+
+
+func _become_nova() -> void:
+	Nova.dress(self, nova)
+	for n: Node in get_children():
+		if n is MeshInstance3D and n.name != &"NovaGlobe" and n.name == &"MeshInstance3D":
+			(n as Node3D).visible = false
+	if collision_shape != null:
+		collision_shape.scale *= 2.2
 
 
 ## Charged-shot visual tier in 0..1 (0 = normal weak shot, 1 = full 5-hit shot).
@@ -170,6 +185,7 @@ func _physics_process(delta: float) -> void:
 		var point: Vector3 = col.get_position()
 		var normal: Vector3 = col.get_normal()
 		var deflected: bool = false
+		_nova_hit = collider
 		if player_owned and collider != null:
 			var is_boss: bool = collider.has_method(&"begin_emergence") and collider.has_method(&"get_lock_point")
 			var is_core: bool = collider.has_method(&"get_damage_ratio")
@@ -177,6 +193,8 @@ func _physics_process(delta: float) -> void:
 				var limit: float = PLAYER_BOSS_DAMAGE_RANGE
 				if collider.has_method(&"get_player_hit_range"):
 					limit = float(collider.call(&"get_player_hit_range"))
+				if nova > 0.0:
+					limit *= 2.0
 				deflected = distance_travelled > limit
 			elif is_core:
 				deflected = distance_travelled > PLAYER_CORE_DAMAGE_RANGE
@@ -185,7 +203,8 @@ func _physics_process(delta: float) -> void:
 			if resolved_deflector != null and resolved_deflector.has_method(&"on_shot_deflected"):
 				resolved_deflector.call(&"on_shot_deflected", point)
 			_play_sfx(&"hitmarker", -7.0, randf_range(1.25, 1.45))
-			_spawn_impact_sparks(point, normal, collider)
+			if nova <= 0.0:
+				_spawn_impact_sparks(point, normal, collider)
 		else:
 			if collider and collider.has_method(&"hit"):
 				_apply_impact_hits(collider)
@@ -195,7 +214,8 @@ func _physics_process(delta: float) -> void:
 				if resolved_shooter != null and resolved_shooter.has_method(&"on_bullet_hit"):
 					resolved_shooter.call(&"on_bullet_hit", collider, point, lethal)
 				_play_heavy_impact_sfx()
-			_spawn_impact_sparks(point, normal, collider)
+			if nova <= 0.0:
+				_spawn_impact_sparks(point, normal, collider)
 		collision_shape.disabled = true
 		explode.rpc()
 		hit = true
@@ -399,6 +419,17 @@ func _play_sfx(sfx_name: StringName, volume_db: float = 0.0, pitch: float = 1.0)
 func explode() -> void:
 	if _tracer_root != null:
 		_tracer_root.visible = false
+	if nova > 0.0:
+		if not _explode_sfx_played:
+			_explode_sfx_played = true
+			visible = false
+			Nova.burst(self, nova, _nova_hit, _resolve_shooter())
+			for n: Node in get_children():
+				if n is GPUParticles3D:
+					(n as GPUParticles3D).emitting = false
+		set_physics_process(false)
+		get_tree().create_timer(0.2).timeout.connect(queue_free)
+		return
 	var t: float = _charge_tier_t()
 	if t > 0.0:
 		_spawn_charged_burst(t)
