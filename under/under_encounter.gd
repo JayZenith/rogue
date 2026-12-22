@@ -84,6 +84,7 @@ func setup(p_player: Node3D) -> void:
 		var at: Vector2 = CAST[k][1]
 		h.call(&"build", CAST[k][0], PackedVector2Array([at]), 1.4, 0)
 		h.set(&"stop_at_end", true)
+		h.call(&"face", {MAYA: &"maya", RAY: &"ray", BEA: &"bea", NO: &"none"}.get(k, &"all"))
 		h.set(&"face_at", Vector2(H.x, H.z))
 		_who.append(h)
 		_on.append(0.0)

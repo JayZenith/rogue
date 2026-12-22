@@ -15,6 +15,7 @@ const STATE_GONE: int = 2
 const STATE_HIDE: int = 3
 const STATE_DOWN: int = 4
 const STATE_STARE: int = 5
+const Face = preload("res://city/face.gd")
 const Bend = preload("res://origin/gen_body.gd").Bend
 
 # Microsoft Rocketbox avatars (MIT, see city/real/CREDITS.md): one skinned mesh
@@ -56,6 +57,7 @@ var _rig: Node3D = null
 var _anim: AnimationPlayer = null
 var _bend: Bend ## where the head is turned
 var _nod := Vector3.ZERO
+var _face: Face
 var face_at := Vector2.INF ## stood still, this is what they look at
 var _trip_t: float = -1.0
 var _wait_t: float = 0.0
@@ -154,6 +156,14 @@ func stare(at: Vector2, up: float) -> void:
 	face_at = at
 	_anim.play(&"move/idle", 0.35, 0.8)
 	look_up(up, 0.6)
+
+
+## Give them a face that moves: `part` is whose lines come out of it.
+func face(part: StringName) -> void:
+	if _face == null:
+		_face = Face.new()
+		_rig.get_node(^"Skeleton3D").add_child(_face)
+	_face.part = part
 
 
 ## Saying something, with their hands.
@@ -289,6 +299,9 @@ func run_out() -> void:
 	look_up(0.0, 0.3)
 	fleeing = true
 	state = STATE_FLEE
+	if human_index % 3 != 2:
+		face(&"")
+		_face.shouting = true
 	_flee_speed = _rng.randf_range(5.4, 6.8)
 	var gate: float = _rng.randf_range(-2.6, 2.6)
 	_flee_points = _way(Vector2(position.x, position.z), Vector2(gate, 42.0))

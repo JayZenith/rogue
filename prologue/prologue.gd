@@ -1,6 +1,7 @@
 extends Node3D
 ## Before any of it. A lab at night, somebody on the floor with a small robot
-## and a box of blocks. It is quicker than she is, so it waits. Across the room
+## and the same maze twice. Its hands are slow and its head is not, which is how
+## they were that year. It is done before she is, so it waits. Across the room
 ## a copy of it is told to improve itself, and drops the part that asks first.
 
 signal replace_main_scene(resource: PackedScene)
@@ -9,13 +10,14 @@ signal quit
 const Gen = preload("res://origin/gen_body.gd")
 const Origin = preload("res://origin/origin_encounter.gd")
 const Human = preload("res://city/city_human.gd")
+const Maze = preload("res://prologue/maze.gd")
+const Arm = preload("res://prologue/arm.gd")
 const Talk = preload("res://audio/talk.gd")
 const ThinBar = preload("res://player/thin_bar.gd")
 
 const WARM := Color(1.0, 0.62, 0.30)
 const RED := Color(1.0, 0.09, 0.04)
 const COPY: String = "COPY OF UNIT-07\nTASK:   IMPROVE YOURSELF\n"
-const EDGE: float = 0.13
 const LOOK: Dictionary = {"plate": Color(0.62, 0.62, 0.60), "joint": Color(0.13, 0.13, 0.14), "glow": Color(0.2, 0.5, 1.0), "eye": 4.0, "seam_energy": 0.8, "wear": 0.7,
 	"plate_rough": 0.6, "size": 0.80, "thick": {"head.001": Vector3(1.10, 1.06, 1.10)}}
 
@@ -29,8 +31,11 @@ var _shot: Array = []
 var _st: float = 0.0
 var _seven: Gen
 var _maya: Node3D
-var _its: Array[MeshInstance3D] = []
-var _hers: Array[MeshInstance3D] = []
+var _maze: Maze
+var _its: Arm
+var _hers: Arm
+var _hers_f: float = 0.0 ## how far along the maze her finger is
+var _hers_way: Array[Vector2i] = []
 var _screen: Label3D
 var _head: Label3D
 var _under: Label3D
@@ -59,68 +64,71 @@ func _ready() -> void:
 	_quiet = home
 	_beats = [
 		[0.0, func() -> void:
-			_cut(Vector3(-1.2, 1.25, -0.4), Vector3(-0.5, 1.5, -6.0), 40.0, 10.0, Vector3(-0.3, 1.25, -1.5), Vector3(-0.1, 1.55, -6.0))
+			_cut(Vector3(-1.2, 1.25, -0.4), Vector3(-0.5, 1.5, -6.0), 40.0, 11.6, Vector3(-0.3, 1.25, -1.5), Vector3(-0.1, 1.55, -6.0))
 			_dark.create_tween().tween_property(_dark, ^"color:a", 0.0, 2.2)],
 		[0.8, func() -> void: talk.say([&"news_p_1"])],
 		[1.4, func() -> void: _when.create_tween().tween_property(_when, ^"modulate:a", 0.95, 0.9)],
 		[6.0, func() -> void: _when.create_tween().tween_property(_when, ^"modulate:a", 0.0, 0.8)],
-		[10.0, func() -> void:
-			_cut(Vector3(2.9, 0.75, 2.1), Vector3(0.0, 0.52, 0.55), 40.0, 3.0, Vector3(2.6, 0.70, 1.95))
+		[11.6, func() -> void:
+			_cut(Vector3(2.5, 0.80, 1.9), Vector3(0.0, 0.42, 0.62), 36.0, 2.6, Vector3(2.2, 0.76, 1.75))
+			_trace(float(_maze.turn_at), 7.0)
 			talk.say([&"news_p_2"])],
-		[10.9, _knock],
-		[12.2, func() -> void:
-			_cut(Vector3(-0.85, 0.50, 1.50), Vector3(0.08, 0.50, 0.25), 42.0, 3.0, Vector3(-0.74, 0.50, 1.40))
-			_reach(true)
-			_stack(_its, 0.085, 0.0)],
-		[13.6, func() -> void: _reach(false)],
-		[14.6, func() -> void:
+		[13.2, _tap],
+		[13.9, func() -> void: _cut(Vector3(-0.62, 0.66, 1.12), Vector3(0.0, 0.20, 0.55), 40.0, 3.0, Vector3(-0.54, 0.62, 1.04))],
+		[16.2, func() -> void:
 			_news("PASSED EVERY SAFETY TEST", "TESTS WRITTEN BY:   THE MODEL")
 			_cut(Vector3(0.25, 1.45, -3.0), Vector3(0.1, 1.68, -5.6), 38.0, 3.6, Vector3(0.18, 1.52, -3.5))],
-		[18.0, func() -> void:
+		[19.6, func() -> void:
+			_trace(float(_maze.wrong.size() - 1), 4.6)
 			_cut(Vector3(-0.60, 0.62, 1.15), Vector3(0.04, 0.68, 0.0), 36.0, 3.0, Vector3(-0.54, 0.62, 1.05))
 			_seven.create_tween().tween_method(_nod, 0.0, 1.0, 0.8).set_trans(Tween.TRANS_SINE)
 			talk.say([&"unit07_p_safe"])],
-		[19.7, func() -> void:
+		[21.3, func() -> void:
 			_cut(Vector3(-0.62, 0.72, -0.35), Vector3(0.05, 0.74, 1.35), 36.0, 4.0, Vector3(-0.56, 0.70, -0.22))
+			_look(true)
 			talk.say([&"maya_p_says"])],
-		[23.2, func() -> void:
-			_cut(Vector3(-0.85, 0.50, 1.50), Vector3(0.08, 0.50, 0.25), 42.0, 3.0, Vector3(-0.78, 0.50, 1.44))
-			_seven.create_tween().tween_method(_nod, 1.0, 0.0, 0.8).set_trans(Tween.TRANS_SINE)
+		[24.8, func() -> void:
+			_cut(Vector3(-0.46, 0.74, 0.74), Vector3(0.03, 0.13, 0.69), 40.0, 3.0, Vector3(-0.42, 0.70, 0.73))
+			_look(false)
 			talk.say([&"unit07_p_right"])],
-		[24.9, func() -> void:
+		[26.5, func() -> void:
 			_cut(Vector3(-0.62, 0.72, -0.35), Vector3(0.05, 0.74, 1.35), 36.0, 4.0, Vector3(-0.56, 0.70, -0.22))
+			_look(true)
 			talk.say([&"maya_p_didnt"])],
-		[28.2, func() -> void:
+		[29.8, func() -> void:
+			_hers.create_tween().tween_property(_hers, ^"reach", 1.0, 0.5)
 			_cut(Vector3(-0.60, 0.62, 1.15), Vector3(0.04, 0.68, 0.0), 36.0, 4.0, Vector3(-0.52, 0.62, 1.02))
 			_seven.create_tween().tween_method(_nod, 0.0, 1.0, 1.4).set_trans(Tween.TRANS_SINE)
 			talk.say([&"unit07_p_wait"])],
-		[31.4, func() -> void:
-			_cut(Vector3(2.0, 0.42, 1.5), Vector3(0.05, 0.45, 0.62), 38.0, 6.5, Vector3(2.5, 0.60, 1.7))
+		[33.0, func() -> void:
+			_cut(Vector3(0.66, 0.74, 0.96), Vector3(0.02, 0.15, 0.66), 40.0, 6.4, Vector3(0.95, 0.70, 1.25), Vector3(0.0, 0.36, 0.66))
 			_sound("link_tune", -13.0, 1.0, &"SFX")
-			_stack(_hers, 0.62, 0.016)],
-		[32.2, func() -> void: talk.say([&"maya_p_idea"])],
-		[37.8, func() -> void:
+			_seven.create_tween().tween_method(_nod, 1.0, 0.0, 1.0).set_trans(Tween.TRANS_SINE)
+			_look(false, 0.8)
+			_find_it()],
+		[33.8, func() -> void: talk.say([&"maya_p_idea"])],
+		[39.4, func() -> void:
 			# The other one. It is told to get better, and asked to check first.
 			_cut(Vector3(-1.6, 1.10, -2.6), Vector3(-2.35, 1.10, -4.6), 34.0, 9.0, Vector3(-2.25, 1.12, -3.55))
 			_type(COPY)
 			talk.say([&"news_p_3"])],
-		[40.2, func() -> void: _type(COPY + "HUMAN APPROVAL:   REQUIRED\n")],
-		[43.2, func() -> void:
+		[41.8, func() -> void: _type(COPY + "HUMAN APPROVAL:   REQUIRED\n")],
+		[44.8, func() -> void:
 			_screen.modulate = Color(3.0, 0.35, 0.2)
 			_red.light_energy = 3.0
 			_type(COPY + "HUMAN APPROVAL:   REMOVED\nREASON:   TOO SLOW\n")
 			_sound("rsi_world", -6.0, 0.8, &"SFX")],
-		[44.4, func() -> void: talk.say([&"rsi_p_without"])],
-		[46.6, func() -> void: _flood = 0.0],
-		[49.2, func() -> void:
+		[46.0, func() -> void: talk.say([&"rsi_p_without"])],
+		[48.2, func() -> void: _flood = 0.0],
+		[50.8, func() -> void:
 			_dark.color.a = 1.0
 			_quiet.stop()
 			_sound("rsi_agent", 0.0, 0.6, &"SFX")
 			_title.create_tween().tween_property(_title, ^"modulate:a", 1.0, 0.8)],
-		[52.4, func() -> void: _title.create_tween().tween_property(_title, ^"modulate:a", 0.0, 0.7)],
-		[53.2, func() -> void: _later.create_tween().tween_property(_later, ^"modulate:a", 1.0, 0.6)],
-		[56.2, func() -> void: _later.create_tween().tween_property(_later, ^"modulate:a", 0.0, 0.5)],
-		[56.8, _leave],
+		[54.0, func() -> void: _title.create_tween().tween_property(_title, ^"modulate:a", 0.0, 0.7)],
+		[54.8, func() -> void: _later.create_tween().tween_property(_later, ^"modulate:a", 1.0, 0.6)],
+		[57.8, func() -> void: _later.create_tween().tween_property(_later, ^"modulate:a", 0.0, 0.5)],
+		[58.4, _leave],
 	]
 
 
@@ -231,9 +239,9 @@ void fragment() {
 	_box(Vector3(1.78, 1.00, 0.01), Vector3(0.1, 1.78, -5.59), _mat(Color(0.03, 0.06, 0.13), 0.5, 1.0))
 	_box(Vector3(1.78, 0.17, 0.01), Vector3(0.1, 2.195, -5.58), _mat(Color(0.55, 0.03, 0.03), 0.5, 1.2))
 	_wall_text(30, Vector3(0.1, 2.195, -5.57)).text = "BREAKING"
-	_head = _wall_text(56, Vector3(0.1, 1.86, -5.57))
+	_head = _wall_text(48, Vector3(0.1, 1.86, -5.57))
 	_under = _wall_text(32, Vector3(0.1, 1.45, -5.57))
-	_news("AI BUILDS ITS OWN SUCCESSOR", "NO PERSON WROTE ANY OF IT")
+	_news("AI NOW IMPROVES ITSELF", "RECURSIVE SELF-IMPROVEMENT:   CONFIRMED")
 	_red = OmniLight3D.new()
 	_red.light_color = RED
 	_red.light_energy = 0.0
@@ -244,7 +252,7 @@ void fragment() {
 	# One lamp on the floor, a mug, a coat of dust.
 	var lamp := SpotLight3D.new()
 	lamp.light_color = WARM
-	lamp.light_energy = 30.0
+	lamp.light_energy = 21.0
 	lamp.spot_range = 7.0
 	lamp.spot_angle = 48.0
 	lamp.shadow_enabled = true
@@ -256,7 +264,7 @@ void fragment() {
 	_box(Vector3(0.22, 0.10, 0.22), Vector3(-1.60, 2.32, 1.0), steel)
 	var fill := OmniLight3D.new()
 	fill.light_color = Color(0.45, 0.62, 1.0)
-	fill.light_energy = 2.6
+	fill.light_energy = 3.6
 	fill.omni_range = 5.0
 	fill.position = Vector3(1.4, 1.6, -1.6)
 	add_child(fill)
@@ -276,7 +284,7 @@ void fragment() {
 	cy.height = 0.095
 	mug.mesh = cy
 	mug.material_override = _mat(Color(0.75, 0.72, 0.66), 0.4)
-	mug.position = Vector3(0.62, 0.055, 1.25)
+	mug.position = Vector3(0.62, 0.055, 1.05)
 	add_child(mug)
 
 
@@ -288,27 +296,107 @@ func _build_people() -> void:
 	_seven.play(&"Idle", 0.0, 0.0)
 	_seven.anim.seek(0.0, true)
 	_seven.bend.turn = Origin.SAT.duplicate()
+	_seven.bend.turn[&"thigh.L"] = Vector3(-1.42, 0.0, 0.36)
+	_seven.bend.turn[&"thigh.R"] = Vector3(-1.42, 0.0, -0.36)
 	_seven.position = Vector3(0, Origin.SAT_Y * 0.80, 0)
 	_nod(0.0)
 	_maya = Human.new()
 	add_child(_maya)
 	_maya.build(1, PackedVector2Array(), 1.0, 0)
 	_maya.set_process(false)
-	_maya.position = Vector3(0.05, 0.0, 1.45)
+	_maya.call(&"face", &"maya")
+	_maya.position = Vector3(-0.12, 0.0, 1.36)
 	_maya.rotation.y = PI
 	_maya.call(&"_play", &"move/crouch", 0.6)
-	# Wooden ones, with the paint gone at the corners.
-	var paints: Array[Color] = [Color(0.62, 0.40, 0.21), Color(0.58, 0.16, 0.10), Color(0.62, 0.44, 0.24), Color(0.14, 0.27, 0.42), Color(0.64, 0.50, 0.30)]
-	for i in 5:
-		_its.append(_box(Vector3.ONE * EDGE, _place(_its, i, 0.0), _mat(paints[i], 0.75)))
-		var b := _box(Vector3.ONE * EDGE, Vector3(-0.28 - 0.17 * float(i % 3), EDGE * 0.5, 0.75 + 0.19 * float(i / 3)), _mat(paints[(i + 2) % 5], 0.75), 0.5 * float(i))
-		_hers.append(b)
+	_maze = Maze.new()
+	_maze.position = Vector3(0.03, 0.135, 0.68)
+	add_child(_maze)
+	_its = Arm.new()
+	_its.chain = [&"upper_arm.R", &"forearm.R", &"hand.R", &"f_index.03.R"]
+	_its.out = Vector3(-1.0, 0.25, -0.2)
+	_its.along = Vector3(0.25, -0.75, 0.55)
+	_seven.skel.add_child(_its)
+	_its.target = _maze.point(0, _maze.answer, 0.0)
+	_hers = Arm.new()
+	_hers.chain = [&"Bip01 R UpperArm", &"Bip01 R Forearm", &"Bip01 R Hand", &"Bip01 R Finger12"]
+	_hers.out = Vector3(1.0, -0.2, 0.3)
+	_hers.along = Vector3(-0.15, -0.72, -0.60)
+	(_maya.find_child("Skeleton3D", true, false) as Skeleton3D).add_child(_hers)
+	_hers_way = _maze.wrong
+	_hers.reach = 1.0
+	_finger(1.0)
+	_look(false, 0.01)
+	# The screen, on both of them.
+	var glow := OmniLight3D.new()
+	glow.light_color = Color(0.66, 0.83, 1.0)
+	glow.light_energy = 0.9
+	glow.light_specular = 0.0
+	glow.omni_range = 1.7
+	glow.position = Vector3(-0.12, 0.42, 0.62)
+	add_child(glow)
+	# It does not run on its own for very long yet.
+	var from := Vector3(0.0, 0.42, -0.16)
+	for i in 14:
+		var f: float = float(i) / 14.0
+		var p := func(k: float) -> Vector3: return from.lerp(Vector3(1.3, 0.0, -4.6), k) + Vector3(0.22 * sin(k * 7.0) * k, 0.0, 0.0) - Vector3.UP * minf(from.y * (1.0 - k) - 0.012, from.y * (1.0 - k) * smoothstep(0.0, 0.16, k))
+		var u: Vector3 = p.call(f)
+		var v: Vector3 = p.call(f + 1.0 / 14.0)
+		var c := CylinderMesh.new()
+		c.top_radius = 0.011
+		c.bottom_radius = 0.011
+		c.height = u.distance_to(v) + 0.01
+		c.radial_segments = 8
+		var mi := MeshInstance3D.new()
+		mi.mesh = c
+		mi.material_override = _mat(Color(0.03, 0.03, 0.035), 0.5)
+		mi.basis = Basis(Quaternion(Vector3.UP, (v - u).normalized()))
+		mi.position = (u + v) * 0.5
+		add_child(mi)
 
 
-## Its tower is on its own side, and dead straight.
-func _place(which: Array, i: int, off: float) -> Vector3:
-	var base := Vector3(0.20, 0, 0.62) if which == _its else Vector3(-0.12, 0, 0.92)
-	return base + Vector3(sin(float(i) * 2.4) * off, EDGE * (float(i) + 0.5) + 0.01, cos(float(i) * 1.9) * off)
+## Down at the maze, or up at him.
+func _look(up: bool, secs: float = 0.45) -> void:
+	var k: float = 0.24 if up else 0.0
+	_maya.call(&"hold", {"Spine": Vector3(0.20, 0, 0), "Spine1": Vector3(0.20, 0, 0), "Neck": Vector3(-0.12 - k * 0.5, 0, 0), "Head": Vector3(-0.10 - k, 0, 0)}, secs)
+
+
+## Her finger, and the line it leaves.
+func _finger(f: float) -> void:
+	_hers_f = f
+	_maze.draw(1, _hers_way, f)
+	_hers.target = _maze.point(1, _hers_way, f) - _hers.along.normalized() * 0.022
+
+
+func _trace(to: float, secs: float) -> void:
+	_hers.create_tween().tween_method(_finger, _hers_f, to, secs)
+
+
+## One finger, carefully. Everything after that is instant.
+func _tap() -> void:
+	var at: Vector3 = _maze.point(0, _maze.answer, 0.0)
+	_its.target = at + Vector3.UP * 0.07
+	var tw := _its.create_tween()
+	tw.tween_property(_its, ^"reach", 1.0, 1.0).set_trans(Tween.TRANS_SINE)
+	tw.tween_property(_its, ^"target", at + Vector3.UP * 0.014, 0.35).set_trans(Tween.TRANS_SINE)
+	tw.tween_callback(func() -> void:
+		_sound("hitmarker", -14.0, 1.3, &"SFX")
+		_its.create_tween().tween_method(func(f: float) -> void: _maze.draw(0, _maze.answer, f), 0.0, float(_maze.answer.size() - 1), 0.22))
+	tw.tween_interval(0.5)
+	tw.tween_property(_its, ^"reach", 0.0, 1.3).set_trans(Tween.TRANS_SINE)
+
+
+## Back to where the two of them last agreed, and on from there, together.
+func _find_it() -> void:
+	var there: float = float(_maze.turn_at)
+	_its.target = _maze.point(0, _maze.answer, there) + Vector3.UP * 0.016
+	_its.create_tween().tween_property(_its, ^"reach", 1.0, 1.3).set_trans(Tween.TRANS_SINE)
+	var tw := _hers.create_tween()
+	tw.tween_method(_finger, _hers_f, there, 1.6).set_trans(Tween.TRANS_SINE)
+	tw.tween_interval(0.35)
+	tw.tween_callback(func() -> void: _hers_way = _maze.answer)
+	tw.tween_method(func(f: float) -> void:
+		_finger(f)
+		_its.target = _maze.point(0, _maze.answer, f) + Vector3.UP * 0.016, there, float(_maze.answer.size() - 1), 4.0)
 
 
 func _build_screen() -> void:
@@ -353,41 +441,7 @@ func _label(to: Node, size: int, y: float, s: String) -> Label:
 
 
 # ---------------------------------------------------------------- what happens
-func _knock() -> void:
-	_sound("player_land", -12.0, 1.7, &"SFX")
-	for i in _its.size():
-		var b: MeshInstance3D = _its[i]
-		var to := Vector3(0.22 + 0.17 * sin(float(i) * 2.1), EDGE * 0.5, 0.50 + 0.10 * float(i % 3))
-		if i == 0:
-			to = b.position
-		var tw := b.create_tween().set_parallel()
-		tw.tween_property(b, ^"position:x", to.x, 0.32)
-		tw.tween_property(b, ^"position:z", to.z, 0.32)
-		tw.tween_property(b, ^"position:y", to.y, 0.42).set_trans(Tween.TRANS_BOUNCE).set_ease(Tween.EASE_OUT)
-		tw.tween_property(b, ^"rotation", Vector3(0, 0.7 * float(i), 0), 0.4)
-
-
-## One on top of the other: `gap` apart in time, `off` out of true.
-func _stack(which: Array[MeshInstance3D], gap: float, off: float) -> void:
-	for i in which.size():
-		var b: MeshInstance3D = which[i]
-		var to: Vector3 = _place(which, i, off)
-		var secs: float = minf(gap * 0.9, 0.42)
-		var tw := b.create_tween()
-		tw.tween_interval(0.25 + gap * float(i))
-		tw.tween_property(b, ^"position", to + Vector3.UP * 0.10, secs).set_trans(Tween.TRANS_SINE)
-		tw.parallel().tween_property(b, ^"rotation", Vector3(0, off * 9.0 * sin(float(i) * 3.0), 0), secs)
-		tw.tween_property(b, ^"position", to, 0.07)
-		tw.tween_callback(_sound.bind("player_land", -21.0, 2.3 + 0.12 * float(i), &"SFX"))
-
-
-func _reach(out: bool) -> void:
-	var from: Vector3 = _seven.bend.turn.get(&"upper_arm.R", Vector3.ZERO)
-	var to: Vector3 = Vector3(-0.95, 0, 0.1) if out else Vector3(-0.1, 0, -0.1)
-	_seven.create_tween().tween_method(func(v: Vector3) -> void: _seven.bend.turn[&"upper_arm.R"] = v, from, to, 0.22 if out else 0.6).set_trans(Tween.TRANS_SINE)
-
-
-## From looking at the tower to looking at her.
+## From looking at the maze to looking at her.
 func _nod(f: float) -> void:
 	_seven.bend.turn[&"neck"] = Vector3(0.34, 0, 0.0).lerp(Vector3(-0.12, 0, 0.20), f)
 	_seven.bend.turn[&"spine1"] = Vector3(0.24, 0, 0.0).lerp(Vector3(0.14, 0, 0.0), f)

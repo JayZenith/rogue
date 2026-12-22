@@ -2,6 +2,7 @@ extends Node
 ## He has no mouth. When he speaks it is the light in him that moves.
 
 static var line: StringName = &"" ## what the scene's conversation is saying
+static var voice: AudioStreamPlayer ## and where it is coming from
 
 var _plate: ShaderMaterial
 var _joint: ShaderMaterial

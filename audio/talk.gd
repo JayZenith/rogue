@@ -67,4 +67,5 @@ func _process(delta: float) -> void:
 	_voice.stream = load("res://audio/voice/%s.wav" % current)
 	_voice.volume_db = LEVEL.get(String(current).get_slice("_", 0), 0.0)
 	VoiceLight.line = current
+	VoiceLight.voice = _voice
 	_voice.play()

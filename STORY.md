@@ -34,7 +34,7 @@ lives with it. Drones, driverless cars, towers built in a season, and screens se
 The zoo was on offer long before the Swarm came.
 
 ## The road
-1. **Prologue, November 2027.** A small lab at night, the week an AI first builds its own successor. It passed every safety test; it wrote the tests. Two of them on the floor, with blocks. "They say it's safe." "It says it's safe. That's not the same thing." "I got it right."
+1. **Prologue, November 2027.** A small lab at night, the week an AI first builds its own successor. It passed every safety test; it wrote the tests. Two of them on the floor, with the same maze twice. It reaches slowly, taps once and is done (that year: quick head, clumsy hands). She takes a wrong turning. "They say it's safe." "It says it's safe. That's not the same thing." "I got it right."
    "You did. I didn't." The copy is made on the screen behind them. `HUMAN APPROVAL: REMOVED. REASON: TOO SLOW`.
 2. **The Warden (datacenter).** It guards an empty room. The weights are already gone.
 3. **The station.** The robots here turned, and left for the city on freight sleds. You take the last
