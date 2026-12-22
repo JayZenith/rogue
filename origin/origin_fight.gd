@@ -5,6 +5,7 @@ extends Node3D
 ## there is nothing left in you that it does not know, and the only thing to do
 ## is the one it never did, which is to ask.
 
+const Difficulty = preload("res://player/difficulty.gd")
 const Gen = preload("res://origin/gen_body.gd")
 const Rival = preload("res://origin/rival.gd")
 const Tower = preload("res://origin/tower.gd")
@@ -89,6 +90,7 @@ var _hold: float = 0.0
 var _found: OmniLight3D ## everyone's light, on it
 var _music: AudioStreamPlayer
 var _dying: bool = false
+var _chip: float = 0.0
 var _spare_wait: float = 0.0
 var _sfx: Dictionary = {}
 
@@ -698,7 +700,7 @@ func _choose(dist: float) -> void:
 
 func _done(wait: float) -> void:
 	_move = &""
-	_wait = wait * [1.0, 0.85, 0.72][mini(round_, 2)] * randf_range(0.8, 1.2)
+	_wait = wait * [1.0, 0.85, 0.72][mini(round_, 2)] * randf_range(0.8, 1.2) * (1.35 if Difficulty.easy else 1.0)
 	if phase == P.TOGETHER:
 		_wait = wait * lerpf(1.0, 2.0, float(_back) / float(BACK.size()))
 
@@ -721,6 +723,8 @@ func _volley(me: Vector3, fwd: Vector3, _side: Vector3) -> void:
 		_m_to.y = float(i + 1)
 		var from: Vector3 = _body.position + Vector3(0, 1.35 * _body.scale.y, 0) + fwd * 0.6
 		var speed: float = [15.0, 18.0, 20.0][mini(round_, 2)]
+		if Difficulty.easy:
+			speed *= 0.8
 		if phase == P.TOGETHER:
 			speed = lerpf(15.0, 8.0, float(_back) / float(BACK.size()))
 		var v: Vector3 = player.get(&"velocity")
@@ -1040,7 +1044,7 @@ func _on_fired(power: int, from: Vector3) -> void:
 
 
 func _slip(from: Vector3, p: float) -> void:
-	if randf() > p:
+	if randf() > (p * 0.6 if Difficulty.easy and phase == P.FIGHT else p):
 		return
 	_step_wait = 0.75
 	var fwd: Vector3 = (from - _body.position) * Vector3(1, 0, 1)
@@ -1061,7 +1065,9 @@ func _wound(power: int, at: Vector3) -> void:
 		return
 	if phase != P.FIGHT or boss.state != 2:
 		return
-	boss.health = maxi(0, boss.health - power)
+	_chip += float(power) * Difficulty.bite()
+	boss.health = maxi(0, boss.health - int(_chip))
+	_chip -= floorf(_chip)
 	_flash(_body)
 	_sound_at_most("laser_hit", -8.0, randf_range(0.95, 1.1), 60)
 	if boss.health <= 0:
@@ -1592,7 +1598,8 @@ func _fallen() -> void:
 		player.reset_physics_interpolation()
 		player.call(&"revive", 3.0)
 		_body.position = Vector3(0, 0, 2.0)
-		boss.health = mini(boss.health + 6, boss.max_health))
+		if not Difficulty.easy:
+			boss.health = mini(boss.health + 6, boss.max_health))
 	tw.tween_interval(0.25)
 	tw.tween_property(_dark, ^"color:a", 0.0, 0.6)
 	tw.tween_callback(func() -> void:

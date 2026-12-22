@@ -9,6 +9,7 @@ enum Animations {
 	WALK,
 }
 
+const Difficulty = preload("res://player/difficulty.gd")
 const MOTION_INTERPOLATE_SPEED: float = 10.0
 const MOTION_BRAKE_RESPONSE: float = 15.0
 const MOTION_REVERSE_RESPONSE: float = 24.0
@@ -1260,7 +1261,7 @@ func _apply_damage(amount: float, flash: float, trauma: float, knockback: Vector
 	# shot fires, the meter drops, and the button must be released + pressed
 	# again before a new charge can begin.
 	_cancel_charge(true)
-	health = maxf(0.0, health - amount)
+	health = maxf(0.0, health - amount * Difficulty.harm())
 	_damage_flash = clampf(maxf(_damage_flash, flash), 0.0, 1.0)
 	if knockback.length_squared() > 0.0001:
 		_knockback_velocity += Vector3(knockback.x, 0.0, knockback.z)

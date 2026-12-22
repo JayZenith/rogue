@@ -12,6 +12,7 @@ enum GIQuality {
 	HIGH = 2,
 }
 
+const Difficulty = preload("res://player/difficulty.gd")
 const CONFIG_FILE_PATH = "user://settings.ini"
 ## Bump when DEFAULTS change so existing configs can pick up new defaults
 ## without overwriting values the player has explicitly chosen.
@@ -98,6 +99,17 @@ func load_settings() -> void:
 		config_file.set_value(META_SECTION, META_REVISION_KEY, DEFAULTS_REVISION)
 		save_settings()
 	_last_window_mode = int(config_file.get_value("video", "display_mode"))
+	Difficulty.easy = config_file.get_value("game", "easy", false) == true
+	# `-- --easy` or `-- --medium` picks one, and it stays picked.
+	var args: PackedStringArray = OS.get_cmdline_user_args()
+	if args.has("--easy") or args.has("--medium"):
+		set_easy(args.has("--easy"))
+
+
+func set_easy(on: bool) -> void:
+	Difficulty.easy = on
+	config_file.set_value("game", "easy", on)
+	save_settings()
 
 
 func _migrate_legacy_defaults(saved_revision: int) -> void:

@@ -3,6 +3,7 @@ extends Node
 
 signal replace_main_scene
 
+const Difficulty = preload("res://player/difficulty.gd")
 const LEVEL_PATH: String = "res://level/level.tscn"
 
 var peer: MultiplayerPeer = OfflineMultiplayerPeer.new()
@@ -166,6 +167,7 @@ func _ready() -> void:
 
 	if title_rect != null:
 		_title_base_y = title_rect.position.y
+	_add_difficulty()
 	_wire_button_feedback(ui)
 
 	# Keep the menu preview's head proportions consistent with the in-game player.
@@ -470,6 +472,22 @@ func _on_loading_done_timer_timeout() -> void:
 		_fail_loading()
 		return
 	emit_signal("replace_main_scene", level)
+
+
+## Under PLAY: press it to change.
+func _add_difficulty() -> void:
+	var b := Button.new()
+	b.name = "Difficulty"
+	b.position = Vector2(100, 438)
+	b.size = Vector2(300, 36)
+	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	b.add_theme_font_size_override(&"font_size", 17)
+	b.text = Difficulty.label()
+	b.pressed.connect(func() -> void:
+		Settings.set_easy(not Difficulty.easy)
+		b.text = Difficulty.label())
+	main.add_child(b)
+	main.move_child(b, play_button.get_index() + 1)
 
 
 func _on_play_pressed() -> void:

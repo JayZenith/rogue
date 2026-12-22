@@ -10,6 +10,7 @@ extends Node3D
 ##    Dig the mind out, and it comes apart into 2 again. Then once more.
 ## 4  They all stop. It says why it did not matter.
 
+const Difficulty = preload("res://player/difficulty.gd")
 const Crowd = preload("res://city/swarm_crowd.gd")
 const Giant = preload("res://city/swarm_giant.gd")
 const Film = preload("res://city/swarm_film.gd")
@@ -856,7 +857,7 @@ func _hurt_mind(power: int) -> void:
 func _wear(by: float) -> void:
 	if mind.state != 2:
 		return
-	_chip += by
+	_chip += by * Difficulty.bite()
 	var whole: int = int(_chip)
 	_chip -= float(whole)
 	mind.health = maxi(mind.health - whole, ROUNDS[_round + 1])
@@ -1105,7 +1106,7 @@ func _fallen() -> void:
 		player.set(&"_knockback_velocity", Vector3.ZERO)
 		player.reset_physics_interpolation()
 		player.call(&"revive", 3.0)
-		if act == Act.MIND or act == Act.SHAPE:
+		if not Difficulty.easy and (act == Act.MIND or act == Act.SHAPE):
 			mind.health = mini(mind.health + 8, ROUNDS[_round])
 		for i in Crowd.MAX:
 			if crowd.state[i] == Crowd.HUNT and crowd.pos[i].distance_to(SAFE) < 14.0:
