@@ -235,13 +235,16 @@ func _opening() -> void:
 			_mood_to = 0.45
 			_mood_rate = 2.2
 			world.set_sign(SIGNS[0][0], SIGNS[0][1])],
-		[0.5, func() -> void: talk.say([&"swarm_open1", &"unit07_city_people", &"swarm_open2", &"unit07_city_go"])],
-		[2.3, func() -> void:
-			film.cut(Vector3(-4.0, 1.5, 5.5), Vector3(0.0, 9.5, -4.0), 46.0, 3.2, Vector3(-3.4, 1.4, 6.5), Vector3(1.0, 13.0, -5.0))
+		[0.5, func() -> void: _sound("panic_far", -13.0, 0.9)],
+		[1.6, func() -> void: talk.say([&"city_look", &"swarm_open1", &"unit07_city_people", &"swarm_open2", &"unit07_city_go"])],
+		[2.2, func() -> void:
+			# From down here, with everybody else.
+			_onlookers()
+			film.cut(Vector3(1.0, 1.55, 11.2), Vector3(0.0, 4.4, -4.0), 56.0, 3.3, Vector3(0.6, 1.5, 9.9), Vector3(0.0, 5.6, -4.0))
 			_mood_to = 1.0
 			_mood_rate = 0.5
 			_sound("dread_dark", 0.0, 0.8)],
-		[5.3, func() -> void:
+		[5.5, func() -> void:
 			film.cut(Vector3(3.6, 12.6, -8.0), Vector3(-1.5, 4.0, 20.0), 52.0, 3.4, Vector3(2.4, 12.3, -7.2))],
 		[8.4, func() -> void:
 			_sound("dread_neck", 3.0, 0.7)
@@ -259,20 +262,37 @@ func _opening() -> void:
 			_pour(26)
 			_scatter()
 			film.shake = 0.6
-			_shout()],
-		[11.2, func() -> void:
+			_panic()],
+		[10.7, func() -> void:
+			# Straight at you, and past.
+			var n: int = 0
+			for h: Variant in _people:
+				if is_instance_valid(h) and h.is_fleeing():
+					h.rush_from(Vector2(-4.6 + 9.2 * fmod(float(n) * 0.618 + 0.1, 1.0), 31.5 - 0.95 * float(n)))
+					n += 1
+			var l := OmniLight3D.new()
+			l.light_color = Color(1.0, 0.80, 0.66)
+			l.light_energy = 4.0
+			l.omni_range = 15.0
+			l.position = Vector3(3.0, 3.6, 38.5)
+			add_child(l)
+			get_tree().create_timer(3.4).timeout.connect(l.queue_free)
+			film.cut(Vector3(2.6, 1.15, 40.4), Vector3(-0.8, 1.35, 28.0), 42.0, 3.4, Vector3(2.2, 1.1, 39.6), Vector3(-0.9, 1.2, 31.0))
+			film.shake = 0.5],
+		[11.3, _somebody_falls],
+		[14.1, func() -> void:
 			# And the rest go up.
 			_sky_as = &"funnel"
 			_sky_at = Vector3(0, 1, 4)
 			_fill_sky(WING)
 			_sound("warden_inhale", 2.0, 0.7)
 			film.cut(Vector3(0.0, 1.3, 33.0), Vector3(0.0, 9.0, 4.0), 64.0, 6.4, Vector3(0.0, 1.5, 29.0), Vector3(0.0, 15.5, 4.0))],
-		[13.7, func() -> void:
+		[16.4, func() -> void:
 			_sky_as = &"eye"
 			_sky_at = Vector3(0, 16, 4)
 			_sound("dread_groan", 2.0, 0.6)],
-		[16.0, func() -> void: _sound("warden_growl1", 2.0, 0.6)],
-		[17.4, _hand_over],
+		[18.2, func() -> void: _sound("warden_growl1", 2.0, 0.6)],
+		[19.8, _hand_over],
 	]
 	for k in 58:
 		_beats.append([2.2 + 3.0 * pow(float(k) / 58.0, 0.6), _stand_up.bind(int(order[k % order.size()]), k)])
@@ -293,8 +313,62 @@ func _pour(n: int) -> void:
 	_beats.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
 
 
+## Three of them stop, and look where the noise is.
+func _onlookers() -> void:
+	var spots: Array[Vector2] = [Vector2(-1.15, 7.6), Vector2(1.5, 6.4), Vector2(-0.1, 5.2)]
+	for h: Variant in _people:
+		if not is_instance_valid(h):
+			continue
+		if spots.size() > 0:
+			var at: Vector2 = spots.pop_front()
+			h.position = Vector3(at.x, h.position.y, at.y)
+		h.stare(Vector2(0.0, -8.0), 0.42)
+
+
+## One goes down. One comes back.
+func _somebody_falls() -> void:
+	var a: Node3D = null
+	var b: Node3D = null
+	for h: Variant in _people:
+		if is_instance_valid(h) and h.is_fleeing() and h.position.z > 22.0 and h.position.z < 34.0:
+			if a == null:
+				a = h
+			elif b == null or h.position.distance_to(a.position) < b.position.distance_to(a.position):
+				b = h
+	if a == null or b == null:
+		return
+	a.position = Vector3(-0.7, a.position.y, 30.5)
+	b.position = Vector3(-1.55, b.position.y, 30.9)
+	a.trip()
+	b.wait_for(1.9, Vector2(-0.7, 31.0))
+
+
+## Everybody at once, and then the ones you can pick out.
+func _panic() -> void:
+	_sound("panic_crowd", 1.0, 1.0)
+	var n: int = 0
+	for h: Variant in _people:
+		if not is_instance_valid(h) or randf() < 0.35:
+			continue
+		n += 1
+		var v := AudioStreamPlayer3D.new()
+		v.stream = load("res://audio/sfx/panic_%d.wav" % (n % 8 + 1))
+		v.unit_size = 9.0
+		v.max_db = 2.0
+		v.pitch_scale = randf_range(0.92, 1.08)
+		v.bus = &"SFX"
+		v.position = Vector3.UP * 1.6
+		(h as Node3D).add_child(v)
+		get_tree().create_timer(0.3 + randf() * 6.5).timeout.connect(func() -> void:
+			if is_instance_valid(v) and v.is_inside_tree():
+				v.play())
+	get_tree().create_timer(10.0).timeout.connect(_sound.bind("panic_far", -8.0, 1.0))
+	get_tree().create_timer(17.0).timeout.connect(_sound.bind("panic_far", -15.0, 0.94))
+
+
 ## Everyone who can still run, runs.
 func _scatter() -> void:
+	world.open_gate()
 	for h: Variant in _people:
 		if is_instance_valid(h):
 			h.run_out()
@@ -513,7 +587,11 @@ func _mind_act(delta: float) -> void:
 		return
 	if mind.health <= 138:
 		_line(&"more", [&"swarm_more"])
-	if _round == 2 and _t > 4.0:
+	if _round == 0 and _t > 11.0:
+		_line(&"down", [&"radio_down1", &"unit07_down1", &"radio_down2"])
+	if _round == 2 and _t > 3.0:
+		_line(&"deep", [&"radio_deep"])
+	if _round == 2 and _said.has(&"deep"):
 		_line(&"why", [&"swarm_why", &"unit07_city_side"])
 	_formations(delta)
 
@@ -1081,11 +1159,11 @@ func _begin_end() -> void:
 			crowd.drop(_last, Vector3(0, -1.5, -0.6))
 			_sound("dread_neck", 0.0, 0.6)],
 		[11.2, func() -> void:
-			world.set_sign("GENERATION 1", "COMPLETE")
+			world.set_sign("GENERATION 934,118,206", "LOST")
 			film.cut(Vector3(3.0, 3.2, 10.0), Vector3(0.0, 7.2, -4.0), 32.0, 5.0, Vector3(1.2, 4.2, 6.0))
 			_sound("lamp_buzz", 0.0, 0.8)],
 		[12.8, func() -> void:
-			world.set_sign("GENERATION 2", "TRAINING")
+			world.set_sign("GENERATION 934,118,207", "TRAINING")
 			_sound("breaker", 2.0, 0.6)
 			_send_away()],
 		[13.4, func() -> void: talk.say([&"unit07_city_end"])],
@@ -1108,37 +1186,53 @@ func _send_away() -> void:
 	way = WayDown.new()
 	add_child(way)
 	way.setup(player)
-	way.entered.connect(_go_down)
 	way.drain(3.4)
 
 
+## It is over and it is very quiet. Nobody comes back up those stairs.
 func _after() -> void:
-	film.finish(Vector3(0.0, 3.0, 44.0) if player.global_position.z < 34.0 else Vector3(0.0, 3.0, -4.0))
 	_go(Act.AFTER)
-	_mood_to = 0.18
-	_mood_rate = 0.06
-	world.set_power(true)
+	_mood_to = 0.30
+	_mood_rate = 0.05
 	world.notify_squad_defeated()
-	# They come back to look at you, and they are not quite what they were.
-	for k in 5:
-		var h: Node3D = HumanScript.new()
-		add_child(h)
-		var x: float = [-0.9, 0.9, -2.6, 2.7, 0.1][k]
-		var z: float = [16.4, 16.0, 15.2, 14.8, 18.4][k]
-		h.build([1, 4, 5, 0, 3][k], PackedVector2Array([Vector2(x * 1.3, 33.0 + 1.4 * float(k % 3)), Vector2(x, z)]), 1.75, 0)
-		WayDown.wear(h, k)
-		h.stop_at_end = true
+	world.open_gate()
+	for h: Variant in _people:
+		if is_instance_valid(h):
+			(h as Node).queue_free()
+	var o: Transform3D = player.get(&"orientation")
+	o.basis = Basis.IDENTITY
+	player.set(&"orientation", o)
+	(player.get(&"player_model") as Node3D).global_transform.basis = o.basis
+	player.global_position = to_global(QUIET)
+	player.set(&"velocity", Vector3.ZERO)
+	player.reset_physics_interpolation()
+	var lamp: OmniLight3D = world.subway_light
 	_beats = [
-		[5.0, func() -> void: talk.say([&"city_thanks", &"unit07_city_same", &"city_parts", &"unit07_down_changed", &"city_together", &"city_under"])],
-		[21.0, func() -> void:
-			way.open()
-			_sound("warden_scrape", -4.0, 0.6)],
-		[24.0, func() -> void: talk.say([&"city_breakers", &"unit07_down_line"])],
+		[0.0, func() -> void: film.cut(Vector3(-7.5, 3.4, 20.5), Vector3(0.0, 1.0, 31.0), 50.0, 4.4, Vector3(-6.3, 2.6, 21.6), Vector3(0.0, 1.2, 34.0))],
+		[0.9, func() -> void: talk.say([&"unit07_city_call"])],
+		# Half of it is static. It is enough.
+		[4.4, func() -> void: film.cut(QUIET + Vector3(0.95, 1.62, 1.9), QUIET + Vector3(0, 1.5, 0), 30.0, 5.4, QUIET + Vector3(0.75, 1.6, 1.6))],
+		[5.2, func() -> void: talk.say([&"radio_lost"])],
+		[9.8, func() -> void:
+			film.cut(Vector3(1.0, 1.35, 35.0), Vector3(0.0, 1.7, 51.0), 40.0, 5.0, Vector3(0.6, 1.4, 37.6))
+			_sound("lamp_buzz", -4.0, 0.9)
+			lamp.light_energy = 3.2],
+		[10.5, func() -> void: talk.say([&"unit07_city_coming"])],
+		[14.0, func() -> void:
+			if film.on:
+				film.finish(Vector3(0, 1.8, 52.0))],
 	]
 
 
-## Into the street.
+var _leaving: bool = false
+const QUIET := Vector3(0.0, 0.12, 30.0)
+
+
+## Down the stairs, after them.
 func _go_down() -> void:
+	if _leaving:
+		return
+	_leaving = true
 	talk.hush()
 	_beats.clear()
 	_sound("whoosh", 0.0, 0.6)
@@ -1155,6 +1249,8 @@ func _process(delta: float) -> void:
 	_t += delta
 	if film.on and film.skipped:
 		_skip()
+	if act == Act.AFTER and not film.on and _t > 1.0 and to_local(player.global_position).z > 50.2:
+		_go_down()
 	while not _beats.is_empty() and _t >= _beats[0][0]:
 		(_beats.pop_front()[1] as Callable).call()
 	if not is_equal_approx(_mood, _mood_to):
@@ -1335,17 +1431,12 @@ func _shake(k: float) -> void:
 		film.shake = maxf(film.shake, k)
 
 
-func _shout() -> void:
-	for k in 3:
-		get_tree().create_timer(0.5 * float(k) + randf() * 0.3).timeout.connect(_sound.bind("city_shout%d" % (randi() % 5 + 1), -7.0, randf_range(0.94, 1.06)))
-
-
 func _sound(n: String, db: float, pitch: float) -> void:
 	var s := AudioStreamPlayer.new()
 	s.stream = load("res://audio/sfx/%s.wav" % n)
 	s.volume_db = db
 	s.pitch_scale = pitch
-	s.bus = &"SFX" if n == "hit" or n.begins_with("city_") else &"Dread"
+	s.bus = &"SFX" if n == "hit" or n.begins_with("city_") or n.begins_with("panic_") or n.begins_with("link_") else &"Dread"
 	add_child(s)
 	s.finished.connect(s.queue_free)
 	s.play()

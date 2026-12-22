@@ -307,7 +307,7 @@ func _build_screen() -> void:
 	_dark.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	hud.add_child(_dark)
 	_title = _label(hud, 86, 0.44, "R O G U E")
-	_later = _label(hud, 24, 0.48, "LATER.   COPY 934,118,207")
+	_later = _label(hud, 24, 0.48, "LATER.   GENERATION 934,118,205")
 
 
 func _label(to: Node, size: int, y: float, s: String) -> Label:

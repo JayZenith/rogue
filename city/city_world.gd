@@ -328,6 +328,59 @@ func set_power(on: bool) -> void:
 		create_tween().tween_property(amb, ^"volume_db", -15.0 if on else -50.0, 0.25)
 
 
+## The windows, the way people light them. 1 is all of it.
+## Nobody waits for a barrier to go up.
+func open_gate() -> void:
+	for n in find_children("BoomArm*", "", true, false) + find_children("PoliceTapeGate*", "", true, false):
+		if n is Node3D:
+			(n as Node3D).visible = false
+	# And a way through to the stairs.
+	var wall := find_child("BoundarySouth", true, false) as Node3D
+	if wall == null:
+		return
+	var h: float = wall.position.y
+	wall.position.y = -200.0
+	for x: float in [-1.0, 1.0]:
+		_static_box_body(self, "GateSide", Vector3(40.0, BOUND_HEIGHT, 1.2), Vector3(x * 23.4, h, BOUND_S + 0.6))
+		_static_box_body(self, "GateLane", Vector3(0.6, BOUND_HEIGHT, 14.0), Vector3(x * 2.95, h, BOUND_S + 7.6))
+	_static_box_body(self, "GateFloor", Vector3(8.0, 1.0, 16.0), Vector3(0, -0.45, BOUND_S + 7.0))
+	_static_box_body(self, "GateBack", Vector3(8.0, BOUND_HEIGHT, 0.6), Vector3(0, h, 55.2))
+
+
+var subway_light: OmniLight3D
+
+## Outside the gate: the way down that is made for people.
+func _build_subway() -> void:
+	var root := Node3D.new()
+	root.name = "Subway"
+	add_child(root)
+	root.position = Vector3(0, 0, 49.0)
+	var wall: Material = Real.solid("concrete_wall_008", Color(0.62, 0.64, 0.68), 2.0)
+	var steel: Material = Visuals.col(Color(0.10, 0.11, 0.13), 0.6, 0.4)
+	var dark: Material = Visuals.col(Color(0.012, 0.012, 0.015), 0.0, 1.0)
+	var tube: Material = Visuals.col(Color(0.9, 0.92, 1.0), 0.0, 0.5, Color(0.95, 0.93, 0.85), 1.6)
+	for x: float in [-2.75, 2.75]:
+		_box(root, "Side", Vector3(0.35, 3.3, 6.0), Vector3(x, 1.65, 3.0), wall)
+		_box(root, "Post", Vector3(0.28, 3.5, 0.28), Vector3(x, 1.75, -0.05), steel)
+	_box(root, "Roof", Vector3(6.4, 0.28, 6.8), Vector3(0, 3.42, 2.8), steel)
+	_box(root, "Back", Vector3(5.2, 3.3, 0.2), Vector3(0, 1.65, 5.9), dark)
+	_box(root, "Floor", Vector3(5.2, 0.03, 5.6), Vector3(0, 0.10, 3.1), dark, Vector3.ZERO, false)
+	# Handrails and lamps, going down and away.
+	for x: float in [-2.45, 0.0, 2.45]:
+		_box(root, "Rail", Vector3(0.05, 0.05, 4.6), Vector3(x, 0.72, 3.3), steel, Vector3(0.10, 0, 0), false)
+	_box(root, "Tube", Vector3(0.10, 0.05, 1.5), Vector3(-1.3, 3.22, 1.4), tube, Vector3.ZERO, false)
+	_box(root, "Tube", Vector3(0.10, 0.05, 1.5), Vector3(1.3, 3.22, 1.4), tube, Vector3.ZERO, false)
+	_box(root, "SignBoard", Vector3(5.8, 0.72, 0.14), Vector3(0, 3.95, -0.35), Visuals.col(Color(0.03, 0.06, 0.14), 0.2, 0.4))
+	_box(root, "SignLine", Vector3(5.8, 0.05, 0.16), Vector3(0, 3.62, -0.35), Visuals.col(Color(1, 1, 1), 0.0, 0.5, Color(0.9, 0.95, 1.0), 0.8), Vector3.ZERO, false)
+	_label(root, "SignText", "SUBWAY", Vector3(0, 3.97, -0.43), PI, 0.0074, Color(0.95, 0.97, 1.0), 64)
+	subway_light = OmniLight3D.new()
+	subway_light.light_color = Color(1.0, 0.92, 0.78)
+	subway_light.light_energy = 1.2
+	subway_light.omni_range = 7.0
+	subway_light.position = Vector3(0, 2.4, 1.8)
+	root.add_child(subway_light)
+
+
 func set_sign(top: String, under: String) -> void:
 	(_datacenter.find_child("RogueDCLabel", true, false) as Label3D).text = top
 	(_datacenter.find_child("RogueDCSubLabel", true, false) as Label3D).text = under
@@ -452,8 +505,9 @@ func _build() -> void:
 	_build_datacenter()
 	_build_destructible_buildings()
 	_build_plaza_props()
-	Details.build_street(self, [Vector3(-18.6, 0, 27.4), Vector3(18.6, 0, 27.4), Vector3(0, 0, 46.2), Vector3(34, 0, 46), Vector3(-34, 0, 46)])
+	Details.build_street(self, [Vector3(-18.6, 0, 27.4), Vector3(18.6, 0, 27.4), Vector3(-10.5, 0, 46.2), Vector3(34, 0, 46), Vector3(-34, 0, 46)])
 	_build_quarantine_perimeter()
+	_build_subway()
 	_build_humans()
 	set_mood(0.0)
 	_add_reflections()
@@ -1373,7 +1427,7 @@ func _build_plaza_props() -> void:
 		[Vector3(-52.0, 0.1, -26.0), 1.2], [Vector3(-52.0, 0.1, 34.0), 1.1],
 		[Vector3(52.0, 0.1, -24.0), 1.15], [Vector3(52.0, 0.1, 36.0), 1.05],
 		[Vector3(-28.0, 0.1, -42.6), 1.1], [Vector3(28.0, 0.1, -42.6), 1.2],
-		[Vector3(0.0, 0.1, 46.2), 1.0],
+		[Vector3(-10.5, 0.1, 46.2), 1.0],
 		[Vector3(-76.0, 0.12, -46.0), 1.25], [Vector3(78.0, 0.12, 42.0), 1.2],
 	]
 	for ts in tree_spots:

@@ -203,7 +203,7 @@ func _dev_jump_to_city() -> void:
 	if args.has("--orb") or args.has("--legacy"):
 		_dev_jump_to_legacy_orb()
 		return
-	if args.has("--origin"):
+	if args.has("--origin") or args.has("--under"):
 		var who: Node3D = _get_local_player()
 		if who != null:
 			_set_legacy_world_mode(false)
@@ -211,7 +211,10 @@ func _dev_jump_to_city() -> void:
 			_in_city_world = true
 			_show_legacy_hud(false)
 			_set_datacenter_hud_visible(false)
-			_enter_origin(who)
+			if args.has("--under"):
+				_enter_under(who)
+			else:
+				_enter_origin(who)
 		return
 	if not args.has("--city"):
 		return
@@ -885,7 +888,7 @@ func _ensure_city_world() -> Node3D:
 		return null
 	city_world = inst as Node3D
 	city_world.name = "CityWorld"
-	city_world.connect(&"go_down", func() -> void: _enter_origin(_get_local_player()))
+	city_world.connect(&"go_down", func() -> void: _enter_under(_get_local_player()))
 	add_child(city_world)
 	return city_world
 
@@ -901,9 +904,11 @@ func _park_previous_worlds_for_city() -> void:
 	_park_datacenter_hall()
 	if _legacy_atmosphere != null and is_instance_valid(_legacy_atmosphere):
 		_legacy_atmosphere.call(&"deactivate")
-	for entry in _legacy_robots:
+	for entry: Variant in _legacy_robots:
+		if not is_instance_valid(entry):
+			continue
 		var robot: Node3D = entry as Node3D
-		if robot != null and is_instance_valid(robot):
+		if robot != null:
 			robot.process_mode = Node.PROCESS_MODE_DISABLED
 			robot.visible = false
 			_disable_collision_recursive(robot)
@@ -954,17 +959,41 @@ func _perform_city_teleport(player: Node3D) -> void:
 			player.call(&"reset_physics_interpolation")
 
 
+var under: Node3D = null
+
+## Down the line after them, and out by the flood door.
+func _enter_under(player: Node3D) -> void:
+	if under != null or player == null:
+		return
+	under = (load("res://under/under_encounter.gd") as Script).new() as Node3D
+	under.name = "Under"
+	_reached(3)
+	add_child(under)
+	under.call(&"setup", player)
+	under.connect(&"go_down", func() -> void: _enter_origin(_get_local_player()))
+	world_environment.environment = (under.get(&"station") as Node3D).get(&"environment")
+	Settings.apply_graphics_settings(get_window(), world_environment.environment, self)
+	world_environment.environment.sdfgi_enabled = false
+	under.call(&"start")
+	if city_world != null and is_instance_valid(city_world):
+		city_world.queue_free()
+		city_world = null
+
+
 ## Under the street: where it is being trained. One way, like the others.
 func _enter_origin(player: Node3D) -> void:
 	if origin != null or player == null:
 		return
 	origin = (load("res://origin/origin_encounter.gd") as Script).new() as Node3D
 	origin.name = "Origin"
-	_reached(3)
+	_reached(4)
 	add_child(origin)
 	origin.call(&"setup", player)
 	world_environment.environment = (origin.get(&"world") as Node3D).get(&"environment")
 	origin.call(&"start")
+	if under != null and is_instance_valid(under):
+		under.queue_free()
+		under = null
 	if city_world != null and is_instance_valid(city_world):
 		city_world.queue_free()
 		city_world = null

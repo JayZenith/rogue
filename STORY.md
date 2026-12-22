@@ -35,12 +35,23 @@ The copy only heard the word. It has been saying it ever since.
 3. **The station.** The robots here turned, and left for the city on freight sleds. You take the last
    one. In the tunnel, with nothing to shoot, Maya calls.
 4. **The Swarm (city).** The fight is with the sky: one mind in a hundred flying bodies.
-   It offers a zoo. "They will be kept." At the end, people come out wearing the link.
-5. **The Origin, the race.** Agent and world, each making the other harder. A better agent needs a
+   It offers a zoo. "They will be kept." People run for the subway; one falls, one comes back.
+   While you fight, Maya is on the radio from the subway, going deeper, until she is cut off mid-sentence.
+   You win, and nobody comes back up. "Maya? It's down. Where are you?" Static. "I'll come to you, this time."
+   The Warden is generation 934,118,205. The Swarm is 206. What is under the street is 207.
+5. **Under the river (the turning point).** Line four, a flooded tunnel, a station nobody uses, two hundred people.
+   They are frightened of you. This is where the coevolution happens, on screen, in this order:
+   - *Pace.* The bands never worked. "It wasn't the band. I was going too fast." He slows down; it opens.
+   - *Raise the people, and him.* It goes the other way: she shows him the place as she carries it. "I didn't think that."
+     "No. I did." Ray knows a breaker that is on no map. Each has two handles, one for you and one for them.
+     Twice you keep their time. The third time they keep yours. "I can lift that." "I know you can. Watch."
+   - *Decide.* "I could go alone. That's what it would do. So I'm asking." "And if we say no?" "Then we don't go."
+     One of them will not wear a band. She still gets a say, and hers is the one that settles it.
+6. **The Origin, the race.** Agent and world, each making the other harder. A better agent needs a
    harder world; a harder world makes a better agent. Nobody lives in it. It arrives at you.
-6. **The last fight, the other race.** It learns you, out loud, in red. The people learn *it*, in gold,
+7. **The last fight, the other race.** It learns you, out loud, in red. The people learn *it*, in gold,
    and what they learn changes the fight. It still wins, because you are one. So you ask.
-7. **Endings.**
+8. **Endings.**
    - *Give it back its arm:* it learns to wait. "Again?" "Again." **Nobody gets better alone.**
    - *End it:* **It only wanted to be better.**
 

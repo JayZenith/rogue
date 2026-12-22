@@ -14,6 +14,8 @@ const STATE_FLEE: int = 1
 const STATE_GONE: int = 2
 const STATE_HIDE: int = 3
 const STATE_DOWN: int = 4
+const STATE_STARE: int = 5
+const Bend = preload("res://origin/gen_body.gd").Bend
 
 # Microsoft Rocketbox avatars (MIT, see city/real/CREDITS.md): one skinned mesh
 # per person, driven by motion-captured clips that share the same bone names.
@@ -52,6 +54,11 @@ var _push := Vector3.ZERO
 # --- Body ------------------------------------------------------------------
 var _rig: Node3D = null
 var _anim: AnimationPlayer = null
+var _bend: Bend ## where the head is turned
+var _nod := Vector3.ZERO
+var face_at := Vector2.INF ## stood still, this is what they look at
+var _trip_t: float = -1.0
+var _wait_t: float = 0.0
 
 
 ## Instances the avatar and assigns the pedestrian's loop route.
@@ -104,7 +111,102 @@ func _build_body() -> void:
 			mi.set_surface_override_material(i, _material(who, mi.mesh.surface_get_material(i).resource_name.get_slice("_", 1), shade))
 	_anim = _rig.get_node(^"AnimationPlayer") as AnimationPlayer
 	_anim.add_animation_library(&"move", _library(female, _rig.get_node(^"Skeleton3D") as Skeleton3D))
+	_bend = Bend.new()
+	_rig.get_node(^"Skeleton3D").add_child(_bend)
 	_play(&"move/walk", walk_speed / WALK_CLIP_SPEED)
+
+
+## Chin up (positive) or down, radians.
+func look_up(k: float, secs: float = 0.5) -> void:
+	var to := Vector3(-k, 0, 0)
+	create_tween().tween_method(func(v: Vector3) -> void:
+		_nod = v
+		_bend.turn = {&"Bip01 Neck": v * 0.45, &"Bip01 Head": v * 0.55}, _nod, to, secs).set_trans(Tween.TRANS_SINE)
+
+
+## Bones (without the "Bip01 ") turned about the body's own axes, over and above
+## whatever the clip is doing. Empty lets go.
+func hold(turn: Dictionary, secs: float = 0.4) -> void:
+	var from: Dictionary = _bend.turn.duplicate()
+	var to: Dictionary = {}
+	for b: String in turn:
+		to[StringName("Bip01 " + b)] = turn[b]
+	create_tween().tween_method(func(k: float) -> void:
+		var now: Dictionary = {}
+		for b: StringName in from.keys() + to.keys():
+			now[b] = (from.get(b, Vector3.ZERO) as Vector3).lerp(to.get(b, Vector3.ZERO), k)
+		_bend.turn = now, 0.0, 1.0, secs).set_trans(Tween.TRANS_SINE)
+
+
+func clip(which: StringName) -> void:
+	_anim.play(StringName("move/" + which), 0.5)
+
+
+func settled() -> bool:
+	return route.is_empty() or Vector2(position.x, position.z).distance_to(route[-1]) < 0.3
+
+
+## Stop where you are. What is that?
+func stare(at: Vector2, up: float) -> void:
+	if state != STATE_WALK:
+		return
+	state = STATE_STARE
+	face_at = at
+	_anim.play(&"move/idle", 0.35, 0.8)
+	look_up(up, 0.6)
+
+
+## Saying something, with their hands.
+func speak(on: bool) -> void:
+	_anim.play(&"move/talk" if on else &"move/listen", 0.45)
+
+
+## Walk there and stand, looking at `at`.
+func go(pts: PackedVector2Array, speed: float, at: Vector2) -> void:
+	state = STATE_WALK
+	route = pts
+	route_index = 0
+	walk_speed = speed
+	stop_at_end = true
+	face_at = at
+	_play(&"move/walk", speed / WALK_CLIP_SPEED)
+
+
+## Already there.
+func arrive() -> void:
+	if route.is_empty():
+		return
+	position.x = route[-1].x
+	position.z = route[-1].y
+	route_index = route.size() - 1
+
+
+## Already running, and this far along.
+func rush_from(at: Vector2) -> void:
+	position.x = at.x
+	position.z = at.y
+	var gate: float = clampf(at.x * 0.6, -2.8, 2.8)
+	_flee_points = PackedVector2Array([Vector2(at.x, 33.0), Vector2(gate, 42.0), Vector2(gate * 0.6, 50.4)])
+	if at.y > 32.0:
+		_flee_points.remove_at(0)
+	_flee_index = 0
+	_yaw = 0.0
+	rotation.y = 0.0
+
+
+## Goes down in the rush, and gets up again.
+func trip() -> void:
+	if state == STATE_FLEE:
+		_trip_t = 0.0
+		_anim.speed_scale = 0.3
+
+
+## Will not go on without them.
+func wait_for(secs: float, at: Vector2) -> void:
+	if state == STATE_FLEE:
+		_wait_t = secs
+		face_at = at
+		_anim.play(&"move/crouch", 0.25)
 
 
 func _play(clip: StringName, rate: float) -> void:
@@ -137,7 +239,10 @@ static func _library(female: bool, skel: Skeleton3D) -> AnimationLibrary:
 		return _libs[female]
 	var lib := AnimationLibrary.new()
 	var g: String = "f" if female else "m"
-	for c in [[&"walk", "_walk_neutral"], [&"run", "_run_fast_01"], [&"crouch", "_crouch_idle"]]:
+	for c in [[&"walk", "_walk_neutral"], [&"run", "_run_fast_01"], [&"crouch", "_crouch_idle"],
+			[&"idle", "_idle_neutral_01"], [&"look", "_idle_look_around_01"],
+			[&"talk", "_gestic_talk_neutral_02" if female else "_gestic_talk_relaxed_02"],
+			[&"listen", "_gestic_listen_neutral_03" if female else "_gestic_listen_neutral_02"]]:
 		var src: Node = (load(PEOPLE + "anim/%s%s.fbx" % [g, c[1]]) as PackedScene).instantiate()
 		var ap := src.get_node(^"AnimationPlayer") as AnimationPlayer
 		var an := ap.get_animation(ap.get_animation_list()[0]).duplicate(true) as Animation
@@ -179,14 +284,15 @@ func hide_at(spot: Vector2) -> void:
 
 ## Straight for the gate, round the data center and not through it.
 func run_out() -> void:
-	if state != STATE_WALK and state != STATE_HIDE:
+	if state != STATE_WALK and state != STATE_HIDE and state != STATE_STARE:
 		return
+	look_up(0.0, 0.3)
 	fleeing = true
 	state = STATE_FLEE
 	_flee_speed = _rng.randf_range(5.4, 6.8)
 	var gate: float = _rng.randf_range(-2.6, 2.6)
 	_flee_points = _way(Vector2(position.x, position.z), Vector2(gate, 42.0))
-	_flee_points.append(Vector2(gate * 1.6, 51.0))
+	_flee_points.append(Vector2(gate * 0.5, 50.4)) # down into the subway
 	_flee_index = 0
 	_play(&"move/run", _flee_speed / RUN_CLIP_SPEED)
 
@@ -240,7 +346,7 @@ func _process(delta: float) -> void:
 		# Keep sprinting down the street until out of sight.
 		position += Vector3(sin(_yaw), 0.0, cos(_yaw)) * _flee_speed * delta
 		_escaped_t += delta
-		if _escaped_t > 2.2:
+		if _escaped_t > 0.45:
 			queue_free()
 		return
 	if state == STATE_DOWN:
@@ -255,6 +361,26 @@ func _process(delta: float) -> void:
 		return
 	if state == STATE_HIDE and _hidden:
 		return
+	if state == STATE_STARE:
+		_face_toward(face_at - Vector2(position.x, position.z), delta, 5.0)
+		return
+	if _trip_t >= 0.0:
+		# Down on their hands, then up.
+		_trip_t += delta
+		var d: float = smoothstep(0.0, 0.32, _trip_t) * (1.0 - smoothstep(1.35, 2.0, _trip_t))
+		_rig.rotation.x = 1.28 * d
+		_rig.position.y = 0.20 * d
+		position += Vector3(sin(_yaw), 0, cos(_yaw)) * 2.6 * maxf(0.4 - _trip_t, 0.0) * delta * 4.0
+		if _trip_t < 2.0:
+			return
+		_trip_t = -1.0
+		_play(&"move/run", _flee_speed / RUN_CLIP_SPEED)
+	if _wait_t > 0.0:
+		_wait_t -= delta
+		_face_toward(face_at - Vector2(position.x, position.z), delta, 9.0)
+		if _wait_t > 0.0:
+			return
+		_play(&"move/run", _flee_speed / RUN_CLIP_SPEED)
 	if state == STATE_FLEE or state == STATE_HIDE:
 		_update_flee(delta)
 	else:
@@ -279,8 +405,10 @@ func _update_walk(delta: float) -> void:
 	var dist: float = to_target.length()
 	if dist < 0.22:
 		if stop_at_end and route_index == route.size() - 1:
-			if _anim.is_playing():
+			if _anim.current_animation == "move/walk":
 				_stand()
+			if face_at != Vector2.INF:
+				_face_toward(face_at - pos2, delta, 4.0)
 			return
 		route_index = (route_index + 1) % route.size()
 		return
@@ -293,9 +421,7 @@ func _update_walk(delta: float) -> void:
 
 ## Both feet under, near enough, and still.
 func _stand() -> void:
-	_anim.play(&"move/walk", 0.4)
-	_anim.seek(0.0)
-	_anim.pause()
+	_play(&"move/idle", 1.0)
 
 
 func _update_flee(delta: float) -> void:

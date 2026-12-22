@@ -1,7 +1,6 @@
 extends Node3D
-## After the swarm. The people who come back out are wearing the link: a thin
-## gold band, their own work, a wider line between them and you. It improves
-## alone; they do it together, and with you. They open the street for you.
+## After the swarm. What it learned drains into the street and goes down, and the
+## street shuts behind it. Also the link itself: a thin gold band people wear.
 
 signal entered()
 
@@ -145,7 +144,7 @@ static func wear(h: Node3D, kit: int) -> void:
 		band.roughness = 0.3
 		var lit := StandardMaterial3D.new()
 		lit.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		lit.albedo_color = GOLD * 3.2
+		lit.albedo_color = Color(1.0, 0.68, 0.30) * 2.4
 		_gear_mats = [band, lit]
 	var c: Vector3 = _at(skel, "Head") + Vector3(0.0, 0.146, 0.004)
 	for k in 2:

@@ -474,7 +474,7 @@ func _on_loading_done_timer_timeout() -> void:
 		return
 	if peer is OfflineMultiplayerPeer:
 		if _go_on:
-			(load("res://level/level.gd") as Script).set(&"start_at", ["", "--orb", "--city", "--origin"][_chapter()])
+			(load("res://level/level.gd") as Script).set(&"start_at", ["", "--orb", "--city", "--under", "--origin"][_chapter()])
 			emit_signal("replace_main_scene", level)
 			return
 		# Alone, it starts where it started.
@@ -489,7 +489,7 @@ var _go_on: bool = false
 
 
 func _chapter() -> int:
-	return clampi(int(Settings.config_file.get_value("game", "chapter", 0)), 0, 3)
+	return clampi(int(Settings.config_file.get_value("game", "chapter", 0)), 0, 4)
 
 
 ## Over PLAY, once there is somewhere to go back to.
@@ -498,7 +498,7 @@ func _add_continue() -> void:
 		return
 	var b := play_button.duplicate(0) as Button
 	b.name = "Continue"
-	b.text = "CONTINUE   " + ["", "THE STATION", "THE CITY", "THE ORIGIN"][_chapter()]
+	b.text = "CONTINUE   " + ["", "THE STATION", "THE CITY", "UNDER THE RIVER", "THE ORIGIN"][_chapter()]
 	# Make room for it: everything down to PLAY ONLINE moves over a little.
 	for n: Button in [play_button, main.get_node(^"Difficulty"), main.get_node(^"PlayOnline")]:
 		n.position.y += 42.0

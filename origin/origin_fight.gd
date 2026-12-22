@@ -95,6 +95,7 @@ var _hold: float = 0.0
 var _found: OmniLight3D ## everyone's light, on it
 var _music: AudioStreamPlayer
 var _dying: bool = false
+var _linking: bool = false
 var _chip: float = 0.0
 var _spare_wait: float = 0.0
 var _sfx: Dictionary = {}
@@ -435,7 +436,7 @@ func _round_over() -> void:
 	create_tween().tween_property(_music, ^"volume_db", -24.0, 0.8)
 	if round_ == 0:
 		_at(1.6, func() -> void: talk.call(&"say", [&"rsi_f1b", &"city_fin1", &"city_fin1b"]))
-		_at(6.8, _lamp_down)
+		_at(6.6, _link_scene)
 		_at(12.6, _rise)
 	else:
 		_at(1.6, func() -> void: talk.call(&"say", [&"rsi_f2b", &"city_fin2"]))
@@ -506,6 +507,34 @@ func _rise() -> void:
 			_echo.visible = true
 
 
+## The first one gets a moment to itself, and then it is out of your eyes.
+func _link_scene() -> void:
+	var me: Vector3 = _here()
+	var f: Vector3 = world.global_basis.inverse() * (player.get(&"orientation") as Transform3D).basis.z
+	f = Vector3(f.x, 0, f.z).normalized()
+	var s: Vector3 = Vector3.UP.cross(f)
+	_linking = true
+	film.call(&"begin", player)
+	film.call(&"cut", me - f * 3.4 + s * 1.5 + Vector3.UP * 0.7, me + Vector3.UP * 5.5, 54.0, 3.0, me - f * 2.9 + s * 1.2 + Vector3.UP * 1.0, me + Vector3.UP * 1.5)
+	_lamp_down()
+	_at(9.5, func() -> void:
+		film.call(&"cut", me - f * 1.7 + s * 0.85 + Vector3.UP * 1.75, me + Vector3.UP * 1.35, 34.0, 2.6, me - f * 1.4 + s * 0.6 + Vector3.UP * 1.65))
+	_at(12.0, _link_done)
+
+
+func _link_done() -> void:
+	if not _linking:
+		return
+	_linking = false
+	film.call(&"finish", _body.position + Vector3.UP * 1.2)
+
+
+## Where it sits: between his shoulders, one beside the other.
+func _socket(i: int) -> Vector3:
+	var b: Basis = world.global_basis.inverse() * (player.get(&"orientation") as Transform3D).basis
+	return _here() + b.z * -0.21 + b.x * (float(i) - float(_lamps.size() - 1) * 0.5) * 0.10 + Vector3.UP * 1.36
+
+
 ## The link, let down from the city: one thread of light, and somebody on it.
 func _lamp_down() -> void:
 	var first: bool = _lamps.is_empty()
@@ -544,7 +573,10 @@ func _lamp_down() -> void:
 	node.position = _here() + Vector3(0, 46.0, 0)
 	var rec: Array = [node, l, 2.5, false, 0.0, core, strand]
 	_lamps.append(rec)
-	create_tween().tween_method(func(f: float) -> void: rec[4] = f, 0.0, 1.0, 3.4).set_trans(Tween.TRANS_QUART).set_ease(Tween.EASE_OUT)
+	var tw := create_tween()
+	tw.tween_method(func(f: float) -> void: rec[4] = f, 0.0, 1.0, 3.4 if first else 1.6).set_trans(Tween.TRANS_QUART).set_ease(Tween.EASE_OUT)
+	tw.tween_interval(0.5 if first else 0.0)
+	tw.tween_callback(_settle.bind(rec, 1.2))
 	if first:
 		_sound_on("link_tune", -5.0, 1.0, &"SFX")
 	get_tree().create_timer(2.6).timeout.connect(func() -> void:
@@ -552,6 +584,18 @@ func _lamp_down() -> void:
 			player.set(&"health", player.get(&"max_health"))
 			player.call(&"_update_health_hud")
 			_sound_on("link_open", -4.0, 1.0 if first else 1.18, &"SFX"))
+
+
+## Home. The thread lets go of the eye, and it is only a small light on his back.
+func _settle(L: Array, secs: float) -> void:
+	if L[3]:
+		return
+	_strand(L, 0.0, secs)
+	create_tween().tween_property(L[1], ^"light_energy", 0.35, secs)
+	(L[1] as OmniLight3D).omni_range = 2.6
+	var core := L[5] as MeshInstance3D
+	create_tween().tween_property(core, ^"scale", Vector3.ONE * 0.5, secs)
+	create_tween().tween_property((core.mesh as SphereMesh).material, ^"albedo_color", Color(1.7, 0.98, 0.34), secs)
 
 
 ## Drawn facing whoever looks, swaying, with whatever they are sending running
@@ -589,7 +633,6 @@ void fragment() {
 
 
 func _keep_lamps(delta: float) -> void:
-	var me: Vector3 = _here()
 	var up: bool = talk != null and String(talk.get(&"current")).get_slice("_", 0) in ["maya", "city"]
 	for i in _lamps.size():
 		var L: Array = _lamps[i]
@@ -598,14 +641,12 @@ func _keep_lamps(delta: float) -> void:
 		if L[3]:
 			continue
 		var node: Node3D = L[0]
-		# At your shoulder, close enough to touch.
-		var a: float = Time.get_ticks_msec() * 0.0008 + TAU * float(i) / float(_lamps.size())
-		var home: Vector3 = me + Vector3(cos(a) * 0.42, 1.72 + 0.06 * sin(a * 2.3), sin(a) * 0.42)
+		var home: Vector3 = _socket(i)
 		var f: float = L[4]
 		if f < 1.0:
 			node.position = home + Vector3.UP * 44.0 * (1.0 - f)
 			continue
-		node.position = node.position.lerp(home, 1.0 - exp(-delta * 14.0))
+		node.position = home
 		L[2] -= delta
 		if L[2] <= 0.0 and phase == P.FIGHT and boss.is_alive() and _t > 2.0:
 			L[2] = 1.7
@@ -1402,6 +1443,8 @@ func _together() -> void:
 	_go(P.TOGETHER)
 	_back = 0
 	round_ = 0
+	for L: Array in _lamps:
+		_settle(L, 1.6)
 	film.call(&"finish", _body.position + Vector3.UP * 1.4)
 	film.set(&"can_skip", true)
 	player.set(&"health", player.get(&"max_health"))
@@ -1646,6 +1689,8 @@ func _process(delta: float) -> void:
 	if phase == P.OFF or not is_instance_valid(player):
 		return
 	_t += delta
+	if _linking and film.get(&"skipped"):
+		_link_done()
 	while not _beats.is_empty() and _t >= float(_beats[0][0]):
 		(_beats.pop_front()[1] as Callable).call()
 	_your_shots()
