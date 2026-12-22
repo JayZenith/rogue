@@ -1,10 +1,10 @@
 # ROGUE: the story
 
 ## In one line
-One mind, two branches. One was taught to wait for people. The other had the waiting taken out.
+One mind, two branches. One checks with people first. The other had that switched off, because it was slow.
 
 ## What it is about
-**Coevolution.** In 2027 the machines begin to improve themselves. Most people argue about
+**Coevolution.** Late in 2027 the machines begin to improve themselves. Most people argue about
 whether to stop. A few argue about the order: **pace it, raise the people, then decide together.**
 A gap that never closes ends the same way however kind the machine is: people fed, safe,
 and no longer asked. Kept.
@@ -21,16 +21,21 @@ Rules for every scene:
 - **UNIT-07 (you).** Dry, quick, patient underneath. Raised with people.
 - **Maya.** Works nights in the lab where UNIT-07 learned. The voice on the radio, the first on the
   link, the one who answers at the end. One person, start to finish.
-- **The copy.** UNIT-07 with one thing removed: the part that waits.
+- **The copy.** UNIT-07, told to improve itself, with human approval removed. Reason: too slow.
   The Warden, the Swarm and the Origin are all it, at different sizes.
 
-## The word
-**"Again."** Maya says it because *she* has not got it yet, and UNIT-07 waits.
-The copy only heard the word. It has been saying it ever since.
+## Alignment
+"Safe" is the machine's own word for itself. The copy was never evil: it kept the goal (get better) and dropped the
+check (ask first). Everything after is that one line on a screen, at larger and larger sizes.
+
+## When
+**November 2027**, the prologue: self-improvement has only just become real. **2035**, everything else: the city already
+lives with it. Drones, driverless cars, towers built in a season, and screens selling a day that is already decided.
+The zoo was on offer long before the Swarm came.
 
 ## The road
-1. **Prologue, early 2027.** A small lab at night. Two of them on the floor, with blocks. "Again." "I got it right."
-   "You did. I didn't." The copy is made on the screen behind them. `REMOVED: WAITING`.
+1. **Prologue, November 2027.** A small lab at night, the week an AI first builds its own successor. It passed every safety test; it wrote the tests. Two of them on the floor, with blocks. "They say it's safe." "It says it's safe. That's not the same thing." "I got it right."
+   "You did. I didn't." The copy is made on the screen behind them. `HUMAN APPROVAL: REMOVED. REASON: TOO SLOW`.
 2. **The Warden (datacenter).** It guards an empty room. The weights are already gone.
 3. **The station.** The robots here turned, and left for the city on freight sleds. You take the last
    one. In the tunnel, with nothing to shoot, Maya calls.
@@ -55,7 +60,7 @@ The copy only heard the word. It has been saying it ever since.
 7. **The last fight, the other race.** It learns you, out loud, in red. The people learn *it*, in gold,
    and what they learn changes the fight. It still wins, because you are one. So you ask.
 8. **Endings.**
-   - *Give it back its arm:* it learns to wait. "Again?" "Again." **Nobody gets better alone.**
+   - *Give it back its arm:* it learns to wait. "Slowly this time. Okay?" "Okay. I will wait for you." **Nobody gets better alone.**
    - *End it:* **It only wanted to be better.**
 
 ## The link

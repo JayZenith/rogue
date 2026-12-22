@@ -7,10 +7,10 @@ extends RefCounted
 const Visuals = preload("res://city/city_visuals.gd")
 const Real = preload("res://city/city_real.gd")
 const SHOPS: Array[Array] = [
-	["CORNER DELI", Color(0.05, 0.22, 0.10)], ["NOVA COFFEE", Color(0.16, 0.09, 0.05)], ["LAUNDROMAT", Color(0.05, 0.12, 0.32)],
-	["SLICE HOUSE", Color(0.42, 0.04, 0.03)], ["BOOKS & RECORDS", Color(0.09, 0.09, 0.10)], ["CITY PHARMACY", Color(0.03, 0.25, 0.22)],
+	["CORNER DELI", Color(0.05, 0.22, 0.10)], ["MADE BY HAND", Color(0.16, 0.09, 0.05)], ["LAUNDROMAT", Color(0.05, 0.12, 0.32)],
+	["SLICE HOUSE", Color(0.42, 0.04, 0.03)], ["PAPER BOOKS", Color(0.09, 0.09, 0.10)], ["GENE PHARMACY", Color(0.03, 0.25, 0.22)],
 	["HARDWARE", Color(0.42, 0.17, 0.02)], ["NOODLE BAR", Color(0.30, 0.03, 0.07)], ["OPTICIAN", Color(0.12, 0.12, 0.16)],
-	["FLOWERS", Color(0.20, 0.08, 0.22)], ["BAKERY", Color(0.36, 0.22, 0.08)], ["PHONE REPAIR", Color(0.04, 0.14, 0.24)]]
+	["FLOWERS", Color(0.20, 0.08, 0.22)], ["BAKERY", Color(0.36, 0.22, 0.08)], ["ROBOT REPAIR", Color(0.04, 0.14, 0.24)]]
 
 static var _shop_i: int = 0
 
@@ -71,8 +71,49 @@ static func dress_tier(root: Node3D, size: Vector3, tier: int, variant: int, are
 	var p: Dictionary = Visuals.FACADE_PALETTES[variant]
 	if float(p.get("glassy", 0.0)) < 0.5:
 		_window_units(root, size, faces, p, world_pos, tier)
+	if variant != 3 and tier > 0:
+		_ledge(root, size, faces)
 	if variant == 3:
 		_fire_escape(root, size, faces[1], float(p["floor_h"]), world_pos)
+
+
+## Something growing on every setback, where there used to be gravel.
+static func _ledge(root: Node3D, size: Vector3, faces: Array[Vector3]) -> void:
+	for n in faces:
+		var wide: float = size.x if absf(n.z) > 0.5 else size.z
+		var deep: float = (size.z if absf(n.z) > 0.5 else size.x) * 0.5
+		_planting(root, _at(Basis(Vector3.UP.cross(n), Vector3.UP, n), n * (deep + 0.45) + Vector3(0, -size.y * 0.5, 0)), wide * 0.92)
+
+
+static func _planting(root: Node3D, at: Transform3D, wide: float) -> void:
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.mesh = Real.hedge(Vector3(3.0, 0.9, 0.7))
+	mm.instance_count = maxi(int(wide / 2.8), 1)
+	for k in mm.instance_count:
+		var f: float = (float(k) + 0.5) / float(mm.instance_count) - 0.5
+		mm.set_instance_transform(k, Transform3D(Basis().scaled(Vector3(1, 0.8 + 0.5 * fposmod(float(k) * 0.618, 1.0), 1)), Vector3(f * wide, 0, 0)))
+	var mi := MultiMeshInstance3D.new()
+	mi.name = "Planting"
+	mi.add_to_group(&"planting")
+	mi.multimesh = mm
+	mi.material_override = Real.leaves(Color(1.05, 0.95, 0.85))
+	mi.transform = at
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(mi)
+
+
+## A roof that feeds the building under it.
+static func living_roof(root: Node3D, size: Vector3) -> void:
+	var top: float = size.y * 0.5
+	for s: Array in [[Vector3(0, 0, 1), size.x, size.z], [Vector3(0, 0, -1), size.x, size.z], [Vector3(1, 0, 0), size.z, size.x], [Vector3(-1, 0, 0), size.z, size.x]]:
+		var n: Vector3 = s[0]
+		_planting(root, _at(Basis(Vector3.UP.cross(n), Vector3.UP, n), n * (float(s[2]) * 0.5 - 0.65) + Vector3(0, top + 0.35, 0)), float(s[1]) * 0.9)
+	var cell: Material = Visuals.col(Color(0.018, 0.035, 0.085), 0.6, 0.10)
+	var bt := Batch.new()
+	for k in 3:
+		bt.box(Vector3(size.x * 0.55, 0.07, 1.7), cell, _at(Basis(Vector3.RIGHT, 0.42), Vector3(-size.x * 0.05, top + 3.7, size.z * (-0.18 + 0.19 * float(k)))))
+	bt.flush(root, "Solar", true)
 
 
 static func _shops(root: Node3D, size: Vector3, n: Vector3, has_door: bool) -> void:

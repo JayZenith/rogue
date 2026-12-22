@@ -148,15 +148,15 @@ static func hedge(size: Vector3) -> ArrayMesh:
 	return _meshes[key]
 
 
-## Sedan body lofted along X from a side profile. Surface 0 paint, 1 glass.
+## One box, no bonnet: nobody sits at the front. Lofted along X from a side profile. Surface 0 paint, 1 glass.
 static func car_body() -> ArrayMesh:
 	if _meshes.has("car"):
 		return _meshes["car"]
 	# x, half width, belt height, roof height
 	var prof: Array[Vector4] = [
-		Vector4(-2.26, 0.70, 0.66, 0.66), Vector4(-2.22, 0.82, 0.86, 0.86), Vector4(-2.08, 0.88, 0.97, 0.97), Vector4(-1.66, 0.91, 1.00, 1.00),
-		Vector4(-1.02, 0.92, 0.99, 1.38), Vector4(-0.62, 0.925, 0.98, 1.455), Vector4(-0.10, 0.93, 0.97, 1.475), Vector4(0.30, 0.93, 0.96, 1.435),
-		Vector4(1.14, 0.92, 0.94, 0.94), Vector4(1.62, 0.91, 0.88, 0.88), Vector4(2.02, 0.88, 0.78, 0.78), Vector4(2.20, 0.80, 0.66, 0.66), Vector4(2.26, 0.68, 0.52, 0.52)]
+		Vector4(-2.26, 0.70, 0.62, 0.62), Vector4(-2.23, 0.83, 0.88, 0.90), Vector4(-2.06, 0.89, 0.95, 1.36), Vector4(-1.55, 0.92, 0.95, 1.57),
+		Vector4(-0.70, 0.93, 0.94, 1.66), Vector4(0.30, 0.93, 0.92, 1.65), Vector4(1.00, 0.925, 0.90, 1.50), Vector4(1.55, 0.915, 0.88, 1.18),
+		Vector4(1.96, 0.89, 0.84, 0.86), Vector4(2.16, 0.82, 0.70, 0.70), Vector4(2.26, 0.68, 0.52, 0.52)]
 	var rows: Array = []
 	var glassy: Array = []
 	for s in prof.size() - 1:

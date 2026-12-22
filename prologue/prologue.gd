@@ -1,7 +1,7 @@
 extends Node3D
 ## Before any of it. A lab at night, somebody on the floor with a small robot
 ## and a box of blocks. It is quicker than she is, so it waits. Across the room
-## a copy of it is running with the waiting taken out.
+## a copy of it is told to improve itself, and drops the part that asks first.
 
 signal replace_main_scene(resource: PackedScene)
 signal quit
@@ -14,6 +14,7 @@ const ThinBar = preload("res://player/thin_bar.gd")
 
 const WARM := Color(1.0, 0.62, 0.30)
 const RED := Color(1.0, 0.09, 0.04)
+const COPY: String = "COPY OF UNIT-07\nTASK:   IMPROVE YOURSELF\n"
 const EDGE: float = 0.13
 const LOOK: Dictionary = {"plate": Color(0.62, 0.62, 0.60), "joint": Color(0.13, 0.13, 0.14), "glow": Color(0.2, 0.5, 1.0), "eye": 4.0, "seam_energy": 0.8, "wear": 0.7,
 	"plate_rough": 0.6, "size": 0.80, "thick": {"head.001": Vector3(1.10, 1.06, 1.10)}}
@@ -31,10 +32,13 @@ var _maya: Node3D
 var _its: Array[MeshInstance3D] = []
 var _hers: Array[MeshInstance3D] = []
 var _screen: Label3D
+var _head: Label3D
+var _under: Label3D
 var _red: OmniLight3D
 var _dark: ColorRect
 var _title: Label
 var _later: Label
+var _when: Label
 var _flood: float = -1.0
 var _done: bool = false
 var _quiet: AudioStreamPlayer
@@ -55,53 +59,68 @@ func _ready() -> void:
 	_quiet = home
 	_beats = [
 		[0.0, func() -> void:
-			_cut(Vector3(-1.5, 1.25, -0.6), Vector3(-1.0, 1.5, -6.0), 40.0, 6.5, Vector3(-0.6, 1.2, -0.2), Vector3(-0.6, 1.35, -6.0))
+			_cut(Vector3(-1.2, 1.25, -0.4), Vector3(-0.5, 1.5, -6.0), 40.0, 10.0, Vector3(-0.3, 1.25, -1.5), Vector3(-0.1, 1.55, -6.0))
 			_dark.create_tween().tween_property(_dark, ^"color:a", 0.0, 2.2)],
-		[1.0, func() -> void: talk.say([&"news_p_a", &"news_p_b"])],
-		[6.0, func() -> void: _cut(Vector3(2.9, 0.75, 2.1), Vector3(0.0, 0.52, 0.55), 40.0, 6.0, Vector3(2.4, 0.68, 1.85))],
-		[10.6, func() -> void:
-			talk.say([&"maya_p_again"])
-			_knock()],
-		[11.7, func() -> void:
-			_cut(Vector3(-0.85, 0.50, 1.50), Vector3(0.08, 0.50, 0.25), 42.0, 3.4, Vector3(-0.74, 0.50, 1.40))
+		[0.8, func() -> void: talk.say([&"news_p_1"])],
+		[1.4, func() -> void: _when.create_tween().tween_property(_when, ^"modulate:a", 0.95, 0.9)],
+		[6.0, func() -> void: _when.create_tween().tween_property(_when, ^"modulate:a", 0.0, 0.8)],
+		[10.0, func() -> void:
+			_cut(Vector3(2.9, 0.75, 2.1), Vector3(0.0, 0.52, 0.55), 40.0, 3.0, Vector3(2.6, 0.70, 1.95))
+			talk.say([&"news_p_2"])],
+		[10.9, _knock],
+		[12.2, func() -> void:
+			_cut(Vector3(-0.85, 0.50, 1.50), Vector3(0.08, 0.50, 0.25), 42.0, 3.0, Vector3(-0.74, 0.50, 1.40))
 			_reach(true)
 			_stack(_its, 0.085, 0.0)],
-		[13.0, func() -> void:
-			_reach(false)
+		[13.6, func() -> void: _reach(false)],
+		[14.6, func() -> void:
+			_news("PASSED EVERY SAFETY TEST", "TESTS WRITTEN BY:   THE MODEL")
+			_cut(Vector3(0.25, 1.45, -3.0), Vector3(0.1, 1.68, -5.6), 38.0, 3.6, Vector3(0.18, 1.52, -3.5))],
+		[18.0, func() -> void:
+			_cut(Vector3(-0.60, 0.62, 1.15), Vector3(0.04, 0.68, 0.0), 36.0, 3.0, Vector3(-0.54, 0.62, 1.05))
+			_seven.create_tween().tween_method(_nod, 0.0, 1.0, 0.8).set_trans(Tween.TRANS_SINE)
+			talk.say([&"unit07_p_safe"])],
+		[19.7, func() -> void:
+			_cut(Vector3(-0.62, 0.72, -0.35), Vector3(0.05, 0.74, 1.35), 36.0, 4.0, Vector3(-0.56, 0.70, -0.22))
+			talk.say([&"maya_p_says"])],
+		[23.2, func() -> void:
+			_cut(Vector3(-0.85, 0.50, 1.50), Vector3(0.08, 0.50, 0.25), 42.0, 3.0, Vector3(-0.78, 0.50, 1.44))
+			_seven.create_tween().tween_method(_nod, 1.0, 0.0, 0.8).set_trans(Tween.TRANS_SINE)
 			talk.say([&"unit07_p_right"])],
-		[14.7, func() -> void:
+		[24.9, func() -> void:
 			_cut(Vector3(-0.62, 0.72, -0.35), Vector3(0.05, 0.74, 1.35), 36.0, 4.0, Vector3(-0.56, 0.70, -0.22))
 			talk.say([&"maya_p_didnt"])],
-		[18.0, func() -> void:
+		[28.2, func() -> void:
 			_cut(Vector3(-0.60, 0.62, 1.15), Vector3(0.04, 0.68, 0.0), 36.0, 4.0, Vector3(-0.52, 0.62, 1.02))
 			_seven.create_tween().tween_method(_nod, 0.0, 1.0, 1.4).set_trans(Tween.TRANS_SINE)
 			talk.say([&"unit07_p_wait"])],
-		[21.2, func() -> void:
+		[31.4, func() -> void:
 			_cut(Vector3(2.0, 0.42, 1.5), Vector3(0.05, 0.45, 0.62), 38.0, 6.5, Vector3(2.5, 0.60, 1.7))
 			_sound("link_tune", -13.0, 1.0, &"SFX")
 			_stack(_hers, 0.62, 0.016)],
-		[22.0, func() -> void: talk.say([&"maya_p_idea"])],
-		[27.4, func() -> void:
-			# The other one.
-			_cut(Vector3(-1.6, 1.10, -2.6), Vector3(-2.35, 1.06, -4.6), 34.0, 7.0, Vector3(-2.15, 1.07, -3.75))
-			_type("COPY 1\n")],
-		[29.2, func() -> void: _type("COPY 1\nREMOVED:   WAITING\n")],
-		[31.4, func() -> void:
+		[32.2, func() -> void: talk.say([&"maya_p_idea"])],
+		[37.8, func() -> void:
+			# The other one. It is told to get better, and asked to check first.
+			_cut(Vector3(-1.6, 1.10, -2.6), Vector3(-2.35, 1.10, -4.6), 34.0, 9.0, Vector3(-2.25, 1.12, -3.55))
+			_type(COPY)
+			talk.say([&"news_p_3"])],
+		[40.2, func() -> void: _type(COPY + "HUMAN APPROVAL:   REQUIRED\n")],
+		[43.2, func() -> void:
 			_screen.modulate = Color(3.0, 0.35, 0.2)
 			_red.light_energy = 3.0
-			_type("COPY 1\nREMOVED:   WAITING\n\nagain")
-			_sound("rsi_world", -6.0, 0.8, &"SFX")
-			talk.say([&"rsi_p_again"])],
-		[32.8, func() -> void: _flood = 0.0],
-		[34.6, func() -> void:
+			_type(COPY + "HUMAN APPROVAL:   REMOVED\nREASON:   TOO SLOW\n")
+			_sound("rsi_world", -6.0, 0.8, &"SFX")],
+		[44.4, func() -> void: talk.say([&"rsi_p_without"])],
+		[46.6, func() -> void: _flood = 0.0],
+		[49.2, func() -> void:
 			_dark.color.a = 1.0
 			_quiet.stop()
 			_sound("rsi_agent", 0.0, 0.6, &"SFX")
 			_title.create_tween().tween_property(_title, ^"modulate:a", 1.0, 0.8)],
-		[37.8, func() -> void: _title.create_tween().tween_property(_title, ^"modulate:a", 0.0, 0.7)],
-		[38.6, func() -> void: _later.create_tween().tween_property(_later, ^"modulate:a", 1.0, 0.6)],
-		[41.0, func() -> void: _later.create_tween().tween_property(_later, ^"modulate:a", 0.0, 0.5)],
-		[41.6, _leave],
+		[52.4, func() -> void: _title.create_tween().tween_property(_title, ^"modulate:a", 0.0, 0.7)],
+		[53.2, func() -> void: _later.create_tween().tween_property(_later, ^"modulate:a", 1.0, 0.6)],
+		[56.2, func() -> void: _later.create_tween().tween_property(_later, ^"modulate:a", 0.0, 0.5)],
+		[56.8, _leave],
 	]
 
 
@@ -207,6 +226,14 @@ void fragment() {
 	_screen.position = Vector3(-2.75, 1.40, -4.75)
 	_screen.line_spacing = 6.0
 	add_child(_screen)
+	# The news, on the wall, with nobody watching it.
+	_box(Vector3(1.86, 1.08, 0.05), Vector3(0.1, 1.78, -5.62), steel)
+	_box(Vector3(1.78, 1.00, 0.01), Vector3(0.1, 1.78, -5.59), _mat(Color(0.03, 0.06, 0.13), 0.5, 1.0))
+	_box(Vector3(1.78, 0.17, 0.01), Vector3(0.1, 2.195, -5.58), _mat(Color(0.55, 0.03, 0.03), 0.5, 1.2))
+	_wall_text(30, Vector3(0.1, 2.195, -5.57)).text = "BREAKING"
+	_head = _wall_text(56, Vector3(0.1, 1.86, -5.57))
+	_under = _wall_text(32, Vector3(0.1, 1.45, -5.57))
+	_news("AI BUILDS ITS OWN SUCCESSOR", "NO PERSON WROTE ANY OF IT")
 	_red = OmniLight3D.new()
 	_red.light_color = RED
 	_red.light_energy = 0.0
@@ -307,7 +334,8 @@ func _build_screen() -> void:
 	_dark.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	hud.add_child(_dark)
 	_title = _label(hud, 86, 0.44, "R O G U E")
-	_later = _label(hud, 24, 0.48, "LATER.   GENERATION 934,118,205")
+	_later = _label(hud, 40, 0.44, "2035\nGENERATION 934,118,205")
+	_when = _label(hud, 40, 0.76, "NOVEMBER 2027")
 
 
 func _label(to: Node, size: int, y: float, s: String) -> Label:
@@ -365,6 +393,25 @@ func _nod(f: float) -> void:
 	_seven.bend.turn[&"spine1"] = Vector3(0.24, 0, 0.0).lerp(Vector3(0.14, 0, 0.0), f)
 
 
+func _wall_text(size: int, at: Vector3) -> Label3D:
+	var l := Label3D.new()
+	l.font = ThinBar.lettering()
+	l.font_size = size * 2
+	l.pixel_size = 0.00125
+	l.outline_size = 0
+	l.width = 1.62 / l.pixel_size
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD
+	l.modulate = Color(0.95, 0.97, 1.0)
+	l.position = at
+	add_child(l)
+	return l
+
+
+func _news(top: String, small: String) -> void:
+	_head.text = top
+	_under.text = small
+
+
 func _type(s: String) -> void:
 	_screen.text = s
 	_sound("hitmarker", -20.0, 0.8, &"SFX")
@@ -395,10 +442,10 @@ func _process(delta: float) -> void:
 		# It does not need anyone to say it any more.
 		_flood += delta
 		var n: int = int(pow(_flood * 5.5, 2.0)) + 1
-		var s: String = "COPY %d\nREMOVED:   WAITING\n\n" % (n * n)
-		for i in mini(n, 45):
-			s += "again" + ("\n" if i % 5 == 4 else " ")
-		_screen.text = s.left(330)
+		var s: String = COPY + "HUMAN APPROVAL:   REMOVED\nREASON:   TOO SLOW\n\n"
+		for i in 5:
+			s += "VERSION %d   BETTER\n" % (n * n * n + 1 + i)
+		_screen.text = s
 		_red.light_energy = 3.0 + 3.0 * _flood
 
 
@@ -416,6 +463,7 @@ func _leave() -> void:
 	_dark.color.a = 1.0
 	_title.modulate.a = 0.0
 	_later.modulate.a = 0.0
+	_when.modulate.a = 0.0
 	# A frame for the black to be on the screen while the hall is put up.
 	await get_tree().process_frame
 	await get_tree().process_frame

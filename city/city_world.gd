@@ -42,6 +42,7 @@ const Visuals = preload("res://city/city_visuals.gd")
 const Real = preload("res://city/city_real.gd")
 const ViewQuality = preload("res://effects_shared/view_quality.gd")
 const Details = preload("res://city/city_details.gd")
+const Ahead = preload("res://city/city_ahead.gd")
 const BuildingScript = preload("res://city/city_building.gd")
 const HumanScript = preload("res://city/city_human.gd")
 
@@ -99,6 +100,8 @@ var _box_cache: Dictionary = {}
 var _mesh_cache: Dictionary = {}
 
 
+var _ahead: Ahead
+
 func _enter_tree() -> void:
 	# Always anchored at the far-away city origin, even before activation.
 	position = CITY_ORIGIN
@@ -153,7 +156,7 @@ func first_look(player: Node3D, arrival: Script) -> void:
 		[Vector3(-6.0, 34.0, 62.0), Vector3(4.0, 22.0, -30.0), 52.0, 5.0, Vector3(-3.0, 17.0, 55.0), Vector3(2.0, 5.0, 0.0), 0.0],
 		[Vector3(-14.6, 1.25, 41.6), Vector3(-10.0, 1.3, 30.0), 36.0, 4.2, Vector3(-13.6, 1.3, 40.6), Vector3(-7.0, 1.4, 30.0), 0.0],
 		[Vector3(2.4, 1.2, 29.2), Vector3(0.0, 1.35, 33.0), 38.0, 3.2, Vector3(1.7, 1.3, 29.6), Vector3(0.0, 1.45, 33.0), 0.0]],
-		Vector3(0.0, 4.0, 0.0), "THE CITY", "2.1 MILLION PEOPLE. A TUESDAY", 0.0)
+		Vector3(0.0, 4.0, 0.0), "THE CITY", "2035.   2.1 MILLION PEOPLE.   A TUESDAY", 0.0)
 
 
 ## Swaps the parent Level's WorldEnvironment to the daytime city Environment
@@ -318,6 +321,7 @@ func set_mood(k: float) -> void:
 
 ## Every window in the block, out or on.
 func set_power(on: bool) -> void:
+	_ahead.set_power(on)
 	for v in 5:
 		var m: ShaderMaterial = Visuals.facade(v)
 		if not m.has_meta(&"lit"):
@@ -508,6 +512,9 @@ func _build() -> void:
 	Details.build_street(self, [Vector3(-18.6, 0, 27.4), Vector3(18.6, 0, 27.4), Vector3(-10.5, 0, 46.2), Vector3(34, 0, 46), Vector3(-34, 0, 46)])
 	_build_quarantine_perimeter()
 	_build_subway()
+	_ahead = Ahead.new()
+	add_child(_ahead)
+	_ahead.build(self)
 	_build_humans()
 	set_mood(0.0)
 	_add_reflections()
@@ -1696,22 +1703,21 @@ func _add_car(parent: Node3D, node_name: String, pos: Vector3, rot_y: float, kin
 		for wz in [-0.84, 0.84]:
 			_cyl(holder, "CarWheel", 0.34, 0.34, 0.22, A + Vector3(wx, 0.34, wz), tire, Vector3(PI * 0.5, 0.0, 0.0), 24, false)
 			_cyl(holder, "CarHub", 0.21, 0.21, 0.235, A + Vector3(wx, 0.34, wz), hub, Vector3(PI * 0.5, 0.0, 0.0), 16, false)
-	for lz in [-0.62, 0.62]:
-		_box(holder, "CarHeadlight", Vector3(0.12, 0.10, 0.30), A + Vector3(2.12, 0.68, lz), headl, Vector3.ZERO, false)
-		_box(holder, "CarTaillight", Vector3(0.07, 0.11, 0.34), A + Vector3(-2.21, 0.78, lz), taill, Vector3.ZERO, false)
-		_box(holder, "CarMirror", Vector3(0.16, 0.1, 0.14), A + Vector3(0.82, 1.06, lz * 1.5), dark_trim, Vector3.ZERO, false)
+	_box(holder, "CarHeadlight", Vector3(0.10, 0.045, 1.44), A + Vector3(2.15, 0.76, 0.0), headl, Vector3.ZERO, false)
+	_box(holder, "CarTaillight", Vector3(0.07, 0.045, 1.50), A + Vector3(-2.215, 0.88, 0.0), taill, Vector3.ZERO, false)
+	_cyl(holder, "CarEye", 0.13, 0.16, 0.13, A + Vector3(0.55, 1.71, 0.0), dark_trim, Vector3.ZERO, 16, false)
 	if kind == &"police":
 		var red_l: Material = Visuals.col(Color(0.9, 0.12, 0.12), 0.1, 0.3, Color(1.0, 0.14, 0.14), 3.2)
 		var blue_l: Material = Visuals.col(Color(0.12, 0.3, 0.95), 0.1, 0.3, Color(0.2, 0.4, 1.0), 3.2)
-		_box(holder, "PoliceLightBarBase", Vector3(0.28, 0.07, 1.05), A + Vector3(-0.32, 1.52, 0.0), dark_trim, Vector3.ZERO, false)
-		_box(holder, "PoliceLightBarRed", Vector3(0.24, 0.13, 0.44), A + Vector3(-0.32, 1.60, -0.25), red_l, Vector3.ZERO, false)
-		_box(holder, "PoliceLightBarBlue", Vector3(0.24, 0.13, 0.44), A + Vector3(-0.32, 1.60, 0.25), blue_l, Vector3.ZERO, false)
+		_box(holder, "PoliceLightBarBase", Vector3(0.28, 0.07, 1.05), A + Vector3(-0.32, 1.72, 0.0), dark_trim, Vector3.ZERO, false)
+		_box(holder, "PoliceLightBarRed", Vector3(0.24, 0.13, 0.44), A + Vector3(-0.32, 1.80, -0.25), red_l, Vector3.ZERO, false)
+		_box(holder, "PoliceLightBarBlue", Vector3(0.24, 0.13, 0.44), A + Vector3(-0.32, 1.80, 0.25), blue_l, Vector3.ZERO, false)
 		for by in [0.42, 0.62]:
 			_cyl(holder, "PolicePushBar", 0.025, 0.025, 0.9, A + Vector3(2.34, by, 0.0), dark_trim, Vector3(PI * 0.5, 0.0, 0.0), 8, false)
 		for bz in [-0.3, 0.3]:
 			_box(holder, "PolicePushPost", Vector3(0.05, 0.36, 0.05), A + Vector3(2.31, 0.5, bz), dark_trim, Vector3.ZERO, false)
 	elif kind == &"taxi":
-		_box(holder, "TaxiSign", Vector3(0.34, 0.16, 0.62), A + Vector3(-0.25, 1.56, 0.0), Visuals.col(Color(1.0, 0.92, 0.6), 0.1, 0.4, Color(1.0, 0.88, 0.5), 1.2), Vector3.ZERO, false)
+		_box(holder, "TaxiSign", Vector3(0.34, 0.16, 0.62), A + Vector3(-0.25, 1.76, 0.0), Visuals.col(Color(1.0, 0.92, 0.6), 0.1, 0.4, Color(1.0, 0.88, 0.5), 1.2), Vector3.ZERO, false)
 
 
 # ===========================================================================

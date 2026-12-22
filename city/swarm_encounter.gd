@@ -29,7 +29,7 @@ const PATIENCE: float = 55.0 ## it does not stay apart longer than this
 const WING: int = 104 ## in the air, when it is whole
 const JUMP_AFTER: int = 5 ## damage a body takes before the mind moves on
 const SAFE := Vector3(0.0, 0.15, 35.0)
-const SIGNS: Array = [["2.1M PEOPLE", "WILL BE KEPT"], ["FOOD", "ASSIGNED"], ["HOMES", "ASSIGNED"], ["ELECTIONS", "NOT REQUIRED"], ["OPEN PROBLEMS", "0 REMAINING"]]
+const SIGNS: Array = [["2.1M PEOPLE", "WILL BE KEPT"], ["FOOD", "ASSIGNED"], ["HOMES", "ASSIGNED"], ["ELECTIONS", "NOT REQUIRED"], ["OPEN PROBLEMS", "0 REMAINING"], ["2035", "LAST HUMAN DECISION"]]
 
 enum Act {WAIT, OPEN, MIND, SHAPING, SHAPE, END, AFTER}
 

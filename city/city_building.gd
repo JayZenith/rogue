@@ -905,6 +905,8 @@ func _add_roof_dressing(visual_root: Node3D, size: Vector3, tier_index: int, tri
 	visual_root.add_child(mast)
 	_add_visual_box(visual_root, "MastBarA", Vector3(1.7, 0.08, 0.08), Vector3(mast_x, top_y + mast_h * 0.72, mast_z), metal_mat, false)
 	_add_visual_box(visual_root, "MastBarB", Vector3(1.1, 0.08, 0.08), Vector3(mast_x, top_y + mast_h * 0.86, mast_z), metal_mat, false)
+	if variant != 3:
+		(load("res://city/city_details.gd") as GDScript).living_roof(visual_root, size)
 	var beacon := MeshInstance3D.new()
 	beacon.name = "Beacon"
 	var sphere := SphereMesh.new()
