@@ -13,6 +13,7 @@ static func _billboard_material(color: Color, additive: bool = true) -> Standard
 	mat.billboard_keep_scale = true
 	mat.vertex_color_use_as_albedo = true
 	mat.albedo_color = color
+	mat.albedo_texture = preload("res://player/particle_soft_texture.gd").get_texture()
 	mat.disable_receive_shadows = true
 	return mat
 

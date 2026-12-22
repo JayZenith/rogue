@@ -209,7 +209,7 @@ func _process(delta: float) -> void:
 	lamp = _lamp_now()
 	flare *= exp(-1.6 * delta)
 	var climb: float = smoothstep(BossScript.CLAW_TIME - 1.0, BossScript.HAUL_TIME, _t)
-	_pit.light_energy = climb * (2.6 + 0.8 * sin(_t * 9.0) + 9.0 * flare) * (1.0 - smoothstep(BossScript.LOOK_TIME, BossScript.GONE_TIME, _t))
+	_pit.light_energy = climb * lerpf(0.25, 1.0, smoothstep(BossScript.HAUL_TIME, BossScript.HAUL_TIME + 1.0, _t)) * (2.6 + 0.8 * sin(_t * 9.0) + 9.0 * flare) * (1.0 - smoothstep(BossScript.LOOK_TIME, BossScript.GONE_TIME, _t))
 	var ga: Node = get_node_or_null(^"/root/GameAudio")
 	if ga != null:
 		ga.call(&"set_dread", 0.6 if _t > BossScript.ROAR_TIME else 0.0, 1.0 if _t < BossScript.ROAR_TIME else 0.0)

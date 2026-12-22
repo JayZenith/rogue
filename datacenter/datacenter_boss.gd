@@ -2265,7 +2265,7 @@ func _on_footstep(at: Vector3, strength: float = 1.0, claw: bool = false) -> voi
 		_foot_dust.global_position = foot_world
 		_foot_dust.restart()
 		_foot_dust.emitting = true
-	if claw or (_walled and not _airborne):
+	if state != State.EMERGING and (claw or (_walled and not _airborne)):
 		_gouge(at)
 	if claw or _crawl > 0.5:
 		_claw_audio.volume_db = lerpf(_claw_db, _claw_db - 13.0, _dread.still)
