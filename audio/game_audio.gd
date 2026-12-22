@@ -37,7 +37,7 @@ const VOICE_FILES: Dictionary = {
 	&"activation": "unit07_activation.wav",
 }
 const VOICE_DB: float = -3.0
-const NARRATION_DUCK_DB: float = -6.0
+const NARRATION_DUCK_DB: float = -8.0
 ## Extra trim (dB) applied to every active speech channel for each additional speech channel
 ## speaking at the same time. One speaker keeps full VOICE/BOSS_VOICE/RESPONSE boost (+5 dB);
 ## two overlapping speakers sit at +2.5 dB each; three overlap at +0 dB each. This keeps
@@ -70,9 +70,11 @@ const BOSS_VOICE_FILES: Dictionary = {
 	&"city_boss_hurt": "city_boss_hurt.wav",
 	&"city_boss_death": "city_boss_death.wav",
 }
-const BOSS_VOICE_DB: float = 1.0
+const BOSS_VOICE_DB: float = 3.5
 ## Music ducking while the boss speaks (player narration ducks by NARRATION_DUCK_DB).
-const BOSS_VOICE_DUCK_DB: float = -5.0
+## How far the effects drop under a spoken line in a fight, by bus.
+const ROOM_DUCK_DB: float = 6.0
+const BOSS_VOICE_DUCK_DB: float = -11.0
 ## Higher value = higher priority. A playing boss line is only interrupted by a line of
 ## equal or higher priority; lower-priority requests wait as a single pending line.
 const BOSS_VOICE_PRIORITY: Dictionary = {
@@ -105,7 +107,7 @@ const RESPONSE_FILES: Dictionary = {
 	&"city_boss_swarm": "unit07_react_city_boss_swarm.wav",
 	&"city_boss_death": "unit07_react_city_boss_death.wav",
 }
-const RESPONSE_DB: float = -5.0
+const RESPONSE_DB: float = -2.5
 const RESPONSE_DUCK_DB: float = -6.0
 ## Higher value = higher priority. death > low > boss quips > hurt.
 const RESPONSE_PRIORITY: Dictionary = {
@@ -525,6 +527,18 @@ func _update_music(delta: float) -> void:
 		response_on = false
 	# Music ducks for any speaker; narration takes precedence when voices overlap.
 	_duck_level = move_toward(_duck_level, 1.0 if (narration_on or boss_voice_on or response_on or _floor_held()) else 0.0, delta / 0.25)
+	# The noise steps back too while there is something to hear.
+	_room = move_toward(_room, 1.0 if (narration_on or boss_voice_on) and _mode != MODE_MENU else 0.0, delta / 0.2)
+	if not is_equal_approx(_room, _room_was):
+		_room_was = _room
+		if _room_amps.is_empty():
+			# Its own stage: the Warden's silences move the bus faders themselves.
+			for b: StringName in [&"SFX", &"Boom", &"Dread"]:
+				var amp := AudioEffectAmplify.new()
+				AudioServer.add_bus_effect(AudioServer.get_bus_index(b), amp)
+				_room_amps.append(amp)
+		for amp: AudioEffectAmplify in _room_amps:
+			amp.volume_db = -ROOM_DUCK_DB * _room
 	var duck_goal_db: float = NARRATION_DUCK_DB if narration_on else (BOSS_VOICE_DUCK_DB if (boss_voice_on or _floor_held()) else (RESPONSE_DUCK_DB if response_on else 0.0))
 	_duck_db = move_toward(_duck_db, duck_goal_db, delta * (absf(NARRATION_DUCK_DB) / 0.25))
 	# The Warden's reports expire, so the hush can never get stuck.
@@ -582,6 +596,11 @@ func set_dread(fear: float, hush: float) -> void:
 ## A scripted conversation (audio/talk.gd) has the floor: music dips, quips wait.
 func hold_floor() -> void:
 	_floor_msec = Time.get_ticks_msec()
+
+
+var _room: float = 0.0
+var _room_was: float = 0.0
+var _room_amps: Array[AudioEffectAmplify] = []
 
 
 func _floor_held() -> bool:

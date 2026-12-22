@@ -117,12 +117,12 @@ const LAND_DAMAGE: float = 14.0
 
 # Boss voice-over pacing. `*_LEN` are conservative spoken lengths used as a
 # local "mouth busy" timer so lines never talk over each other.
-const VOICE_LEN_SPAWN: float = 5.4
-const VOICE_LEN_LASER: float = 4.6
-const VOICE_LEN_BLAST: float = 4.7
-const VOICE_LEN_HURT: float = 5.1
-const VOICE_LEN_RAGE: float = 5.0
-const VOICE_LEN_DEATH: float = 6.2
+const VOICE_LEN_SPAWN: float = 3.0
+const VOICE_LEN_LASER: float = 2.7
+const VOICE_LEN_BLAST: float = 2.7
+const VOICE_LEN_HURT: float = 3.5
+const VOICE_LEN_RAGE: float = 2.9
+const VOICE_LEN_DEATH: float = 3.7
 const VOICE_LASER_MIN_GAP: float = 26.0
 const VOICE_BLAST_MIN_GAP: float = 24.0
 const VOICE_HURT_THRESHOLD: int = 20 # ~60% of HITS_TO_KILL
