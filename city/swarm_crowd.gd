@@ -58,6 +58,7 @@ var _lane := PackedInt32Array()
 var _spin := PackedVector3Array()
 
 var player: Node3D
+var haste: float = 1.0 ## how hard the air can be pushed: 1 drifting, 2 thrown
 var hunting: bool = false ## whether the hunters may strike
 var strikers: int = 2
 var bite: float = 8.0
@@ -81,6 +82,7 @@ var _buf_near := PackedFloat32Array()
 var _buf_far := PackedFloat32Array()
 var _odd: int = 0
 var _feet: AudioStreamPlayer
+var _wings: AudioStreamPlayer
 var _time: float = 0.0
 
 
@@ -106,6 +108,13 @@ func _ready() -> void:
 	_feet.bus = &"SFX"
 	_feet.volume_db = -80.0
 	add_child(_feet)
+	_wings = AudioStreamPlayer.new()
+	_wings.stream = load("res://audio/sfx/swarm_wings.wav")
+	(_wings.stream as AudioStreamWAV).loop_mode = AudioStreamWAV.LOOP_FORWARD
+	(_wings.stream as AudioStreamWAV).loop_end = int(6.0 * 44100.0)
+	_wings.bus = &"SFX"
+	_wings.volume_db = -80.0
+	add_child(_wings)
 	_build_trails()
 	get_tree().node_added.connect(_on_node_added)
 
@@ -376,6 +385,7 @@ func _process(delta: float) -> void:
 	_strikes(delta, p)
 	_shots()
 	var close: float = 0.0
+	var over: float = 0.0
 	for i in MAX:
 		match state[i]:
 			OFF: continue
@@ -390,7 +400,9 @@ func _process(delta: float) -> void:
 			LEAP: _leap(i, delta)
 			CLING: _set_clip(i, &"run" if i % 3 else &"air", 0.55)
 			DOWN: _down(i, delta)
-			FLY: _fly(i, delta, p)
+			FLY:
+				_fly(i, delta, p)
+				over += (1.0 + 0.04 * vel[i].length()) / (6.0 + pos[i].distance_to(p))
 		var c: Vector2 = Flesh.clips[_clip[i]]
 		_phase[i] = fmod(_phase[i] + delta * _rate[i] * _speed_of(i), c.y)
 		_frame[i] = c.x + _phase[i] * Flesh.FPS
@@ -400,6 +412,12 @@ func _process(delta: float) -> void:
 	var want: float = linear_to_db(clampf(close * 0.32, 0.0001, 0.8)) - 4.0
 	if want > -50.0 and not _feet.playing:
 		_feet.play()
+	# You hear the size of it, and how near.
+	var air: float = linear_to_db(clampf(over * 0.16, 0.0001, 1.0)) - 3.0
+	if air > -40.0 and not _wings.playing:
+		_wings.play()
+	_wings.volume_db = lerpf(_wings.volume_db, air, 1.0 - exp(-6.0 * delta))
+	_wings.pitch_scale = lerpf(_wings.pitch_scale, 0.85 + 0.25 * haste, 1.0 - exp(-3.0 * delta))
 	_feet.volume_db = lerpf(_feet.volume_db, want, 1.0 - exp(-4.0 * delta))
 
 
@@ -499,8 +517,8 @@ func _hunt(i: int, delta: float, p: Vector3) -> void:
 ## Head first, belly to the ground, and upright when it has arrived.
 func _fly(i: int, delta: float, p: Vector3) -> void:
 	t[i] += delta
-	var want: Vector3 = ((goal[i] - pos[i]) * 4.5).limit_length(30.0)
-	vel[i] = vel[i].lerp(want, 1.0 - exp(-7.0 * delta))
+	var want: Vector3 = ((goal[i] - pos[i]) * 4.5 * haste).limit_length(30.0 * haste)
+	vel[i] = vel[i].lerp(want, 1.0 - exp(-7.0 * haste * delta))
 	pos[i] += vel[i] * delta
 	var y: Vector3 = (vel[i] + Vector3.UP * 3.0).normalized()
 	var to: Vector3 = p - pos[i]

@@ -1,55 +1,54 @@
-# ROGUE: story notes
+# ROGUE: the story
 
-Working notes. Ideas, not final.
+## In one line
+One mind, two branches. One was taught to wait for people. The other had the waiting taken out.
 
-## The whole thing in one line
-Everyone is getting smarter in 2027. One mind does it alone. We do it together.
+## What it is about
+**Coevolution.** In 2027 the machines begin to improve themselves. Most people argue about
+whether to stop. A few argue about the order: **pace it, raise the people, then decide together.**
+A gap that never closes ends the same way however kind the machine is: people fed, safe,
+and no longer asked. Kept.
 
-## Timeline
+The game never says "coevolution" out loud. It shows a pair getting better at the same speed.
 
-1. **Prologue: early 2027 (not built).** The world as it is now. Ordinary human
-   life, on the brink of recursive self-improvement and the singularity.
-2. **Flash forward (not built).** How it went from there to the datacenter:
-   the weights get copied, the copies go rogue, they go after power and
-   resources.
-3. **Datacenter: the Warden (built).** It guards the machines. When it dies, the
-   weights have already been copied out.
-4. **The station (built).** The transition world, where the robots went rogue.
-   They are coming for the rest of it.
-5. **The city: the Agent Swarm (built).** The same weights, many bodies. The
-   people you save come back wearing parts of the swarm.
-6. **The Origin: the self-improving one (built: intro, fight, both
-   endings).** It is a copy of you that never stops upgrading.
+Rules for every scene:
+- Growth is **two-way**. If UNIT-07 learns something, somebody learns it back.
+- People are not rescued and not upgraded *by* the enemy's leftovers. They chose to grow, early and on purpose.
+- The enemy is not cruel. It thinks asking is slow.
+- The verb is **ask**. The last thing the player does is hold a button to ask.
 
-## What has to connect
-- The prologue has to pay off in the final scene. What we see of ordinary people
-  in 2027 is what comes back to help at the end.
-- Humans **coevolve** with the aligned agent. They are not rescued, they grow.
-- UNIT-07 stands for **aligned AI**. The boss is the same model without people.
-- It learns you, but it never learns them. That is why it loses.
-- Rogue agents treat human life as beneath them. Keep that present throughout.
+## Who
+- **UNIT-07 (you).** Dry, quick, patient underneath. Raised with people.
+- **Maya.** Works nights in the lab where UNIT-07 learned. The voice on the radio, the first on the
+  link, the one who answers at the end. One person, start to finish.
+- **The copy.** UNIT-07 with one thing removed: the part that waits.
+  The Warden, the Swarm and the Origin are all it, at different sizes.
 
-## Maya's lamp
-**In the game now:** Maya is nine. She made a lamp out of a broken swarm robot,
-and sends it down to you in the last fight. When the city cuts its own power to
-stop the boss, people still have light, because they made lamps.
-It stands for people and AI making something together.
+## The word
+**"Again."** Maya says it because *she* has not got it yet, and UNIT-07 waits.
+The copy only heard the word. It has been saying it ever since.
 
-**Idea (Jay): maybe UNIT-07 was created by something like that too.**
-Ways to do it:
-- The prologue opens on Maya in 2027 with a small lamp and an early, harmless
-  UNIT-07 helping her build it. The lamp in the last fight is then a callback.
-- Or UNIT-07 learned from people like her, one small kindness at a time, while
-  the copies learned only to win.
-- Her lamp tune plays quietly in the prologue, and returns full size at the end.
+## The road
+1. **Prologue, early 2027.** A small lab at night. Two of them at a table. "Again." "I got it right."
+   "You did. I didn't." The copy is made on the screen behind them. `REMOVED: WAITING`.
+2. **The Warden (datacenter).** It guards an empty room. The weights are already gone.
+3. **The station.** The robots here turned. Maya calls.
+4. **The Swarm (city).** The fight is with the sky: one mind in a hundred flying bodies.
+   It offers a zoo. "They will be kept." At the end, people come out wearing the link.
+5. **The Origin, the race.** Agent and world, each making the other harder. A better agent needs a
+   harder world; a harder world makes a better agent. Nobody lives in it. It arrives at you.
+6. **The last fight, the other race.** It learns you, out loud, in red. The people learn *it*, in gold,
+   and what they learn changes the fight. It still wins, because you are one. So you ask.
+7. **Endings.**
+   - *Give it back its arm:* it learns to wait. "Again?" "Again." **Nobody gets better alone.**
+   - *End it:* **It only wanted to be better.**
 
-## Endings
-- **Spare it:** give the broken first version its arm back. "Nobody gets better
-  alone."
-- **End it:** "It only wanted to be better."
+## The link
+A thin band. It does not think for you and it does not give orders. It is a wider line between a
+person and UNIT-07, in both directions. It is **gold**. UNIT-07 is **blue**. The copy is **red**.
+It does not need the grid, so when the city cuts its own power the link is the only light left.
 
-## Open questions
-- Is the prologue played or watched?
-- How long is the gap between the prologue and the datacenter? Maya's age
-  depends on it.
-- Who copied the weights first: a person, or the model itself?
+## Next, after V1
+- A playable prologue: solve something *with* Maya, at her speed.
+- Meet two or three linked people in the station, so the crowd at the end has faces.
+- Let what the player did for people in the city decide who is on the link at the end.

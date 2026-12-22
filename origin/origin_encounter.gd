@@ -1,7 +1,9 @@
 extends Node3D
 ## The last place. You fall in; one broken thing is kneeling in the white. It
-## makes a better one of itself, and that one makes a better one. The Warden was
-## a step on the way, and so was the swarm. What it arrives at is you, finished.
+## makes a better one of itself, so the world makes something harder, so there
+## has to be a better one. Two numbers, each chasing the other, and nobody in
+## the room. The Warden was a step on the way, and so was the swarm. What it
+## arrives at is you, finished.
 ##
 ## The rise is one piece of sound, audio/sfx/rsi_rise.wav, cut to these times.
 
@@ -14,18 +16,21 @@ const SwarmBody = preload("res://city/swarm_body.gd")
 const Warden = preload("res://datacenter/datacenter_boss.gd")
 const ThinBar = preload("res://player/thin_bar.gd")
 const Fight = preload("res://origin/origin_fight.gd")
+const Trial = preload("res://origin/trial.gd")
 
 const STAND := Vector3(0.0, 0.05, 7.4) ## where you end up standing
 const NEAR: float = 8.5
 const FALL_SPEED: float = 27.0
-const STEP: float = 2.15 ## between one generation and the next
 const TEAR: float = 7.2
-## [when, its number]: numbers 2 to 8 on the line.
-const LINE: Array = [[9.5, 2], [12.6, 3], [14.6, 5], [16.2, 9], [17.4, 17], [18.3, 40], [19.0, 112]]
-const BIG: float = 19.8
-const MANY: float = 23.0
-const BLUR: float = 25.5
-const CUT: float = 29.0
+## [when, its number]: the agent gets better, and the world answers.
+const LINE: Array = [[9.5, 2], [13.2, 3], [16.2, 5], [18.7, 9], [20.9, 17], [22.7, 40], [24.2, 112]]
+const ANSWER: Array = [[11.6, 2], [15.0, 3], [17.6, 5], [19.9, 12], [21.9, 31], [23.5, 88]]
+## Where each of them gets to before it is not good enough.
+const REACH: Array[float] = [-1.0, 1.6, 5.6, 13.0, 19.5, 20.0, 25.0, 29.0]
+const BIG: float = 25.2
+const MANY: float = 28.4
+const BLUR: float = 31.0
+const CUT: float = 35.0
 const SWARM: int = 420
 
 const LOOKS: Array[Dictionary] = [
@@ -61,8 +66,14 @@ var _torn: Gen
 var _warden: Node3D
 var _swarm: MultiMeshInstance3D
 var _rise: AudioStreamPlayer
-var _count: Label
-var _word: Label
+var _count: Array[Label] = [] ## agent, world
+var _word: Array[Label] = []
+var _lead: int = 0
+var _pop: float = 0.0
+var trial: Trial
+var _cage: Array[MeshInstance3D] = []
+var _held_up: MeshInstance3D
+var _grow_to: float = 0.0
 var _shown: float = 1.0
 var _hud: CanvasLayer
 var _white: ColorRect
@@ -99,7 +110,7 @@ func setup(p_player: Node3D) -> void:
 		var g := Gen.new()
 		world.add_child(g)
 		g.build(LOOKS[i])
-		g.position = Vector3(float(i) * STEP - 1.0, 0, 0)
+		g.position = Vector3(REACH[i], 0, 0)
 		_gens.append(g)
 		var pairs: Array[Gen] = []
 		for k in int(LOOKS[i].get("arms", 2)) / 2 - 1:
@@ -140,6 +151,8 @@ func setup(p_player: Node3D) -> void:
 	fight = Fight.new()
 	world.add_child(fight)
 	fight.setup(self)
+	trial = Trial.new()
+	world.add_child(trial)
 	_build_swarm()
 	_build_screen()
 
@@ -179,12 +192,14 @@ func _build_screen() -> void:
 	_white.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_white.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_hud.add_child(_white)
-	_word = _label(17, -204.0)
-	_word.text = "G E N E R A T I O N"
-	_count = _label(64, -160.0)
+	for i in 2:
+		_word.append(_label(17, -204.0, i))
+		_word[i].text = ["A G E N T", "W O R L D"][i]
+		_count.append(_label(64, -160.0, i))
 
 
-func _label(size: int, up: float) -> Label:
+## The agent's on the left, the world's on the right.
+func _label(size: int, up: float, which: int) -> Label:
 	var l := Label.new()
 	l.add_theme_font_override(&"font", ThinBar.lettering())
 	l.add_theme_font_size_override(&"font_size", size)
@@ -193,6 +208,10 @@ func _label(size: int, up: float) -> Label:
 	l.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
 	l.offset_top = up - 60.0
 	l.offset_bottom = up + 40.0
+	l.anchor_left = 0.14 + 0.38 * float(which)
+	l.anchor_right = 0.48 + 0.38 * float(which)
+	l.offset_left = 0.0
+	l.offset_right = 0.0
 	l.modulate.a = 0.0
 	_hud.add_child(l)
 	return l
@@ -268,7 +287,7 @@ func _begin_film() -> void:
 		# Over your shoulder: it is so small.
 		[0.0, func() -> void:
 			film.cut(Vector3(1.1, 1.75, 10.2), Vector3(-0.6, 0.9, 0), 40.0, 4.2, Vector3(0.8, 1.6, 9.2))],
-		[1.6, _tally.bind(1)],
+		[1.6, _tally.bind(0, 1)],
 		[3.8, func() -> void:
 			film.cut(Vector3(-2.5, 1.0, 1.9), Vector3(-0.8, 0.72, 0.1), 36.0, 4.4, Vector3(-2.15, 1.0, 1.75), Vector3(-0.8, 0.78, 0.15))
 			_bend(a, {&"spine1": Vector3(0.12, 0, 0), &"neck": Vector3(0.22, 0.3, 0), &"upper_arm.L": Vector3(-0.75, 0, -0.1), &"forearm.L": Vector3(-0.8, 0, -0.1)}, 1.5)],
@@ -281,6 +300,16 @@ func _begin_film() -> void:
 	]
 	for i in LINE.size():
 		_beats.append([LINE[i][0], _next.bind(i + 1, int(LINE[i][1]))])
+	for i in ANSWER.size():
+		_beats.append([ANSWER[i][0], _answer.bind(i, int(ANSWER[i][1]))])
+	_beats.append([17.35, func() -> void:
+		film.cut(Vector3(21.5, 1.3, 0.35), Vector3(13.0, 1.25, 0), 50.0, 2.2, Vector3(20.9, 1.1, 0.2))])
+	_beats.append([19.55, func() -> void:
+		film.cut(Vector3(22.8, 0.5, 6.4), Vector3(19.6, 1.9, 0), 50.0, 2.2, Vector3(22.2, 0.5, 5.6), Vector3(19.7, 2.4, 0))])
+	_beats.append([21.8, func() -> void:
+		film.cut(Vector3(24.0, 4.4, 8.4), Vector3(20.6, 1.6, 0), 50.0, 1.7, Vector3(25.5, 3.4, 8.0), Vector3(22.6, 1.8, 0))])
+	_beats.append([23.4, func() -> void:
+		film.cut(Vector3(34.5, 0.7, 7.5), Vector3(27.0, 3.0, 0), 58.0, 1.8, Vector3(33.0, 0.7, 6.6), Vector3(28.0, 3.4, 0))])
 	_beats.append_array([
 		[BIG, _big],
 		[MANY, _many],
@@ -322,11 +351,28 @@ func _bend(g: Gen, to: Dictionary, secs: float) -> void:
 			g.bend.turn[b] = (was.get(b, Vector3.ZERO) as Vector3).lerp(to[b], f), 0.0, 1.0, secs)
 
 
-func _tally(n: int) -> void:
-	_shown = float(n)
-	_count.text = _commas(n)
-	_count.modulate.a = 1.0
-	_word.modulate.a = 1.0
+## Whichever moved last is the one that is ahead.
+func _tally(which: int, n: int) -> void:
+	_lead = which
+	_pop = 1.0
+	_count[which].text = _commas(n)
+	_count[which].modulate.a = 1.0
+	_word[which].modulate.a = 1.0
+
+
+func _ink(delta: float) -> void:
+	_pop = move_toward(_pop, 0.0, delta * 3.0)
+	for i in 2:
+		if _count[i].text == "":
+			continue
+		var ahead: bool = i == _lead
+		var c: Color = Color(0.05, 0.05, 0.06).lerp(Color(1, 1, 1), world.dark)
+		_count[i].add_theme_color_override(&"font_color", c.lerp(Color(1.0, 0.10, 0.04), _pop if ahead else 0.0))
+		_word[i].add_theme_color_override(&"font_color", c)
+		_count[i].modulate.a = lerpf(_count[i].modulate.a, 1.0 if ahead else 0.32, 1.0 - exp(-9.0 * delta))
+		_word[i].modulate.a = _count[i].modulate.a
+		_count[i].pivot_offset = _count[i].size * 0.5
+		_count[i].scale = Vector2.ONE * (1.0 + (0.22 * _pop if ahead else 0.0))
 
 
 static func _commas(n: int) -> String:
@@ -367,53 +413,150 @@ func _next(i: int, number: int) -> void:
 	var old: Gen = _gens[i - 1]
 	var g: Gen = _gens[i]
 	var quick: float = [1.0, 0.95, 0.8, 0.62, 0.5, 0.4, 0.34, 0.3][i]
+	var from := Vector3(maxf(old.position.x, REACH[i - 1]), 0, 0)
+	if i == 3:
+		from.x += 1.3 # out from under
+	var to := Vector3(REACH[i], 0, 0)
 	g.visible = true
-	g.position = Vector3(old.position.x, 0, 0)
-	g.rotation.y = 0.5
-	var to := Vector3(float(i) * STEP - 1.0, 0, 0)
-	var way: float = 1.7 * quick
+	g.position = from
+	g.rotation.y = PI * 0.5
 	var full: Vector3 = g.scale
-	g.scale = full * Vector3(0.9, 0.62, 0.9)
-	g.play(&"walking_nogun", 0.0, 1.1 / quick)
-	var tw := g.create_tween().set_parallel()
-	tw.tween_property(g, ^"scale", full, way * 0.55).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	tw.tween_property(g, ^"position", to, way).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
-	tw.tween_property(g, ^"rotation:y", PI * 0.42, way * 0.3)
-	tw.chain().tween_property(g, ^"rotation:y", 0.35, 0.5 * quick)
-	tw.tween_callback(func() -> void: g.play(&"Idle", 0.3 * quick, 1.0))
-	if i == 1:
-		old.fold()
-	else:
-		old.drop(-1.0, 0.9 * quick + 0.15)
+	g.scale = full * Vector3(0.9, 0.55, 0.9)
+	g.create_tween().tween_property(g, ^"scale", full, 0.8 * quick).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	# [clip, how fast, wait, seconds, how high]
+	var how: Array = [[], [&"walking_nogun", 1.1, 0.0, 1.7, 0.0], [&"jump_3_midair", 1.0, 0.35, 1.05, 3.5], [&"running_gun", 1.7, 0.2, 1.15, 0.0], [&"running_gun", 2.6, 0.12, 0.62, 0.0],
+		[&"Idle", 1.0, 0.0, 0.3, 0.0], [&"running_gun", 1.4, 0.1, 0.7, 0.0], [&"running_gun", 1.3, 0.05, 0.75, 0.6]][i]
+	var tw := g.create_tween()
+	tw.tween_interval(maxf(how[2], 0.001))
+	tw.tween_callback(func() -> void: g.play(how[0], 0.1, how[1]))
+	tw.tween_method(func(f: float) -> void:
+		g.position = from.lerp(to, f) + Vector3.UP * float(how[4]) * 4.0 * f * (1.0 - f), 0.0, 1.0, how[3]).set_trans(Tween.TRANS_SINE if i < 3 else Tween.TRANS_LINEAR)
+	tw.tween_callback(func() -> void:
+		g.play(&"Idle", 0.15, 1.0)
+		if float(how[4]) > 0.0:
+			film.shake = 0.5
+			_sound("player_land", -4.0, 0.9))
+	match i:
+		1:
+			tw.tween_property(g, ^"rotation:y", 0.9, 0.5)
+			old.fold()
+		3:
+			old.visible = false # under it
+			# They come down where it has just been.
+			for k in 4:
+				trial.slab(Vector3(1.15, 1.15, 1.7), Vector3(7.8 + 1.35 * k, 15.0, 0), Vector3(7.8 + 1.35 * k, 0.57, 0), 0.20, 0.42 + 0.235 * k, true, func() -> void:
+					film.shake = 0.6
+					_sound("player_land", 0.0, randf_range(0.6, 0.8)))
+		5:
+			old.visible = false
+			_lift(g)
+		6:
+			for m in _cage:
+				trial.topple(m, Vector3(20, 0, 0), 1.0)
+			_cage.clear()
+			_sound("collapse", 0.0, 0.8)
+			old.drop(-1.0, 0.4)
+		7:
+			for m in _cage:
+				trial.topple(m, Vector3(25, 0, 0), 1.4)
+			_cage.clear()
+			_sound("collapse", 2.0, 0.6)
+			old.drop(-1.0, 0.3)
+		_:
+			old.drop(-1.0, 0.9 * quick + 0.15)
 	for x: Gen in _extra[old]:
 		x.eye.emission_energy_multiplier = 0.0
 		x.anim.pause()
 	_spark(world.to_local(old.at_bone("chest")))
-	_tally(number)
+	_tally(0, number)
+	_sound("rsi_agent", -3.0, 0.85 + 0.06 * float(i))
 	film.shake = minf(0.25 + 0.08 * float(i), 0.9)
-	if i == 2:
+	if i == 1:
 		film.cut(Vector3(-0.5, 1.15, 5.4), Vector3(0.4, 1.0, 0), 44.0, 1.0)
 		_cam_x = 0.4
 
 
-## Down the line beside them, faster as they are.
+## The harder it gets, the better the next one has to be. And round again.
+func _answer(k: int, number: int) -> void:
+	_tally(1, number)
+	if k == 0:
+		_count[0].modulate.a = 0.4
+	_grow_to = 0.10 * float(k + 1)
+	_sound("rsi_world", -2.0 + 0.6 * float(k), 1.25 - 0.08 * float(k))
+	film.shake = 0.5 + 0.08 * float(k)
+	match k:
+		0: # A wall.
+			_cage.append(trial.rise(Vector3(0.7, 2.5, 4.6), 3.6, 0.0, 0.25))
+			_bend(_gens[1], {&"neck": Vector3(-0.35, 0, 0)}, 0.5)
+		1: # Something falls on you.
+			_cage.clear()
+			var under: Gen = _gens[2]
+			trial.slab(Vector3(1.7, 1.7, 1.7), Vector3(5.6, 16.0, 0), Vector3(5.6, 0.85, 0), 0.24, 0.0, true, func() -> void:
+				under.visible = false
+				_spark(Vector3(5.6, 0.4, 0.8))
+				film.shake = 0.9)
+		2: # The walls come together.
+			for j in 3:
+				for z: float in [-1.0, 1.0]:
+					trial.slab(Vector3(1.56, 3.2, 5.0), Vector3(14.7 + 1.6 * j, 1.58, z * 8.0), Vector3(14.7 + 1.6 * j, 1.58, z * 2.52), 1.72, 0.0, true)
+			get_tree().create_timer(1.72).timeout.connect(func() -> void:
+				if act == Act.FILM:
+					film.shake = 1.0
+					_sound("swarm_slam", 0.0, 0.8))
+		3: # All of it, at once.
+			var g: Gen = _gens[4]
+			_held_up = trial.slab(Vector3(4.0, 3.4, 3.6), Vector3(19.5, 19.0, 0), Vector3(19.5, 1.9, 0), 0.26, 0.0, true, func() -> void:
+				g.visible = false
+				film.shake = 1.0)
+		4: # A cage.
+			for j in 11:
+				var a: float = TAU * (float(j) + 0.5) / 11.0
+				_cage.append(trial.rise(Vector3(0.36, randf_range(3.6, 5.2), 0.36), 20.0 + sin(a) * 2.1, cos(a) * 2.1, 0.16, 0.018 * float(j)))
+		5: # The ground gets up and comes at it.
+			for j in 4:
+				for z in 3:
+					_cage.append(trial.rise(Vector3(1.0, 3.4 + 1.1 * float(j), 1.9), 30.6 - 1.15 * float(j), (float(z) - 1.0) * 2.0, 0.2, 0.10 * float(j)))
+
+
+## It gets its hands under it, and stands up.
+func _lift(g: Gen) -> void:
+	var up: Dictionary = {&"upper_arm.L": Vector3(-2.7, 0, 0.25), &"upper_arm.R": Vector3(-2.7, 0, -0.25), &"neck": Vector3(-0.3, 0, 0)}
+	g.rotation.y = 0.5
+	_bend(g, up, 0.3)
+	if _held_up == null:
+		return
+	var m: MeshInstance3D = _held_up
+	var tw := m.create_tween()
+	tw.tween_property(m, ^"position", Vector3(19.9, 4.35, 0), 0.45).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.tween_interval(0.12)
+	tw.tween_callback(func() -> void:
+		_sound("whoosh", 0.0, 0.7)
+		_bend(g, {&"upper_arm.L": Vector3(-0.7, 0, 0.2), &"upper_arm.R": Vector3(-0.7, 0, -0.2), &"neck": Vector3.ZERO}, 0.2))
+	tw.tween_property(m, ^"position", Vector3(9.0, 13.0, -24.0), 0.6)
+	tw.tween_callback(m.queue_free)
+	_held_up = null
+
+
+## Beside whichever is in front, for as long as anyone can keep up.
 func _dolly(delta: float) -> void:
-	var i: int = 0
-	for k in LINE.size():
-		if _t >= float(LINE[k][0]):
-			i = k + 1
-	var want: float = float(i) * STEP - 1.6
-	_cam_x = lerpf(_cam_x, want, 1.0 - exp(-delta * (1.0 + 0.45 * float(i))))
-	var up: float = clampf(float(i - 3) / 4.0, 0.0, 1.0)
-	film.cut(Vector3(_cam_x + 0.6, lerpf(1.15, 0.65, up), lerpf(5.2, 6.6, up)), Vector3(_cam_x - 0.2, lerpf(1.0, 1.7, up), 0), lerpf(44.0, 54.0, up), 1.0)
+	var want: float = _gens[0].position.x
+	for g in _gens:
+		if g.visible:
+			want = maxf(want, g.position.x)
+	_cam_x = lerpf(_cam_x, want + 0.9, 1.0 - exp(-delta * 3.2))
+	film.cut(Vector3(_cam_x + 0.9, 1.25, 6.4), Vector3(_cam_x + 0.1, 1.45, 0), 48.0, 1.0)
 
 
 ## It remembers the hall.
 func _big() -> void:
 	var from: Gen = _gens[LOOKS.size() - 1]
 	from.drop(-1.0, 0.5)
-	_tally(400)
+	_tally(0, 400)
+	_tally(1, 388)
+	trial.clear()
+	_cage.clear()
 	_warden.visible = true
+	_hall(from.position.x + 4.5)
 	_warden.position = Vector3(from.position.x + 4.5, 0, -9.0)
 	_warden.rotation.y = -0.25
 	var eye: StandardMaterial3D = _warden.get(&"_eye_mat")
@@ -426,12 +569,26 @@ func _big() -> void:
 	_sound("warden_roar", 2.0, 0.85)
 
 
+## So the world is a hall again, for as long as it needs one.
+func _hall(x: float) -> void:
+	trial.night = 1.0
+	for side: float in [-1.0, 1.0]:
+		for j in 7:
+			trial.rise(Vector3(2.6, 9.0 + randf() * 3.0, 4.4), x + side * 8.6, -22.0 + 5.0 * float(j), 0.35, 0.05 * float(j))
+	world.light_on(Vector3(x, 0, -4.0), Vector3(0, 0, 1.0))
+	world.lamps(16.0, 26.0)
+	_sound("rsi_world", 0.0, 0.8)
+
+
 ## And the street.
 func _many() -> void:
 	_swarm.position = _warden.position + Vector3(0, 9.0, 0)
 	_warden.visible = false
 	_swarm.visible = true
-	_tally(9000)
+	_tally(1, 8970)
+	_tally(0, 9000)
+	trial.clear()
+	world.lamps(0.0, 0.0)
 	film.shake = 1.0
 	_sound("swarm_slam", 2.0, 0.8)
 	for g in _gens:
@@ -466,7 +623,10 @@ func _blur() -> void:
 	film.cut(Vector3(c.x + sin(_t * 0.7) * 3.0, lerpf(1.4, c.y - 1.5, f), c.z + lerpf(23.0, 5.5, f * f)), c, lerpf(62.0, 86.0, f * f), 1.0)
 	film.shake = 0.3 + 0.7 * f
 	var n: float = pow(10.0, lerpf(4.0, 8.95, pow(f, 0.8)))
-	_count.text = _commas(int(n * randf_range(0.93, 1.0)))
+	# Neither is ever ahead for longer than a frame.
+	_lead = int(_t * 16.0) % 2
+	_count[_lead].text = _commas(int(n * randf_range(0.93, 1.0)))
+	_count[1 - _lead].text = _commas(int(n * randf_range(0.90, 0.97)))
 	if f > 0.35:
 		var pick: int = randi() % (LOOKS.size() + 2)
 		for i in _gens.size():
@@ -481,13 +641,17 @@ func _blur() -> void:
 func _cut_to_black() -> void:
 	_rise.stop()
 	_white.color.a = 0.0
-	_count.modulate.a = 0.0
-	_word.modulate.a = 0.0
+	for i in 2:
+		_count[i].text = ""
+		_count[i].modulate.a = 0.0
+		_word[i].modulate.a = 0.0
+	trial.clear()
 	_swarm.visible = false
 	_warden.visible = false
 	_torn.visible = false
 	for g in _gens:
 		g.visible = false
+	world.twist = 0.0
 	_look(1.0, 1.0, 1.0, 0.0)
 	world.environment.ambient_light_energy = 0.0 # nothing at all
 	world.lamps(0.0, 0.0)
@@ -600,16 +764,23 @@ func _process(delta: float) -> void:
 				(_beats.pop_front()[1] as Callable).call()
 			if act != Act.FILM or _t >= CUT:
 				return
-			if _t > LINE[1][0] and _t < BIG:
+			_ink(delta)
+			if _t > LINE[0][0] + 0.4 and _t < 17.35:
 				_dolly(delta)
 			if _t >= MANY:
 				_move_swarm()
 			if _t >= BLUR:
 				_blur()
-			if _t > float(LINE[0][0]):
-				# The world is thought of at the same pace.
-				var f: float = clampf((_t - LINE[1][0]) / (CUT - LINE[1][0]), 0.0, 1.0)
-				_look(smoothstep(0.0, 0.62, f), smoothstep(0.62, 1.0, f), 0.0, 0.0)
+			if _t < BIG:
+				_look(move_toward(world.grow, _grow_to, delta * 0.35), 0.0, 0.0, 0.0)
+			elif _t < MANY:
+				_look(0.0, 0.0, smoothstep(0.0, 0.35, _t - BIG), 0.0)
+			else:
+				# A city, for the swarm; and then no one place at all.
+				var f: float = smoothstep(0.0, CUT - BLUR, _t - BLUR)
+				_look(smoothstep(0.0, 0.9, _t - MANY), f, 1.0, smoothstep(0.0, 1.2, _t - MANY))
+				world.twist = 4.0 * f * f
+
 		Act.AFTER:
 			_mirror(delta)
 			if _t > 9.0 or _shots_seen >= 2 and _t > 3.0:

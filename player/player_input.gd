@@ -542,7 +542,8 @@ func _update_camera_feel(delta: float) -> void:
 	_land_dip = lerpf(_land_dip, 0.0, 1.0 - exp(-8.5 * delta))
 	_charge_dip = lerpf(_charge_dip, _charge_dip_target, 1.0 - exp(-11.0 * delta))
 	if camera_rot != null:
-		camera_rot.position.y = _bob_offset - _land_dip - _charge_dip
+		# Looking steeply up swings the arm down through the street; the rig rises to meet it.
+		camera_rot.position.y = _bob_offset - _land_dip - _charge_dip + 1.0 * smoothstep(0.40, 1.10, -camera_rot.rotation.x)
 		# Let the existing aim animation supply its share of the shoulder offset.
 		var shoulder_x := minf(-0.95 - camera_camera.get_parent_node_3d().position.x, 0.0) if locked_on else 0.0
 		var offset := lerpf(camera_rot.position.x, shoulder_x, 1.0 - exp(-12.0 * delta))

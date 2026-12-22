@@ -1,11 +1,12 @@
 extends Node3D
 ## Boss two: the swarm. The same weights that ran the Warden, in every body
-## they could build. It has come for the city's power, and the people drawing
-## on that power are a number to it.
+## they could build. It means well. People will be kept, fed and safe, and
+## nobody will ask them anything again.
 ##
 ## 1  The grid goes. They stand up on every roof and run down the walls.
-## 2  One mind and a hundred bodies, on the ground and in the air, always in
-##    some shape. Every body costs it; the one the mind is in costs it most.
+## 2  They leave the ground, and the sky is one animal. A hundred bodies round
+##    one mind, always in some shape: a spear, an eye, a wall. Every body costs
+##    it; the one the mind is in costs it most.
 ## 3  Enough of that and they climb into each other and make the Warden.
 ##    Dig the mind out, and it comes apart into 2 again. Then once more.
 ## 4  They all stop. It says why it did not matter.
@@ -25,10 +26,10 @@ const WayDown = preload("res://city/way_down.gd")
 const RED := Color(1.0, 0.10, 0.05)
 const ROUNDS: Array[int] = [160, 115, 78, 35, 0] ## health at each change: apart, together, apart, together
 const PATIENCE: float = 55.0 ## it does not stay apart longer than this
-const WING: int = 56 ## in the air
+const WING: int = 104 ## in the air, when it is whole
 const JUMP_AFTER: int = 5 ## damage a body takes before the mind moves on
 const SAFE := Vector3(0.0, 0.15, 35.0)
-const SIGNS: Array = [["HOSPITAL", "POWER REALLOCATED"], ["HOMES", "POWER REALLOCATED"], ["WATER", "POWER REALLOCATED"], ["2.1M PEOPLE", "NOT REQUIRED"], ["OPEN PROBLEMS", "0 REMAINING"]]
+const SIGNS: Array = [["2.1M PEOPLE", "WILL BE KEPT"], ["FOOD", "ASSIGNED"], ["HOMES", "ASSIGNED"], ["ELECTIONS", "NOT REQUIRED"], ["OPEN PROBLEMS", "0 REMAINING"]]
 
 enum Act {WAIT, OPEN, MIND, SHAPING, SHAPE, END, AFTER}
 
@@ -59,6 +60,7 @@ var _members: Array[int] = []
 var _form_at := Vector3.ZERO
 var _form_dir := Vector3.ZERO
 var _form_hit: bool = false
+var _spent: bool = false ## it has hit you once this time
 var _form_wait: float = 5.0
 var _form_n: int = 0
 var _said: Dictionary = {}
@@ -83,6 +85,15 @@ var _dying: bool = false
 var _sfx_msec: Dictionary = {}
 var _last: int = -1
 var way: WayDown
+var _heart: MeshInstance3D
+var _heart_mat: StandardMaterial3D
+var _beam: MeshInstance3D
+var _beam_light: OmniLight3D
+var _beam_wait: float = 0.0
+var _hum: AudioStreamPlayer
+var _target := Vector3.ZERO
+var _way_out := Vector3.ZERO
+var _door: float = 0.0
 
 
 func setup(p_world: Node, p_player: Node3D) -> void:
@@ -131,6 +142,7 @@ func setup(p_world: Node, p_player: Node3D) -> void:
 	_sky_light.omni_range = 30.0
 	_sky_light.light_energy = 0.0
 	add_child(_sky_light)
+	_build_sky()
 	_ready_block.call_deferred()
 
 
@@ -306,28 +318,24 @@ func _watch_people(delta: float) -> void:
 				break
 
 
-## Enough of them on the ground, and never the same few roofs.
+## New ones come up off the roofs, but never as fast as you can take them.
 func _keep_up(delta: float, want: int) -> void:
 	_down_wait -= delta
 	if _down_wait > 0.0:
 		return
-	_down_wait = 0.24
-	var here: int = crowd.count(Crowd.HUNT) + crowd.count(Crowd.WALL) + crowd.count(Crowd.HOLD) + crowd.count(Crowd.LEAP)
-	var up: int = crowd.count(Crowd.PERCH)
-	if up < 12:
+	_down_wait = 0.30
+	if crowd.count(Crowd.PERCH) < 12:
 		crowd.perch(randi() % crowd.lanes.size(), randf_range(-1.3, 1.3))
-	if here < want - 3:
-		# A rank at a time, side by side down the same wall.
-		var l: Dictionary = crowd.lanes.pick_random()
-		_down_wait = 0.9
-		for k in crowd.lanes.size():
-			if crowd.lanes[k]["base"] == l["base"] and crowd.lanes[k]["out"] == l["out"]:
-				var i: int = crowd.perch(k)
-				if i >= 0:
-					crowd.descend(i)
-					crowd.vel[i].x = 9.0
-	if crowd.count(Crowd.FLY) < (WING if act == Act.MIND else 12):
-		_fill_sky(crowd.count(Crowd.FLY) + 2)
+	var up: int = crowd.count(Crowd.FLY)
+	if up < want:
+		_fill_sky(mini(up + 2, want))
+
+
+## How much of it is left: you can see the fight in the size of it.
+func _whole() -> int:
+	var top: float = float(ROUNDS[_round])
+	var end: float = float(ROUNDS[mini(_round + 1, ROUNDS.size() - 1)])
+	return int(lerpf(float(WING) * 0.55, float(WING), clampf((float(mind.health) - end) / maxf(top - end, 1.0), 0.0, 1.0)))
 
 
 ## Up off the roofs until there are this many in the air.
@@ -377,16 +385,16 @@ func _patterns(delta: float) -> void:
 	_pat_t += delta
 	var p: Vector3 = to_local(player.global_position)
 	if act == Act.MIND:
-		if _pat_t > 7.5 and _form != &"storm":
+		if _pat_t > 7.5 and _form == &"":
 			_next_pattern()
 		_floor_at = Vector3(p.x, 0, p.z)
 		var cam: Camera3D = get_viewport().get_camera_3d()
-		if cam != null and _form != &"storm":
+		if cam != null and not _form in [&"storm", &"gaze"]:
 			# In front of you, wherever that is.
 			var look: Vector3 = -cam.global_basis.z
 			look.y = 0.0
 			var c: Vector3 = p + look.normalized() * 30.0
-			c = Vector3(clampf(c.x, -11, 11), 14.5, clampf(c.z, -3, 32))
+			c = Vector3(clampf(c.x, -11, 11), 14.5, clampf(c.z, -3, 50))
 			_sky_at = _sky_at.lerp(c, 1.0 - exp(-0.9 * delta))
 	elif act == Act.SHAPE:
 		_floor_as = &"ring"
@@ -404,6 +412,8 @@ func _patterns(delta: float) -> void:
 		crowd.slot[_ranks[k]] = at
 		if not crowd._striking.has(_ranks[k]):
 			crowd.glow[_ranks[k]] = _ripple(k)
+	if crowd.mind >= 0 and crowd.state[crowd.mind] == Crowd.FLY:
+		crowd.goal[crowd.mind] = _heart_at(p)
 	_muster(_wing, Crowd.FLY, _sky_at)
 	n = _wing.size()
 	for k in n:
@@ -414,6 +424,15 @@ func _patterns(delta: float) -> void:
 		crowd.glow[_wing[k]] = _ripple(k)
 	_sky_light.position = _sky_at + (Vector3.UP * 8.0 if _sky_as == &"funnel" else Vector3.ZERO)
 	_sky_light.light_energy = move_toward(_sky_light.light_energy, 5.0 * minf(float(n) / 30.0, 1.0), delta * 4.0)
+
+
+## Where the mind keeps itself: the middle of whatever they are being.
+func _heart_at(p: Vector3) -> Vector3:
+	match _form:
+		&"storm": return _sky_at + Vector3(sin(_t * 1.6) * 3.0, 11.0 + sin(_t * 2.1) * 2.0, cos(_t * 1.6) * 3.0)
+		&"gaze": return _sky_at + (p - _sky_at).normalized() * 3.2
+		&"spear", &"curtain": return _target
+	return _sky_at + Vector3(sin(_t * 0.7) * 2.4, sin(_t * 1.1) * 1.6, cos(_t * 0.6) * 2.4)
 
 
 ## One thought, going down the line.
@@ -430,36 +449,43 @@ func _on_landed(i: int, at: Vector3) -> void:
 		var p: Vector3 = to_local(player.global_position)
 		if p.distance_to(at) < 2.0:
 			player.call(&"_apply_damage", 11.0, 0.7, 1.0, (p - at).normalized() * 9.0)
+		# And up again.
+		get_tree().create_timer(randf_range(0.5, 1.1)).timeout.connect(func() -> void:
+			if act < Act.END and crowd.state[i] == Crowd.HUNT:
+				crowd.launch(i, Vector3(randf_range(-3, 3), 15.0, randf_range(-3, 3))))
 
 
 # ---------------------------------------------------------------- 2. one mind
 func _begin_mind() -> void:
 	_go(Act.MIND)
 	_next_pattern()
-	crowd.hunting = true
-	crowd.strikers = 2 if _round == 0 else 3
-	crowd.bite = 8.0
+	crowd.hunting = false
+	# Everyone still on the street leaves it.
+	for i in Crowd.MAX:
+		if crowd.state[i] in [Crowd.HUNT, Crowd.HOLD, Crowd.WALL]:
+			crowd.launch(i, Vector3(randf_range(-4, 4), randf_range(12.0, 20.0), randf_range(-4, 4)))
+	_sound("swarm_spear", -4.0, 0.7)
 	_beats = [[0.6, func() -> void:
 		mind.visible = true
 		mind.state = 2
 		_move_mind()
 		if _round == 0:
 			talk.say([&"unit07_city_mind"])]]
-	_form_wait = 5.0
+	_form_wait = 4.0
 
 
 func _move_mind() -> void:
-	var p: Vector3 = to_local(player.global_position)
+	var home: Vector3 = _heart_at(to_local(player.global_position))
 	var best: int = -1
 	var score: float = INF
 	for i in Crowd.MAX:
-		if crowd.state[i] == Crowd.HUNT and i != crowd.mind:
-			var d: float = absf(crowd.pos[i].distance_to(p) - 15.0) + randf() * 7.0
+		if crowd.state[i] == Crowd.FLY and i != crowd.mind:
+			var d: float = crowd.pos[i].distance_to(home) + randf() * 6.0
 			if d < score:
 				score = d
 				best = i
 	var was: int = crowd.mind
-	if was >= 0 and crowd.state[was] == Crowd.HUNT:
+	if was >= 0 and crowd.state[was] == Crowd.FLY:
 		crowd.glow[was] = 1.0
 	crowd.mind = best
 	_hurt_since = 0
@@ -471,7 +497,7 @@ func _move_mind() -> void:
 
 
 func _mind_act(delta: float) -> void:
-	_keep_up(delta, 26)
+	_keep_up(delta, _whole())
 	if mind.state != 2:
 		return
 	_guard -= delta
@@ -491,7 +517,9 @@ func _mind_act(delta: float) -> void:
 
 
 # ---- What they do together
-const FORMS: Array[StringName] = [&"strafe", &"wave", &"storm", &"ring", &"rain"]
+const FORMS: Array[StringName] = [&"spear", &"gaze", &"curtain", &"strafe", &"storm", &"rain"]
+const CHARGE: float = 1.55 ## how long the spear points before it goes
+const SPEED: float = 38.0
 
 func _formations(delta: float) -> void:
 	if _form == &"":
@@ -501,49 +529,19 @@ func _formations(delta: float) -> void:
 			_form = FORMS[(_form_n - 1) % FORMS.size()]
 			_ft = 0.0
 			_form_hit = false
+			_spent = false
 			_call_form()
 		return
 	_ft += delta
 	var p: Vector3 = to_local(player.global_position)
 	var alive: Array[int] = []
 	for i in _members:
-		if crowd.state[i] == Crowd.HOLD:
+		if crowd.state[i] == Crowd.FLY:
 			alive.append(i)
 	match _form:
-		&"wave":
-			if _ft > 1.9:
-				for i in alive:
-					crowd.goal[i] += _form_dir * delta * 12.5
-					crowd.goal_speed[i] = 13.5
-					var d: Vector3 = p - crowd.pos[i]
-					if not _form_hit and Vector2(d.x, d.z).length() < 1.05 and d.y < 1.5:
-						_form_hit = true
-						player.call(&"_apply_damage", 15.0, 0.8, 1.2, _form_dir * 15.0, 4.0)
-			if _ft > 4.9 or alive.is_empty():
-				_end_form(alive)
-		&"ring":
-			if alive.size() < int(_members.size() * 0.6):
-				# A hole is all it takes.
-				_sound("swarm_jump", -4.0, 0.6)
-				_end_form(alive)
-				return
-			_form_at = _form_at.move_toward(Vector3(p.x, 0.0, p.z), delta * (3.0 if _ft < 3.2 else 0.6))
-			var r: float = lerpf(9.0, 2.0, smoothstep(1.3, 4.6, _ft))
-			for k in _members.size():
-				var i: int = _members[k]
-				if crowd.state[i] != Crowd.HOLD:
-					continue
-				var a: float = TAU * float(k) / float(_members.size()) + _ft * 0.7
-				crowd.goal[i] = _form_at + Vector3(sin(a), 0, cos(a)) * r
-				crowd.goal_yaw[i] = a + PI
-				crowd.goal_speed[i] = 12.0
-				crowd.glow[i] = 1.0 + smoothstep(1.3, 4.6, _ft) * 1.8
-			if _ft > 4.7:
-				if Vector2(p.x - _form_at.x, p.z - _form_at.z).length() < 3.0 and p.y < 2.0:
-					player.call(&"_apply_damage", 22.0, 0.9, 1.4, Vector3.ZERO, 7.0)
-				_sound("swarm_slam", 0.0, 1.0)
-				Fx.spawn_shock(self, to_global(_form_at + Vector3.UP * 0.1), RED, 4.5, 0.4)
-				_end_form(alive)
+		&"spear": _spear(p, alive)
+		&"gaze": _gaze(p, delta)
+		&"curtain": _curtain(p, alive)
 		&"strafe":
 			# Two arrowheads, one from each side, through where you stood.
 			var s: float = -27.0 + maxf(_ft - 0.9, 0.0) * 19.0
@@ -611,32 +609,27 @@ func _call_form() -> void:
 		&"storm":
 			_sound("dread_groan", 3.0, 0.7)
 			_storm_wait = 0.0
-		&"wave":
-			_sound("warden_inhale", -6.0, 1.3)
-			var north: bool = p.z > 14.0
-			_form_dir = Vector3(0, 0, 1.0 if north else -1.0)
-			var z: float = clampf(p.z - _form_dir.z * 21.0, 0.5, 40.0)
-			var n: int = mini(free.size(), 14)
-			var x0: float = clampf(p.x - float(n + 3) * 0.75, -20.0, 20.0 - float(n + 3) * 1.5)
-			var gap: int = randi_range(3, maxi(n - 3, 4))
-			free.sort_custom(func(a: int, b: int) -> bool: return crowd.pos[a].x < crowd.pos[b].x)
-			for k in n:
-				var x: float = x0 + 1.5 * float(k + (3 if k >= gap else 0))
-				var i: int = free[k]
+		&"spear":
+			_sound("warden_inhale", 0.0, 1.0)
+			_form_at = _sky_at
+			_target = _sky_at
+			for i in _wing:
 				_members.append(i)
-				crowd.hold(i, Vector3(x, 0, z), 0.0 if north else PI, 15.0)
-				crowd.glow[i] = 2.0
-				if k % 3 == 1:
-					_beats.append([_t + 0.5, _lane.bind(Vector3(x, 0, z), _form_dir)])
-		&"ring":
-			_sound("dread_neck", 2.0, 0.6)
-			_form_at = Vector3(p.x, 0, p.z)
-			free.sort_custom(func(a: int, b: int) -> bool: return crowd.pos[a].distance_to(p) < crowd.pos[b].distance_to(p))
-			var pick: Array = free.slice(0, 14)
-			pick.sort_custom(func(a: int, b: int) -> bool: return atan2(crowd.pos[a].x - p.x, crowd.pos[a].z - p.z) < atan2(crowd.pos[b].x - p.x, crowd.pos[b].z - p.z))
-			for i: int in pick:
+		&"gaze":
+			_sound("dread_groan", 2.0, 0.9)
+			_sky_as = &"eye"
+			# It looks for you, and comes from one side.
+			_target = p + Vector3(9.0 if _form_n % 2 else -9.0, 0, -5.0)
+			_target.y = 0.0
+			_beam_wait = 0.0
+		&"curtain":
+			_sound("dread_dark", 1.0, 1.2)
+			# From whichever end of the street is further off.
+			_form_dir = Vector3(0, 0, 1.0 if p.z > 16.0 else -1.0)
+			_form_at = Vector3(0, 0, p.z - _form_dir.z * 27.0)
+			_door = clampf(p.x + (7.0 if randf() < 0.5 else -7.0), -13.0, 13.0)
+			for i in _wing:
 				_members.append(i)
-				crowd.hold(i, crowd.pos[i], 0.0, 12.0)
 		&"rain":
 			_sound("whoosh", -4.0, 0.5)
 			var up: Array = range(Crowd.MAX).filter(func(i: int) -> bool: return crowd.state[i] == Crowd.FLY)
@@ -667,12 +660,138 @@ func _dive(i: int) -> void:
 	Fx.spawn_timed(self, to_global(spot), RED, 2.0, 1.25)
 
 
+## All of them in one line, and the line is pointed at you.
+func _spear(p: Vector3, alive: Array[int]) -> void:
+	if _ft < CHARGE:
+		var aim: Vector3 = p + Vector3.UP
+		_form_dir = (aim - _form_at).normalized()
+		_way_out = aim
+		if _ft > CHARGE - 0.45 and not _form_hit:
+			_form_hit = true
+			_lane(Vector3(_form_at.x, 0, _form_at.z), Vector3(_form_dir.x, 0, _form_dir.z).normalized())
+			_sound("swarm_spear", 4.0, 1.0)
+	elif _form_hit:
+		_form_hit = false
+		_shake(0.3)
+	crowd.haste = 1.3 if _ft < CHARGE else 2.4
+	# Down to where you stood, then up and out the other side.
+	var flat := Vector3(_form_dir.x, 0, _form_dir.z).normalized()
+	var far: Vector3 = _way_out + flat * 24.0
+	if absf(far.x) > 20.0 or far.z < 1.0 or far.z > 50.0:
+		# A house in the way: it turns down the street instead.
+		far = Vector3(clampf(far.x, -14.0, 14.0), 0.0, _way_out.z + (22.0 if _way_out.z < 24.0 else -22.0))
+	far.y = 12.0
+	var down: float = _form_at.distance_to(_way_out)
+	var up: float = _way_out.distance_to(far)
+	var head: float = maxf(_ft - CHARGE, 0.0) * SPEED
+	var n: float = float(maxi(_members.size(), 1))
+	var side: Vector3 = _form_dir.cross(Vector3.UP).normalized()
+	var top: Vector3 = side.cross(_form_dir)
+	for k in _members.size() + 1:
+		# The last place in it is the mind's own.
+		var i: int = _members[k] if k < _members.size() else -1
+		if i >= 0 and crowd.state[i] != Crowd.FLY:
+			continue
+		var f: float = float(k) / n
+		var s: float = head - f * 15.0
+		var at: Vector3 = _form_at + _form_dir * s if s < down else _way_out.lerp(far, minf((s - down) / up, 1.0))
+		var a: float = float(k) * Pattern.GOLDEN + _ft * 7.0
+		at += (side * cos(a) + top * sin(a)) * (0.25 + 2.3 * sqrt(f)) * (1.0 + 2.0 * smoothstep(down + up * 0.6, down + up, s))
+		at.y = maxf(at.y, 0.5)
+		if i < 0:
+			_target = at
+			continue
+		crowd.goal[i] = at
+		crowd.glow[i] = 1.6 + 1.2 * smoothstep(0.0, CHARGE, _ft)
+		if _ft > CHARGE and not _spent and crowd.chest(i).distance_to(p + Vector3.UP) < 1.6:
+			_spent = true
+			_shake(0.9)
+			player.call(&"_apply_damage", 21.0, 0.9, 1.3, flat * 17.0 + Vector3.UP * 3.0, 6.0)
+	# It has thrown all of itself. For a moment there is nothing round the mind.
+	if head > down + up + 16.0:
+		crowd.haste = 0.5
+		_sky_at = far
+	if head > down + up + 16.0 + SPEED * 1.6 or alive.is_empty():
+		_end_form(alive)
+
+
+## The sky opens one eye. Where it looks, burns. The pupil is the mind.
+func _gaze(p: Vector3, delta: float) -> void:
+	_sky_as = &"eye"
+	var ahead := Vector3(clampf(_sky_at.x, -9, 9), 13.5, p.z + (21.0 if _sky_at.z > p.z else -21.0))
+	if ahead.z < -3.0 or ahead.z > 50.0:
+		ahead.z = p.z + (21.0 if p.z < 24.0 else -21.0)
+	_sky_at = _sky_at.lerp(ahead, 1.0 - exp(-2.0 * delta))
+	var on: bool = _ft > 1.3 and _ft < 6.0
+	var me := Vector3(p.x, 0, p.z)
+	if on:
+		_target = _target.move_toward(me, delta * (5.4 + 0.5 * float(_round)) * (0.8 if Difficulty.easy else 1.0))
+	var from: Vector3 = _heart_at(p)
+	if crowd.mind >= 0:
+		from = crowd.chest(crowd.mind)
+	var to: Vector3 = _target - from
+	_beam.visible = _ft > 0.35 and _ft < 6.0
+	var wide: float = (0.9 + 0.12 * sin(_ft * 60.0)) if on else 0.05
+	_beam.transform = Transform3D(Basis(Quaternion(Vector3.UP, to.normalized())).scaled_local(Vector3(wide, to.length(), wide)), from + to * 0.5)
+	_beam_light.position = _target + Vector3.UP * 1.0
+	_beam_light.light_energy = 9.0 if on else 0.6
+	if on and not _hum.playing:
+		_hum.play()
+		_sound("laser_fire2", 2.0, 0.7)
+		_shake(0.4)
+	_beam_wait -= delta
+	if on and _beam_wait <= 0.0:
+		_beam_wait = 0.30
+		Fx.spawn_shock(self, to_global(_target + Vector3.UP * 0.08), RED, 1.9, 0.45)
+		_shake(0.12)
+		if Vector2(me.x - _target.x, me.z - _target.z).length() < 1.7 and p.y < 5.0:
+			player.call(&"_apply_damage", 9.0, 0.5, 0.6, (me - _target).normalized() * 4.0)
+	if _ft > 6.6:
+		_end_form([])
+
+
+## A wall of them, the width of the street, with one door in it. Shoot them and
+## there is another.
+func _curtain(p: Vector3, alive: Array[int]) -> void:
+	const WIDE: int = 18
+	const GAP: float = 2.2
+	crowd.haste = 1.5
+	var go: float = maxf(_ft - 1.9, 0.0) * 10.5
+	var z: float = _form_at.z + _form_dir.z * go
+	_target = Vector3(_door + 6.0 * sin(_ft * 0.8), 9.0, z - _form_dir.z * 1.5)
+	if _ft > 1.9 and _ft - get_process_delta_time() <= 1.9:
+		_sound("swarm_spear", 0.0, 0.62)
+	var door: float = _door + (3.0 * sin(_ft * 1.1) if _round >= 2 else 0.0)
+	for k in _members.size():
+		var i: int = _members[k]
+		if crowd.state[i] != Crowd.FLY:
+			continue
+		var x: float = (float(k % WIDE) - float(WIDE - 1) * 0.5) * GAP
+		if absf(x - door) < 2.9:
+			# Those who would be in the doorway stand over it.
+			x = door + (2.9 if x > door else -2.9)
+		var at := Vector3(x, 0.1 + float(k / WIDE) * 2.05 + 0.25 * sin(_ft * 3.0 + float(k % WIDE) * 0.5), z)
+		crowd.goal[i] = at
+		crowd.glow[i] = 1.2 + 1.2 * pow(maxf(sin(_ft * 5.0 - absf(x - door) * 0.5), 0.0), 4.0)
+		if _ft > 1.9 and not _spent and crowd.chest(i).distance_to(p + Vector3.UP) < 1.25:
+			_spent = true
+			_shake(0.6)
+			player.call(&"_apply_damage", 17.0, 0.8, 1.1, _form_dir * 15.0, 4.0)
+	if go > 44.0 or alive.size() < 10:
+		_end_form(alive)
+
+
 func _end_form(alive: Array[int]) -> void:
 	for i in alive:
 		crowd.release(i)
 	_form = &""
+	_spent = false
+	crowd.haste = 1.0
+	_beam.visible = false
+	_beam_light.light_energy = 0.0
+	_hum.stop()
 	_members.clear()
-	_form_wait = randf_range(3.0, 4.4)
+	_form_wait = randf_range(2.6, 3.8)
 
 
 # ---------------------------------------------------------------- 3. the shape
@@ -728,8 +847,7 @@ func _begin_shape() -> void:
 			_go(Act.SHAPE)
 			mind.state = 2
 			mind.visible = true
-			crowd.hunting = true
-			crowd.strikers = 1],
+			crowd.hunting = false],
 	])
 	_beats.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
 
@@ -752,7 +870,7 @@ func _place_in_view(p: Vector3) -> Vector3:
 
 func _shape_act(delta: float) -> void:
 	if act == Act.SHAPE:
-		_keep_up(delta, 10)
+		_keep_up(delta, 34)
 	if not giant.active:
 		mind.at = to_global(_floor_at + Vector3.UP * 5.0)
 		return
@@ -789,7 +907,7 @@ func _collapse() -> void:
 	Burst.spawn_burst(self, to_global(giant.core_at), RED, 2.4, false)
 	Fx.spawn_shock(self, to_global(giant.root + Vector3.UP * 0.1), RED, 14.0, 0.8)
 	_sky_at = Vector3(clampf(giant.root.x, -11, 11), 16.0, giant.root.z)
-	giant.fall(false, 46, 24)
+	giant.fall(false, 76, 0)
 	_sound("swarm_slam", 3.0, 0.8)
 	_sound("warden_pain1", 2.0, 0.7)
 	_shake(1.4)
@@ -851,14 +969,14 @@ func _take_out(i: int, at: Vector3, power: int, how: float) -> void:
 	elif _shot_sum < 2:
 		# Every one of them is a little of it.
 		_shot_sum += 1
-		_wear(1.0 if act == Act.MIND else 0.35)
+		_wear(0.6 if act == Act.MIND else 0.35)
 	giant.lose(i)
 	var push: Vector3 = crowd.chest(i) - at
 	if push.length() < 0.2:
 		push = crowd.chest(i) - to_local(player.global_position)
 	push = push.normalized() * (3.0 + 1.6 * float(power)) * how
 	crowd.drop(i, push)
-	if _sound_at_most("hit", -5.0, randf_range(0.75, 1.1), 55):
+	if _sound_at_most("swarm_tear", -5.0, randf_range(0.85, 1.25), 55):
 		Burst.spawn_pulse(self, to_global(crowd.chest(i)), Color(1.0, 0.45, 0.25), 0.5, 0.2)
 
 
@@ -867,7 +985,8 @@ func _hurt_mind(power: int) -> void:
 		return
 	_hurt_since += power
 	_wear(float(mini(power, 3) if act == Act.MIND else power))
-	_sound_at_most("warden_pain2", -5.0, randf_range(1.1, 1.3), 700)
+	_sound_at_most("core_hit", -4.0, randf_range(0.9, 1.1), 90)
+	_sound_at_most("warden_pain2", -7.0, randf_range(1.1, 1.3), 900)
 
 
 func _wear(by: float) -> void:
@@ -972,7 +1091,7 @@ func _begin_end() -> void:
 func _let_go(i: int) -> void:
 	if crowd.state[i] != Crowd.OFF:
 		crowd.drop(i, Vector3(randf_range(-1.5, 1.5), 0.0, randf_range(-1.5, 1.5)))
-		_sound_at_most("hit", -9.0, randf_range(0.6, 0.9), 70)
+		_sound_at_most("player_land", -8.0, randf_range(0.7, 1.1), 70)
 
 
 ## What it learned here goes down, not out.
@@ -1072,24 +1191,27 @@ func _line(key: StringName, lines: Array) -> void:
 func _draw_links() -> void:
 	_link_mesh.clear_surfaces()
 	var i: int = crowd.mind
-	var on: bool = act == Act.MIND and i >= 0 and crowd.state[i] == Crowd.HUNT
+	var on: bool = act == Act.MIND and i >= 0 and crowd.state[i] == Crowd.FLY
+	_heart.visible = on
 	_mind_light.light_energy = move_toward(_mind_light.light_energy, 6.0 if on else 0.0, 0.4)
 	var cam: Camera3D = get_viewport().get_camera_3d()
 	if not on or cam == null:
 		return
 	var a: Vector3 = crowd.chest(i)
 	_mind_light.position = a + Vector3.UP * 0.8
+	_heart.position = a
+	_heart.scale = Vector3.ONE * (0.75 + 0.12 * sin(_t * 9.0) + 0.012 * to_local(cam.global_position).distance_to(a))
 	var eye: Vector3 = to_local(cam.global_position)
 	_link_mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLES)
 	var n: int = 0
 	for j in Crowd.MAX:
-		if j == i or (crowd.state[j] != Crowd.HUNT and crowd.state[j] != Crowd.HOLD):
+		if j == i or crowd.state[j] != Crowd.FLY or j % 3 != 0:
 			continue
 		var b: Vector3 = crowd.chest(j)
-		if a.distance_to(b) > 13.0 or n > 9 or eye.distance_to(b) < 6.0 or eye.distance_to(a) < 4.0:
+		if a.distance_to(b) > 16.0 or n > 16 or eye.distance_to(b) < 6.0 or eye.distance_to(a) < 4.0:
 			continue
 		n += 1
-		var side: Vector3 = (b - a).cross(eye - a).normalized() * 0.012
+		var side: Vector3 = (b - a).cross(eye - a).normalized() * 0.03
 		# A pulse on its way out to each of them.
 		var f: float = fmod(_t * 1.6 + float(j) * 0.37, 1.0)
 		for s: Array in [[0.0, 1.0, 1.0, 0.16], [f, minf(f + 0.1, 1.0), 1.8, 0.8]]:
@@ -1132,10 +1254,61 @@ func _fallen() -> void:
 	tw.tween_interval(2.0)
 	tw.tween_callback(func() -> void:
 		_dying = false
-		crowd.hunting = act < Act.END)
+		crowd.hunting = false)
 
 
 # ---------------------------------------------------------------- bits
+func _build_sky() -> void:
+	_heart = MeshInstance3D.new()
+	var ball := SphereMesh.new()
+	ball.radius = 0.62
+	ball.height = 1.24
+	_heart_mat = StandardMaterial3D.new()
+	_heart_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_heart_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	_heart_mat.albedo_color = Color(5.0, 1.5, 0.9)
+	ball.material = _heart_mat
+	_heart.mesh = ball
+	_heart.visible = false
+	_heart.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(_heart)
+	_beam = MeshInstance3D.new()
+	var rod := CylinderMesh.new()
+	rod.top_radius = 0.35
+	rod.bottom_radius = 1.0
+	rod.height = 1.0
+	rod.radial_segments = 20
+	rod.cap_top = false
+	rod.cap_bottom = false
+	var mat := ShaderMaterial.new()
+	mat.shader = Shader.new()
+	mat.shader.code = """shader_type spatial;
+render_mode unshaded, blend_add, cull_disabled, depth_draw_never, shadows_disabled;
+void fragment() {
+	float rim = abs(dot(normalize(NORMAL), normalize(VIEW)));
+	float run = 0.75 + 0.25 * sin(UV.y * 90.0 + TIME * 70.0);
+	ALBEDO = (vec3(1.0, 0.06, 0.025) * 0.9 + vec3(1.0, 0.55, 0.4) * pow(rim, 5.0) * 1.8) * pow(rim, 1.4) * run;
+}"""
+	rod.material = mat
+	_beam.mesh = rod
+	_beam.visible = false
+	_beam.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(_beam)
+	_beam_light = OmniLight3D.new()
+	_beam_light.light_color = RED
+	_beam_light.omni_range = 9.0
+	_beam_light.light_energy = 0.0
+	add_child(_beam_light)
+	_hum = AudioStreamPlayer.new()
+	var st: AudioStreamWAV = load("res://audio/sfx/swarm_gaze.wav")
+	st.loop_mode = AudioStreamWAV.LOOP_FORWARD
+	st.loop_end = int(4.0 * 44100.0)
+	_hum.stream = st
+	_hum.bus = &"SFX"
+	_hum.volume_db = -5.0
+	add_child(_hum)
+
+
 func _build_screen() -> void:
 	var top := CanvasLayer.new()
 	top.layer = 125

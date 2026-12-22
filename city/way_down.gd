@@ -1,6 +1,6 @@
 extends Node3D
-## After the swarm. The people who stayed took what it left behind and wear it:
-## its arms, its shoulders, its eyes, running blue instead of red. It improves
+## After the swarm. The people who come back out are wearing the link: a thin
+## gold band, their own work, a wider line between them and you. It improves
 ## alone; they do it together, and with you. They open the street for you.
 
 signal entered()
@@ -11,7 +11,7 @@ const Trail = preload("res://effects_shared/weight_trail.gd")
 
 const HOLE := Vector3(0.0, 0.09, 9.5)
 const RADIUS: float = 2.7
-const BLUE := Color(0.16, 0.55, 1.0)
+const GOLD := Color(1.0, 0.56, 0.17)
 
 const DEEP: String = """
 shader_type spatial;
@@ -133,48 +133,34 @@ func _process(_delta: float) -> void:
 		entered.emit()
 
 
-## One of them, in borrowed parts. Which parts is up to `kit`.
+## The link: a band round the head and a small light at the temple.
 static func wear(h: Node3D, kit: int) -> void:
 	var skel := h.find_child("Skeleton3D", true, false) as Skeleton3D
 	if skel == null:
 		return
 	if _gear_mats.is_empty():
-		var plate := Kit.material(Color(0.035, 0.036, 0.042), Color(0.014, 0.014, 0.016), BLUE, 3.4, 0.34, 0.5)
-		var eye := StandardMaterial3D.new()
-		eye.albedo_color = Color(0.02, 0.05, 0.08)
-		eye.emission_enabled = true
-		eye.emission = BLUE
-		eye.emission_energy_multiplier = 6.0
-		_gear_mats = [plate, eye]
-	var arms: Array = [["L"], ["R"], ["L", "R"], ["L"], ["R"]][kit % 5]
-	for s: String in arms:
-		var up: Vector3 = _at(skel, s + " UpperArm")
-		var el: Vector3 = _at(skel, s + " Forearm")
-		var hand: Vector3 = _at(skel, s + " Hand")
-		var arm: Array = Kit.limb(up.distance_to(el) * 0.92, 0.066, 0.074, 0.35, 0.056, 1.0, 1.0, 0.0, true, 9)
-		_fix(skel, s + " UpperArm", Kit.loft(arm, 18), 0, Kit.along(up + (el - up) * 0.06, el, Vector3.FORWARD))
-		var fore: Array = Kit.limb(el.distance_to(hand) * 0.98, 0.056, 0.068, 0.3, 0.044, 1.0, 1.0, 0.0, true, 9)
-		_fix(skel, s + " Forearm", Kit.loft(fore, 18), 0, Kit.along(el, hand, Vector3.FORWARD))
-		_fix(skel, s + " Forearm", Kit.loft([Kit.ring(-0.05, 0.02, 0.02), Kit.ring(-0.03, 0.062, 0.062), Kit.ring(0.03, 0.062, 0.062), Kit.ring(0.05, 0.02, 0.02)], 16), 0, Kit.along(el, hand, Vector3.FORWARD))
-		var pad: Array = []
-		for i in 7:
-			var t: float = float(i) / 6.0
-			var r: float = 0.088 * sin(t * PI * 0.55 + 0.30)
-			pad.append(Kit.ring(t * 0.15, r, r, 0.0, 1.0, 1.0 if i == 4 else 0.0))
-		_fix(skel, s + " UpperArm", Kit.loft(pad, 20), 0, Kit.along(up + Vector3(0, 0.055, 0), up + (el - up) * 0.5, Vector3.FORWARD))
-		# A light down the outside of it.
-		var out: Vector3 = Vector3(signf(up.x), 0.25, 0.0).normalized() * 0.066
-		_fix(skel, s + " Forearm", Kit.loft([Kit.ring(0.0, 0.0, 0.0), Kit.ring(0.01, 0.008, 0.008), Kit.ring(0.15, 0.008, 0.008), Kit.ring(0.16, 0.0, 0.0)], 8), 1, Kit.along(el.lerp(hand, 0.15) + out, hand + out, Vector3.FORWARD))
-	if kit % 2 == 0:
-		# One eye of theirs over one of his own.
-		var hd: Vector3 = _at(skel, "Head")
-		var e: Vector3 = hd + Vector3(0.034, 0.088, 0.108)
-		_fix(skel, "Head", Kit.loft([Kit.ring(0.0, 0.026, 0.021), Kit.ring(0.018, 0.024, 0.019), Kit.ring(0.022, 0.016, 0.012)], 14), 0, Kit.along(e, e + Vector3(0, 0, 1), Vector3.UP))
-		_fix(skel, "Head", Kit.loft([Kit.ring(0.0, 0.0, 0.0), Kit.ring(0.001, 0.012, 0.010), Kit.ring(0.006, 0.012, 0.010), Kit.ring(0.007, 0.0, 0.0)], 12), 1, Kit.along(e + Vector3(0, 0, 0.020), e + Vector3(0, 0, 1), Vector3.UP))
-		_fix(skel, "Head", Kit.loft([Kit.ring(0.0, 0.007, 0.012), Kit.ring(0.13, 0.007, 0.012)], 8), 0, Kit.along(e + Vector3(0.024, 0, 0.0), hd + Vector3(0.088, 0.10, 0.0), Vector3.UP))
-	if kit % 3 != 1:
-		var ch: Vector3 = _at(skel, "Spine2")
-		_fix(skel, "Spine2", Kit.loft(Kit.limb(0.30, 0.07, 0.085, 0.5, 0.06, 0.55, 1.0, 0.0, true, 9), 16), 0, Kit.along(ch + Vector3(0, -0.10, -0.15), ch + Vector3(0, 0.4, -0.15), Vector3.FORWARD))
+		var band := StandardMaterial3D.new()
+		band.albedo_color = Color(0.05, 0.05, 0.055)
+		band.metallic = 0.7
+		band.roughness = 0.3
+		var lit := StandardMaterial3D.new()
+		lit.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		lit.albedo_color = GOLD * 3.2
+		_gear_mats = [band, lit]
+	var c: Vector3 = _at(skel, "Head") + Vector3(0.0, 0.112, 0.012)
+	for k in 2:
+		var hoop := TorusMesh.new()
+		hoop.inner_radius = 0.0905 if k == 0 else 0.0965
+		hoop.outer_radius = 0.0975 if k == 0 else 0.0992
+		hoop.rings = 40
+		hoop.ring_segments = 8
+		var tilt := Basis(Vector3.RIGHT, 0.14)
+		_fix(skel, "Head", hoop, k, Transform3D(tilt.scaled_local(Vector3(0.90, 2.6 if k == 0 else 1.0, 1.20)), c))
+	var side: float = 1.0 if kit % 2 == 0 else -1.0
+	var dot := SphereMesh.new()
+	dot.radius = 0.011
+	dot.height = 0.022
+	_fix(skel, "Head", dot, 1, Transform3D(Basis.IDENTITY, c + Vector3(0.088 * side, 0.0, 0.03)))
 
 
 static func _at(skel: Skeleton3D, bone: String) -> Vector3:
