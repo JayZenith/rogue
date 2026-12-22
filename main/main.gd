@@ -61,6 +61,9 @@ func _ready() -> void:
 	# original station right at the orb portal) skip the menu and load the
 	# level straight away; level.gd jumps to the requested sector.
 	var user_args: PackedStringArray = OS.get_cmdline_user_args()
+	if user_args.has("--prologue"):
+		call_deferred(&"change_scene_to_packed", load("res://prologue/prologue.tscn"))
+		return
 	if user_args.has("--city") or user_args.has("--origin") or user_args.has("--orb") or user_args.has("--legacy"):
 		var lvl: PackedScene = ResourceLoader.load("res://level/level.tscn", "", ResourceLoader.CACHE_MODE_REUSE) as PackedScene
 		if lvl != null:

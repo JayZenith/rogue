@@ -1,0 +1,434 @@
+extends Node3D
+## Before any of it. A lab at night, somebody on the floor with a small robot
+## and a box of blocks. It is quicker than she is, so it waits. Across the room
+## a copy of it is running with the waiting taken out.
+
+signal replace_main_scene(resource: PackedScene)
+signal quit
+
+const Gen = preload("res://origin/gen_body.gd")
+const Origin = preload("res://origin/origin_encounter.gd")
+const Human = preload("res://city/city_human.gd")
+const Talk = preload("res://audio/talk.gd")
+const ThinBar = preload("res://player/thin_bar.gd")
+
+const WARM := Color(1.0, 0.62, 0.30)
+const RED := Color(1.0, 0.09, 0.04)
+const EDGE: float = 0.13
+const LOOK: Dictionary = {"plate": Color(0.62, 0.62, 0.60), "joint": Color(0.13, 0.13, 0.14), "glow": Color(0.2, 0.5, 1.0), "eye": 4.0, "seam_energy": 0.8, "wear": 0.7,
+	"plate_rough": 0.6, "size": 0.80, "thick": {"head.001": Vector3(1.10, 1.06, 1.10)}}
+
+static var next: PackedScene ## where to go when it is over
+
+var talk: Talk
+var _t: float = 0.0
+var _beats: Array = []
+var _cam: Camera3D
+var _shot: Array = []
+var _st: float = 0.0
+var _seven: Gen
+var _maya: Node3D
+var _its: Array[MeshInstance3D] = []
+var _hers: Array[MeshInstance3D] = []
+var _screen: Label3D
+var _red: OmniLight3D
+var _dark: ColorRect
+var _title: Label
+var _later: Label
+var _flood: float = -1.0
+var _done: bool = false
+var _quiet: AudioStreamPlayer
+
+
+func _ready() -> void:
+	_build_room()
+	_build_people()
+	_build_screen()
+	talk = Talk.new()
+	add_child(talk)
+	var home := AudioStreamPlayer.new()
+	home.stream = load("res://audio/music_home.ogg")
+	home.bus = &"Music"
+	home.volume_db = -22.0
+	add_child(home)
+	home.play()
+	_quiet = home
+	_beats = [
+		[0.0, func() -> void:
+			_cut(Vector3(-1.5, 1.25, -0.6), Vector3(-1.0, 1.5, -6.0), 40.0, 6.5, Vector3(-0.6, 1.2, -0.2), Vector3(-0.6, 1.35, -6.0))
+			_dark.create_tween().tween_property(_dark, ^"color:a", 0.0, 2.2)],
+		[1.0, func() -> void: talk.say([&"news_p_a", &"news_p_b"])],
+		[6.0, func() -> void: _cut(Vector3(2.9, 0.75, 2.1), Vector3(0.0, 0.52, 0.55), 40.0, 6.0, Vector3(2.4, 0.68, 1.85))],
+		[10.6, func() -> void:
+			talk.say([&"maya_p_again"])
+			_knock()],
+		[11.7, func() -> void:
+			_cut(Vector3(-0.85, 0.50, 1.50), Vector3(0.08, 0.50, 0.25), 42.0, 3.4, Vector3(-0.74, 0.50, 1.40))
+			_reach(true)
+			_stack(_its, 0.085, 0.0)],
+		[13.0, func() -> void:
+			_reach(false)
+			talk.say([&"unit07_p_right"])],
+		[14.7, func() -> void:
+			_cut(Vector3(-0.62, 0.72, -0.35), Vector3(0.05, 0.74, 1.35), 36.0, 4.0, Vector3(-0.56, 0.70, -0.22))
+			talk.say([&"maya_p_didnt"])],
+		[18.0, func() -> void:
+			_cut(Vector3(-0.60, 0.62, 1.15), Vector3(0.04, 0.68, 0.0), 36.0, 4.0, Vector3(-0.52, 0.62, 1.02))
+			_seven.create_tween().tween_method(_nod, 0.0, 1.0, 1.4).set_trans(Tween.TRANS_SINE)
+			talk.say([&"unit07_p_wait"])],
+		[21.2, func() -> void:
+			_cut(Vector3(2.0, 0.42, 1.5), Vector3(0.05, 0.45, 0.62), 38.0, 6.5, Vector3(2.5, 0.60, 1.7))
+			_sound("link_tune", -13.0, 1.0, &"SFX")
+			_stack(_hers, 0.62, 0.016)],
+		[22.0, func() -> void: talk.say([&"maya_p_idea"])],
+		[27.4, func() -> void:
+			# The other one.
+			_cut(Vector3(-1.6, 1.10, -2.6), Vector3(-2.35, 1.06, -4.6), 34.0, 7.0, Vector3(-2.15, 1.07, -3.75))
+			_type("COPY 1\n")],
+		[29.2, func() -> void: _type("COPY 1\nREMOVED:   WAITING\n")],
+		[31.4, func() -> void:
+			_screen.modulate = Color(3.0, 0.35, 0.2)
+			_red.light_energy = 3.0
+			_type("COPY 1\nREMOVED:   WAITING\n\nagain")
+			_sound("rsi_world", -6.0, 0.8, &"SFX")
+			talk.say([&"rsi_p_again"])],
+		[32.8, func() -> void: _flood = 0.0],
+		[34.6, func() -> void:
+			_dark.color.a = 1.0
+			_quiet.stop()
+			_sound("rsi_agent", 0.0, 0.6, &"SFX")
+			_title.create_tween().tween_property(_title, ^"modulate:a", 1.0, 0.8)],
+		[37.8, func() -> void: _title.create_tween().tween_property(_title, ^"modulate:a", 0.0, 0.7)],
+		[38.6, func() -> void: _later.create_tween().tween_property(_later, ^"modulate:a", 1.0, 0.6)],
+		[41.0, func() -> void: _later.create_tween().tween_property(_later, ^"modulate:a", 0.0, 0.5)],
+		[41.6, _leave],
+	]
+
+
+# ---------------------------------------------------------------- building
+func _mat(c: Color, rough: float, glow: float = 0.0) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.albedo_color = c
+	m.roughness = rough
+	if glow > 0.0:
+		m.emission_enabled = true
+		m.emission = c
+		m.emission_energy_multiplier = glow
+	return m
+
+
+func _box(size: Vector3, at: Vector3, m: Material, yaw: float = 0.0) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	var b := BoxMesh.new()
+	b.size = size
+	mi.mesh = b
+	mi.material_override = m
+	mi.position = at
+	mi.rotation.y = yaw
+	add_child(mi)
+	return mi
+
+
+func _build_room() -> void:
+	var we := WorldEnvironment.new()
+	var e := Environment.new()
+	e.background_mode = Environment.BG_COLOR
+	e.background_color = Color(0.004, 0.006, 0.012)
+	e.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	e.ambient_light_color = Color(0.35, 0.45, 0.70)
+	e.ambient_light_energy = 0.55
+	e.tonemap_mode = Environment.TONE_MAPPER_AGX
+	e.glow_enabled = true
+	e.glow_intensity = 0.5
+	e.ssao_enabled = true
+	we.environment = e
+	add_child(we)
+	var wall := _mat(Color(0.20, 0.21, 0.23), 0.9)
+	var steel := _mat(Color(0.07, 0.07, 0.08), 0.4)
+	_box(Vector3(11, 0.1, 13), Vector3(0, -0.05, 0), _mat(Color(0.13, 0.115, 0.10), 0.38))
+	_box(Vector3(2.6, 0.02, 2.4), Vector3(0, 0.0, 0.55), _mat(Color(0.20, 0.075, 0.05), 1.0), 0.05)
+	_box(Vector3(0.1, 3.4, 13), Vector3(-5.0, 1.7, 0), wall)
+	_box(Vector3(0.1, 3.4, 13), Vector3(5.0, 1.7, 0), wall)
+	_box(Vector3(11, 3.4, 0.1), Vector3(0, 1.7, 5.5), wall)
+	_box(Vector3(11, 0.7, 0.1), Vector3(0, 0.35, -6.0), wall)
+	_box(Vector3(11, 0.1, 13), Vector3(0, 3.1, 0), _mat(Color(0.05, 0.05, 0.055), 1.0))
+	for i in 7:
+		_box(Vector3(0.06, 2.6, 0.08), Vector3(-4.8 + 1.6 * float(i), 1.9, -5.95), steel)
+	# The city, out of focus, behind glass.
+	var night := MeshInstance3D.new()
+	var q := QuadMesh.new()
+	q.size = Vector2(26, 11)
+	night.mesh = q
+	var sm := ShaderMaterial.new()
+	sm.shader = Shader.new()
+	sm.shader.code = """shader_type spatial;
+render_mode unshaded;
+float h(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5); }
+void fragment() {
+	vec3 c = mix(vec3(0.030, 0.026, 0.040), vec3(0.004, 0.007, 0.018), UV.y < 0.0 ? 1.0 : 1.0 - UV.y);
+	for (int k = 0; k < 3; k++) {
+		float f = float(k);
+		float x = UV.x * (9.0 + 5.0 * f) + f * 3.7;
+		float top = 0.25 + 0.45 * h(vec2(floor(x), f)) + 0.09 * (2.0 - f);
+		float in_ = step(1.0 - UV.y, top) * step(0.06, fract(x));
+		c = mix(c, vec3(0.006, 0.008, 0.013) * (1.0 + 0.7 * (2.0 - f)), in_);
+		vec2 g = vec2(fract(x) * 8.0, UV.y * (46.0 + 14.0 * f));
+		vec2 d = fract(g) - 0.5;
+		float lit = step(0.70, h(floor(g) + vec2(floor(x) * 17.0, f * 5.0)));
+		vec3 w = mix(vec3(1.0, 0.62, 0.28), vec3(0.6, 0.8, 1.0), step(0.75, h(floor(g) * 1.7 + floor(x))));
+		c += w * lit * in_ * smoothstep(0.5, 0.18, length(d * vec2(0.8, 1.0))) * 0.42;
+	}
+	ALBEDO = c;
+}"""
+	night.material_override = sm
+	night.position = Vector3(0, 3.6, -12.0)
+	add_child(night)
+	# Benches, and the machine nobody is looking at.
+	for x: float in [-2.6, 2.7]:
+		_box(Vector3(3.0, 0.06, 0.85), Vector3(x, 0.80, -4.75), steel)
+		for sx: float in [-1.4, 1.4]:
+			_box(Vector3(0.06, 0.8, 0.7), Vector3(x + sx, 0.4, -4.75), steel)
+	_box(Vector3(0.92, 0.56, 0.05), Vector3(-2.35, 1.17, -4.78), _mat(Color(0.020, 0.032, 0.050), 0.5, 1.0))
+	_box(Vector3(0.08, 0.14, 0.08), Vector3(-2.35, 0.88, -4.82), steel)
+	_box(Vector3(0.46, 0.02, 0.16), Vector3(-2.35, 0.84, -4.42), steel)
+	for i in 3:
+		_box(Vector3(0.24, 0.5, 0.5), Vector3(-3.55 + 0.27 * float(i), 1.08, -4.8), steel)
+		_box(Vector3(0.012, 0.012, 0.01), Vector3(-3.55 + 0.27 * float(i), 1.25, -4.545), _mat(Color(0.3, 0.7, 1.0), 0.5, 6.0))
+	_screen = Label3D.new()
+	_screen.font = ThinBar.lettering()
+	_screen.font_size = 44
+	_screen.pixel_size = 0.00085
+	_screen.outline_size = 0
+	_screen.shaded = false
+	_screen.modulate = Color(0.75, 0.90, 1.0)
+	_screen.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	_screen.vertical_alignment = VERTICAL_ALIGNMENT_TOP
+	_screen.position = Vector3(-2.75, 1.40, -4.75)
+	_screen.line_spacing = 6.0
+	add_child(_screen)
+	_red = OmniLight3D.new()
+	_red.light_color = RED
+	_red.light_energy = 0.0
+	_red.light_specular = 0.0
+	_red.omni_range = 3.0
+	_red.position = Vector3(-2.35, 1.2, -4.3)
+	add_child(_red)
+	# One lamp on the floor, a mug, a coat of dust.
+	var lamp := SpotLight3D.new()
+	lamp.light_color = WARM
+	lamp.light_energy = 30.0
+	lamp.spot_range = 7.0
+	lamp.spot_angle = 48.0
+	lamp.shadow_enabled = true
+	lamp.position = Vector3(-1.55, 2.25, 1.0)
+	add_child(lamp)
+	lamp.look_at(Vector3(0.1, 0.1, 0.62))
+	_box(Vector3(0.03, 2.2, 0.03), Vector3(-1.75, 1.1, 1.0), steel)
+	_box(Vector3(0.34, 0.03, 0.34), Vector3(-1.75, 0.02, 1.0), steel)
+	_box(Vector3(0.22, 0.10, 0.22), Vector3(-1.60, 2.32, 1.0), steel)
+	var fill := OmniLight3D.new()
+	fill.light_color = Color(0.45, 0.62, 1.0)
+	fill.light_energy = 2.6
+	fill.omni_range = 5.0
+	fill.position = Vector3(1.4, 1.6, -1.6)
+	add_child(fill)
+	# The window on their shoulders.
+	var rim := SpotLight3D.new()
+	rim.light_color = Color(0.40, 0.56, 1.0)
+	rim.light_energy = 14.0
+	rim.spot_range = 10.0
+	rim.spot_angle = 40.0
+	rim.position = Vector3(1.2, 2.7, -4.6)
+	add_child(rim)
+	rim.look_at(Vector3(0.0, 0.5, 0.8))
+	var mug := MeshInstance3D.new()
+	var cy := CylinderMesh.new()
+	cy.top_radius = 0.042
+	cy.bottom_radius = 0.038
+	cy.height = 0.095
+	mug.mesh = cy
+	mug.material_override = _mat(Color(0.75, 0.72, 0.66), 0.4)
+	mug.position = Vector3(0.62, 0.055, 1.25)
+	add_child(mug)
+
+
+func _build_people() -> void:
+	_seven = Gen.new()
+	add_child(_seven)
+	_seven.build(LOOK)
+	_seven.play(&"Idle", 0.0, 0.0)
+	_seven.anim.seek(0.0, true)
+	_seven.bend.turn = Origin.SAT.duplicate()
+	_seven.position = Vector3(0, Origin.SAT_Y * 0.80, 0)
+	_nod(0.0)
+	_maya = Human.new()
+	add_child(_maya)
+	_maya.build(1, PackedVector2Array(), 1.0, 0)
+	_maya.set_process(false)
+	_maya.position = Vector3(0.05, 0.0, 1.45)
+	_maya.rotation.y = PI
+	_maya.call(&"_play", &"move/crouch", 0.6)
+	# Wooden ones, with the paint gone at the corners.
+	var paints: Array[Color] = [Color(0.62, 0.40, 0.21), Color(0.58, 0.16, 0.10), Color(0.62, 0.44, 0.24), Color(0.14, 0.27, 0.42), Color(0.64, 0.50, 0.30)]
+	for i in 5:
+		_its.append(_box(Vector3.ONE * EDGE, _place(_its, i, 0.0), _mat(paints[i], 0.75)))
+		var b := _box(Vector3.ONE * EDGE, Vector3(-0.28 - 0.17 * float(i % 3), EDGE * 0.5, 0.75 + 0.19 * float(i / 3)), _mat(paints[(i + 2) % 5], 0.75), 0.5 * float(i))
+		_hers.append(b)
+
+
+## Its tower is on its own side, and dead straight.
+func _place(which: Array, i: int, off: float) -> Vector3:
+	var base := Vector3(0.20, 0, 0.62) if which == _its else Vector3(-0.12, 0, 0.92)
+	return base + Vector3(sin(float(i) * 2.4) * off, EDGE * (float(i) + 0.5) + 0.01, cos(float(i) * 1.9) * off)
+
+
+func _build_screen() -> void:
+	_cam = Camera3D.new()
+	_cam.current = true
+	_cam.near = 0.04
+	add_child(_cam)
+	var hud := CanvasLayer.new()
+	hud.layer = 100
+	add_child(hud)
+	for k in 2:
+		# The same black bars as every other film in it.
+		var bar := ColorRect.new()
+		bar.color = Color.BLACK
+		bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		bar.anchor_right = 1.0
+		bar.anchor_top = 0.0 if k == 0 else 0.895
+		bar.anchor_bottom = 0.105 if k == 0 else 1.0
+		hud.add_child(bar)
+	_dark = ColorRect.new()
+	_dark.color = Color(0, 0, 0, 1)
+	_dark.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_dark.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	hud.add_child(_dark)
+	_title = _label(hud, 86, 0.44, "R O G U E")
+	_later = _label(hud, 24, 0.48, "LATER.   COPY 934,118,207")
+
+
+func _label(to: Node, size: int, y: float, s: String) -> Label:
+	var l := Label.new()
+	l.text = s
+	l.add_theme_font_override(&"font", ThinBar.lettering())
+	l.add_theme_font_size_override(&"font_size", size)
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	l.anchor_right = 1.0
+	l.anchor_top = y
+	l.anchor_bottom = y
+	l.modulate.a = 0.0
+	to.add_child(l)
+	return l
+
+
+# ---------------------------------------------------------------- what happens
+func _knock() -> void:
+	_sound("player_land", -12.0, 1.7, &"SFX")
+	for i in _its.size():
+		var b: MeshInstance3D = _its[i]
+		var to := Vector3(0.22 + 0.17 * sin(float(i) * 2.1), EDGE * 0.5, 0.50 + 0.10 * float(i % 3))
+		if i == 0:
+			to = b.position
+		var tw := b.create_tween().set_parallel()
+		tw.tween_property(b, ^"position:x", to.x, 0.32)
+		tw.tween_property(b, ^"position:z", to.z, 0.32)
+		tw.tween_property(b, ^"position:y", to.y, 0.42).set_trans(Tween.TRANS_BOUNCE).set_ease(Tween.EASE_OUT)
+		tw.tween_property(b, ^"rotation", Vector3(0, 0.7 * float(i), 0), 0.4)
+
+
+## One on top of the other: `gap` apart in time, `off` out of true.
+func _stack(which: Array[MeshInstance3D], gap: float, off: float) -> void:
+	for i in which.size():
+		var b: MeshInstance3D = which[i]
+		var to: Vector3 = _place(which, i, off)
+		var secs: float = minf(gap * 0.9, 0.42)
+		var tw := b.create_tween()
+		tw.tween_interval(0.25 + gap * float(i))
+		tw.tween_property(b, ^"position", to + Vector3.UP * 0.10, secs).set_trans(Tween.TRANS_SINE)
+		tw.parallel().tween_property(b, ^"rotation", Vector3(0, off * 9.0 * sin(float(i) * 3.0), 0), secs)
+		tw.tween_property(b, ^"position", to, 0.07)
+		tw.tween_callback(_sound.bind("player_land", -21.0, 2.3 + 0.12 * float(i), &"SFX"))
+
+
+func _reach(out: bool) -> void:
+	var from: Vector3 = _seven.bend.turn.get(&"upper_arm.R", Vector3.ZERO)
+	var to: Vector3 = Vector3(-0.95, 0, 0.1) if out else Vector3(-0.1, 0, -0.1)
+	_seven.create_tween().tween_method(func(v: Vector3) -> void: _seven.bend.turn[&"upper_arm.R"] = v, from, to, 0.22 if out else 0.6).set_trans(Tween.TRANS_SINE)
+
+
+## From looking at the tower to looking at her.
+func _nod(f: float) -> void:
+	_seven.bend.turn[&"neck"] = Vector3(0.34, 0, 0.0).lerp(Vector3(-0.12, 0, 0.20), f)
+	_seven.bend.turn[&"spine1"] = Vector3(0.24, 0, 0.0).lerp(Vector3(0.14, 0, 0.0), f)
+
+
+func _type(s: String) -> void:
+	_screen.text = s
+	_sound("hitmarker", -20.0, 0.8, &"SFX")
+
+
+func _cut(from: Vector3, look: Vector3, fov: float, secs: float, to: Vector3 = Vector3.INF, look_to: Vector3 = Vector3.INF) -> void:
+	_shot = [from, from if to == Vector3.INF else to, look, look if look_to == Vector3.INF else look_to, fov, secs]
+	_st = 0.0
+	_aim()
+
+
+func _aim() -> void:
+	var f: float = clampf(_st / float(_shot[5]), 0.0, 1.0)
+	_cam.fov = _shot[4]
+	_cam.look_at_from_position((_shot[0] as Vector3).lerp(_shot[1], f), (_shot[2] as Vector3).lerp(_shot[3], f))
+
+
+func _process(delta: float) -> void:
+	if _done:
+		return
+	_t += delta
+	_st += delta
+	while not _beats.is_empty() and _t >= float(_beats[0][0]):
+		(_beats.pop_front()[1] as Callable).call()
+	if not _shot.is_empty():
+		_aim()
+	if _flood >= 0.0:
+		# It does not need anyone to say it any more.
+		_flood += delta
+		var n: int = int(pow(_flood * 5.5, 2.0)) + 1
+		var s: String = "COPY %d\nREMOVED:   WAITING\n\n" % (n * n)
+		for i in mini(n, 45):
+			s += "again" + ("\n" if i % 5 == 4 else " ")
+		_screen.text = s.left(330)
+		_red.light_energy = 3.0 + 3.0 * _flood
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if _t > 0.6 and (event.is_action_pressed(&"jump") or event.is_action_pressed(&"ui_cancel") or event.is_action_pressed(&"ui_accept")):
+		get_viewport().set_input_as_handled()
+		_leave()
+
+
+func _leave() -> void:
+	if _done:
+		return
+	_done = true
+	talk.hush()
+	_dark.color.a = 1.0
+	_title.modulate.a = 0.0
+	_later.modulate.a = 0.0
+	# A frame for the black to be on the screen while the hall is put up.
+	await get_tree().process_frame
+	await get_tree().process_frame
+	replace_main_scene.emit(next if next != null else load("res://level/level.tscn"))
+
+
+func _sound(n: String, db: float, pitch: float, bus: StringName) -> void:
+	var path: String = "res://audio/sfx/%s.wav" % n
+	if not ResourceLoader.exists(path):
+		return
+	var a := AudioStreamPlayer.new()
+	a.stream = load(path)
+	a.volume_db = db
+	a.pitch_scale = pitch
+	a.bus = bus
+	add_child(a)
+	a.finished.connect(a.queue_free)
+	a.play()

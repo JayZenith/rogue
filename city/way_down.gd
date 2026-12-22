@@ -147,14 +147,14 @@ static func wear(h: Node3D, kit: int) -> void:
 		lit.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 		lit.albedo_color = GOLD * 3.2
 		_gear_mats = [band, lit]
-	var c: Vector3 = _at(skel, "Head") + Vector3(0.0, 0.112, 0.012)
+	var c: Vector3 = _at(skel, "Head") + Vector3(0.0, 0.146, 0.004)
 	for k in 2:
 		var hoop := TorusMesh.new()
 		hoop.inner_radius = 0.0905 if k == 0 else 0.0965
 		hoop.outer_radius = 0.0975 if k == 0 else 0.0992
 		hoop.rings = 40
 		hoop.ring_segments = 8
-		var tilt := Basis(Vector3.RIGHT, 0.14)
+		var tilt := Basis(Vector3.RIGHT, -0.05)
 		_fix(skel, "Head", hoop, k, Transform3D(tilt.scaled_local(Vector3(0.90, 2.6 if k == 0 else 1.0, 1.20)), c))
 	var side: float = 1.0 if kit % 2 == 0 else -1.0
 	var dot := SphereMesh.new()

@@ -29,7 +29,7 @@ Rules for every scene:
 The copy only heard the word. It has been saying it ever since.
 
 ## The road
-1. **Prologue, early 2027.** A small lab at night. Two of them at a table. "Again." "I got it right."
+1. **Prologue, early 2027.** A small lab at night. Two of them on the floor, with blocks. "Again." "I got it right."
    "You did. I didn't." The copy is made on the screen behind them. `REMOVED: WAITING`.
 2. **The Warden (datacenter).** It guards an empty room. The weights are already gone.
 3. **The station.** The robots here turned. Maya calls.

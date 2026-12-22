@@ -471,6 +471,12 @@ func _on_loading_done_timer_timeout() -> void:
 	if level == null:
 		_fail_loading()
 		return
+	if peer is OfflineMultiplayerPeer:
+		# Alone, it starts where it started.
+		const Prologue = preload("res://prologue/prologue.gd")
+		Prologue.next = level
+		emit_signal("replace_main_scene", load("res://prologue/prologue.tscn"))
+		return
 	emit_signal("replace_main_scene", level)
 
 

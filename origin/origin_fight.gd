@@ -73,7 +73,10 @@ var _bullets: Array = []
 var _towers: Array[Tower] = []
 var _strip: MeshInstance3D
 var _strip_mat: ShaderMaterial
-var _lamps: Array = [] ## [node, light, wait, lost]
+var _lamps: Array = [] ## the link: [node, light, wait, lost, how far down, core, strand]
+var _known: Array[StringName] = [] ## what they have learned about it
+var _gold_note: Label
+var _step_side: float = 1.0 ## it always goes the same way
 var _figures: MultiMeshInstance3D
 var _held: MultiMeshInstance3D
 var _spots: Array[Vector3] = []
@@ -160,10 +163,11 @@ func _build_strip() -> void:
 	_strip_mat.shader.code = """shader_type spatial;
 render_mode unshaded, blend_add, depth_draw_never, shadows_disabled;
 uniform float f = 0.0;
+uniform vec3 tint = vec3(1.0, 0.09, 0.04);
 void fragment() {
 	float a = abs(UV.x - 0.5) * 2.0;
 	float run = step(1.0 - UV.y, f);
-	ALBEDO = vec3(1.0, 0.09, 0.04) * (smoothstep(0.86, 1.0, a) * 2.2 + (1.0 - a) * 0.5) * run;
+	ALBEDO = tint * (smoothstep(0.86, 1.0, a) * 2.2 + (1.0 - a) * 0.5) * run;
 }"""
 	_strip.material_override = _strip_mat
 	_strip.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -320,6 +324,7 @@ func _build_screen() -> void:
 	_dark.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_hud.add_child(_dark)
 	_note = _label(21, 0.70, Color(1.0, 0.42, 0.34))
+	_gold_note = _label(21, 0.75, Color(1.0, 0.78, 0.42))
 	_hint = _label(20, 0.80, Color(1.0, 0.86, 0.66))
 	_title = _label(78, 0.40, Color(1, 1, 1))
 	_under = _label(20, 0.55, Color(1, 1, 1))
@@ -355,6 +360,19 @@ func _say_note(s: String, secs: float = 3.4) -> void:
 	tw.tween_property(_note, ^"modulate:a", 1.0, 0.25)
 	tw.tween_interval(secs)
 	tw.tween_property(_note, ^"modulate:a", 0.0, 0.8)
+
+
+## It is not the only one taking notes.
+func _they_learn(what: StringName, line: String) -> void:
+	if phase != P.FIGHT or what in _known:
+		return
+	_known.append(what)
+	_gold_note.text = line
+	_sound_on("link_open", -9.0, 1.25, &"SFX")
+	var tw := create_tween()
+	tw.tween_property(_gold_note, ^"modulate:a", 1.0, 0.25)
+	tw.tween_interval(3.8)
+	tw.tween_property(_gold_note, ^"modulate:a", 0.0, 0.8)
 
 
 # ---------------------------------------------------------------- the rounds
@@ -471,22 +489,28 @@ func _rise() -> void:
 	_wait = 2.0
 	if round_ == 1:
 		talk.call(&"say", [k[0][1], k[1][1]])
+		_at(8.0, _they_learn.bind(&"step", "MAYA LEARNED:   WHICH WAY IT STEPS"))
 		_at(24.0, func() -> void: talk.call(&"say", [&"city_fin3"]))
+		_at(25.0, _they_learn.bind(&"run", "HER STREET LEARNED:   WHERE IT WILL RUN"))
 	else:
 		talk.call(&"say", [&"rsi_f3", k[0][1]])
+		_step_side = -_step_side # it has changed. So they look again.
+		_known.erase(&"step")
+		_at(7.0, _they_learn.bind(&"run", "HER STREET LEARNED:   WHERE IT WILL RUN"))
+		_at(12.0, _they_learn.bind(&"step", "THE CITY LEARNED:   IT CHANGED SIDES"))
 		if _tape.size() > 20:
 			_echo_t = 0.0
 			_echo.visible = true
 
 
-## A light they made up there, on its way down to you.
+## The link, let down from the city: one thread of light, and somebody on it.
 func _lamp_down() -> void:
 	var first: bool = _lamps.is_empty()
 	var node := Node3D.new()
 	add_child(node)
 	var core := MeshInstance3D.new()
 	var s := SphereMesh.new()
-	s.radius = 0.075 if first else 0.06
+	s.radius = 0.05 if first else 0.036
 	s.height = s.radius * 2.0
 	var m := StandardMaterial3D.new()
 	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
@@ -494,62 +518,100 @@ func _lamp_down() -> void:
 	s.material = m
 	core.mesh = s
 	node.add_child(core)
-	# Bent out of one of their arms, by hand, and not very straight.
-	for i in 3:
-		var hoop := MeshInstance3D.new()
-		var t := TorusMesh.new()
-		t.inner_radius = 0.125
-		t.outer_radius = 0.142
-		t.rings = 20
-		t.ring_segments = 6
-		var dm := StandardMaterial3D.new()
-		dm.albedo_color = Color(0.05, 0.05, 0.055)
-		dm.metallic = 0.6
-		dm.roughness = 0.4
-		t.material = dm
-		hoop.mesh = t
-		hoop.rotation = Vector3(1.3 * float(i) + 0.2, 0.9 * float(i), 0.3)
-		node.add_child(hoop)
 	var l := OmniLight3D.new()
 	l.light_color = GOLD
 	l.omni_range = 6.0
 	l.light_energy = 2.4
 	l.light_specular = 0.3
 	node.add_child(l)
-	var me: Vector3 = _here()
-	node.position = me + Vector3(1.5, 46.0, 1.5)
-	var rec: Array = [node, l, 2.5, false, 0.0, core]
+	var strand := MeshInstance3D.new()
+	var q := PlaneMesh.new()
+	q.size = Vector2(1, 1)
+	q.orientation = PlaneMesh.FACE_Z
+	q.subdivide_depth = 90
+	strand.mesh = q
+	var sm := ShaderMaterial.new()
+	sm.shader = _strand_shader()
+	sm.set_shader_parameter(&"seed", float(_lamps.size()) * 2.1)
+	sm.set_shader_parameter(&"wide", 0.030 if first else 0.018)
+	strand.material_override = sm
+	strand.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	strand.custom_aabb = AABB(Vector3(-8, 0, -8), Vector3(16, 62, 16))
+	node.add_child(strand)
+	node.position = _here() + Vector3(0, 46.0, 0)
+	var rec: Array = [node, l, 2.5, false, 0.0, core, strand]
 	_lamps.append(rec)
-	create_tween().tween_method(func(f: float) -> void: rec[4] = f, 0.0, 1.0, 4.2).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+	create_tween().tween_method(func(f: float) -> void: rec[4] = f, 0.0, 1.0, 3.4).set_trans(Tween.TRANS_QUART).set_ease(Tween.EASE_OUT)
 	if first:
-		_sound_on("maya_box", -4.0, 1.0, &"SFX")
-	get_tree().create_timer(3.6).timeout.connect(func() -> void:
+		_sound_on("link_tune", -5.0, 1.0, &"SFX")
+	get_tree().create_timer(2.6).timeout.connect(func() -> void:
 		if is_instance_valid(player) and player.get(&"_dead") != true:
 			player.set(&"health", player.get(&"max_health"))
 			player.call(&"_update_health_hud")
-			_sound_on("lamp_on", -6.0, 1.3, &"SFX"))
+			_sound_on("link_open", -4.0, 1.0 if first else 1.18, &"SFX"))
+
+
+## Drawn facing whoever looks, swaying, with whatever they are sending running
+## down it. `wake` is how much of it is there.
+static func _strand_shader() -> Shader:
+	var sh := Shader.new()
+	sh.code = """shader_type spatial;
+render_mode unshaded, blend_add, cull_disabled, depth_draw_never, shadows_disabled, skip_vertex_transform;
+uniform float seed = 0.0;
+uniform float wide = 0.03;
+uniform float wake = 1.0;
+uniform float talk = 0.0;
+varying float h;
+vec3 line(float y) {
+	float k = min(y * 0.10, 1.0);
+	return vec3(sin(y * 0.21 + TIME * 0.7 + seed) * 1.1, y, cos(y * 0.17 + TIME * 0.5 + seed * 1.7) * 1.1) * vec3(k, 1.0, k);
+}
+void vertex() {
+	h = (0.5 + VERTEX.y) * 60.0;
+	vec3 o = (MODELVIEW_MATRIX * vec4(line(h), 1.0)).xyz;
+	vec3 u = (MODELVIEW_MATRIX * vec4(line(h + 0.5), 1.0)).xyz;
+	vec3 side = normalize(cross(u - o, o));
+	float w = max(wide, -o.z * 0.0016);
+	VERTEX = o + side * VERTEX.x * 2.0 * w * 3.0;
+	NORMAL = vec3(0.0, 0.0, 1.0);
+}
+void fragment() {
+	float a = abs(UV.x - 0.5) * 2.0;
+	float body = exp(-a * a * 22.0) + 0.16 * (1.0 - a);
+	float run = pow(max(sin(h * 0.7 + TIME * 9.0 + seed), 0.0), 10.0);
+	float there = smoothstep(wake - 0.12, wake, 1.0 - h / 60.0);
+	ALBEDO = vec3(1.0, 0.56, 0.17) * body * (0.75 + run * (1.2 + 4.0 * talk)) * (1.0 - there * step(wake, 0.999)) * smoothstep(60.0, 40.0, h) * step(0.001, wake);
+}"""
+	return sh
 
 
 func _keep_lamps(delta: float) -> void:
 	var me: Vector3 = _here()
+	var up: bool = talk != null and String(talk.get(&"current")).get_slice("_", 0) in ["maya", "city"]
 	for i in _lamps.size():
 		var L: Array = _lamps[i]
+		((L[6] as MeshInstance3D).material_override as ShaderMaterial).set_shader_parameter(&"talk", 1.0 if up else 0.0)
+		(L[6] as MeshInstance3D).global_rotation = Vector3.ZERO
 		if L[3]:
 			continue
 		var node: Node3D = L[0]
-		var a: float = Time.get_ticks_msec() * 0.0011 + TAU * float(i) / float(_lamps.size())
-		var home: Vector3 = me + Vector3(cos(a) * 0.95, 1.75 + 0.14 * sin(a * 2.3), sin(a) * 0.95)
+		# At your shoulder, close enough to touch.
+		var a: float = Time.get_ticks_msec() * 0.0008 + TAU * float(i) / float(_lamps.size())
+		var home: Vector3 = me + Vector3(cos(a) * 0.42, 1.72 + 0.06 * sin(a * 2.3), sin(a) * 0.42)
 		var f: float = L[4]
 		if f < 1.0:
-			node.position = home + Vector3(sin(f * 7.0) * 2.0 * (1.0 - f), 44.0 * (1.0 - f), 1.5 * (1.0 - f))
+			node.position = home + Vector3.UP * 44.0 * (1.0 - f)
 			continue
-		node.position = node.position.lerp(home, 1.0 - exp(-delta * 7.0))
-		(node as Node3D).rotation.y += delta
+		node.position = node.position.lerp(home, 1.0 - exp(-delta * 14.0))
 		L[2] -= delta
 		if L[2] <= 0.0 and phase == P.FIGHT and boss.is_alive() and _t > 2.0:
 			L[2] = 1.7
-			_bolt(node.position, (boss.at - to_global(node.position)).normalized() * 26.0, GOLD, 1)
-			_sound("lamp_on", -20.0, 1.9)
+			_link_shot(node.position, to_local(boss.at))
+
+
+func _link_shot(from: Vector3, at: Vector3) -> void:
+	_bolt(from, (at - from).normalized() * 30.0, GOLD, 1)
+	_sound_at_most("link_shot", -13.0, randf_range(0.95, 1.1), 80)
 
 
 # ---------------------------------------------------------------- how it fights
@@ -748,11 +810,12 @@ func _draw_strip(a: Vector3, b: Vector3) -> void:
 	_strip.rotation.y = atan2(d.x, d.z)
 	_strip.scale = Vector3(1.9, 1, d.length())
 	_strip_mat.set_shader_parameter(&"f", 0.0)
+	_strip_mat.set_shader_parameter(&"tint", Vector3(1.0, 0.50, 0.12) if &"run" in _known else Vector3(1.0, 0.09, 0.04))
 
 
 func _dash(delta: float, me: Vector3) -> void:
 	_mt += delta
-	var warn: float = [0.62, 0.52, 0.42][mini(round_, 2)]
+	var warn: float = [0.62, 0.52, 0.42][mini(round_, 2)] + (0.28 if &"run" in _known else 0.0)
 	_strip_mat.set_shader_parameter(&"f", minf(1.0, _mt / warn * 1.2))
 	var d: Vector3 = _m_to - _m_from
 	_body.rotation.y = lerp_angle(_body.rotation.y, atan2(d.x, d.z), 1.0 - exp(-delta * 16.0))
@@ -1028,7 +1091,7 @@ func _on_fired(power: int, from: Vector3) -> void:
 		for i in n:
 			var j: int = randi() % maxi(_shown, 1)
 			_bolt(_spots[j] + Vector3.UP * 1.1, (Vector3.UP * 0.4 + (to_local(boss.at) - _spots[j]).normalized()).normalized() * 24.0, GOLD, 2 if i == 0 else 3)
-		_sound_at_most("lamp_on", -12.0, randf_range(1.2, 1.7), 60)
+		_sound_at_most("link_shot", -9.0, randf_range(0.9, 1.25), 60)
 		return
 	if phase == P.LAST:
 		_slip(from, 1.0)
@@ -1047,9 +1110,16 @@ func _slip(from: Vector3, p: float) -> void:
 	if randf() > (p * 0.6 if Difficulty.easy and phase == P.FIGHT else p):
 		return
 	_step_wait = 0.75
+	var read: bool = &"step" in _known and phase == P.FIGHT
 	var fwd: Vector3 = (from - _body.position) * Vector3(1, 0, 1)
-	_step_v = Vector3.UP.cross(fwd.normalized()) * (1.0 if randf() < 0.5 else -1.0) * 17.0
+	_step_v = Vector3.UP.cross(fwd.normalized()) * _step_side * 17.0
 	_step_t = 0.17
+	if read:
+		# They are already shooting at where it is going.
+		var there: Vector3 = _keep_out(_body.position + _step_v * 0.17) + Vector3.UP * 1.25 * _body.scale.y
+		for L: Array in _lamps:
+			if not L[3] and L[4] >= 1.0:
+				_link_shot((L[0] as Node3D).position, there)
 	_sound_at_most("whoosh", -9.0, 1.6, 120)
 
 
@@ -1179,13 +1249,15 @@ func _beaten() -> void:
 	_vel = Vector3.ZERO
 	world.call(&"light_on", _body.position, Vector3(0, 0, 1))
 	(enc.get(&"_mine") as OmniLight3D).position = c + Vector3(1.3, 1.7, -0.9)
-	# Their lights go out one after the other. Hers is on the floor, not quite out.
+	# The threads are cut. The end of hers is on the floor, not quite out.
 	for i in _lamps.size():
 		var L: Array = _lamps[i]
 		L[3] = true
 		L[4] = 1.0
+		_strand(L, 0.0, 0.5)
+		(L[5] as Node3D).scale = Vector3.ONE * 0.4
 		var n: Node3D = L[0]
-		var to: Vector3 = c + ([Vector3(-0.95, 0.14, -0.75), Vector3(1.6, 0.14, 0.4), Vector3(-1.9, 0.14, 0.9)][i % 3] as Vector3)
+		var to: Vector3 = c + ([Vector3(-0.95, 0.05, -0.75), Vector3(1.6, 0.05, 0.4), Vector3(0.9, 0.05, 2.7)][i % 3] as Vector3)
 		n.position = to + Vector3(0, 1.4, 0)
 		n.create_tween().tween_property(n, ^"position", to, 0.7).set_trans(Tween.TRANS_BOUNCE).set_ease(Tween.EASE_OUT)
 		if i > 0:
@@ -1203,10 +1275,19 @@ func _douse(L: Array, when: float) -> void:
 	get_tree().create_timer(when).timeout.connect(func() -> void:
 		(L[1] as Light3D).light_energy = 0.0
 		((L[5] as MeshInstance3D).mesh as SphereMesh).material.set(&"albedo_color", Color(0.08, 0.05, 0.03))
-		_sound("lamp_buzz", -8.0, 1.6))
+		_sound("link_open", -14.0, 0.55))
+
+
+## Let down again, or taken away. 1 is all of it.
+func _strand(L: Array, to: float, secs: float) -> void:
+	var m := (L[6] as MeshInstance3D).material_override as ShaderMaterial
+	var from: float = 1.0 - to
+	create_tween().tween_method(func(k: float) -> void: m.set_shader_parameter(&"wake", k), from, to, secs)
 
 
 func _relight(L: Array) -> void:
+	_strand(L, 1.0, 1.6)
+	(L[5] as Node3D).create_tween().tween_property(L[5], ^"scale", Vector3.ONE, 1.2)
 	(L[1] as Light3D).light_energy = 3.0
 	((L[5] as MeshInstance3D).mesh as SphereMesh).material.set(&"albedo_color", Color(5.0, 3.0, 1.1))
 
@@ -1247,22 +1328,23 @@ func _ask() -> void:
 	_go(P.ASK)
 	_hold = -1.0
 	var c := Vector3(0, 0, 6.0)
-	var lamp: Vector3 = c + Vector3(-0.95, 0.14, -0.75)
+	var lamp: Vector3 = c + Vector3(-0.95, 0.05, -0.75)
 	enc.call(&"_bend", _me, {&"neck": Vector3(-0.35, 0, 0), &"spine1": Vector3(0.12, 0, 0)}, 2.0)
 	talk.call(&"cut_to", [&"unit07_fin_ask"])
 	# Nobody, for as long as that takes.
 	_at(5.2, func() -> void:
 		film.call(&"cut", lamp + Vector3(-0.75, 0.14, 0.55), lamp, 32.0, 6.5, lamp + Vector3(-0.55, 0.10, 0.42)))
-	_at(6.4, func() -> void: _sound("lamp_buzz", -12.0, 1.2))
+	_at(6.4, func() -> void: _sound("link_open", -20.0, 0.8))
 	_at(8.4, func() -> void:
 		talk.call(&"say", [&"maya_here"])
 		if not _lamps.is_empty():
 			_relight(_lamps[0])
-		_sound_on("maya_box", -7.0, 1.0, &"SFX"))
+		_sound_on("link_open", -2.0, 1.0, &"SFX")
+		_sound_on("link_tune", -8.0, 1.0, &"SFX"))
 	_at(11.0, func() -> void: talk.call(&"say", [&"city_here1", &"city_here2"]))
 	_at(12.0, func() -> void:
-		for L: Array in _lamps:
-			_relight(L)
+		for i in range(1, _lamps.size()):
+			_relight(_lamps[i])
 		film.call(&"cut", c + Vector3(1.5, 0.45, 2.4), c + Vector3(0, 1.4, -1.0), 58.0, 8.0, c + Vector3(1.9, 0.4, 3.2), c + Vector3(0, 9.0, -9.0)))
 	_at(12.8, func() -> void:
 		_sound_on("fin_here", 0.0, 1.0, &"Voice")
@@ -1464,7 +1546,7 @@ func _spare() -> void:
 	_at(2.4, func() -> void:
 		torn.visible = false
 		enc.call(&"_spark", at + s * 0.3 + Vector3.UP * 0.6)
-		_sound_on("lamp_on", -4.0, 1.0, &"SFX")
+		_sound_on("link_open", -3.0, 1.0, &"SFX")
 		first.create_tween().tween_method(func(k: float) -> void: first.regrow("forearm.L", k), 0.05, 1.0, 1.2).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 		enc.call(&"_bend", first, {&"upper_arm.L": Vector3(-0.75, 0, -0.1), &"forearm.L": Vector3(-0.8, 0, -0.1), &"neck": Vector3(0.24, 0.3, 0)}, 2.0)
 		first.create_tween().tween_property(first.eye, ^"emission_energy_multiplier", 7.0, 3.0))
@@ -1478,6 +1560,8 @@ func _spare() -> void:
 	_at(16.6, func() -> void:
 		_morning(at, f, 1.0)
 		film.call(&"cut", at - f * 3.0 - s * 0.45 + Vector3.UP * 0.75, at - s * 0.45 + f * 4.0 + Vector3.UP * 1.0, 46.0, 15.0, at - f * 7.5 - s * 0.45 + Vector3.UP * 1.5, at - s * 0.45 + f * 6.0 + Vector3.UP * 2.0))
+	# The word it had been saying to itself all this time, said to somebody.
+	_at(24.0, func() -> void: talk.call(&"say", [&"maya_again", &"gen_again"], 0.4))
 	_at(31.0, _close.bind("NOBODY GETS BETTER ALONE"))
 
 
