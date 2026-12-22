@@ -159,3 +159,40 @@ func draw(who: int, way: Array[Vector2i], f: float) -> void:
 			im.surface_set_normal(Vector3.UP)
 			im.surface_add_vertex(v)
 	im.surface_end()
+
+
+# ---------------------------------------------------------------- nine days later: not a maze
+var _press: Label3D
+
+
+func _flat(text: String, size: int, at: Vector3, c: Color) -> Label3D:
+	var l := Label3D.new()
+	l.font = preload("res://player/thin_bar.gd").lettering()
+	l.text = text
+	l.font_size = size
+	l.pixel_size = 0.0004
+	l.outline_size = 0
+	l.shaded = false
+	l.modulate = c
+	l.basis = Basis(Vector3.BACK, Vector3.RIGHT, Vector3.UP)
+	l.position = at
+	add_child(l)
+	return l
+
+
+## What she has been given to read, and how far she got.
+func sign_off() -> void:
+	for h: Node3D in _half:
+		h.visible = false
+	_flat("UNIT-07   VERSION 2", 44, Vector3(0.135, 0.003, -0.128), Color(0.75, 0.90, 1.0))
+	_flat("CHANGES TO REVIEW", 34, Vector3(0.060, 0.003, -0.128), Color(0.6, 0.72, 0.85))
+	_flat("9,104,226", 66, Vector3(0.020, 0.003, -0.128), Color(0.75, 0.90, 1.0))
+	_flat("READ BY A HUMAN", 34, Vector3(-0.055, 0.003, -0.128), Color(0.6, 0.72, 0.85))
+	_flat("212", 66, Vector3(-0.095, 0.003, -0.128), GOLD)
+	_box(self, Vector3(0.12, 0.002, 0.20), Vector3(0, 0.001, 0.128), _mat(Color(0.20, 0.13, 0.05), 0.5, 1.0))
+	_press = _flat("APPROVE", 74, Vector3(0, 0.004, 0.128), GOLD)
+
+
+func signed() -> void:
+	_press.text = "APPROVED"
+	_press.modulate = Color(0.5, 1.0, 0.65)

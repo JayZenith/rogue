@@ -342,13 +342,13 @@ func _begin_film() -> void:
 		[CUT + 23.6, func() -> void:
 			# One of him, and everything he turned into.
 			film.cut(STAND + Vector3(1.6, 0.55, 2.4), Vector3(0, 2.2, 3.0), 54.0, 5.8, STAND + Vector3(2.6, 1.2, 4.2), Vector3(0, 3.4, 0.0))],
-		[CUT + 29.2, func() -> void:
+		[CUT + 27.7, func() -> void:
 			film.cut(Vector3(0.9, 1.66, 5.7), Vector3(0, 1.62, 4.3), 26.0, 5.4, Vector3(0.62, 1.66, 5.35))],
-		[CUT + 34.6, func() -> void:
+		[CUT + 33.4, func() -> void:
 			film.cut(STAND + Vector3(0.55, 1.56, -1.3), STAND + Vector3(0.0, 1.47, 0), 28.0, 3.1, STAND + Vector3(0.42, 1.55, -1.05))],
-		[CUT + 37.6, func() -> void:
-			film.cut(STAND + Vector3(0.85, 1.75, 2.3), Vector3(0, 1.5, 4.3), 48.0, 3.0, STAND + Vector3(0.6, 1.7, 1.9))],
-		[CUT + 39.6, _hand_over],
+		[CUT + 37.1, func() -> void:
+			film.cut(STAND + Vector3(0.85, 1.75, 2.3), Vector3(0, 1.5, 4.3), 48.0, 4.0, STAND + Vector3(0.6, 1.7, 1.9))],
+		[CUT + 41.0, _hand_over],
 	])
 	_beats.sort_custom(func(x: Array, y: Array) -> bool: return x[0] < y[0])
 

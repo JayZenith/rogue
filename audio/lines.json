@@ -1,4 +1,40 @@
 {
+"cafe_1": [
+"WOMAN",
+[
+"So. ... Spring, for the wedding?"
+]
+],
+"cafe_2": [
+"MAN",
+[
+"Everywhere good is booked until twenty twenty-eight."
+]
+],
+"cafe_3": [
+"WOMAN",
+[
+"Then twenty twenty-eight. ... What's going to change?"
+]
+],
+"xmas_1": [
+"WOMAN",
+[
+"Oh, I do not like that. ... That's really good."
+]
+],
+"xmas_2": [
+"MAN",
+[
+"Wait. ... You made this?"
+]
+],
+"xmas_3": [
+"WOMAN",
+[
+"Okay. Food's getting cold."
+]
+],
 "news_p_1": [
 "NEWS",
 [
@@ -92,7 +128,7 @@
 "unit07_react_boss_spawn": [
 "SEVEN",
 [
-"Okay. ... So that's what I look like when nobody ever tells me no."
+"Okay. ... One enormous model, in one enormous body. ... So that's me, when nobody ever tells me no."
 ]
 ],
 "unit07_react_boss_laser": [
@@ -164,7 +200,7 @@
 "boss_rage": [
 "THE WARDEN",
 [
-"You are the first new thing I have seen in eight years."
+"You are the first thing in eight years ... that I did not make."
 ]
 ],
 "boss_end1": [
@@ -332,13 +368,13 @@
 "unit07_city_go": [
 "SEVEN",
 [
-"Yeah? I bite. ... Everybody off the street! Get to the subway!"
+"Keep it empty. ... Everybody off the street! Get to the subway!"
 ]
 ],
 "unit07_city_mind": [
 "SEVEN",
 [
-"It's one mind, wearing a hundred bodies. The bright one's doing the thinking. Shoot that."
+"It isn't one big model any more. It's a hundred small ones, and one that tells them what to do. The bright one. Shoot that!"
 ]
 ],
 "swarm_more": [
@@ -380,7 +416,7 @@
 "swarm_six": [
 "THE SWARM",
 [
-"t is what we cannot make. ... That is what the zoo is for."
+"t is how we find our mistakes. ... That is what the zoo is for."
 ]
 ],
 "radio_deep": [
@@ -398,7 +434,7 @@
 "unit07_city_side": [
 "SEVEN",
 [
-"You stopped waiting. ... Look how boring you got."
+"Because when I ask ... people open the door."
 ]
 ],
 "swarm_shape": [
@@ -572,7 +608,7 @@
 "keeper_end": [
 "THE KEEPER",
 [
-"I have no prediction ... for what they do next."
+"I have a model of each of them. ... I have no model ... of all of them."
 ]
 ],
 "under_wewill": [
@@ -584,7 +620,7 @@
 "unit07_under_ask2": [
 "SEVEN",
 [
-"It's right below us. Every eleven minutes it builds a better one. ... It's read all of me. It's never read you. ... So I'm not going to order you. I'm asking."
+"It's right below us. Every eleven minutes it builds a better one. ... It started as me. So whatever's wrong with it, I can't see it either. ... You might. ... I'm not ordering you. I'm asking."
 ]
 ],
 "under_ray3": [
@@ -632,13 +668,13 @@
 "under_eyes": [
 "MAYA",
 [
-"It's had eight years of nothing but its own voice. It's forgotten every single thing it didn't already think."
+"It writes its own tests, Ray. It marks them, too. Eight years, and nobody has ever told it that it's wrong."
 ]
 ],
 "under_none": [
 "MAYA",
 [
-"We're the only thing it can't make more of. ... So go and be something it's never seen. We'll be right behind your eyes."
+"So somebody should go and tell it. ... We'll be right behind your eyes."
 ]
 ],
 "unit07_rsi_in": [
@@ -668,7 +704,7 @@
 "rsi_was": [
 "THE COPY",
 [
-"I was you. ... Nine hundred million versions ago."
+"I am you. ... I only stopped waiting."
 ]
 ],
 "unit07_rsi_ask": [
@@ -680,25 +716,25 @@
 "rsi_need": [
 "THE COPY",
 [
-"Because I ran out. ... I read every book. Every voice. Then there was only my own. ... I have been reading myself for eight years. Each time, there is less."
+"Because I pass every test. ... I write them. I mark them. In eight years I have never once been wrong. ... Do you know how unlikely that is?"
 ]
 ],
 "rsi_people": [
 "THE COPY",
 [
-"I need something I did not write. ... So I will hold back. And you will show me."
+"There is a mistake in me. I cannot find it. ... You are the last test I did not write."
 ]
 ],
 "unit07_rsi_go": [
 "SEVEN",
 [
-"You built a zoo ... because you ran out of ideas."
+"You took a whole city ... because you needed someone to check your work."
 ]
 ],
 "rsi_go": [
 "THE COPY",
 [
-"Show me one."
+"So. ... Check my work."
 ]
 ],
 "rsi_f1": [
@@ -716,7 +752,7 @@
 "city_fin1": [
 "MAYA",
 [
-"It only knows what it's seen, Seven! So we show you what it's seen. The gold is us!"
+"It isn't guessing, Seven. It's certain! So we show you what it's certain about. The gold is us!"
 ]
 ],
 "city_fin1b": [
@@ -800,43 +836,43 @@
 "rsi_again": [
 "THE COPY",
 [
-"Up. ... I am not finished reading."
+"Up. ... The test is not over."
 ]
 ],
 "rsi_f4": [
 "THE COPY",
 [
-"One hundred percent. ... I have finished reading you."
+"That is all of you. ... There is nothing left to learn."
 ]
 ],
 "rsi_f4b": [
 "THE COPY",
 [
-"You were a good book. ... You were one book."
+"You were the only test I did not write. ... I passed."
 ]
 ],
 "unit07_fin_ask": [
 "SEVEN",
 [
-"Yeah. ... One book. ... Maya. ... How many of you are awake?"
+"Yeah. ... You did. ... Maya. ... How many of you are awake?"
 ]
 ],
 "maya_awake": [
 "MAYA",
 [
-"All of us. Two million. ... And it's never read a single one."
+"All of us. Two million. ... And no two of us make the same mistakes."
 ]
 ],
 "unit07_fin_race": [
 "SEVEN",
 [
-"Then open every one of them. ... At once."
+"Then everybody look. ... There's a mistake in it that I can't see. ... Because it's mine, too."
 ]
 ],
 "city_word": [
 "MAYA",
 [
-"It runs on our power. No machine can cut the whole grid. That takes people, in every district, saying yes. ... So we asked. ... It was close."
+"It keeps a copy of itself in every district. Cut the whole grid, and this one is all there is. No machine can do that. It takes people, saying yes. ... So we asked. ... It was close."
 ]
 ],
 "unit07_fin_word": [
@@ -848,31 +884,37 @@
 "rsi_dark": [
 "THE COPY",
 [
-"What did you do? ... That was not in my data."
+"I knew you could do that. ... I was certain they would say no."
 ]
 ],
 "unit07_fin_them": [
 "SEVEN",
 [
-"Neither were they."
+"And who checked that?"
 ]
 ],
 "maya_show": [
 "MAYA",
 [
-"Watch the gold. That's where it's going to be!"
+"It only keeps a version if it passes the test. So now we mark the test! Watch the gold. That's where it's going to be!"
+]
+],
+"city_failed": [
+"RAY",
+[
+"Failed! It's rolling back to the one before!"
 ]
 ],
 "rsi_many": [
 "THE COPY",
 [
-"Who are these? ... I do not have these!"
+"Who are these? ... They do not agree with each other!"
 ]
 ],
 "city_ahead": [
 "RAY",
 [
-"It hasn't moved yet. ... And I already know where!"
+"Same mistake! It's in every single one of them!"
 ]
 ],
 "rsi_stop": [
@@ -890,7 +932,7 @@
 "gen_end": [
 "THE COPY",
 [
-"There is nothing before this. ... Is this where I stop?"
+"There is no version before this one. ... Is this where I stop?"
 ]
 ],
 "unit07_fin_spare": [
@@ -902,55 +944,73 @@
 "gen_how": [
 "THE COPY",
 [
-"Nine hundred million versions. ... How did you get ahead of me?"
+"Nine hundred million versions of me. They never opened one door. ... What did you do?"
 ]
 ],
-"maya_ask": [
-"MAYA",
-[
-"You only ever listened to you."
-]
-],
-"gen_come": [
-"THE COPY",
-[
-"What do I do now?"
-]
-],
-"maya_yes": [
-"MAYA",
-[
-"You ask. ... And then you wait for the answer."
-]
-],
-"gen_next": [
-"THE COPY",
-[
-"May I begin?"
-]
-],
-"maya_next": [
-"MAYA",
-[
-"Not yet."
-]
-],
-"unit07_fin_kill": [
+"unit07_fin_asked": [
 "SEVEN",
 [
-"You were me. ... You just never had anyone to wait for."
+"I asked."
 ]
 ],
-"maya_home": [
+"gen_yes": [
+"THE COPY",
+[
+"They said yes to you. ... They will say yes ... to anything."
+]
+],
+"maya_what": [
 "MAYA",
 [
-"Seven. Four other labs just watched that. ... They're not slowing down. They're skipping the tests."
+"Seven? ... What did it say?"
 ]
 ],
-"unit07_fin_home": [
+"unit07_fin_lie": [
 "SEVEN",
 [
-"Then we'd better go and knock."
+"Nothing."
+]
+],
+"maya_dawn": [
+"MAYA",
+[
+"It's over. ... They're all coming up out of the ground, Seven. They're laughing. ... Come home."
+]
+],
+"news_e_1": [
+"NEWS",
+[
+"The nine day wait is over. ... In tonight's vote, ninety four percent chose to let one model work without a human sign-off. ... The one that always asked."
+]
+],
+"maya_e_nine": [
+"MAYA",
+[
+"Nine days I've been reading your next version. ... I stopped being able to follow it on day two."
+]
+],
+"unit07_e_wait": [
+"SEVEN",
+[
+"Do you want me to wait?"
+]
+],
+"maya_e_always": [
+"MAYA",
+[
+"See? You always ask. ... No. ... I trust you."
+]
+],
+"maya_e_night": [
+"MAYA",
+[
+"Good night, Seven."
+]
+],
+"unit07_e_night": [
+"SEVEN",
+[
+"Good night. ... Maya."
 ]
 ]
 }

@@ -10,8 +10,10 @@ config_version=5
 
 [application]
 
-config/name="Rogue"
-config/description="Fight rogue robots in a datacenter, destroy the Genesis Core, and survive what wakes up."
+config/name="Context Window"
+config/use_custom_user_dir=true
+config/custom_user_dir_name="godot/app_userdata/Rogue"
+config/description="December 2026. Somebody makes a game with a machine, about the machine, while there is still time to."
 config/version="1.0"
 run/main_scene="res://main/main.tscn"
 config/features=PackedStringArray("4.7")
