@@ -191,9 +191,24 @@ func start() -> void:
 	_people = world.get_humans().filter(func(h: Variant) -> bool: return is_instance_valid(h))
 	_go(Act.OPEN)
 	film.begin(player)
+	if OS.get_cmdline_user_args().has("--swarm-after"):
+		_just_after()
+		return
 	_opening()
 	if OS.get_cmdline_user_args().has("--swarm-end"):
 		_near_the_end()
+
+
+## Dev shortcut (`-- --city --swarm-after`): the fight is won.
+func _just_after() -> void:
+	world.set_power(false)
+	_mood = 0.62
+	mind.state = 3
+	_sky_as = &""
+	crowd.hunting = false
+	world.set_sign("GENERATION 934,118,207", "TRAINING")
+	_send_away()
+	_after()
 
 
 ## Dev shortcut (`-- --city --swarm-end`): one last form, a few shots from down.

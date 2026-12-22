@@ -71,7 +71,7 @@ func _ready() -> void:
 	if user_args.has("--prologue"):
 		call_deferred(&"change_scene_to_packed", load("res://prologue/prologue.tscn"))
 		return
-	if user_args.has("--city") or user_args.has("--origin") or user_args.has("--orb") or user_args.has("--legacy"):
+	if user_args.has("--city") or user_args.has("--origin") or user_args.has("--under") or user_args.has("--orb") or user_args.has("--legacy"):
 		var lvl: PackedScene = ResourceLoader.load("res://level/level.tscn", "", ResourceLoader.CACHE_MODE_REUSE) as PackedScene
 		if lvl != null:
 			call_deferred(&"change_scene_to_packed", lvl)
