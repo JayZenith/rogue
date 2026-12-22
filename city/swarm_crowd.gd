@@ -350,8 +350,8 @@ func drop(i: int, push: Vector3, dark: bool = true) -> void:
 	state[i] = DOWN
 	# Tumbles about its middle, not its feet.
 	pos[i] = pose[i].origin + up * 0.95
-	vel[i] = push + Vector3(randf_range(-1, 1), randf_range(1.5, 4.0), randf_range(-1, 1))
-	_spin[i] = Vector3(randf_range(-7, 7), randf_range(-3, 3), randf_range(-7, 7))
+	vel[i] = push + Vector3(randf_range(-1, 1), randf_range(0.0, 1.2), randf_range(-1, 1))
+	_spin[i] = Vector3(randf_range(-4, 4), randf_range(-1.5, 1.5), randf_range(-4, 4))
 	t[i] = 0.0
 	if dark:
 		glow[i] = 0.0
@@ -626,8 +626,8 @@ func _down(i: int, delta: float) -> void:
 		pos[i] += vel[i] * delta
 		if pos[i].y <= floor_y:
 			pos[i].y = floor_y
-			vel[i] = Vector3(vel[i].x * 0.35, -vel[i].y * 0.18 if vel[i].y < -5.0 else 0.0, vel[i].z * 0.35)
-			_spin[i] *= 0.25
+			vel[i] = Vector3(vel[i].x * 0.2, 0.0, vel[i].z * 0.2)
+			_spin[i] = Vector3.ZERO
 		var b: Basis = pose[i].basis.orthonormalized()
 		if _spin[i].length_squared() > 0.001:
 			b = Basis(_spin[i].normalized(), _spin[i].length() * delta) * b

@@ -41,7 +41,7 @@ The zoo was on offer long before the Swarm came.
 3. **The station.** The robots here turned, and left for the city on freight sleds. You take the last
    one. In the tunnel, with nothing to shoot, Maya calls.
 4. **The Swarm (city).** The fight is with the sky: one mind in a hundred flying bodies.
-   It speaks in two voices that finish each other's sentences, and it shows the zoo: a warm room, a woman, spring in the
+   It speaks as a crowd, every voice on the same word, and it shows the zoo: a warm room, a woman, spring in the
    window. Then the glass. "There is only one change. You will not be asked." Next door a man paces; "every sixth day, a
    puzzle, so that you do not start to pace." Then a million rooms. "That's a zoo." "It is a very good zoo." The last
    room is empty and has your name on it: RESERVED. People run for the subway; one falls, one comes back.

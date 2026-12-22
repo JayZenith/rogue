@@ -149,14 +149,48 @@ func first_look(player: Node3D, arrival: Script) -> void:
 	var a: Node3D = arrival.new()
 	add_child(a)
 	_encounter_countdown = 99.0
+	_talk = Talk.new()
+	add_child(_talk)
 	a.connect(&"ended", func() -> void:
-		_encounter_countdown = ARRIVAL_DELAY
+		# And one more, on the way past.
+		_talk.call(&"cut_to", [&"street_cook1", &"street_cook2", &"street_cook3"])
+		_encounter_countdown = 1.6 + _secs(&"street_cook1") + _secs(&"street_cook2") + _secs(&"street_cook3")
 		get_tree().create_timer(2.0).timeout.connect(a.queue_free))
+	var her := Vector3(DATE.x - 0.42, 1.53, DATE.y)
+	var him := Vector3(DATE.x + 0.42, 1.60, DATE.y)
 	a.call(&"play", player, [
 		[Vector3(-6.0, 34.0, 62.0), Vector3(4.0, 22.0, -30.0), 52.0, 5.0, Vector3(-3.0, 17.0, 55.0), Vector3(2.0, 5.0, 0.0), 0.0],
-		[Vector3(-14.6, 1.25, 41.6), Vector3(-10.0, 1.3, 30.0), 36.0, 4.2, Vector3(-13.6, 1.3, 40.6), Vector3(-7.0, 1.4, 30.0), 0.0],
-		[Vector3(2.4, 1.2, 29.2), Vector3(0.0, 1.35, 33.0), 38.0, 3.2, Vector3(1.7, 1.3, 29.6), Vector3(0.0, 1.45, 33.0), 0.0]],
+		[Vector3(DATE.x + 0.5, 1.55, DATE.y + 3.6), Vector3(DATE.x, 1.40, DATE.y), 34.0, 0.4 + _secs(&"street_date1"), Vector3(DATE.x + 0.85, 1.58, DATE.y + 1.75), her - Vector3(-0.15, 0.03, 0), 0.0,
+			func() -> void: _talk.call(&"say", [&"street_date1", &"street_date2", &"street_date3"], 0.2)],
+		[her + Vector3(-0.55, 0.12, 0.75), him, 30.0, 0.35 + _secs(&"street_date2"), her + Vector3(-0.42, 0.12, 0.70), him, 0.0],
+		[him + Vector3(0.50, 0.06, 0.80), her, 28.0, 1.1 + _secs(&"street_date3"), him + Vector3(0.34, 0.04, 0.70), her, 0.0]],
 		Vector3(0.0, 4.0, 0.0), "THE CITY", "2035.   2.1 MILLION PEOPLE.   A TUESDAY", 0.0)
+
+
+const Talk = preload("res://audio/talk.gd")
+const DATE := Vector2(-5.0, 25.0) ## where two of them are talking about Dave
+var _talk: Node
+var _heard: StringName = &""
+var _groups: Array = []
+
+
+func _secs(line: StringName) -> float:
+	return (load("res://audio/voice/%s.wav" % line) as AudioStream).get_length()
+
+
+## Whoever's line it is has the floor, and the others look at them.
+func _overhear() -> void:
+	var now: StringName = _talk.get(&"current")
+	if now == _heard:
+		return
+	_heard = now
+	for g: Array in [[&"street_date", 0, [1, 0, 1]], [&"street_cook", 1, [0, 1, 0]]]:
+		if String(now).begins_with(g[0]):
+			var them: Array = _groups[g[1]]
+			for h: Variant in them:
+				if is_instance_valid(h):
+					h.set(&"mates", [])
+			HumanScript.say_to(them, g[2][int(String(now).right(1)) - 1])
 
 
 ## Swaps the parent Level's WorldEnvironment to the daytime city Environment
@@ -437,6 +471,8 @@ func _process(delta: float) -> void:
 	if not _active:
 		return
 	_anim_t += delta
+	if _talk != null:
+		_overhear()
 	if _encounter_countdown > 0.0:
 		_encounter_countdown -= delta
 		if _encounter_countdown <= 0.0:
@@ -1921,10 +1957,25 @@ func _build_humans() -> void:
 		for k in int(g[1]):
 			var a: float = TAU * float(k) / float(g[1]) + c.x
 			var at: Vector2 = c + Vector2(sin(a), cos(a)) * (0.52 if int(g[1]) == 2 else 0.68)
+			if c == DATE:
+				at = c + Vector2(0.42 - 0.84 * float(k), 0.0) # him, her
 			them.append(_person(root, idx, PackedVector2Array([at]), 1.2, 0))
 			idx += 1
 		for h: Node3D in them:
 			h.call(&"chat", them, c)
+			h.call(&"feel", &"calm", &"warm" if int(h.get(&"human_index")) % 3 else &"")
+		_groups.append(them)
+	for k in 2:
+		for i in 2:
+			(_groups[k][i] as Node3D).call(&"face", [&"cm", &"cw"][i])
+	# And some are on their own, which these days means on the phone.
+	for w: Array in [[Vector2(8.4, 32.6), Vector2(8.0, 40.0), &"text"], [Vector2(-9.2, 28.4), Vector2(-4.0, 24.0), &"phone"], [Vector2(11.0, 2.4), Vector2(0.0, 6.0), &"text"], [Vector2(-13.6, 5.6), Vector2(-6.0, 9.0), &"wait"]]:
+		var h: Node3D = _person(root, idx, PackedVector2Array([w[0]]), 1.2, 0)
+		h.call(&"chat", [], w[1])
+		h.call(&"clip", w[2], 0.0)
+		if w[2] != &"wait":
+			h.call(&"carry")
+		idx += 1
 	# In at one end of the street and out at the other, at the pace of people who do it every day.
 	for w: Array in [
 			[[Vector2(-38.5, 11.4), Vector2(38.5, 11.4)], 1.42, 0.10], [[Vector2(-38.5, 11.9), Vector2(38.5, 11.9)], 1.30, 0.55],

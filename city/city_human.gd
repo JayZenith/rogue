@@ -1,40 +1,34 @@
 extends Node3D
-## Procedural articulated downtown pedestrian for the quarantined city block.
-##
-## Purely ambient: plain Node3D (no physics body, no enemy/lock-on groups, no
-## hit()/health) so player lock-on and robot combat ignore them. Before the
-## boss shows up they stroll looping waypoint routes around the plaza, road
-## and data-center forecourt with a procedural walk cycle (limb swing, body
-## bob, sway, short pauses). When the swarm comes they run for cover and stay
-## down until the player reaches them, then make for the gate. The swarm does
-## not hunt them. It just does not go round them.
+## One person in 2035. Ambient: no physics body, nothing to lock on to.
+## Their legs go at the speed the ground does, they turn by stepping round, they
+## look at whoever is talking, and when it all goes wrong they do what people do:
+## freeze, look, run, look back, and stop for each other.
 
 const STATE_WALK: int = 0
 const STATE_FLEE: int = 1
 const STATE_GONE: int = 2
-const STATE_HIDE: int = 3
-const STATE_DOWN: int = 4
 const STATE_STARE: int = 5
 const Face = preload("res://city/face.gd")
 const Bend = preload("res://origin/gen_body.gd").Bend
+const Arm = preload("res://prologue/arm.gd")
 
 # Microsoft Rocketbox avatars (MIT, see city/real/CREDITS.md): one skinned mesh
-# per person, driven by motion-captured clips that share the same bone names.
+# per person. moves/f.res and m.res are motion capture from the same library, with
+# the ground they cover taken out of the hips and kept beside the clip:
+# "speed" for a gait, "root" (x, z, yaw at 30 a second) for a step or a turn.
 const PEOPLE: String = "res://city/real/people/"
 const AVATARS: Array[Array] = [
 	["Male_Adult_08", "m014"], ["Female_Adult_01", "f001"], ["Male_Adult_04", "m006"],
 	["Female_Adult_08", "f008"], ["Male_Adult_12", "m007"], ["Female_Adult_14", "f017"]]
-## How fast the planted foot goes back in each clip, him and her. Play them at any
-## other ratio and the feet skate.
-const RUN_CLIP_SPEED: Array[float] = [4.93, 4.46]
-const WALK_CLIP_SPEED: Array[float] = [1.44, 1.35]
-const GETS_GOING: float = 11.0 ## m/s, each second
+const STANDS: Dictionary = {&"calm": [&"idle", &"idle3", &"wait", &"idle2"], &"tense": [&"nervous", &"tense", &"nervous2", &"tense"]}
+const TALKS: Dictionary = {&"calm": [&"talk", &"talk2", &"excited"], &"tense": [&"worried", &"low", &"worried"], &"hot": [&"angry", &"excited", &"angry"]}
+const HEARS: Dictionary = {&"calm": [&"listen", &"listen2"], &"tense": [&"tense", &"nervous"]}
+const EYES: float = 1.55
 
 static var _libs: Dictionary = {}
 static var _mats: Dictionary = {}
 static var round_him: Node3D ## the robot in the road
 
-# --- Identity / route state ------------------------------------------------
 var human_index: int = 0
 var route: PackedVector2Array = PackedVector2Array()
 var route_index: int = 0
@@ -43,73 +37,72 @@ var state: int = STATE_WALK
 var fleeing: bool = false
 var escaped: bool = false
 var world_origin: Vector3 = Vector3.ZERO
+var mates: Array = [] ## the first of them keeps the conversation going
+var round_trip: bool = false ## off the end of the street and in again at the other
+var stop_at_end: bool = false ## walk the route once and stand there
+var face_at := Vector2.INF ## stood still, this is where they face
+var gaze: Variant = null ## a person, or a place in the world: what their eyes are on
+var mood: StringName = &"calm"
 
 var _rng: RandomNumberGenerator = RandomNumberGenerator.new()
 var _yaw: float = 0.0
-
-# --- Flee state ------------------------------------------------------------
-var _flee_points: PackedVector2Array = PackedVector2Array()
-var _flee_index: int = 0
-var _flee_speed: float = 5.8
-var _escaped_t: float = -1.0
-var _hidden: bool = false
-var _down_t: float = 0.0
-var _push := Vector3.ZERO
-
-# --- Body ------------------------------------------------------------------
+var _pace: float = 0.0 ## how fast they are really going
+var _her: int = 0
 var _rig: Node3D = null
 var _anim: AnimationPlayer = null
-var _bend: Bend ## where the head is turned
-var _nod := Vector3.ZERO
+var _bend: Bend
 var _face: Face
-var face_at := Vector2.INF ## stood still, this is what they look at
+var _held: Dictionary = {} ## bone -> turn, over and above the clip
+var _hold_tw: Tween
+var _tip: float = 0.0 ## chin
+var _head := Vector2.ZERO ## yaw, pitch of the look
+var _glance := Vector2.ZERO
+var _glance_t: float = 0.0
+var _base: StringName = &"idle" ## what they do when nothing else is asked of them
+var _still: bool = false
+var _once: float = -1.0
+var _turn: Animation ## stepping round
+var _turn_t: float = 0.0
+var _turn_from: float = 0.0
+var _turn_by: float = 0.0
+var _turn_rate: float = 1.0
+var _floor: float = 0.0
+var _turn_n: int = 0
+
+var _flee_points: PackedVector2Array = PackedVector2Array()
+var _flee_index: int = 0
+var _flee_speed: float = 5.0
+var _escaped_t: float = -1.0
+var _freeze: float = 0.0 ## before the legs get the message
 var _trip_t: float = -1.0
-var _her: int = 0
-var _pace: float = 0.0 ## how fast they are really going
-var _kept := Vector2.ZERO ## out of each other's way
-var _wait_t: float = 0.0
+var _trip_for: float = 1.2
+var _back: float = 3.0 ## until they look over their shoulder
+var _limp: bool = false
+var _push := Vector3.ZERO
+var _for: Node3D ## who they have stopped for
+var _for_t: float = 0.0
+var _hands: Array = []
 
 
-## Instances the avatar and assigns the pedestrian's loop route.
-## `p_route` is a closed polyline in city-local XZ metres; this node is
-## parented under CityWorld, so `p_route` points map straight to local X/Z.
-func build(p_index: int, p_route: PackedVector2Array, p_speed: float, p_start_route_index: int, p_lateral_offset: float = 0.0) -> void:
+## `p_route` is in city-local XZ metres; this node sits under CityWorld.
+func build(p_index: int, p_route: PackedVector2Array, p_speed: float, p_start_route_index: int, _p_lateral_offset: float = 0.0) -> void:
 	human_index = p_index
 	route = p_route
 	route_index = p_start_route_index % maxi(route.size(), 1)
 	walk_speed = maxf(p_speed, 0.4)
-	state = STATE_WALK
-	fleeing = false
-	escaped = false
 	_rng.seed = 5011 + p_index * 7919
 	_build_body()
 	if route.size() > 0:
 		var start: Vector2 = route[route_index]
-		_apply_lateral(start, p_lateral_offset)
-		# Face the next waypoint initially.
-		var next_pt: Vector2 = route[(route_index + 1) % route.size()]
-		var d: Vector2 = next_pt - start
+		position.x = start.x
+		position.z = start.y
+		var d: Vector2 = route[(route_index + 1) % route.size()] - start
 		_yaw = atan2(d.x, d.y) if d.length_squared() > 0.0001 else 0.0
 		rotation.y = _yaw
 	position.y = 0.02
 	set_process(true)
 
 
-var _lateral: float = 0.0
-var mates: Array = [] ## the first of them keeps the conversation going
-var _floor: float = 0.0
-var _turn_n: int = 0
-var round_trip: bool = false ## off the end of the street and in again at the other
-var stop_at_end: bool = false ## walk the route once and stand there
-
-func _apply_lateral(pt: Vector2, _unused: float = 0.0) -> void:
-	position.x = pt.x
-	position.z = pt.y
-
-
-# ---------------------------------------------------------------------------
-# Body
-# ---------------------------------------------------------------------------
 func _build_body() -> void:
 	var who: Array = AVATARS[human_index % AVATARS.size()]
 	var female: bool = String(who[0]).begins_with("Female")
@@ -124,38 +117,202 @@ func _build_body() -> void:
 		for i in mi.mesh.get_surface_count():
 			mi.set_surface_override_material(i, _material(who, mi.mesh.surface_get_material(i).resource_name.get_slice("_", 1), shade))
 	_anim = _rig.get_node(^"AnimationPlayer") as AnimationPlayer
-	_anim.add_animation_library(&"move", _library(female, _rig.get_node(^"Skeleton3D") as Skeleton3D))
+	if not _libs.has(female):
+		_libs[female] = load(PEOPLE + "moves/%s.res" % ("f" if female else "m"))
+	_anim.add_animation_library(&"move", _libs[female])
+	var skel := _rig.get_node(^"Skeleton3D") as Skeleton3D
 	_bend = Bend.new()
-	_rig.get_node(^"Skeleton3D").add_child(_bend)
+	skel.add_child(_bend)
+	_face = Face.new()
+	skel.add_child(_face)
 	_pace = walk_speed
-	_play(&"move/walk", 1.0)
+	_stride(walk_speed)
+	_anim.seek(_rng.randf() * _anim.current_animation_length, true)
 
 
-## Chin up (positive) or down, radians.
-func look_up(k: float, secs: float = 0.5) -> void:
-	var to := Vector3(-k, 0, 0)
-	create_tween().tween_method(func(v: Vector3) -> void:
-		_nod = v
-		_bend.turn = {&"Bip01 Neck": v * 0.45, &"Bip01 Head": v * 0.55}, _nod, to, secs).set_trans(Tween.TRANS_SINE)
+# ---------------------------------------------------------------- the body
+## Into this clip. `at`: how far in to start, 0 to 1; long ones start anywhere.
+func _put(which: StringName, blend: float = 0.35, rate: float = 1.0, at: float = -1.0) -> void:
+	var full := StringName("move/" + which)
+	_anim.speed_scale = rate
+	if _anim.current_animation == full:
+		return
+	_anim.play(full, blend)
+	var secs: float = _anim.current_animation_length
+	if at < 0.0:
+		at = _rng.randf_range(0.02, 0.6) if secs > 9.0 else 0.0
+	_anim.seek(at * secs)
+
+
+func _play(which: StringName, rate: float) -> void:
+	_put(StringName(String(which).trim_prefix("move/")), 0.32, rate)
+
+
+## Do this from now on.
+func clip(which: StringName, blend: float = 0.5) -> void:
+	_base = which
+	_once = -1.0
+	if settled():
+		_still = true
+	_put(which, blend)
+
+
+## Do this one thing, and then go back to what you were doing.
+func once(which: StringName, blend: float = 0.3, rate: float = 1.0) -> void:
+	if not _still or _turn != null or _once > 0.0:
+		return
+	_put(which, blend, rate, 0.0)
+	_once = _anim.current_animation_length / rate - 0.35
 
 
 ## Bones (without the "Bip01 ") turned about the body's own axes, over and above
 ## whatever the clip is doing. Empty lets go.
 func hold(turn: Dictionary, secs: float = 0.4) -> void:
-	var from: Dictionary = _bend.turn.duplicate()
+	var from: Dictionary = _held.duplicate()
 	var to: Dictionary = {}
 	for b: String in turn:
 		to[StringName("Bip01 " + b)] = turn[b]
-	create_tween().tween_method(func(k: float) -> void:
+	if _hold_tw != null:
+		_hold_tw.kill()
+	_hold_tw = create_tween()
+	_hold_tw.tween_method(func(k: float) -> void:
 		var now: Dictionary = {}
 		for b: StringName in from.keys() + to.keys():
 			now[b] = (from.get(b, Vector3.ZERO) as Vector3).lerp(to.get(b, Vector3.ZERO), k)
-		_bend.turn = now, 0.0, 1.0, secs).set_trans(Tween.TRANS_SINE)
+		_held = now
+		_pose(), 0.0, 1.0, secs).set_trans(Tween.TRANS_SINE)
 
 
-func clip(which: StringName) -> void:
-	_anim.speed_scale = 1.0
-	_anim.play(StringName("move/" + which), 0.5)
+## Chin up (positive) or down, radians.
+func look_up(k: float, secs: float = 0.5) -> void:
+	create_tween().tween_method(func(f: float) -> void:
+		_tip = f
+		_pose(), _tip, k, secs).set_trans(Tween.TRANS_SINE)
+
+
+func _pose() -> void:
+	var now: Dictionary = _held.duplicate()
+	var p: float = _head.y + _tip
+	var v := Vector3(0, _head.x, 0) + Vector3(cos(_head.x), 0, -sin(_head.x)) * -p
+	for b: Array in [[&"Bip01 Spine1", 0.16], [&"Bip01 Neck", 0.34], [&"Bip01 Head", 0.50]]:
+		now[b[0]] = (now.get(b[0], Vector3.ZERO) as Vector3) + v * float(b[1])
+	_bend.turn = now
+
+
+## Eyes first, then the head, then as much of the shoulders as it takes.
+func _look(delta: float) -> void:
+	var want := Vector2.ZERO
+	var at := Vector3.INF
+	if gaze is Vector3:
+		at = (get_parent() as Node3D).to_local(gaze)
+	elif is_instance_valid(gaze) and gaze is Node3D:
+		at = (get_parent() as Node3D).to_local((gaze as Node3D).global_position) + Vector3(0, EYES, 0)
+	elif _still and face_at != Vector2.INF:
+		at = Vector3(face_at.x, position.y + EYES, face_at.y)
+	if at != Vector3.INF:
+		var d: Vector3 = at - position - Vector3(0, 1.05 if _still and _low() else EYES, 0)
+		var y: float = wrapf(atan2(d.x, d.z) - _yaw, -PI, PI)
+		if absf(y) < 2.4 and d.length() > 0.15:
+			want = Vector2(clampf(y, -1.1, 1.1), clampf(atan2(d.y, Vector2(d.x, d.z).length()), -0.6, 0.65))
+	_glance_t -= delta
+	if _glance_t < 0.0:
+		# Nobody stares.
+		var off: bool = _glance == Vector2.ZERO and _rng.randf() < 0.45
+		_glance = Vector2(_rng.randf_range(-1, 1), _rng.randf_range(-0.6, 0.3)) * (0.55 if mood == &"tense" else 0.32) if off else Vector2.ZERO
+		_glance_t = _rng.randf_range(0.5, 1.1) if off else _rng.randf_range(1.6, 4.5)
+	if state == STATE_FLEE:
+		_back -= delta
+		if _back < 0.0 and _pace > 3.0:
+			want = Vector2(1.25 if human_index % 2 else -1.25, 0.1)
+			if _back < -0.65:
+				_back = _rng.randf_range(2.0, 5.0)
+	else:
+		want += _glance
+	# The head goes with the words.
+	want.y -= 0.15 * _face.shape.x
+	_face.eyes = _face.eyes.lerp((want - _head).clamp(Vector2(-0.42, -0.25), Vector2(0.42, 0.25)), 1.0 - exp(-22.0 * delta))
+	_head = _head.lerp(want * 0.88, 1.0 - exp(-(8.0 if state == STATE_FLEE else 4.6) * delta))
+	_pose()
+
+
+## Step round to face this way.
+func _swing(to_yaw: float, rate: float = 1.0) -> void:
+	_turn_by = wrapf(to_yaw - _yaw, -PI, PI)
+	var a: float = rad_to_deg(absf(_turn_by))
+	var which := StringName("turn_%s%d" % ["l" if _turn_by > 0.0 else "r", 60 if a < 75.0 else 90 if a < 105.0 else 120 if a < 150.0 else 180])
+	_turn_from = _yaw
+	_turn_t = 0.0
+	_once = -1.0
+	_pace = 0.0
+	_put(which, 0.18, rate, 0.0)
+	_turn = _anim.get_animation(StringName("move/" + which))
+	_turn_rate = rate * _turn.length / clampf(_turn.length, 1.0, 1.7)
+	_anim.speed_scale = _turn_rate
+
+
+func _swinging(delta: float) -> bool:
+	if _turn == null:
+		return false
+	var r: PackedVector3Array = _turn.get_meta(&"root")
+	var was: Vector3 = r[mini(int(_turn_t * 30.0), r.size() - 1)]
+	_turn_t += delta * _turn_rate
+	var now: Vector3 = r[mini(int(_turn_t * 30.0), r.size() - 1)]
+	_yaw = _turn_from + _turn_by * now.z / r[-1].z
+	rotation.y = _yaw
+	var by: Vector3 = Vector3(now.x - was.x, 0, now.y - was.y).rotated(Vector3.UP, _turn_from)
+	position += by
+	if _still and not route.is_empty() and stop_at_end:
+		route[-1] += Vector2(by.x, by.z)
+	if _turn_t > _turn.length - 0.12:
+		_turn = null
+		if _still:
+			_put(_base, 0.3)
+	return true
+
+
+## Standing here: facing the right way, and not like a post.
+func _stay(delta: float) -> void:
+	if _swinging(delta):
+		return
+	if _once > 0.0:
+		_once -= delta
+		if _once <= 0.0:
+			_put(_base, 0.4)
+		return
+	if face_at != Vector2.INF and not _low():
+		var d := face_at - Vector2(position.x, position.z)
+		var a: float = atan2(d.x, d.y)
+		if d.length() > 0.2 and absf(wrapf(a - _yaw, -PI, PI)) > 0.72:
+			_swing(a, 1.45 if mood == &"tense" else 1.0)
+
+
+## Whose lines come out of this face.
+func face(part: StringName) -> void:
+	_face.part = part
+
+
+func feel(m: StringName, look: StringName = &"") -> void:
+	mood = m
+	_face.mood = look
+
+
+## Saying something, with their hands. `how` if it matters.
+func speak(on: bool, how: StringName = &"") -> void:
+	if not _still:
+		return
+	if on:
+		var from: Array = TALKS[how] if TALKS.has(how) else TALKS[mood]
+		_base = how if how != &"" and not TALKS.has(how) else from[_rng.randi() % from.size()]
+	else:
+		_base = HEARS[mood][human_index % 2]
+	_face.chatter = on and _face.part == &""
+	_once = -1.0
+	if _turn == null:
+		_put(_base, 0.4)
+
+
+func _low() -> bool:
+	return String(_base).begins_with("sit") or String(_base).begins_with("crouch")
 
 
 func settled() -> bool:
@@ -163,29 +320,44 @@ func settled() -> bool:
 
 
 ## Stop where you are. What is that?
-func stare(at: Vector2, up: float) -> void:
+func stare(at: Vector2, up: float, how: StringName = &"tense") -> void:
 	if state != STATE_WALK:
 		return
 	state = STATE_STARE
+	mates = []
+	_face.chatter = false
+	_still = true
 	_pace = 0.0
-	_anim.speed_scale = 1.0
+	feel(&"tense", &"fear")
 	face_at = at
-	_anim.play(&"move/idle", 0.35, 0.8)
-	look_up(up, 0.6)
+	gaze = (get_parent() as Node3D).to_global(Vector3(at.x, 1.5 + tan(up) * maxf(Vector2(position.x, position.z).distance_to(at), 1.0), at.y))
+	clip(how, 0.35)
+	if how == &"film":
+		carry()
 
 
-## Give them a face that moves: `part` is whose lines come out of it.
-func face(part: StringName) -> void:
-	if _face == null:
-		_face = Face.new()
-		_rig.get_node(^"Skeleton3D").add_child(_face)
-	_face.part = part
+## A phone, in the hand that is up.
+func carry(left: bool = false) -> void:
+	var hand := BoneAttachment3D.new()
+	hand.name = &"Carried"
+	hand.bone_name = "Bip01 %s Hand" % ("L" if left else "R")
+	_rig.get_node(^"Skeleton3D").add_child(hand)
+	var mi := MeshInstance3D.new()
+	var b := BoxMesh.new()
+	b.size = Vector3(0.150, 0.074, 0.008)
+	var m := StandardMaterial3D.new()
+	m.albedo_color = Color(0.02, 0.02, 0.025)
+	m.roughness = 0.2
+	b.material = m
+	mi.mesh = b
+	mi.position = Vector3(0.105, 0.0, 0.035)
+	hand.add_child(mi)
 
 
-## Saying something, with their hands.
-func speak(on: bool) -> void:
-	_anim.speed_scale = 1.0
-	_anim.play(&"move/talk" if on else &"move/listen", 0.45)
+func empty_hands() -> void:
+	for n in _rig.get_node(^"Skeleton3D").get_children():
+		if n is BoneAttachment3D and String(n.name).begins_with("Carried"):
+			n.queue_free()
 
 
 ## Walk there and stand, looking at `at`.
@@ -196,18 +368,6 @@ func go(pts: PackedVector2Array, speed: float, at: Vector2) -> void:
 	walk_speed = speed
 	stop_at_end = true
 	face_at = at
-	if settled():
-		return
-	_stride(speed)
-
-
-## Already there.
-func arrive() -> void:
-	if route.is_empty():
-		return
-	position.x = route[-1].x
-	position.z = route[-1].y
-	route_index = route.size() - 1
 
 
 ## Already running, and this far along.
@@ -219,65 +379,87 @@ func rush_from(at: Vector2) -> void:
 	if at.y > 32.0:
 		_flee_points.remove_at(0)
 	_flee_index = 0
+	_freeze = 0.0
+	_turn = null
+	_still = false
+	hold({}, 0.01)
 	_pace = _flee_speed
+	_stride(_pace)
+	_anim.seek(_rng.randf() * _anim.current_animation_length)
 	_yaw = 0.0
 	rotation.y = 0.0
 
 
-## Goes down in the rush, on their hands, and gets up again.
-func trip() -> void:
-	if state == STATE_FLEE:
-		_trip_t = 0.0
-		_anim.speed_scale = 1.0
-		_anim.play(&"move/crouch", 0.28)
-		hold({"Spine": Vector3(0.42, 0, 0), "Spine1": Vector3(0.30, 0, 0), "Head": Vector3(-0.35, 0, 0), "L UpperArm": Vector3(-0.75, 0, 0), "R UpperArm": Vector3(-0.75, 0, 0)}, 0.26)
+## Goes down in the rush, on their hands, and stays there `secs`.
+func trip(secs: float = 1.2) -> void:
+	if state != STATE_FLEE or _trip_t >= 0.0:
+		return
+	_trip_t = 0.0
+	_trip_for = secs
+	_turn = null
+	_freeze = 0.0
+	_put(&"crouch", 0.28)
+	hold({"Spine": Vector3(0.42, 0, 0), "Spine1": Vector3(0.30, 0, 0), "Head": Vector3(-0.35, 0, 0), "L UpperArm": Vector3(-0.75, 0, 0), "R UpperArm": Vector3(-0.75, 0, 0)}, 0.26)
 
 
-## Will not go on without them.
-func wait_for(secs: float, at: Vector2) -> void:
-	if state == STATE_FLEE:
-		_wait_t = secs
-		face_at = at
-		_anim.speed_scale = 1.0
-		_anim.play(&"move/crouch", 0.45)
+## Not going on without them.
+func stop_for(who: Node3D, secs: float) -> void:
+	_for = who
+	_for_t = secs
 
 
 ## Nobody walks faster than a walk: past that they run.
 func _stride(speed: float) -> void:
-	_play(&"move/run" if speed > 2.3 else &"move/walk", 1.0)
+	_still = false
+	_once = -1.0
+	var which: StringName = [&"walk", &"walk2", &"brisk"][human_index % 3]
+	if speed < 1.05:
+		which = &"stroll"
+	elif speed > 3.6:
+		which = &"hurt" if _limp else &"run"
+	elif speed > 2.2:
+		which = &"hurt" if _limp else &"jog"
+	var n := StringName("move/" + which)
+	if _anim.current_animation == n:
+		return
+	# From one gait into the other on the same foot; nobody starts in step with anybody.
+	var at: float = _rng.randf()
+	var now: Animation = _anim.get_animation(_anim.current_animation) if _anim.current_animation != "" else null
+	if now != null and now.has_meta(&"speed"):
+		at = _anim.current_animation_position / now.length
+	_put(which, 0.30, 1.0, at)
 
 
 ## The legs go at the speed the ground does.
 func _in_step(to: float, delta: float) -> void:
-	_pace = move_toward(_pace, to, GETS_GOING * delta)
-	var run: bool = _anim.current_animation == "move/run"
-	if run or _anim.current_animation == "move/walk":
-		_anim.speed_scale = clampf(_pace / ((RUN_CLIP_SPEED if run else WALK_CLIP_SPEED)[_her] * _rig.scale.x), 0.45, 1.45)
-	else:
-		_anim.speed_scale = 1.0
+	_pace = move_toward(_pace, to, (6.5 if to > 2.0 or _pace > 2.0 else 2.6) * delta)
+	var a: Animation = _anim.get_animation(_anim.current_animation)
+	if a != null and a.has_meta(&"speed"):
+		_anim.speed_scale = clampf(_pace / (float(a.get_meta(&"speed")) * _rig.scale.x), 0.55, 1.4)
 
 
-## A shoulder's width between them.
-func _make_room(dir: Vector2, delta: float) -> Vector2:
+## Where to lean so as not to walk into anybody. Steering, never a shove.
+func _make_room(dir: Vector2) -> Vector2:
 	var push := Vector2.ZERO
+	var side := Vector2(-dir.y, dir.x)
+	var far_off: float = 1.1 + 0.28 * _pace
 	for h: Node in get_parent().get_children():
-		if h == self or not (h is Node3D) or h.get_script() != get_script() or h.get(&"state") == STATE_GONE:
+		if h == self or h == _for or not (h is Node3D) or h.get_script() != get_script() or h.get(&"state") == STATE_GONE:
 			continue
-		var d := Vector2(position.x - (h as Node3D).position.x, position.z - (h as Node3D).position.z)
-		var far: float = d.length()
-		if far < 1.05 and far > 0.01 and d.dot(dir) < 0.35:
-			var side := Vector2(-dir.y, dir.x)
-			var s: float = d.dot(side)
-			push += side * (signf(s) if absf(s) > 0.02 else (1.0 if human_index % 2 else -1.0)) * (1.05 - far)
+		push += _round_it(Vector2((h as Node3D).position.x, (h as Node3D).position.z), 0.85, dir, side, far_off)
 	if is_instance_valid(round_him) and round_him.is_inside_tree():
 		var at: Vector3 = (get_parent() as Node3D).to_local(round_him.global_position)
-		var d := Vector2(position.x - at.x, position.z - at.z)
-		if d.length() < 2.6 and d.dot(dir) < 0.2:
-			var side := Vector2(-dir.y, dir.x)
-			var s: float = d.dot(side)
-			push += side * (1.0 if s >= 0.0 else -1.0) * maxf(1.1 - absf(s), 0.0)
-	_kept = _kept.lerp(push.limit_length(1.0) * 2.6, 1.0 - exp(-8.0 * delta))
-	return _kept
+		push += _round_it(Vector2(at.x, at.z), 1.1, dir, side, far_off + 1.0)
+	return push.limit_length(0.9)
+
+
+func _round_it(at: Vector2, wide: float, dir: Vector2, side: Vector2, far_off: float) -> Vector2:
+	var d: Vector2 = at - Vector2(position.x, position.z)
+	var ahead: float = d.dot(dir)
+	var s: float = d.dot(side)
+	if ahead < -0.15 or ahead > far_off or absf(s) > wide:
+		return Vector2.ZERO
+	return side * -(signf(s) if absf(s) > 0.03 else (1.0 if human_index % 2 else -1.0)) * (1.0 - absf(s) / wide) * (1.0 - 0.6 * ahead / far_off) * 1.5
 
 
 ## Stood with these people, talking. One of them has the floor at a time.
@@ -285,38 +467,35 @@ func chat(with: Array, at: Vector2) -> void:
 	mates = with
 	face_at = at
 	stop_at_end = true
+	_still = true
+	_pace = 0.0
 	position.x = route[-1].x
 	position.z = route[-1].y
 	_yaw = atan2(at.x - position.x, at.y - position.z)
 	rotation.y = _yaw
-	_anim.play(&"move/listen")
-	_anim.seek(_rng.randf() * _anim.current_animation_length)
-	_floor = _rng.randf_range(0.5, 2.5)
+	_base = HEARS[&"calm"][human_index % 2]
+	_put(_base, 0.0, 1.0, _rng.randf() * 0.8)
+	_floor = _rng.randf_range(0.2, 1.2)
 
 
 func _pass_it_on(delta: float) -> void:
 	_floor -= delta
 	if _floor > 0.0:
 		return
-	_floor = _rng.randf_range(3.0, 6.5)
+	_floor = _rng.randf_range(3.5, 7.5)
 	_turn_n += 1
-	for k in mates.size():
-		if is_instance_valid(mates[k]) and mates[k].state == STATE_WALK:
-			mates[k].speak(k == _turn_n % mates.size())
+	say_to(mates, _turn_n % mates.size(), _turn_n % 3 == 0)
 
 
-func _play(clip: StringName, rate: float) -> void:
-	# From one gait into the other on the same foot; nobody starts in step with anybody.
-	var at: float = _rng.randf()
-	if _anim.current_animation in ["move/walk", "move/run"] and clip in [&"move/walk", &"move/run"]:
-		at = _anim.current_animation_position / _anim.current_animation_length
-	if _anim.current_animation == clip:
-		return
-	_anim.speed_scale = 1.0
-	var fresh: bool = _anim.current_animation == ""
-	_anim.play(clip, 0.32, rate)
-	if fresh or clip in [&"move/walk", &"move/run"]:
-		_anim.seek(at * _anim.current_animation_length)
+## `who` of them is talking now, and the rest are listening to that one.
+static func say_to(them: Array, who: int, nods: bool = false) -> void:
+	for k in them.size():
+		if not is_instance_valid(them[k]) or them[k].state != STATE_WALK:
+			continue
+		them[k].speak(k == who)
+		them[k].gaze = them[(who + 1) % them.size()] if k == who else them[who]
+		if k != who and nods:
+			them[k].once([&"nod", &"nod2", &"laugh"][k % 3] if them[k].mood == &"calm" else &"nod")
 
 
 static func _material(who: Array, part: String, shade: float) -> StandardMaterial3D:
@@ -338,71 +517,31 @@ static func _material(who: Array, part: String, shade: float) -> StandardMateria
 	return m
 
 
-## Walk + run clips with root travel stripped (the route code moves the node).
-static func _library(female: bool, skel: Skeleton3D) -> AnimationLibrary:
-	if _libs.has(female):
-		return _libs[female]
-	var lib := AnimationLibrary.new()
-	var g: String = "f" if female else "m"
-	for c in [[&"walk", "_walk_neutral"], [&"run", "_run_fast_01"], [&"crouch", "_crouch_idle"],
-			[&"idle", "_idle_neutral_01"], [&"look", "_idle_look_around_01"],
-			[&"talk", "_gestic_talk_neutral_02" if female else "_gestic_talk_relaxed_02"],
-			[&"listen", "_gestic_listen_neutral_03" if female else "_gestic_listen_neutral_02"]]:
-		var src: Node = (load(PEOPLE + "anim/%s%s.fbx" % [g, c[1]]) as PackedScene).instantiate()
-		var ap := src.get_node(^"AnimationPlayer") as AnimationPlayer
-		var an := ap.get_animation(ap.get_animation_list()[0]).duplicate(true) as Animation
-		src.free()
-		for t in range(an.get_track_count() - 1, -1, -1):
-			var path: NodePath = an.track_get_path(t)
-			if path.get_subname_count() == 0 or skel.find_bone(path.get_subname(0)) < 0:
-				an.remove_track(t)
-			elif an.track_get_type(t) == Animation.TYPE_POSITION_3D:
-				if path.get_subname(0) != "Bip01":
-					continue
-				for k in an.track_get_key_count(t):
-					var v: Vector3 = an.track_get_key_value(t, k)
-					an.track_set_key_value(t, k, Vector3(0.0, v.y, 0.0))
-		an.loop_mode = Animation.LOOP_LINEAR
-		lib.add_animation(c[0], an)
-	_libs[female] = lib
-	return lib
-
-
 func is_fleeing() -> bool:
 	return state == STATE_FLEE and not escaped
 
 
-# ---------------------------------------------------------------------------
-# Getting out
-# ---------------------------------------------------------------------------
-## Run for `spot` and stay down behind it until someone comes.
-func hide_at(spot: Vector2) -> void:
-	if state != STATE_WALK:
-		return
-	state = STATE_HIDE
-	_hidden = false
-	_flee_speed = _rng.randf_range(4.7, 5.7) - 0.4 * _her
-	_flee_points = _way(Vector2(position.x, position.z), spot)
-	_flee_index = 0
-	_play(&"move/run", 1.0)
-
-
+# ---------------------------------------------------------------- getting out
 ## Straight for the gate, round the data center and not through it.
 func run_out() -> void:
-	if state != STATE_WALK and state != STATE_HIDE and state != STATE_STARE:
+	if state != STATE_WALK and state != STATE_STARE:
 		return
-	look_up(0.0, 0.3)
 	fleeing = true
 	state = STATE_FLEE
-	if human_index % 3 != 2:
-		face(&"")
-		_face.shouting = true
-	_flee_speed = _rng.randf_range(5.2, 6.3) - 0.4 * _her
+	mates = []
+	gaze = null
+	empty_hands()
+	feel(&"tense", &"fear")
+	_flee_speed = _rng.randf_range(4.7, 5.9) - 0.4 * _her
 	var gate: float = _rng.randf_range(-2.6, 2.6)
 	_flee_points = _way(Vector2(position.x, position.z), Vector2(gate, 42.0))
 	_flee_points.append(Vector2(gate * 0.5, 50.4)) # down into the subway
 	_flee_index = 0
-	_play(&"move/run", 1.0)
+	# Everybody ducks. Some people take a moment longer than others.
+	_freeze = _rng.randf_range(0.12, 0.75)
+	_turn = null
+	_still = false
+	hold({"Spine": Vector3(0.20, 0, 0), "Spine1": Vector3(0.22, 0, 0), "Neck": Vector3(-0.1, 0, 0), "L UpperArm": Vector3(-0.55, 0, 0.15), "R UpperArm": Vector3(-0.55, 0, -0.15), "L Forearm": Vector3(-0.9, 0, 0), "R Forearm": Vector3(-0.9, 0, 0)}, 0.16)
 
 
 static func _way(from: Vector2, to: Vector2) -> PackedVector2Array:
@@ -424,168 +563,210 @@ static func _way(from: Vector2, to: Vector2) -> PackedVector2Array:
 
 ## Not attacked. Just in the way.
 func trample(push: Vector3) -> void:
-	if state == STATE_DOWN or state == STATE_GONE:
+	if state != STATE_FLEE or _trip_t >= 0.0:
 		return
-	state = STATE_DOWN
-	_down_t = 0.0
+	trip(_rng.randf_range(1.0, 1.8))
 	_push = Vector3(push.x, 0.0, push.z)
-	_anim.speed_scale = 1.0
-	_anim.play(&"move/idle", 0.35, 0.3)
 
 
-func is_out() -> bool:
-	return escaped
+## Out loud, from where they are, with their mouth.
+func shout(stream: AudioStream) -> void:
+	var v := AudioStreamPlayer3D.new()
+	v.stream = stream
+	v.unit_size = 6.0
+	v.max_db = -1.0
+	v.pitch_scale = _rng.randf_range(0.96, 1.05)
+	v.bus = &"SFX"
+	v.position = Vector3.UP * 1.6
+	add_child(v)
+	v.play()
+	_face.shouting = true
+	v.finished.connect(func() -> void:
+		_face.shouting = false
+		v.queue_free())
 
 
-func is_down() -> bool:
-	return state == STATE_DOWN
-
-
-func is_hiding() -> bool:
-	return state == STATE_HIDE
-
-
-# ---------------------------------------------------------------------------
-# Per-frame simulation
-# ---------------------------------------------------------------------------
+# ---------------------------------------------------------------- every frame
 func _process(delta: float) -> void:
 	if _rig == null:
 		return
-	if state == STATE_GONE:
-		# Keep sprinting down the street until out of sight.
-		position += Vector3(sin(_yaw), 0.0, cos(_yaw)) * _flee_speed * delta
-		_escaped_t += delta
-		if _escaped_t > 0.45:
-			queue_free()
-		return
-	if state == STATE_DOWN:
-		_down_t += delta
-		_push = _push.lerp(Vector3.ZERO, 1.0 - exp(-4.0 * delta))
-		position += _push * delta
-		var f: float = smoothstep(0.0, 0.45, _down_t)
-		_rig.rotation.x = -1.5 * f
-		_rig.position.y = 0.16 * f
-		if _down_t > 0.5:
-			_anim.pause()
-		return
-	if state == STATE_HIDE and _hidden:
-		return
-	if state == STATE_STARE:
-		_face_toward(face_at - Vector2(position.x, position.z), delta, 5.0)
-		return
-	if _trip_t >= 0.0:
-		# Down on their hands, then up.
-		_trip_t += delta
-		_pace = move_toward(_pace, 0.0, 10.0 * delta)
-		position += Vector3(sin(_yaw), 0, cos(_yaw)) * _pace * delta
-		if _trip_t > 1.15 and _anim.current_animation == "move/crouch":
-			# Up first, and then off.
-			hold({}, 0.4)
-			_anim.play(&"move/idle", 0.34)
-		if _trip_t < 1.55:
+	match state:
+		STATE_GONE:
+			position += Vector3(sin(_yaw), 0.0, cos(_yaw)) * _flee_speed * delta
+			_escaped_t += delta
+			if _escaped_t > 0.45:
+				queue_free()
 			return
-		_trip_t = -1.0
-		# Not back for a point they slid past.
-		while _flee_index < _flee_points.size() - 1 and _flee_points[_flee_index].y < position.z + 1.0:
-			_flee_index += 1
-		_play(&"move/run", 1.0)
-	if _wait_t > 0.0:
-		_wait_t -= delta
-		_pace = move_toward(_pace, 0.0, 13.0 * delta)
-		position.z += _pace * delta
-		if _pace < 2.0:
-			_face_toward(face_at - Vector2(position.x, position.z), delta, 6.0)
-		if _wait_t > 0.0:
-			return
-		_play(&"move/run", 1.0)
-	if state == STATE_FLEE or state == STATE_HIDE:
-		_update_flee(delta)
-	else:
-		_update_walk(delta)
+		STATE_STARE:
+			_stay(delta)
+		STATE_FLEE:
+			_flee(delta)
+		_:
+			_walk(delta)
+	_look(delta)
 
 
-func _face_toward(dir: Vector2, delta: float, rate: float) -> void:
-	if dir.length_squared() < 0.0001:
-		return
-	# Local forward is +Z; yaw rotates +Z onto (sin(yaw), cos(yaw)).
-	var target_yaw: float = atan2(dir.x, dir.y)
-	_yaw = lerp_angle(_yaw, target_yaw, 1.0 - exp(-rate * delta))
+## Round towards `dir` no faster than a body can, going the way it faces.
+func _steer(dir: Vector2, dist: float, speed: float, delta: float) -> void:
+	dir = (dir + _make_room(dir) * (clampf((dist - 0.5) / 1.5, 0.0, 1.0) if stop_at_end else 1.0)).normalized()
+	var off: float = wrapf(atan2(dir.x, dir.y) - _yaw, -PI, PI)
+	_yaw += clampf(off * 7.0, -3.2 if speed < 2.5 else -4.6, 3.2 if speed < 2.5 else 4.6) * delta
 	rotation.y = _yaw
+	_in_step(speed * clampf(cos(off), 0.35, 1.0), delta)
+	# The last step or two goes where it is meant to.
+	var way := Vector2(sin(_yaw), cos(_yaw)).lerp(dir, clampf(1.4 - dist, 0.0, 1.0)).normalized()
+	var by: float = minf(_pace * delta, dist)
+	position.x += way.x * by
+	position.z += way.y * by
 
 
-func _update_walk(delta: float) -> void:
+## From standing: turn first, if it is behind you.
+func _set_off(dir: Vector2, speed: float) -> bool:
+	if not _still and _pace > 0.2:
+		return true
+	var off: float = wrapf(atan2(dir.x, dir.y) - _yaw, -PI, PI)
+	if absf(off) > 1.0:
+		_still = false
+		_swing(_yaw + off, 1.7 if speed > 2.2 else 1.25)
+		return false
+	return true
+
+
+func _walk(delta: float) -> void:
 	if route.is_empty():
 		return
-	var pos2 := Vector2(position.x, position.z)
-	var target: Vector2 = route[route_index]
-	var to_target: Vector2 = target - pos2
-	var dist: float = to_target.length()
-	if dist < 0.22:
-		if stop_at_end and route_index == route.size() - 1:
-			if _anim.current_animation in ["move/walk", "move/run"]:
-				_stand()
-			if not mates.is_empty() and mates[0] == self:
-				_pass_it_on(delta)
-			if face_at != Vector2.INF:
-				_face_toward(face_at - pos2, delta, 4.0)
-			return
-		if round_trip and route_index == route.size() - 1:
+	if not _still and _swinging(delta):
+		return
+	var to: Vector2 = route[route_index] - Vector2(position.x, position.z)
+	var dist: float = to.length()
+	var last: bool = route_index == route.size() - 1
+	if stop_at_end and last and dist < (0.45 if _still else 0.12):
+		if not _still:
+			_stand()
+		if not mates.is_empty() and mates[0] == self:
+			_pass_it_on(delta)
+		_stay(delta)
+		return
+	if dist < (0.22 if last else 0.6) and not (stop_at_end and last):
+		if round_trip and last:
 			position.x = route[0].x
 			position.z = route[0].y
 			route_index = 1
 			return
 		route_index = (route_index + 1) % route.size()
-		to_target = route[route_index] - pos2
-		dist = maxf(to_target.length(), 0.001)
-	var dir: Vector2 = to_target / dist
+		return
+	var dir: Vector2 = to / dist
+	if not _set_off(dir, walk_speed):
+		return
 	var want: float = walk_speed
-	if stop_at_end and route_index == route.size() - 1:
+	if stop_at_end and last:
 		# Nobody stops dead.
-		want = minf(want, sqrt(2.0 * 7.0 * dist))
-	_in_step(want, delta)
-	pos2 += dir * minf(_pace * delta, dist)
-	position.x = pos2.x
-	position.z = pos2.y
-	_face_toward(dir, delta, 7.5)
+		want = minf(want, maxf(sqrt(2.0 * (4.5 if walk_speed > 2.0 else 1.6) * dist), 0.35))
+	_stride(walk_speed if want > 2.2 or walk_speed < 2.2 else want)
+	_steer(dir, dist, want, delta)
 
 
-## Both feet under, near enough, and still.
 func _stand() -> void:
 	_pace = 0.0
-	_play([&"move/idle", &"move/listen", &"move/look", &"move/idle"][human_index % 4], _rng.randf_range(0.85, 1.05))
+	_still = true
+	_base = STANDS[mood][human_index % 4]
+	_put(_base, 0.45)
 
 
-func _update_flee(delta: float) -> void:
-	if _flee_points.is_empty():
-		_begin_escape()
-		return
-	var pos2 := Vector2(position.x, position.z)
-	var target: Vector2 = _flee_points[mini(_flee_index, _flee_points.size() - 1)]
-	var to_target: Vector2 = target - pos2
-	var dist: float = to_target.length()
-	if dist < 0.45:
-		_flee_index += 1
-		if _flee_index >= _flee_points.size():
-			_begin_escape()
+func _flee(delta: float) -> void:
+	if _trip_t >= 0.0:
+		# Down on their hands, and then up.
+		_trip_t += delta
+		_pace = move_toward(_pace, 0.0, 9.0 * delta)
+		_push = _push.lerp(Vector3.ZERO, 1.0 - exp(-4.0 * delta))
+		position += (Vector3(sin(_yaw), 0, cos(_yaw)) * _pace + _push) * delta
+		if _trip_t > _trip_for and _anim.current_animation == "move/crouch":
+			hold({}, 0.5)
+			_put(&"tense", 0.55, 1.0, 0.1)
+		if _trip_t < _trip_for + 0.55:
 			return
-		to_target = _flee_points[_flee_index] - pos2
-		dist = maxf(to_target.length(), 0.001)
-	var dir: Vector2 = to_target / dist
-	_in_step(_flee_speed, delta)
-	pos2 += (dir * _pace + _make_room(dir, delta)) * delta
-	position.x = pos2.x
-	position.z = pos2.y
-	_face_toward(dir, delta, 11.0)
+		_trip_t = -1.0
+		_push = Vector3.ZERO
+		_limp = true
+		_flee_speed = minf(_flee_speed, 4.3)
+		# Not back for a point they slid past.
+		while _flee_index < _flee_points.size() - 1 and _flee_points[_flee_index].y < position.z + 1.0:
+			_flee_index += 1
+	if _freeze > 0.0:
+		_freeze -= delta
+		if _freeze <= 0.0:
+			hold({}, 0.45)
+		return
+	if is_instance_valid(_for):
+		_help(delta)
+		return
+	if _swinging(delta):
+		return
+	if _flee_index >= _flee_points.size():
+		escaped = true
+		state = STATE_GONE
+		_escaped_t = 0.0
+		return
+	var to: Vector2 = _flee_points[_flee_index] - Vector2(position.x, position.z)
+	var dist: float = to.length()
+	if dist < 1.0:
+		_flee_index += 1
+		return
+	if not _set_off(to / dist, _flee_speed):
+		return
+	_stride(_flee_speed)
+	_steer(to / dist, dist, _flee_speed, delta)
 
 
-## Reached the street beyond the checkpoint.
-func _begin_escape() -> void:
-	if state == STATE_HIDE:
-		_hidden = true
-		_play(&"move/crouch", 1.0)
+## Back to whoever is down, a hand under each arm, and up.
+func _help(delta: float) -> void:
+	var from: float = -1.0 if position.x < _for.position.x else 1.0
+	var spot := Vector2(_for.position.x + 0.60 * from, _for.position.z + 0.12)
+	var to: Vector2 = spot - Vector2(position.x, position.z)
+	gaze = (get_parent() as Node3D).to_global(_for.position + Vector3(0, 0.95, 0))
+	if _hands.is_empty() and to.length() > 0.22:
+		_steer(to.normalized(), to.length(), minf(_flee_speed, maxf(sqrt(9.0 * to.length()), 0.7)), delta)
 		return
-	if escaped:
+	var shoulder: Vector3 = (_for.get_node(^".") as Node3D).global_position
+	if _hands.is_empty():
+		_pace = 0.0
+		_put(&"idle2", 0.3, 1.0, 0.2)
+		hold({"Spine": Vector3(0.38, 0, 0), "Spine1": Vector3(0.30, 0, 0), "L Thigh": Vector3(-0.25, 0, 0), "R Thigh": Vector3(-0.25, 0, 0), "L Calf": Vector3(0.35, 0, 0), "R Calf": Vector3(0.35, 0, 0)}, 0.3)
+		for side: String in ["L", "R"]:
+			var a := Arm.new()
+			a.chain = [StringName("Bip01 %s UpperArm" % side), StringName("Bip01 %s Forearm" % side), StringName("Bip01 %s Hand" % side), StringName("Bip01 %s Finger2" % side)]
+			a.out = Vector3(0, -1, 0)
+			a.along = Vector3(-from, -0.25, 0)
+			_rig.get_node(^"Skeleton3D").add_child(a)
+			a.create_tween().tween_property(a, ^"reach", 1.0, 0.3)
+			_hands.append(a)
+	_yaw = lerp_angle(_yaw, atan2(-from, 0.0), 1.0 - exp(-9.0 * delta))
+	rotation.y = _yaw
+	var s := _for.get(&"_rig").get_node(^"Skeleton3D") as Skeleton3D
+	for k in 2:
+		shoulder = (s.global_transform * s.get_bone_global_pose(s.find_bone("Bip01 %s UpperArm" % ("L" if from > 0.0 else "R")))).origin
+		(_hands[k] as Arm).target = shoulder + Vector3(0.02 * from, -0.10 * float(k), 0.10 * (float(k) * 2.0 - 1.0))
+	# Up together, and off together.
+	_for_t -= delta
+	var theirs: float = float(_for.get(&"_trip_t"))
+	if theirs > float(_for.get(&"_trip_for")) and not _held.is_empty() and _pace == 0.0:
+		_pace = 0.01
+		hold({}, 0.5)
+	if theirs < 0.0 or _for_t < 0.0:
+		for a: Arm in _hands:
+			var tw := a.create_tween()
+			tw.tween_property(a, ^"reach", 0.0, 0.35)
+			tw.tween_callback(a.queue_free)
+		_hands.clear()
+		_flee_speed = float(_for.get(&"_flee_speed"))
+		_pace = 0.6
+		_flee_index = maxi(int(_for.get(&"_flee_index")), 0)
+		gaze = null
+		_for = null
+
+
+func _face_toward(dir: Vector2, delta: float, rate: float) -> void:
+	if dir.length_squared() < 0.0001:
 		return
-	escaped = true
-	state = STATE_GONE
-	_escaped_t = 0.0
+	_yaw = lerp_angle(_yaw, atan2(dir.x, dir.y), 1.0 - exp(-rate * delta))
+	rotation.y = _yaw

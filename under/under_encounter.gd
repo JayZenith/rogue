@@ -95,10 +95,11 @@ func setup(p_player: Node3D) -> void:
 		h.set(&"stop_at_end", true)
 		h.call(&"face", {MAYA: &"maya", RAY: &"ray", BEA: &"bea", NO: &"none"}.get(k, &"all"))
 		h.set(&"face_at", Vector2(H.x, H.z))
+		h.call(&"feel", &"tense", [&"worry", &"fear", &"worry", &""][k % 4])
 		_who.append(h)
 		_on.append(0.0)
 		if k >= 12:
-			h.call(&"clip", &"crouch")
+			h.call(&"clip", [&"crouch_talk", &"crouch"][k % 2])
 	keeper = Keeper.new()
 	add_child(keeper)
 	keeper.setup(player)
@@ -219,6 +220,7 @@ func _meet() -> void:
 		s.light_energy = 34.0
 	var bar: Node3D = _bar(ray)
 	talk.say([&"under_who"])
+	ray.call(&"clip", &"idle", 0.2)
 	ray.call(&"hold", {"R UpperArm": Vector3(-1.9, 0, 0.25), "R Forearm": Vector3(-0.5, 0, 0)}, 0.3)
 	await _wait(1.5)
 	# What he sees.
@@ -254,14 +256,14 @@ func _meet() -> void:
 	await _say([&"unit07_under_safe"])
 	_on_maya(5.0, 0.95)
 	talk.say([&"under_kept"])
-	maya.call(&"speak", true)
 	await _wait(3.6)
 	# All the same, and the same distance apart.
 	_cut(Vector3(6.3, UP + 1.55, -3.9), Vector3(8.0, UP + 0.4, -7.4), 50.0, 4.6, Vector3(6.1, UP + 1.6, -5.4), Vector3(6.4, UP + 0.2, -11.0))
 	await _wait(3.6)
 	_cut(Station.DOOR + Vector3(-1.6, 1.3, 7.0), Station.DOOR + Vector3(0, 1.9, 0), 44.0, 4.0, Station.DOOR + Vector3(-1.2, 1.4, 5.6))
+	await _wait(2.9)
+	_on_maya(6.0, 1.25)
 	await _until_quiet()
-	maya.call(&"speak", false)
 	var hers := Vector3(CAST[NO][1].x, UP, CAST[NO][1].y)
 	_cut(hers + Vector3(-1.05, 1.56, 0.95), hers + Vector3(0, 1.50, 0), 30.0, 4.0, hers + Vector3(-0.90, 1.56, 0.82))
 	await _say([&"under_warm"], NO)
@@ -346,6 +348,7 @@ func _hunt(delta: float) -> void:
 				# Nobody told it about her.
 				talk.cut_to([&"under_up"])
 				keeper.leap(6 if to_local(player.global_position).x < 2.0 else 0, 0.5)
+				_who[NO].call(&"clip", &"idle2", 0.2)
 				_who[NO].call(&"hold", POINT, 0.25)
 				_sound("lamp_on", 2.0, 0.9)
 				_next = 0.75
@@ -383,6 +386,7 @@ func _spot_it() -> void:
 			_put_on(i, i)
 	_by += 1
 	_mark_t = 6.0
+	_who[_spot].call(&"clip", &"idle2", 0.2)
 	_who[_spot].call(&"hold", POINT, 0.25)
 	_sound("link_send", 1.0, 0.9 + 0.08 * float(_by % 4))
 
@@ -505,7 +509,10 @@ func _link_up() -> void:
 	maya.call(&"go", PackedVector2Array([CAST[MAYA][1]]), 4.6, Vector2(H.x, H.z))
 	_near.light_energy = 1.5
 	_cut(Vector3(-2.0, UP + 1.5, 8.6), Vector3(-0.3, UP + 1.45, 5.4), 38.0, 5.6, Vector3(-1.7, UP + 1.5, 8.2))
-	await _say([&"under_band"], MAYA)
+	talk.say([&"under_band"])
+	await _wait(1.9)
+	_cut(Vector3(0.62, UP + 1.60, 6.05), Vector3(-0.35, UP + 1.55, 4.75), 30.0, 5.0, Vector3(0.36, UP + 1.59, 5.8))
+	await _until_quiet()
 	WayDown.wear(maya, 0)
 	maya.call(&"clip", &"idle")
 	_cut(Vector3(0.75, UP + 1.62, 5.85), Vector3(-0.33, UP + 1.60, 4.75), 24.0, 2.4, Vector3(0.62, UP + 1.62, 5.75))
@@ -650,6 +657,11 @@ func _ask(d: Vector3, me: Vector3) -> void:
 	_turn(0.0)
 	_air.create_tween().tween_property(_air, ^"volume_db", -17.0, 1.5)
 	_cut(me + Vector3(0.10, 1.58, 1.75), me + Vector3(0, EYE, 0), 30.0, 7.0, me + Vector3(0.06, 1.57, 1.25))
+	await _wait(2.6)
+	# Who he is asking.
+	_cut(me + Vector3(0.55, 1.62, -1.15), me + Vector3(-0.15, 1.48, 2.1), 40.0, 3.4, me + Vector3(0.25, 1.62, -1.0))
+	await _wait(3.4)
+	_cut(me + Vector3(0.08, 1.58, 1.45), me + Vector3(0, EYE, 0), 28.0, 7.0, me + Vector3(0.05, 1.57, 1.15))
 	await _until_quiet()
 	_cut(me + Vector3(-0.80, 1.62, -0.65), me + Vector3(-1.05, 1.56, 1.35), 30.0, 9.0, me + Vector3(-0.90, 1.62, -0.25))
 	await _say([&"under_ray3"], RAY)
@@ -737,15 +749,55 @@ func _until_quiet(after: float = 0.25) -> void:
 	await _wait(after)
 
 
-func _say(lines: Array, who: int = -1) -> void:
+func _say(lines: Array, _by_whom: int = -1) -> void:
 	if _over_it():
 		return
 	talk.say(lines)
-	if who >= 0:
-		_who[who].call(&"speak", true)
 	await _until_quiet()
-	if who >= 0:
-		_who[who].call(&"speak", false)
+
+
+## How each of them says it: [with their hands, with their face].
+const HOW: Dictionary = {&"under_who": [&"", &"fear"], &"under_stop": [&"hot", &"fear"], &"under_kept": [&"worried", &"worry"], &"under_warm": [&"low", &"worry"], &"under_band": [&"hot", &"fear"],
+	&"under_there": [&"", &"warm"], &"under_wewill": [&"", &"anger"], &"under_ray3": [&"tense", &"worry"], &"under_ifno": [&"angry", &"anger"], &"under_hat": [&"no", &"anger"],
+	&"under_vote": [&"worried", &"worry"], &"under_eyes": [&"excited", &"worry"], &"under_none": [&"excited", &"warm"]}
+var _line: StringName = &""
+var _speaker: int = -1
+
+## Whoever is talking, that is where people look.
+func _attend() -> void:
+	if talk.current == _line:
+		return
+	_line = talk.current
+	if _speaker >= 0 and act != Act.HUNT:
+		_who[_speaker].call(&"speak", false)
+	_speaker = -1
+	if act == Act.HUNT:
+		for h in _who:
+			h.set(&"gaze", keeper.body)
+		return
+	if _line == &"":
+		return
+	var s: String = String(_line)
+	var at: Variant = player
+	if s.begins_with("keeper"):
+		at = keeper.body if keeper.visible else to_global(Vector3(2.4, UP + 4.2, -8.0))
+	elif not s.begins_with("unit07"):
+		_speaker = {"maya": MAYA, "ray": RAY, "bea": BEA, "none": NO}.get((Human.Face.lines().get(s, {}) as Dictionary).get("who", ""), -1)
+		if _speaker < 0:
+			return
+		at = _who[_speaker]
+	for i in _who.size():
+		_who[i].set(&"gaze", at if i != _speaker else (_who[RAY] if _line == &"under_stop" else player))
+	if _speaker >= 0:
+		var how: Array = HOW.get(_line, [&"", &"worry"])
+		_who[_speaker].call(&"feel", &"tense", how[1])
+		if how[0] != &"" and _who[_speaker].get(&"_held").is_empty():
+			_who[_speaker].call(&"speak", true, how[0])
+	elif act == Act.DOOR:
+		# It is landing, on some of them.
+		for i in [RAY, BEA, 5, 8]:
+			if randf() < 0.5:
+				get_tree().create_timer(randf_range(0.6, 2.2)).timeout.connect(_who[i].once.bind([&"nod", &"nod2"][i % 2]))
 
 
 func _face_him() -> void:
@@ -823,6 +875,7 @@ func _process(delta: float) -> void:
 		_hint.text = "NEXT GENERATION   %d:%02d" % [int(_clock) / 60, int(_clock) % 60]
 		_hint.modulate.a = move_toward(_hint.modulate.a, 0.9, delta * 2.0)
 	_pulse += delta * _rate
+	_attend()
 	var me: Vector3 = to_local(player.global_position)
 	_near.position = me + Vector3(0, 1.5, 0) + (player.get(&"orientation") as Transform3D).basis.z * 0.9
 	match act:

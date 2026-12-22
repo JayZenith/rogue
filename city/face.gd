@@ -4,13 +4,21 @@ extends SkeletonModifier3D
 
 const VoiceLight = preload("res://player/voice_light.gd")
 const NEAR: float = 14.0 ## metres; further than this nobody can see a lip
-const BONES: Array[StringName] = [&"MJaw", &"MBottomLip", &"LMouthBottom", &"RMouthBottom", &"MTongue", &"MUpperLip", &"LUpperlip", &"RUpperlip", &"LMouthCorner", &"RMouthCorner", &"LEyeBlinkTop", &"REyeBlinkTop"]
+const BONES: Array[StringName] = [&"MJaw", &"MBottomLip", &"LMouthBottom", &"RMouthBottom", &"MTongue", &"MUpperLip", &"LUpperlip", &"RUpperlip", &"LMouthCorner", &"RMouthCorner", &"LEyeBlinkTop", &"REyeBlinkTop",
+	&"LInnerEyebrow", &"RInnerEyebrow", &"LOuterEyebrow", &"ROuterEyebrow", &"MMiddleEyebrow", &"LCheek", &"RCheek", &"LEye", &"REye"]
+## brow up (inner), brow up (outer), brows together, lids wide, corners of the mouth up, mouth a little open
+const MOODS: Dictionary = {&"": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0], &"warm": [0.15, 0.25, 0.0, 0.0, 0.75, 0.0], &"worry": [0.85, -0.25, 0.5, 0.15, -0.35, 0.0],
+	&"fear": [1.0, 0.45, 0.35, 1.0, -0.35, 0.22], &"anger": [-0.9, 0.15, 1.0, 0.1, -0.3, 0.0]}
 
 static var _lines: Dictionary = {}
 static var _fps: float = 40.0
 
 var part: StringName = &"" ## whose lines these are
 var shouting: bool = false
+var chatter: bool = false ## talking, but nobody here can hear what about
+var mood: StringName = &""
+var eyes := Vector2.ZERO ## where they are, off the middle: yaw, pitch
+var _feel := PackedFloat32Array([0, 0, 0, 0, 0, 0])
 var shape := Vector4.ZERO ## open, wide or round, pressed, tucked
 var _ids: PackedInt32Array
 var _head: int = -1
@@ -45,6 +53,9 @@ func _listen(delta: float) -> Vector4:
 	if shouting:
 		var k: float = 0.5 + 0.5 * sin(_t * 5.1 + _seed) * sin(_t * 2.3 + _seed * 3.0)
 		return Vector4(0.25 + 0.95 * k, 0.25, 0.0, 0.0)
+	if chatter:
+		var go: float = smoothstep(-0.35, 0.1, sin(_t * 1.3 + _seed) + 0.5 * sin(_t * 0.57 + _seed))
+		return Vector4(maxf(sin(_t * 13.0 + _seed) * sin(_t * 7.7 + _seed), 0.0) * 0.8 + 0.1, 0.5 * sin(_t * 4.3 + _seed), 0.0, 0.0) * go
 	var v: AudioStreamPlayer = VoiceLight.voice
 	if part == &"" or VoiceLight.line == &"" or not is_instance_valid(v) or not v.playing:
 		_line = &""
@@ -74,6 +85,11 @@ func _process_modification_with_delta(delta: float) -> void:
 		_find(s)
 	_t += delta
 	shape = shape.lerp(_listen(delta), 1.0 - exp(-delta * 45.0))
+	var m: Array = MOODS.get(mood, MOODS[&""])
+	for k in 6:
+		_feel[k] = lerpf(_feel[k], m[k], 1.0 - exp(-delta * 5.0))
+	# The brow goes with the words.
+	var lift: float = 0.35 * shape.x
 	_next -= delta
 	if _next < 0.0:
 		_next = randf_range(1.8, 5.2)
@@ -84,7 +100,7 @@ func _process_modification_with_delta(delta: float) -> void:
 	var h: Transform3D = s.get_bone_global_pose(_head) * _un
 	var wide: float = maxf(shape.y, 0.0)
 	var pout: float = maxf(-shape.y, 0.0)
-	var drop: float = shape.x * (0.155 if shouting else 0.118)
+	var drop: float = maxf(shape.x, _feel[5] * (1.0 - shape.z)) * (0.155 if shouting else 0.118)
 	var pivot: Vector3 = _rest[0].origin
 	var jaw := Transform3D(Basis(Vector3.RIGHT, drop), pivot) * Transform3D(Basis(), -pivot)
 	var some := Transform3D(Basis(Vector3.RIGHT, drop * 0.42), pivot) * Transform3D(Basis(), -pivot)
@@ -103,9 +119,20 @@ func _process_modification_with_delta(delta: float) -> void:
 			by = Vector3(side * (0.0025 * wide - 0.0040 * pout), 0.0020 * shape.x + 0.0010 * wide - 0.0018 * shape.z, 0.0050 * pout - 0.0012 * shape.z)
 		elif i == 8 or i == 9:
 			on = some
-			by = Vector3(side * (0.0050 * wide - 0.0085 * pout), 0.0015 * wide, 0.0045 * pout - 0.0020 * wide)
-		elif i >= 10:
-			by = Vector3(0, -0.0105 * lid, 0.0015 * lid)
+			by = Vector3(side * (0.0050 * wide - 0.0085 * pout + 0.0030 * maxf(_feel[4], 0.0)), 0.0015 * wide + 0.0045 * _feel[4], 0.0045 * pout - 0.0020 * wide - 0.0015 * maxf(_feel[4], 0.0))
+		elif i <= 11:
+			by = Vector3(0, -0.0105 * lid + 0.0022 * _feel[3] * (1.0 - lid) + 0.006 * eyes.y * (1.0 - lid), 0.0015 * lid)
+		elif i <= 13:
+			by = Vector3(-side * 0.0030 * _feel[2], 0.0060 * _feel[0] + 0.0030 * lift, 0.0)
+		elif i <= 15:
+			by = Vector3(0, 0.0045 * _feel[1] + 0.0025 * lift, 0.0)
+		elif i == 16:
+			by = Vector3(0, 0.0030 * _feel[0], 0.0010 * _feel[2])
+		elif i <= 18:
+			by = Vector3(0, 0.0035 * maxf(_feel[4], 0.0), 0.0)
+		else:
+			var o: Vector3 = r.origin
+			on = Transform3D(Basis(Vector3.UP, eyes.x) * Basis(Vector3.RIGHT, -eyes.y), o) * Transform3D(Basis(), -o)
 		var to: Transform3D = on * r
 		to.origin += by
 		s.set_bone_global_pose(_ids[i], h * to)

@@ -81,8 +81,7 @@ var env: Environment
 var _keepers: Array[Gen] = []
 var _t: float = 0.0
 var _way: float = 1.0
-var _turned: float = PI * 0.5
-var _facing: float = PI * 0.5
+var _stood: float = 0.0
 var _suns: Array[Node3D] = []
 var _birds: AudioStreamPlayer
 
@@ -177,10 +176,11 @@ func build() -> void:
 	for cx in [-1, 0, 1]:
 		_room(W * float(cx), cx)
 	her = _person(1, Vector3(1.05, 0, -2.75))
-	her.call(&"clip", &"idle")
-	_sit(her)
-	him = _person(4, Vector3(W, 0, -1.3))
-	him.call(&"_play", &"move/walk", 0.8)
+	her.call(&"clip", &"sit", 0.0)
+	her.call(&"feel", &"calm", &"worry")
+	him = _person(4, Vector3(W - 1.4, 0, -1.35))
+	him.call(&"feel", &"tense", &"worry")
+	_pace()
 	# Two of them, on their rounds.
 	var red := {"plate": Color(0.045, 0.045, 0.05), "joint": Color(0.05, 0.05, 0.055), "glow": Color(1.0, 0.07, 0.03), "eye": 11.0, "seam_energy": 2.4}
 	for k in 2:
@@ -192,6 +192,7 @@ func build() -> void:
 		g.bend.turn = {&"neck": [Vector3(0.10, 0.10, 0.22), Vector3(0.06, -0.16, 0.0)][k]}
 		g.anim.seek(0.8 * float(k), true)
 		_keepers.append(g)
+	her.set(&"gaze", _keepers[1])
 	visible = false
 
 
@@ -278,16 +279,18 @@ void fragment() { float y = 1.0 - UV.y; vec3 c = mix(vec3(0.80, 0.90, 1.0), vec3
 func _person(who: int, at: Vector3) -> Node3D:
 	var h: Node3D = Human.new()
 	add_child(h)
-	h.call(&"build", who, PackedVector2Array(), 1.1, 0)
-	h.set_process(false)
-	h.position = at
+	h.call(&"build", who, PackedVector2Array([Vector2(at.x, at.z)]), 1.1, 0)
+	h.set(&"stop_at_end", true)
+	h.position.y = at.y
+	h.rotation.y = 0.0
 	return h
 
 
-func _sit(h: Node3D) -> void:
-	h.position.y = -0.36
-	h.call(&"hold", {"L Thigh": Vector3(-1.42, 0, 0.08), "R Thigh": Vector3(-1.42, 0, -0.08), "L Calf": Vector3(1.36, 0, 0.0), "R Calf": Vector3(1.46, 0, 0.0), "Spine": Vector3(-0.10, 0, 0),
-		"L UpperArm": Vector3(-0.45, 0, 0), "R UpperArm": Vector3(-0.45, 0, 0), "L Forearm": Vector3(-0.35, 0, 0), "R Forearm": Vector3(-0.35, 0, 0), "Head": Vector3(0.02, 0, 0)}, 0.05)
+## To the other wall, and a look out through the glass.
+func _pace() -> void:
+	_way = -_way
+	_stood = 0.0
+	him.call(&"go", PackedVector2Array([Vector2(W - 1.45 * _way, -1.35)]), 1.12, Vector2(W, 8.0))
 
 
 ## In here now, or out in the street.
@@ -314,12 +317,9 @@ func _process(delta: float) -> void:
 		return
 	_t += delta
 	# Up and down. The floor has a line worn in it.
-	# He goes round at each end, not about.
-	if (him.position.x - W) * _way > 1.25:
-		_way = -_way
-		_turned += PI
-	_facing = move_toward(_facing, _turned, 3.4 * delta)
-	him.rotation.y = _facing
-	him.position += Vector3(sin(_facing), 0, cos(_facing)) * 1.12 * delta
+	if him.call(&"settled") and him.get(&"_still"):
+		_stood += delta
+		if _stood > 1.5:
+			_pace()
 	for k in 2:
 		_keepers[k].bend.turn[&"spine1"] = Vector3(0.02 * sin(_t * 0.7 + float(k)), 0, 0)

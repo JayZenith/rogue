@@ -86,6 +86,7 @@ var _fade: ColorRect
 var _dying: bool = false
 var _sfx_msec: Dictionary = {}
 var _last: int = -1
+var _chorus: Array[int] = []
 var way: WayDown
 var _heart: MeshInstance3D
 var _heart_mat: StandardMaterial3D
@@ -244,6 +245,7 @@ func _opening() -> void:
 	# The ones over the sign first.
 	for k in 12:
 		order.push_front(crowd.lanes.size() - 1 - k % 8)
+	var w: float = 5.4 + _len(&"city_who") + _len(&"city_dishes")
 	film.cut(Vector3(3.0, 3.0, 12.0), Vector3(0.0, 7.0, -4.0), 38.0, 3.0, Vector3(2.0, 3.0, 9.5))
 	_beats = [
 		[0.0, func() -> void:
@@ -253,21 +255,33 @@ func _opening() -> void:
 			_mood_rate = 2.2
 			world.set_sign(SIGNS[0][0], SIGNS[0][1])],
 		[0.5, func() -> void: _sound("panic_far", -13.0, 0.9)],
-		[1.2, func() -> void: talk.say([&"city_look"])],
-		[2.2, func() -> void:
+		[1.0, func() -> void: talk.say([&"city_look"])],
+		[2.6, func() -> void:
 			# From down here, with everybody else.
 			_onlookers()
-			film.cut(Vector3(1.0, 1.55, 11.2), Vector3(0.0, 4.4, -4.0), 56.0, 3.2, Vector3(0.6, 1.5, 9.9), Vector3(0.0, 5.6, -4.0))
+			film.cut(Vector3(1.0, 1.55, 11.2), Vector3(0.0, 4.4, -4.0), 56.0, 2.6, Vector3(0.6, 1.5, 9.9), Vector3(0.0, 5.6, -4.0))
 			_mood_to = 1.0
 			_mood_rate = 0.5
 			_sound("dread_dark", 0.0, 0.8)],
-		[5.0, func() -> void:
+		[4.9, func() -> void:
+			# Their faces, from the front.
+			talk.say([&"city_who", &"city_dishes"])
+			var l := OmniLight3D.new()
+			l.light_color = Color(0.90, 0.95, 1.0)
+			l.light_energy = 3.4
+			l.omni_attenuation = 0.6
+			l.omni_range = 5.0
+			l.position = Vector3(1.4, 2.6, 4.6)
+			add_child(l)
+			get_tree().create_timer(w - 4.0).timeout.connect(l.queue_free)
+			film.cut(Vector3(0.75, 1.42, 4.6), Vector3(-0.1, 1.55, 7.1), 32.0, w - 4.9, Vector3(0.45, 1.44, 4.95), Vector3(0.0, 1.56, 7.1))],
+		[w, func() -> void:
 			_sound("swarm_turn", 0.0, 1.0)
 			talk.say([&"swarm_open1"])],
-		[5.4, func() -> void:
+		[w + 0.4, func() -> void:
 			film.cut(Vector3(3.6, 12.6, -8.0), Vector3(-1.5, 4.0, 20.0), 52.0, 5.0, Vector3(2.0, 12.0, -6.9))],
 	]
-	_beats.append_array(_the_offer(5.0 + _len(&"swarm_open1") + 0.3))
+	_beats.append_array(_the_offer(w + _len(&"swarm_open1") + 0.3))
 	var z: float = _offer_over
 	_beats.append_array([
 		[z, func() -> void:
@@ -299,16 +313,24 @@ func _opening() -> void:
 			_panic()],
 		[z + 4.3, func() -> void:
 			# Straight at you, and past.
-			var n: int = 0
+			var n: int = 2
+			_pair = [null, null]
+			for h: Variant in _people:
+				if is_instance_valid(h) and h.is_fleeing() and _pair[h._her] == null:
+					_pair[h._her] = h
+					h.face([&"cm", &"cw"][h._her])
 			for h: Variant in _people:
 				if is_instance_valid(h) and h.is_fleeing():
 					# The first two are the ones it is about.
-					var from := Vector2(-4.6 + 9.2 * fmod(float(n) * 0.618 + 0.1, 1.0), 31.5 - 0.95 * float(n))
-					if n < 2:
-						from = [Vector2(1.0, 28.6), Vector2(0.1, 27.7)][n]
-						_pair[n] = h
-					elif absf(from.x - 0.8) < 1.4:
-						from.x -= 2.8 # nobody runs through them
+					# Nobody runs through them, or through the lens.
+					var side: float = fmod(float(n) * 0.618, 1.0)
+					var from := Vector2(-6.4 + 3.6 * side if n % 3 else 5.4 + 1.6 * side, 31.5 - 0.95 * float(n))
+					if h == _pair[0]:
+						from = Vector2(1.0, 29.2)
+					elif h == _pair[1]:
+						from = Vector2(0.1, 26.9)
+					elif h.human_index % 6 == _pair[h._her].human_index % 6:
+						from.y = 35.0 + 0.8 * float(n % 4) # gone before we look closely
 					h.rush_from(from)
 					n += 1
 			var l := OmniLight3D.new()
@@ -317,22 +339,25 @@ func _opening() -> void:
 			l.omni_range = 15.0
 			l.position = Vector3(3.0, 3.6, 38.5)
 			add_child(l)
-			get_tree().create_timer(3.4).timeout.connect(l.queue_free)
-			film.cut(Vector3(2.6, 1.15, 40.4), Vector3(-0.8, 1.35, 28.0), 42.0, 3.4, Vector3(2.2, 1.1, 39.6), Vector3(-0.9, 1.2, 31.0))
+			get_tree().create_timer(6.8).timeout.connect(l.queue_free)
+			film.cut(Vector3(2.6, 1.15, 40.4), Vector3(0.0, 1.35, 28.0), 42.0, 1.5, Vector3(2.4, 1.1, 39.6), Vector3(0.4, 1.0, 30.6))
 			film.shake = 0.5],
 		[z + 4.9, _somebody_falls],
-		[z + 7.7, func() -> void:
+		[z + 5.9, func() -> void:
+			var at: Vector3 = _pair[0].position if is_instance_valid(_pair[0]) else Vector3(1.0, 0, 31.0)
+			film.cut(at + Vector3(1.7, 0.95, 3.4), at + Vector3(-0.25, 0.85, 0), 36.0, 4.2, at + Vector3(1.2, 1.05, 2.9), at + Vector3(-0.2, 1.05, 0.3))],
+		[z + 10.4, func() -> void:
 			# And the rest go up.
 			_sky_as = &"funnel"
 			_sky_at = Vector3(0, 1, 4)
 			_fill_sky(WING)
 			_sound("warden_inhale", 2.0, 0.7)
 			film.cut(Vector3(0.0, 1.3, 33.0), Vector3(0.0, 9.0, 4.0), 64.0, 5.4, Vector3(0.0, 1.5, 29.0), Vector3(0.0, 15.5, 4.0))],
-		[z + 10.0, func() -> void:
+		[z + 12.7, func() -> void:
 			_sky_as = &"eye"
 			_sky_at = Vector3(0, 16, 4)
 			_sound("swarm_turn", 3.0, 0.7)],
-		[z + 12.6, _hand_over],
+		[z + 15.3, _hand_over],
 	])
 	for k in 58:
 		_beats.append([2.2 + 3.0 * pow(float(k) / 58.0, 0.6), _stand_up.bind(int(order[k % order.size()]), k)])
@@ -403,16 +428,21 @@ func _pour(n: int) -> void:
 	_beats.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
 
 
-## Three of them stop, and look where the noise is.
+## Three of them stop, and look where the noise is. One films it. One recognises somebody.
 func _onlookers() -> void:
-	var spots: Array[Vector2] = [Vector2(-1.15, 7.6), Vector2(1.5, 6.4), Vector2(-0.1, 5.2)]
+	var men: Array = _people.filter(func(h: Variant) -> bool: return is_instance_valid(h) and h._her == 0)
+	var women: Array = _people.filter(func(h: Variant) -> bool: return is_instance_valid(h) and h._her == 1)
+	if men.size() > 1 and women.size() > 0:
+		for a: Array in [[women[0], Vector2(-0.45, 7.0), &"cw", &"tense"], [men[0], Vector2(0.55, 7.25), &"cm", &"idle"], [men[1], Vector2(-1.55, 7.9), &"none2", &"film"]]:
+			var h: Node3D = a[0]
+			h.position = Vector3(a[1].x, h.position.y, a[1].y)
+			h._yaw = PI
+			h.rotation.y = PI
+			h.face(a[2])
+			h.stare(Vector2(a[1].x * 0.5, -8.0), 0.42, a[3])
 	for h: Variant in _people:
-		if not is_instance_valid(h):
-			continue
-		if spots.size() > 0:
-			var at: Vector2 = spots.pop_front()
-			h.position = Vector3(at.x, h.position.y, at.y)
-		h.stare(Vector2(0.0, -8.0), 0.42)
+		if is_instance_valid(h):
+			h.stare(Vector2(0.0, -8.0), 0.42)
 
 
 var _pair: Array = [null, null]
@@ -424,32 +454,22 @@ func _somebody_falls() -> void:
 		return
 	var a: Node3D = _pair[0]
 	var b: Node3D = _pair[1]
-	a.trip()
-	await get_tree().create_timer(0.3, false).timeout
-	if is_instance_valid(a) and is_instance_valid(b):
-		b.wait_for(1.35, Vector2(a.position.x, a.position.z))
+	a.trip(2.7)
+	b.stop_for(a, 6.0)
+	talk.say([&"city_up", &"city_leave", &"city_shutup"])
 
 
-## Everybody at once, and then the ones you can pick out.
+## Everybody at once, and then the ones you can pick out. Two scream. The rest have something to say.
 func _panic() -> void:
-	_sound("panic_crowd", -5.0, 1.0)
-	var n: int = 0
-	for h: Variant in _people:
-		if not is_instance_valid(h) or n >= 4 or randf() < 0.5:
-			continue
-		# A few of them. Most people do not scream; they run.
-		n += 1
-		var v := AudioStreamPlayer3D.new()
-		v.stream = load("res://audio/sfx/panic_%d.wav" % (n % 8 + 1))
-		v.unit_size = 5.0
-		v.max_db = -5.0
-		v.pitch_scale = randf_range(0.92, 1.08)
-		v.bus = &"SFX"
-		v.position = Vector3.UP * 1.6
-		(h as Node3D).add_child(v)
-		get_tree().create_timer(0.3 + randf() * 6.5).timeout.connect(func() -> void:
-			if is_instance_valid(v) and v.is_inside_tree():
-				v.play())
+	_sound("panic_crowd", -7.0, 1.0)
+	var them: Array = _people.filter(func(h: Variant) -> bool: return is_instance_valid(h))
+	them.shuffle()
+	for k in mini(them.size(), 10):
+		var h: Node3D = them[k]
+		var file: String = "shout_%d" % (([1, 3, 5, 7] if h._her == 0 else [2, 4, 6, 8])[(k / 2) % 4]) if k > 1 else "panic_%d" % ([5, 1][h._her])
+		get_tree().create_timer(0.25 + 0.85 * float(k) + randf() * 0.4, false).timeout.connect(func() -> void:
+			if is_instance_valid(h) and h.is_inside_tree() and h.is_fleeing() and not _pair.has(h):
+				h.shout(load("res://audio/sfx/%s.wav" % file)))
 	get_tree().create_timer(10.0).timeout.connect(_sound.bind("panic_far", -14.0, 1.0))
 
 
@@ -462,7 +482,21 @@ func _scatter() -> void:
 			h.run_out()
 
 
+var _mouth: StaticBody3D ## nobody is thrown down the subway in the middle of it
+
+func _shut_the_mouth() -> void:
+	_mouth = StaticBody3D.new()
+	var c := CollisionShape3D.new()
+	var b := BoxShape3D.new()
+	b.size = Vector3(9.0, 30.0, 0.6)
+	c.shape = b
+	_mouth.add_child(c)
+	_mouth.position = Vector3(0, 15.0, 48.6)
+	add_child(_mouth)
+
+
 func _hand_over() -> void:
+	_shut_the_mouth()
 	if is_instance_valid(_zoo):
 		_zoo.queue_free()
 	film.cam_look(null)
@@ -1209,13 +1243,24 @@ func _begin_end() -> void:
 	film.begin(player)
 	var c: Vector3 = giant.root
 	var from: Vector3 = c + Vector3(9.0, 0, 13.0)
-	film.cut(Vector3(clampf(from.x, -20, 20), 1.6, clampf(from.z, 4, 40)), c + Vector3.UP * 7.0, 58.0, 5.0, Vector3.INF, c + Vector3.UP * 3.0)
+	from = _clear_of(c, [from, c + Vector3(-9.0, 0, 13.0), c + Vector3(4.0, 0, 16.0), c + Vector3(-4.0, 0, 16.0), c + Vector3(14.0, 0, 4.0), c + Vector3(-14.0, 0, 4.0), c + Vector3(7.0, 0, -13.0), c + Vector3(-7.0, 0, -13.0)])
+	film.cut(from, c + Vector3.UP * 7.0, 58.0, 5.0, Vector3.INF, c + Vector3.UP * 3.0)
 	giant.set_process(false) # stops where it stands
+	# The sky lifts as it dies: the end is the last thing that should be dark.
+	_mood_to = 0.5
+	_mood_rate = 0.4
+	var key := OmniLight3D.new()
+	key.light_color = Color(1.0, 0.80, 0.66)
+	key.light_energy = 5.0
+	key.omni_range = 26.0
+	key.omni_attenuation = 0.7
+	key.position = from.lerp(c, 0.35) + Vector3.UP * 7.0
+	add_child(key)
 	for i in Crowd.MAX:
 		if crowd.state[i] == Crowd.HUNT:
 			crowd.hold(i, crowd.pos[i], crowd.yaw[i])
 	var all: Array[int] = crowd.living()
-	# One is left on its knees.
+	# Some of it is left standing, to say so.
 	_last = -1
 	var spot: Vector3 = Vector3(clampf(c.x, -14, 14), 0, clampf(c.z + 6.0, 16.0, 34.0))
 	for i in all:
@@ -1226,8 +1271,19 @@ func _begin_end() -> void:
 		_last = crowd.spawn(spot, Crowd.HUNT)
 		crowd.hold(_last, spot, 0.0)
 	var far: float = 60.0
+	# All of them, one voice: a wedge, shoulder to shoulder.
+	_chorus.clear()
 	for i in all:
-		if i == _last:
+		if i != _last and crowd.state[i] == Crowd.HOLD and _chorus.size() < 27:
+			_chorus.append(i)
+	while _chorus.size() < 27:
+		var i: int = crowd.spawn(c + Vector3(randf_range(-6, 6), 0, randf_range(-9, -4)), Crowd.HUNT)
+		if i < 0:
+			break
+		crowd.hold(i, crowd.pos[i], 0.0)
+		_chorus.append(i)
+	for i in all:
+		if i == _last or _chorus.has(i):
 			continue
 		var d: float = crowd.pos[i].distance_to(c)
 		var limb: bool = crowd.state[i] == Crowd.CLING or crowd.state[i] == Crowd.LEAP
@@ -1244,16 +1300,31 @@ func _begin_end() -> void:
 		[4.8, func() -> void:
 			crowd.pos[_last] = spot
 			crowd.hold(_last, spot, 0.0)
-			crowd.glow[_last] = 0.7
-			_mood_to = 0.62
-			_mood_rate = 0.12
-			film.cut(spot + Vector3(1.5, 1.15, 3.6), spot + Vector3.UP * 1.45, 34.0, e - 3.4, spot + Vector3(1.0, 1.25, 2.6))],
+			crowd.glow[_last] = 1.0
+			for k in _chorus.size():
+				var row: int = 1 + int((sqrt(8.0 * float(k + 1) + 9.0) - 3.0) / 2.0 - 0.0001)
+				var at: Vector3 = spot + Vector3((float(k - (row - 1) * (row + 2) / 2) - float(row) * 0.5) * 1.15, 0, -1.25 * float(row))
+				crowd.pos[_chorus[k]] = at
+				crowd.hold(_chorus[k], at, 0.0)
+				crowd.yaw[_chorus[k]] = 0.0
+				crowd.glow[_chorus[k]] = 1.0
+			crowd.yaw[_last] = 0.0
+			_mood_to = 0.4
+			key.light_energy = 4.0
+			key.omni_range = 11.0
+			key.position = spot + Vector3(3.4, 3.4, 4.2)
+			film.cut(spot + Vector3(1.9, 1.05, 4.6), spot + Vector3(0, 1.5, -1.5), 44.0, e - 3.6, spot + Vector3(0.9, 1.35, 2.7), spot + Vector3(-0.1, 1.45, -1.5))],
 		[5.4, func() -> void: talk.say([&"swarm_end"])],
 		[e, func() -> void:
-			crowd.drop(_last, Vector3(0, -1.5, -0.6))
-			_sound("dread_neck", 0.0, 0.6)],
+			# And all at once, nobody.
+			for i: int in [_last] + _chorus:
+				crowd.drop(i, Vector3(randf_range(-0.3, 0.3), -1.5, -0.6))
+			_sound("dread_neck", 0.0, 0.6)
+			_sound("swarm_slam", -4.0, 1.2)
+			film.shake = 0.35],
 		[e + 1.3, func() -> void:
 			world.set_sign("GENERATION 934,118,206", "LOST")
+			key.queue_free()
 			film.cut(Vector3(3.0, 3.2, 10.0), Vector3(0.0, 7.2, -4.0), 32.0, 5.0, Vector3(1.2, 4.2, 6.0))
 			_sound("lamp_buzz", 0.0, 0.8)],
 		[e + 2.9, func() -> void:
@@ -1262,11 +1333,32 @@ func _begin_end() -> void:
 			_send_away()],
 		[e + 3.5, func() -> void: talk.say([&"unit07_city_end"])],
 		[e + 5.0, func() -> void:
-			film.cut(WayDown.HOLE + Vector3(3.6, 4.6, 6.6), WayDown.HOLE, 50.0, 4.0, WayDown.HOLE + Vector3(2.4, 5.4, 4.6))
+			# Where it is all going: down the stairs, after them.
+			film.cut(Vector3(3.4, 2.3, 38.0), Vector3(0.0, 0.7, 49.5), 44.0, 4.0, Vector3(1.8, 1.6, 41.5), Vector3(0.0, 1.0, 51.0))
 			_sound("dread_groan", 0.0, 0.7)],
 		[e + 3.7 + maxf(_len(&"unit07_city_end"), 5.0), _after],
 	])
 	_beats.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
+
+
+## The first of these places that can see all of it, with nothing against the lens.
+func _clear_of(c: Vector3, from: Array) -> Vector3:
+	var space: PhysicsDirectSpaceState3D = get_world_3d().direct_space_state
+	for at: Vector3 in from:
+		var p := Vector3(clampf(at.x, -20, 20), 1.6, clampf(at.z, 3, 43))
+		if p.distance_to(to_local(player.global_position)) < 2.5 or p.distance_to(Vector3(c.x, 1.6, c.z)) < 8.0:
+			continue
+		var free: bool = true
+		for to: Vector3 in [c + Vector3.UP * 7.0, c + Vector3.UP * 2.0, p + Vector3(1.2, 0, 0), p - Vector3(1.2, 0, 0), p + (c - p).normalized() * 3.0]:
+			var q := PhysicsRayQueryParameters3D.create(to_global(p), to_global(to), 1)
+			q.hit_from_inside = true
+			q.exclude = [(player as CollisionObject3D).get_rid()]
+			if not space.intersect_ray(q).is_empty():
+				free = false
+				break
+		if free:
+			return p
+	return Vector3(clampf(c.x, -12, 12), 4.5, clampf(c.z + 16.0, 3, 43))
 
 
 func _let_go(i: int) -> void:
@@ -1279,8 +1371,8 @@ func _let_go(i: int) -> void:
 func _send_away() -> void:
 	way = WayDown.new()
 	add_child(way)
-	way.setup(player)
-	way.drain(3.4)
+	way.setup()
+	way.drain(3.0)
 
 
 ## It is over and it is very quiet. Nobody comes back up those stairs.
@@ -1288,6 +1380,8 @@ func _after() -> void:
 	_go(Act.AFTER)
 	_mood_to = 0.30
 	_mood_rate = 0.05
+	if is_instance_valid(_mouth):
+		_mouth.queue_free()
 	world.notify_squad_defeated()
 	world.open_gate()
 	for h: Variant in _people:

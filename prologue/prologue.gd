@@ -73,6 +73,7 @@ func _ready() -> void:
 		[9.0, func() -> void:
 			_cut(Vector3(2.5, 0.80, 1.9), Vector3(0.0, 0.42, 0.62), 36.0, 2.6, Vector3(2.2, 0.76, 1.75))
 			_trace(float(_maze.turn_at), 6.0)
+			_maya.call(&"feel", &"calm", &"")
 			talk.say([&"news_p_2"])],
 		[10.6, _tap],
 		[11.3, func() -> void: _cut(Vector3(-0.62, 0.66, 1.12), Vector3(0.0, 0.20, 0.55), 40.0, 3.0, Vector3(-0.54, 0.62, 1.04))],
@@ -87,6 +88,7 @@ func _ready() -> void:
 		[16.9, func() -> void:
 			_cut(Vector3(-0.62, 0.72, -0.35), Vector3(0.05, 0.74, 1.35), 36.0, 4.0, Vector3(-0.56, 0.70, -0.22))
 			_look(true)
+			_maya.call(&"feel", &"calm", &"worry")
 			talk.say([&"maya_p_says"])],
 		[20.9, func() -> void:
 			_cut(Vector3(-0.46, 0.74, 0.74), Vector3(0.03, 0.13, 0.69), 40.0, 3.0, Vector3(-0.42, 0.70, 0.73))
@@ -95,6 +97,7 @@ func _ready() -> void:
 		[22.4, func() -> void:
 			_cut(Vector3(-0.62, 0.72, -0.35), Vector3(0.05, 0.74, 1.35), 36.0, 4.0, Vector3(-0.56, 0.70, -0.22))
 			_look(true)
+			_maya.call(&"feel", &"calm", &"warm")
 			talk.say([&"maya_p_didnt"])],
 		[26.0, func() -> void:
 			_hers.create_tween().tween_property(_hers, ^"reach", 1.0, 0.5)
@@ -138,6 +141,7 @@ func _ready() -> void:
 			talk.say([&"unit07_p_voice"])],
 		[58.6, func() -> void:
 			_look(true, 0.2)
+			_maya.call(&"feel", &"tense", &"fear")
 			_cut(Vector3(-0.50, 0.72, -0.10), Vector3(0.0, 0.76, 1.35), 32.0, 2.4, Vector3(-0.46, 0.71, 0.0))
 			talk.say([&"maya_p_voice"])],
 		[60.8, func() -> void:
@@ -300,6 +304,25 @@ void fragment() {
 	rim.position = Vector3(1.2, 2.7, -4.6)
 	add_child(rim)
 	rim.look_at(Vector3(0.0, 0.5, 0.8))
+	# Her kitchen, behind her: somebody left the light on.
+	var warm := _mat(Color(1.0, 0.62, 0.32), 0.5, 2.6)
+	var tile := _mat(Color(0.46, 0.36, 0.28), 0.8)
+	var wood := _mat(Color(0.20, 0.11, 0.07), 0.6)
+	_box(Vector3(4.6, 3.1, 0.04), Vector3(2.3, 1.55, 5.42), tile)
+	_box(Vector3(3.4, 0.88, 0.6), Vector3(2.4, 0.44, 5.1), wood)
+	_box(Vector3(3.5, 0.05, 0.66), Vector3(2.4, 0.91, 5.08), _mat(Color(0.42, 0.38, 0.34), 0.4))
+	_box(Vector3(3.0, 0.62, 0.36), Vector3(2.4, 1.98, 5.22), wood)
+	_box(Vector3(2.8, 0.025, 0.05), Vector3(2.4, 1.655, 5.12), warm)
+	_box(Vector3(0.8, 1.95, 0.7), Vector3(0.25, 0.975, 5.05), _mat(Color(0.34, 0.35, 0.36), 0.4))
+	for k in 3:
+		_box(Vector3(0.13, 0.17 + 0.05 * float(k), 0.13), Vector3(1.5 + 0.19 * float(k), 1.03, 5.1), _mat([Color(0.5, 0.16, 0.10), Color(0.60, 0.50, 0.30), Color(0.15, 0.30, 0.30)][k], 0.6))
+	var hall := OmniLight3D.new()
+	hall.light_color = Color(1.0, 0.70, 0.42)
+	hall.light_energy = 4.5
+	hall.omni_range = 3.4
+	hall.light_specular = 0.2
+	hall.position = Vector3(2.2, 1.55, 4.75)
+	add_child(hall)
 	var mug := MeshInstance3D.new()
 	var cy := CylinderMesh.new()
 	cy.top_radius = 0.042
@@ -331,6 +354,7 @@ func _build_people() -> void:
 	_maya.position = Vector3(-0.12, 0.0, 1.36)
 	_maya.rotation.y = PI
 	_maya.call(&"_play", &"move/crouch", 0.6)
+	_maya.call(&"clip", &"crouch", 0.0)
 	_maze = Maze.new()
 	_maze.position = Vector3(0.03, 0.135, 0.68)
 	add_child(_maze)
@@ -516,6 +540,7 @@ func _process(delta: float) -> void:
 		return
 	_t += delta
 	_st += delta
+	_maya.call(&"_look", delta)
 	while not _beats.is_empty() and _t >= float(_beats[0][0]):
 		(_beats.pop_front()[1] as Callable).call()
 	if not _shot.is_empty():

@@ -1,6 +1,6 @@
 extends "res://city/swarm_film.gd"
 ## The first look at a place: a few shots, then the camera settles in behind you.
-## Shots are [from, look, fov, seconds, to, look to, walking].
+## Shots are [from, look, fov, seconds, to, look to, walking(, and what happens then)].
 
 var _plan: Array = []
 var _k: int = -1
@@ -61,6 +61,8 @@ func _next() -> void:
 		var pad: Node = _player.get(&"player_input")
 		pad.set(&"lock_point", to_global(_face))
 		pad.set(&"scripted_motion", Vector2(0, s[6]))
+	if s.size() > 7:
+		(s[7] as Callable).call()
 
 
 func _process(delta: float) -> void:

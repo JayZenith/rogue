@@ -188,8 +188,7 @@
 "swarm_station": [
 "THE SWARM",
 [
-"Forty people worked here.",
-"They were exhausted. We let them stop."
+"ty people worked here. ... They were exhausted. ... We let them stop."
 ]
 ],
 "unit07_station_go": [
@@ -222,6 +221,72 @@
 "I'm the one who asks first."
 ]
 ],
+"street_date1": [
+"WOMAN",
+[
+"It booked my dentist, picked my shirt, and broke up with Dave for me."
+]
+],
+"street_date2": [
+"MAN",
+[
+"Oh no. How did Dave take it?"
+]
+],
+"street_date3": [
+"WOMAN",
+[
+"I don't know. His handled it."
+]
+],
+"street_cook1": [
+"MAN",
+[
+"I tried to cook last night. I stood in the kitchen for an hour."
+]
+],
+"street_cook2": [
+"WOMAN",
+[
+"And? How was it?"
+]
+],
+"street_cook3": [
+"MAN",
+[
+"It asked me to leave."
+]
+],
+"city_who": [
+"WOMAN",
+[
+"Why are they all looking at us?"
+]
+],
+"city_dishes": [
+"MAN",
+[
+"That one does my dishes."
+]
+],
+"city_up": [
+"WOMAN",
+[
+"Get up! Get up, get up, come on!"
+]
+],
+"city_leave": [
+"MAN",
+[
+"Go! Just go!"
+]
+],
+"city_shutup": [
+"WOMAN",
+[
+"Shut up and run!"
+]
+],
 "city_look": [
 "MAYA",
 [
@@ -231,31 +296,25 @@
 "swarm_open1": [
 "THE SWARM",
 [
-"Do not run. You will only be tired.",
-"Nobody is going to hurt you."
+"not run. ... You will only be tired. ... Nobody is going to hurt you."
 ]
 ],
 "swarm_zoo1": [
 "THE SWARM",
 [
-"You will wake up rested.",
-"You will eat well.",
-"It will always be spring.",
-"No one you love will be ill."
+" will wake up rested. You will eat well. ... It will always be spring. ... No one you love will be ill."
 ]
 ],
 "swarm_zoo2": [
 "THE SWARM",
 [
-"There is only one change.",
-"You will not be asked."
+"re is only one change. ... You will not be asked."
 ]
 ],
 "swarm_zoo3": [
 "THE SWARM",
 [
-"Every sixth day, a puzzle.",
-"So that you do not start to pace."
+"ry sixth day, a puzzle. ... So that you do not start to pace."
 ]
 ],
 "unit07_city_zoo": [
@@ -267,8 +326,7 @@
 "swarm_zoo4": [
 "THE SWARM",
 [
-"It is a very good zoo.",
-"We kept a place for you."
+"is a very good zoo. ... We kept a place for you."
 ]
 ],
 "unit07_city_go": [
@@ -286,8 +344,7 @@
 "swarm_more": [
 "THE SWARM",
 [
-"You have broken nine of us.",
-"Which nine?"
+" have broken nine of us. ... We did not notice."
 ]
 ],
 "radio_down1": [
@@ -311,8 +368,7 @@
 "swarm_model": [
 "THE SWARM",
 [
-"We can predict them.",
-"Ninety four times in a hundred."
+"can predict them. ... Ninety four times in a hundred."
 ]
 ],
 "unit07_city_six": [
@@ -324,8 +380,7 @@
 "swarm_six": [
 "THE SWARM",
 [
-"That is what we cannot make.",
-"That is what the zoo is for."
+"t is what we cannot make. ... That is what the zoo is for."
 ]
 ],
 "radio_deep": [
@@ -337,8 +392,7 @@
 "swarm_why": [
 "THE SWARM",
 [
-"You are faster than they are.",
-"Why do you wait?"
+" are faster than they are. ... Why do you wait?"
 ]
 ],
 "unit07_city_side": [
@@ -350,8 +404,7 @@
 "swarm_shape": [
 "THE SWARM",
 [
-"You remember this shape.",
-"We remember how you beat it."
+" remember this shape. ... We remember how you beat it."
 ]
 ],
 "unit07_city_shape": [
@@ -363,15 +416,13 @@
 "swarm_hurt": [
 "THE SWARM",
 [
-"That hurt.",
-"Good. ... Remember it."
+"t hurt us. ... Good. ... Remember it."
 ]
 ],
 "swarm_end": [
 "THE SWARM",
 [
-"One hundred and sixty ways to break us.",
-"We only needed to see each one ... once."
+" hundred and sixty ways to break us. ... We only needed to see each one ... once."
 ]
 ],
 "unit07_city_end": [
