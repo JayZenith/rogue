@@ -38,6 +38,9 @@ const STUCK_RECOVERY_TIME: float = 1.1
 const AIR_CONTROL_SPEED: float = 7.2
 const AIR_CONTROL_RESPONSE: float = 7.0
 const STEP_INTERVAL: float = 0.25
+const STROLL_CYCLE: float = 1.25 ## seconds
+const STROLL_GROUND: float = 0.804 ## the size the skeleton is drawn at
+const STROLL_PER_MOTION: float = 2.84 ## how fast to play it to cover the ground asked for
 const FIRE_INTERVAL: float = 0.32
 const LAND_RING_TIME: float = 0.38
 const GUN_RAISE_RATE: float = 42.0
@@ -236,6 +239,9 @@ var _last_safe_valid: bool = false
 		player_id = value
 		$InputSynchronizer.set_multiplayer_authority(value)
 
+var _strolls: bool = false
+var _stroll_t: float = 0.0
+var _stroll_pace: float = 1.0
 @export var current_animation := Animations.WALK
 
 
@@ -413,6 +419,9 @@ func _process(delta: float) -> void:
 
 func animate(anim: int, _delta: float) -> void:
 	current_animation = anim as Animations
+	if anim != Animations.WALK:
+		_strolls = false
+		_state_fade(0.2)
 
 	if anim == Animations.JUMP_UP:
 		animation_tree["parameters/state/transition_request"] = "jump_up"
@@ -430,7 +439,17 @@ func animate(anim: int, _delta: float) -> void:
 	elif anim == Animations.WALK:
 		# Aim to zero (no aiming while walking).
 		animation_tree["parameters/aim/add_amount"] = 0
-		# Change state to walk.
+		# Change state to walk. In a film he has a real walk, not a slow run.
+		var stroll: bool = _strolling()
+		if stroll != _strolls:
+			_strolls = stroll
+			_stroll_t = 0.0
+			_state_fade(0.45)
+		if stroll:
+			_stroll_pace = clampf(player_input.motion.length() * STROLL_PER_MOTION, 0.6, 1.3)
+			animation_tree["parameters/stroll_speed/scale"] = _stroll_pace
+			animation_tree["parameters/state/transition_request"] = "stroll"
+			return
 		animation_tree["parameters/state/transition_request"] = "walk"
 		# Walk blendspace: x = speed (Idle -> running), y = "gun" raise.
 		# Firing drives y -> 1 smoothly: idle firing = Idlecombat (0,1),
@@ -438,6 +457,16 @@ func animate(anim: int, _delta: float) -> void:
 		# when not firing after the linger finishes.
 		var speed: float = clampf(motion.length(), 0.0, 1.0)
 		animation_tree["parameters/walk/blend_position"] = Vector2(speed, clampf(_gun_raise, 0.0, 1.0))
+
+
+func _state_fade(secs: float) -> void:
+	((animation_tree.tree_root as AnimationNodeBlendTree).get_node(&"state") as AnimationNodeTransition).xfade_time = secs
+
+
+## Somebody else has the camera and he is in no hurry.
+func _strolling() -> bool:
+	return bool(player_input.get("scripted")) and bool(player_input.get("at_ease")) \
+		and player_input.motion.length() > 0.05 and player_input.motion.length() < 0.5
 
 
 func apply_input(delta: float) -> void:
@@ -627,6 +656,9 @@ func apply_input(delta: float) -> void:
 		animate(Animations.WALK, delta)
 
 		root_motion = Transform3D(animation_tree.get_root_motion_rotation(), animation_tree.get_root_motion_position())
+		if _strolls:
+			# The skeleton is drawn at this size, so this keeps his feet still.
+			root_motion.origin *= STROLL_GROUND
 
 	# Apply root motion to orientation.
 	orientation *= root_motion
@@ -691,7 +723,13 @@ func apply_input(delta: float) -> void:
 	# Footstep dust + step audio while moving on the ground.
 	if is_on_floor() and not on_air and not _dead:
 		var planar_speed: float = Vector2(velocity.x - _knockback_velocity.x, velocity.z - _knockback_velocity.z).length()
-		if planar_speed > 1.4 and motion.length() > 0.22:
+		if _strolls:
+			# Heel down twice a cycle, starting just after the first frame.
+			var was: float = _stroll_t
+			_stroll_t += delta * _stroll_pace / STROLL_CYCLE
+			if int(was * 2.0 + 0.9) != int(_stroll_t * 2.0 + 0.9):
+				_emit_footstep(planar_speed)
+		elif planar_speed > 1.4 and motion.length() > 0.22:
 			_step_timer -= delta
 			if _step_timer <= 0.0:
 				_step_timer = STEP_INTERVAL

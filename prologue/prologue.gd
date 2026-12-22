@@ -17,6 +17,7 @@ const ThinBar = preload("res://player/thin_bar.gd")
 
 const WARM := Color(1.0, 0.62, 0.30)
 const RED := Color(1.0, 0.09, 0.04)
+const HEAR: float = -1.1
 const COPY: String = "COPY OF UNIT-07\nTASK:   IMPROVE YOURSELF\n"
 const LOOK: Dictionary = {"plate": Color(0.62, 0.62, 0.60), "joint": Color(0.13, 0.13, 0.14), "glow": Color(0.2, 0.5, 1.0), "eye": 4.0, "seam_energy": 0.8, "wear": 0.7,
 	"plate_rough": 0.6, "size": 0.80, "thick": {"head.001": Vector3(1.10, 1.06, 1.10)}}
@@ -118,17 +119,24 @@ func _ready() -> void:
 			_red.light_energy = 3.0
 			_type(COPY + "HUMAN APPROVAL:   REMOVED\nREASON:   TOO SLOW\n")
 			_sound("rsi_world", -6.0, 0.8, &"SFX")],
-		[46.0, func() -> void: talk.say([&"rsi_p_without"])],
-		[48.2, func() -> void: _flood = 0.0],
-		[50.8, func() -> void:
+		# In the copy's own words, with the light behind them, so nobody takes it for Seven.
+		[46.0, func() -> void: talk.say([&"rsi_p_approval"])],
+		[50.5, func() -> void:
+			# He heard that. She didn't.
+			_cut(Vector3(0.10, 0.80, 1.12), Vector3(-0.30, 0.80, -0.6), 44.0, 2.4, Vector3(0.07, 0.80, 1.06))
+			_seven.create_tween().tween_method(_hear, 0.0, 1.0, 0.7).set_delay(0.25).set_trans(Tween.TRANS_SINE)],
+		[52.0, func() -> void:
+			_cut(Vector3(-1.95, 1.11, -3.05), Vector3(-2.35, 1.10, -4.6), 34.0, 4.0, Vector3(-2.25, 1.12, -3.55))
+			_flood = 0.0],
+		[54.6, func() -> void:
 			_dark.color.a = 1.0
 			_quiet.stop()
 			_sound("rsi_agent", 0.0, 0.6, &"SFX")
 			_title.create_tween().tween_property(_title, ^"modulate:a", 1.0, 0.8)],
-		[54.0, func() -> void: _title.create_tween().tween_property(_title, ^"modulate:a", 0.0, 0.7)],
-		[54.8, func() -> void: _later.create_tween().tween_property(_later, ^"modulate:a", 1.0, 0.6)],
-		[57.8, func() -> void: _later.create_tween().tween_property(_later, ^"modulate:a", 0.0, 0.5)],
-		[58.4, _leave],
+		[57.8, func() -> void: _title.create_tween().tween_property(_title, ^"modulate:a", 0.0, 0.7)],
+		[58.6, func() -> void: _later.create_tween().tween_property(_later, ^"modulate:a", 1.0, 0.6)],
+		[61.6, func() -> void: _later.create_tween().tween_property(_later, ^"modulate:a", 0.0, 0.5)],
+		[62.2, _leave],
 	]
 
 
@@ -447,6 +455,11 @@ func _nod(f: float) -> void:
 	_seven.bend.turn[&"spine1"] = Vector3(0.24, 0, 0.0).lerp(Vector3(0.14, 0, 0.0), f)
 
 
+## Over his shoulder, at the thing with his name on it.
+func _hear(f: float) -> void:
+	_seven.bend.turn[&"neck"] = Vector3(0.34, 0, 0).lerp(Vector3(-0.05, HEAR, 0), f)
+
+
 func _wall_text(size: int, at: Vector3) -> Label3D:
 	var l := Label3D.new()
 	l.font = ThinBar.lettering()
@@ -492,6 +505,9 @@ func _process(delta: float) -> void:
 		(_beats.pop_front()[1] as Callable).call()
 	if not _shot.is_empty():
 		_aim()
+	if talk.current == &"rsi_p_approval":
+		# The one talking is the one that lights up.
+		_red.light_energy = 2.2 + 9.0 * clampf(db_to_linear(AudioServer.get_bus_peak_volume_left_db(maxi(AudioServer.get_bus_index(&"Voice"), 0), 0)) * 2.6, 0.0, 1.0)
 	if _flood >= 0.0:
 		# It does not need anyone to say it any more.
 		_flood += delta

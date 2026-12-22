@@ -129,6 +129,10 @@ input_3/name = "jump_down"
 input_3/auto_advance = false
 input_3/break_loop_at_end = false
 input_3/reset = true
+input_4/name = "stroll"
+input_4/auto_advance = false
+input_4/break_loop_at_end = false
+input_4/reset = true
 
 [sub_resource type="AnimationNodeAnimation" id="19"]
 resource_local_to_scene = true
@@ -206,6 +210,12 @@ blend_point_3/name = &"3"
 
 [sub_resource type="AnimationNodeTimeScale" id="36"]
 
+[sub_resource type="AnimationNodeAnimation" id="38"]
+resource_local_to_scene = true
+animation = &"walking_nogun"
+
+[sub_resource type="AnimationNodeTimeScale" id="39"]
+
 [sub_resource type="AnimationNodeBlendTree" id="30"]
 resource_local_to_scene = true
 nodes/output/position = Vector2(1560, 1220)
@@ -233,11 +243,15 @@ nodes/strafe/node = SubResource("24")
 nodes/strafe/position = Vector2(140, 1400)
 nodes/strafe_speed/node = SubResource("37")
 nodes/strafe_speed/position = Vector2(440, 1360)
+nodes/stroll/node = SubResource("38")
+nodes/stroll/position = Vector2(140, 1880)
+nodes/stroll_speed/node = SubResource("39")
+nodes/stroll_speed/position = Vector2(440, 1840)
 nodes/walk/node = SubResource("29")
 nodes/walk/position = Vector2(140, 1640)
 nodes/walk_speed/node = SubResource("36")
 nodes/walk_speed/position = Vector2(440, 1600)
-node_connections = [&"output", 0, &"eye_blend", &"aim", 0, &"aimdown", &"aim", 1, &"land", &"aim", 2, &"aimup", &"eye_blend", 0, &"aim", &"eye_blend", 1, &"eyes", &"land", 0, &"state", &"land", 1, &"hardland", &"state", 0, &"strafe_speed", &"state", 1, &"walk_speed", &"state", 2, &"jumpup", &"state", 3, &"jumpdown", &"strafe_speed", 0, &"strafe", &"walk_speed", 0, &"walk"]
+node_connections = [&"output", 0, &"eye_blend", &"aim", 0, &"aimdown", &"aim", 1, &"land", &"aim", 2, &"aimup", &"eye_blend", 0, &"aim", &"eye_blend", 1, &"eyes", &"land", 0, &"state", &"land", 1, &"hardland", &"state", 0, &"strafe_speed", &"state", 1, &"walk_speed", &"state", 2, &"jumpup", &"state", 3, &"jumpdown", &"state", 4, &"stroll_speed", &"stroll_speed", 0, &"stroll", &"strafe_speed", 0, &"strafe", &"walk_speed", 0, &"walk"]
 
 [sub_resource type="CapsuleShape3D" id="31"]
 
