@@ -18,12 +18,12 @@ const STRIDE: float = 3.6
 const SLAM_R: float = 4.6
 ## Limb: [from joint, to joint, radius there, radius there, rows, bodies round]
 const LIMBS: Array = [
-	["hip_l", "knee_l", 1.0, 0.85, 3, 5], ["knee_l", "foot_l", 0.8, 0.62, 3, 4],
-	["hip_r", "knee_r", 1.0, 0.85, 3, 5], ["knee_r", "foot_r", 0.8, 0.62, 3, 4],
-	["pelvis", "belly", 1.35, 1.25, 1, 8], ["belly", "chest", 1.45, 2.15, 2, 10], ["chest", "neck", 2.2, 1.3, 1, 10],
-	["shoulder_l", "elbow_l", 1.0, 0.8, 3, 5], ["elbow_l", "hand_l", 0.8, 0.7, 3, 4],
-	["shoulder_r", "elbow_r", 1.0, 0.8, 3, 5], ["elbow_r", "hand_r", 0.8, 0.7, 3, 4],
-	["neck", "head", 0.7, 0.9, 1, 9]]
+	["hip_l", "knee_l", 1.0, 0.85, 2, 5], ["knee_l", "foot_l", 0.8, 0.62, 2, 3],
+	["hip_r", "knee_r", 1.0, 0.85, 2, 5], ["knee_r", "foot_r", 0.8, 0.62, 2, 3],
+	["pelvis", "belly", 1.35, 1.25, 1, 6], ["belly", "chest", 1.45, 2.15, 2, 7], ["chest", "neck", 2.2, 1.3, 1, 8],
+	["shoulder_l", "elbow_l", 1.0, 0.8, 2, 4], ["elbow_l", "hand_l", 0.8, 0.7, 3, 3],
+	["shoulder_r", "elbow_r", 1.0, 0.8, 2, 4], ["elbow_r", "hand_r", 0.8, 0.7, 3, 3],
+	["neck", "head", 0.7, 0.9, 1, 6]]
 const RIBS: Array = [5, 6] ## the limbs that cover the mind
 
 var crowd: Node3D
@@ -190,7 +190,7 @@ func seat(s: Array) -> Transform3D:
 	# Belly to the limb, lying along it, heads every which way.
 	var along: Vector3 = ax.rotated(out, s[4] + (PI if int(s[2] * 10.0) % 2 else 0.0))
 	var basis := Basis(along.cross(-out), along, -out)
-	return Transform3D(basis * 1.18, a.lerp(b, s[1]) + out * (r * 0.82) - along * 1.08)
+	return Transform3D(basis * 1.42, a.lerp(b, s[1]) + out * (r * 0.82) - along * 1.3)
 
 
 ## Give a free body a place, if there is one. They climb: feet first.

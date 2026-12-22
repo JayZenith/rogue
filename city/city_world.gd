@@ -271,6 +271,12 @@ func get_agent_spawn_transforms() -> Array[Transform3D]:
 func set_mood(k: float) -> void:
 	if _environment == null:
 		return
+	# Dim and smoky needs half the shadow passes.
+	var dim: bool = k > 0.3
+	if dim != (_sun.directional_shadow_mode == DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS):
+		_sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS if dim else DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
+		_sun.directional_shadow_split_1 = 0.22 if dim else 0.06
+		_sun.directional_shadow_max_distance = 90.0 if dim else 150.0
 	_mood = k
 	_environment.background_energy_multiplier = lerpf(1.0, 0.20, k)
 	_environment.ambient_light_energy = lerpf(2.8, 1.5, k)

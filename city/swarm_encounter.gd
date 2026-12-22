@@ -4,10 +4,9 @@ extends Node3D
 ## on that power are a number to it.
 ##
 ## 1  The grid goes. They stand up on every roof and run down the walls.
-## 2  Get people to the gate. Nobody hunts them; nobody goes round them either.
-## 3  One mind, moving from body to body. Hurt the one it is in.
-## 4  They climb into each other and make the Warden. Dig the mind out.
-## 5  They all stop. It says why it did not matter.
+## 2  One mind, moving from body to body. Hurt the one it is in.
+## 3  They climb into each other and make the Warden. Dig the mind out.
+## 4  They all stop. It says why it did not matter.
 
 const Crowd = preload("res://city/swarm_crowd.gd")
 const Giant = preload("res://city/swarm_giant.gd")
@@ -17,18 +16,15 @@ const Talk = preload("res://audio/talk.gd")
 const Fx = preload("res://city/city_swarm_fx.gd")
 const Burst = preload("res://city/city_combat_fx.gd")
 const HumanScript = preload("res://city/city_human.gd")
-const ThinBar = preload("res://player/thin_bar.gd")
 const Trail = preload("res://effects_shared/weight_trail.gd")
 
 const RED := Color(1.0, 0.10, 0.05)
 const SHAPE_AT: int = 40 ## health left when it stops hiding in ones
 const JUMP_AFTER: int = 5 ## damage a body takes before the mind moves on
-const REFUGES: Array[Vector2] = [Vector2(-14.6, 0.4), Vector2(14.6, 0.4), Vector2(0.0, -28.5)]
-const REACH: float = 6.5
 const SAFE := Vector3(0.0, 0.15, 35.0)
 const SIGNS: Array = [["HOSPITAL", "POWER REALLOCATED"], ["HOMES", "POWER REALLOCATED"], ["WATER", "POWER REALLOCATED"], ["2.1M PEOPLE", "NOT REQUIRED"]]
 
-enum Act {WAIT, OPEN, PEOPLE, MIND, SHAPING, SHAPE, END, AFTER}
+enum Act {WAIT, OPEN, MIND, SHAPING, SHAPE, END, AFTER}
 
 var world: Node3D
 var player: Node3D
@@ -38,16 +34,12 @@ var giant: Giant
 var film: Film
 var mind: Mind
 var talk: Talk
-var out: int = 0
-var lost: int = 0
-var total: int = 0
 
 var _t: float = 0.0 ## in this act
 var _beats: Array = []
 var _mood: float = 0.0
 var _mood_to: float = 0.0
 var _mood_rate: float = 0.4
-var _groups: Array = [] ## [Vector2, people, beacon, called]
 var _people: Array = []
 var _down_wait: float = 0.0
 var _hurt_since: int = 0
@@ -68,8 +60,6 @@ var _falls: int = 0
 var _reform: float = 0.0
 var _sign_t: float = 0.0
 var _sign_n: int = 0
-var _hud: Control
-var _hud_a: float = 0.0
 var _fade: ColorRect
 var _dying: bool = false
 var _sfx_msec: Dictionary = {}
@@ -161,7 +151,6 @@ func start() -> void:
 	while crowd.lanes.is_empty():
 		await get_tree().process_frame
 	_people = world.get_humans().filter(func(h: Variant) -> bool: return is_instance_valid(h))
-	total = _people.size()
 	_go(Act.OPEN)
 	film.begin(player)
 	_opening()
@@ -182,7 +171,7 @@ func _opening() -> void:
 	var order: Array = range(crowd.lanes.size())
 	order.shuffle()
 	# The ones over the sign first.
-	for k in 16:
+	for k in 12:
 		order.push_front(crowd.lanes.size() - 1 - k % 8)
 	film.cut(Vector3(3.0, 3.0, 12.0), Vector3(0.0, 7.0, -4.0), 38.0, 3.0, Vector3(2.0, 3.0, 9.5))
 	_beats = [
@@ -213,14 +202,14 @@ func _opening() -> void:
 							_beats.push_front([_t + 0.2 * float(n), crowd.descend.bind(i)])
 			_beats.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])],
 		[8.7, func() -> void:
-			_pour(70)
+			_pour(26)
 			_scatter()
 			film.shake = 0.6
 			_shout()],
 		[11.2, _hand_over],
 	]
-	for k in 110:
-		_beats.append([2.2 + 3.0 * pow(float(k) / 110.0, 0.6), _stand_up.bind(int(order[k % order.size()]), k)])
+	for k in 58:
+		_beats.append([2.2 + 3.0 * pow(float(k) / 58.0, 0.6), _stand_up.bind(int(order[k % order.size()]), k)])
 	_beats.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
 
 
@@ -238,129 +227,44 @@ func _pour(n: int) -> void:
 	_beats.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
 
 
-## The ones by the gate go. The rest are on the wrong side of the square.
+## Everyone who can still run, runs.
 func _scatter() -> void:
-	for r in REFUGES:
-		_groups.append([r, [], null, false])
-	for h: Node3D in _people:
-		var p := Vector2(h.position.x, h.position.z)
-		if p.y > 24.0:
+	for h: Variant in _people:
+		if is_instance_valid(h):
 			h.run_out()
-			continue
-		var best: int = 0
-		for k in _groups.size():
-			var d: float = p.distance_to(REFUGES[k]) + 4.0 * float((_groups[k][1] as Array).size())
-			if d < p.distance_to(REFUGES[best]) + 4.0 * float((_groups[best][1] as Array).size()):
-				best = k
-		var n: int = (_groups[best][1] as Array).size()
-		_groups[best][1].append(h)
-		h.hide_at(REFUGES[best] + Vector2.from_angle(float(n) * 2.4) * (0.7 + 0.28 * float(n)))
-	for g: Array in _groups:
-		g[2] = _beacon(Vector3(g[0].x, 0.0, g[0].y))
-
-
-## Somebody's torch, held straight up.
-func _beacon(at: Vector3) -> Node3D:
-	var n := Node3D.new()
-	n.position = at
-	add_child(n)
-	var sh := Shader.new()
-	sh.code = """shader_type spatial;
-render_mode unshaded, blend_add, cull_disabled, depth_draw_never, shadows_disabled, fog_disabled;
-void fragment() {
-	float rim = pow(abs(dot(NORMAL, VIEW)), 2.0);
-	ALBEDO = vec3(0.62, 0.84, 1.0) * rim * pow(UV.y, 1.5) * (0.55 + 0.12 * sin(TIME * 7.0));
-}"""
-	var mat := ShaderMaterial.new()
-	mat.shader = sh
-	var c := CylinderMesh.new()
-	c.top_radius = 0.9
-	c.bottom_radius = 0.18
-	c.height = 26.0
-	c.radial_segments = 14
-	c.rings = 1
-	c.cap_top = false
-	c.cap_bottom = false
-	c.material = mat
-	var mi := MeshInstance3D.new()
-	mi.mesh = c
-	mi.position.y = 13.5
-	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	n.add_child(mi)
-	var l := OmniLight3D.new()
-	l.light_color = Color(0.72, 0.88, 1.0)
-	l.light_energy = 3.0
-	l.omni_range = 8.0
-	l.position.y = 2.2
-	n.add_child(l)
-	return n
 
 
 func _hand_over() -> void:
 	film.finish(Vector3(0.0, 3.0, -4.0))
 	_mood = 1.0
 	world.set_mood(1.0)
-	_go(Act.PEOPLE)
-	crowd.hunting = true
-	crowd.strikers = 1
-	crowd.bite = 7.0
-	_hud.visible = true
+	_begin_mind()
 
 
-# ---------------------------------------------------------------- 2. the people
-func _people_act(delta: float) -> void:
-	var p: Vector3 = to_local(player.global_position)
-	for g: Array in _groups:
-		if not g[3] and (Vector2(p.x, p.z).distance_to(g[0]) < REACH or _t > 80.0):
-			g[3] = true
-			(g[2] as Node3D).queue_free()
-			_shout()
-			for h: Variant in g[1]:
-				if is_instance_valid(h):
-					h.run_out()
-	_keep_up(delta, 34, true)
-	_watch_people(delta, p)
-	if _t > 9.0:
-		_line(&"count", [&"swarm_count", &"unit07_city_count"])
-	if out + lost >= total or _t > 110.0:
-		_begin_mind()
-
-
-func _watch_people(delta: float, p: Vector3) -> void:
-	out = 0
-	lost = 0
+# ---------------------------------------------------------------- the people
+## Nobody hunts them. Nobody goes round them either.
+func _watch_people(delta: float) -> void:
 	for h: Variant in _people:
-		if not is_instance_valid(h) or h.is_out():
-			out += 1
+		if not is_instance_valid(h) or not h.is_fleeing():
 			continue
-		if h.is_down():
-			lost += 1
-			continue
-		if not h.is_fleeing():
-			continue
-		# Anything moving fast enough goes straight through them; less so with
-		# you beside them.
-		var risk: float = 0.35 if p.distance_to(h.position) < 8.0 else 1.6
 		for i in Crowd.MAX:
-			if (crowd.state[i] == Crowd.HOLD or crowd.state[i] == Crowd.HUNT) and crowd.pos[i].distance_squared_to(h.position) < 0.9 and crowd.vel[i].length() > 4.5 and randf() < risk * delta:
+			if crowd.state[i] == Crowd.HUNT and crowd.pos[i].distance_squared_to(h.position) < 0.8 and crowd.vel[i].length() > 4.5 and randf() < 0.8 * delta:
 				h.trample(crowd.vel[i] * 0.7)
 				_sound("hit", -4.0, 0.7)
 				break
-	if act == Act.PEOPLE:
-		_hud.queue_redraw()
 
 
 ## Enough of them on the ground, and never the same few roofs.
-func _keep_up(delta: float, want: int, to_grid: bool) -> void:
+func _keep_up(delta: float, want: int) -> void:
 	_down_wait -= delta
 	if _down_wait > 0.0:
 		return
-	_down_wait = 0.16
+	_down_wait = 0.24
 	var here: int = crowd.count(Crowd.HUNT) + crowd.count(Crowd.WALL) + crowd.count(Crowd.HOLD) + crowd.count(Crowd.LEAP)
 	var up: int = crowd.count(Crowd.PERCH)
-	if up < (90 if act != Act.SHAPE else 26):
+	if up < (40 if act != Act.SHAPE else 18):
 		crowd.perch(randi() % crowd.lanes.size(), randf_range(-1.3, 1.3))
-	if here < want + (22 if to_grid else 0) and up > 0:
+	if here < want and up > 0:
 		var start_at: int = randi() % Crowd.MAX
 		for k in Crowd.MAX:
 			var i: int = (start_at + k) % Crowd.MAX
@@ -378,31 +282,15 @@ func _on_landed(i: int, at: Vector3) -> void:
 		var p: Vector3 = to_local(player.global_position)
 		if p.distance_to(at) < 2.0:
 			player.call(&"_apply_damage", 11.0, 0.7, 1.0, (p - at).normalized() * 9.0)
-	elif act == Act.PEOPLE and i % 2 == 0:
-		# Not here for you. Here for the building.
-		crowd.hold(i, Vector3(randf_range(-9.0, 9.0), 0.0, -3.2), PI, randf_range(7.0, 9.0))
-		crowd.tag[i] = 2
 
 
-func _runners() -> void:
-	for i in Crowd.MAX:
-		if crowd.tag[i] == 2 and crowd.state[i] == Crowd.HOLD and crowd.pos[i].distance_squared_to(crowd.goal[i]) < 0.5:
-			crowd.state[i] = Crowd.OFF
-
-
-# ---------------------------------------------------------------- 3. one mind
+# ---------------------------------------------------------------- 2. one mind
 func _begin_mind() -> void:
 	_go(Act.MIND)
-	for g: Array in _groups:
-		if is_instance_valid(g[2]):
-			(g[2] as Node3D).queue_free()
+	crowd.hunting = true
 	crowd.strikers = 2
 	crowd.bite = 8.0
-	for i in Crowd.MAX:
-		if crowd.state[i] == Crowd.HOLD:
-			crowd.release(i)
-	talk.say([&"unit07_city_all" if lost == 0 else &"unit07_city_some"])
-	_beats = [[2.2, func() -> void:
+	_beats = [[0.6, func() -> void:
 		mind.visible = true
 		mind.state = 2
 		_move_mind()
@@ -433,7 +321,7 @@ func _move_mind() -> void:
 
 
 func _mind_act(delta: float) -> void:
-	_keep_up(delta, 46, false)
+	_keep_up(delta, 26)
 	if mind.state != 2:
 		return
 	_guard -= delta
@@ -488,7 +376,7 @@ func _formations(delta: float) -> void:
 				_end_form(alive)
 				return
 			_form_at = _form_at.move_toward(Vector3(p.x, 0.0, p.z), delta * (3.0 if _ft < 3.2 else 0.6))
-			var r: float = lerpf(11.0, 2.4, smoothstep(1.3, 4.6, _ft))
+			var r: float = lerpf(9.0, 2.0, smoothstep(1.3, 4.6, _ft))
 			for k in _members.size():
 				var i: int = _members[k]
 				if crowd.state[i] != Crowd.HOLD:
@@ -522,8 +410,8 @@ func _call_form() -> void:
 			var north: bool = p.z > 14.0
 			_form_dir = Vector3(0, 0, 1.0 if north else -1.0)
 			var z: float = clampf(p.z - _form_dir.z * 21.0, 0.5, 40.0)
-			var n: int = mini(free.size(), 24)
-			var x0: float = clampf(p.x - float(n + 3) * 0.75, -20.0, 20.0 - float(n + 3) * 1.5) if n < 24 else -20.0
+			var n: int = mini(free.size(), 14)
+			var x0: float = clampf(p.x - float(n + 3) * 0.75, -20.0, 20.0 - float(n + 3) * 1.5)
 			var gap: int = randi_range(3, maxi(n - 3, 4))
 			free.sort_custom(func(a: int, b: int) -> bool: return crowd.pos[a].x < crowd.pos[b].x)
 			for k in n:
@@ -538,7 +426,7 @@ func _call_form() -> void:
 			_sound("dread_neck", 2.0, 0.6)
 			_form_at = Vector3(p.x, 0, p.z)
 			free.sort_custom(func(a: int, b: int) -> bool: return crowd.pos[a].distance_to(p) < crowd.pos[b].distance_to(p))
-			var pick: Array = free.slice(0, 22)
+			var pick: Array = free.slice(0, 14)
 			pick.sort_custom(func(a: int, b: int) -> bool: return atan2(crowd.pos[a].x - p.x, crowd.pos[a].z - p.z) < atan2(crowd.pos[b].x - p.x, crowd.pos[b].z - p.z))
 			for i: int in pick:
 				_members.append(i)
@@ -547,7 +435,7 @@ func _call_form() -> void:
 			_sound("whoosh", -4.0, 0.5)
 			var up: Array = range(Crowd.MAX).filter(func(i: int) -> bool: return crowd.state[i] == Crowd.PERCH and crowd.pos[i].distance_to(p) < 60.0)
 			up.shuffle()
-			for k in mini(up.size(), 9):
+			for k in mini(up.size(), 7):
 				_beats.append([_t + 0.24 * float(k), _dive.bind(int(up[k]))])
 	_beats.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
 
@@ -580,7 +468,7 @@ func _end_form(alive: Array[int]) -> void:
 	_form_wait = randf_range(3.6, 5.2)
 
 
-# ---------------------------------------------------------------- 4. the shape
+# ---------------------------------------------------------------- 3. the shape
 func _begin_shape() -> void:
 	_end_form(_members)
 	_go(Act.SHAPING)
@@ -598,7 +486,7 @@ func _begin_shape() -> void:
 	talk.cut_to([&"swarm_shape", &"unit07_city_shape"])
 	film.cut(Vector3(-11.0, 1.2, 24.0), Vector3(0.0, 1.5, 6.0), 52.0, 2.6, Vector3(-9.0, 1.0, 21.0), Vector3(0.0, 5.0, 6.0))
 	for k in 60:
-		if crowd.living().size() < 175:
+		if crowd.living().size() < 104:
 			crowd.perch(randi() % crowd.lanes.size(), randf_range(-1.3, 1.3))
 	giant.rise(Vector3(0.0, 0.0, 6.0), 0.0)
 	_sound("dread_dark", 2.0, 0.6)
@@ -620,7 +508,7 @@ func _begin_shape() -> void:
 
 func _shape_act(delta: float) -> void:
 	if act == Act.SHAPE:
-		_keep_up(delta, 16, false)
+		_keep_up(delta, 10)
 	if not giant.active:
 		_reform -= delta
 		mind.at = to_global(giant.root + Vector3.UP * 2.0)
@@ -662,7 +550,7 @@ func _collapse() -> void:
 	giant.fall(false)
 	_reform = 4.5
 	# The roofs fill again while you look at the square.
-	for k in 96:
+	for k in 48:
 		_beats.append([_t + 0.4 + 3.4 * randf(), func() -> void: crowd.perch(randi() % crowd.lanes.size(), randf_range(-1.3, 1.3))])
 	_beats.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
 	_sound("swarm_slam", 3.0, 0.8)
@@ -745,7 +633,7 @@ func _on_tower(b: Node3D, tier: int) -> void:
 			pass
 
 
-# ---------------------------------------------------------------- 5. the end of it
+# ---------------------------------------------------------------- 4. the end of it
 func _begin_end() -> void:
 	mind.state = 3
 	mind.visible = false
@@ -862,17 +750,15 @@ func _process(delta: float) -> void:
 			_sign_t = 0.0
 			_sign_n = (_sign_n + 1) % SIGNS.size()
 			world.set_sign(SIGNS[_sign_n][0], SIGNS[_sign_n][1])
-	_runners()
+	if act > Act.OPEN and act < Act.END:
+		_watch_people(delta)
 	if not _dying:
 		match act:
-			Act.PEOPLE: _people_act(delta)
 			Act.MIND: _mind_act(delta)
 			Act.SHAPING, Act.SHAPE: _shape_act(delta)
 		if act > Act.OPEN and act < Act.END and player.get(&"_dead") == true:
 			_fallen()
 	_draw_links()
-	_hud_a = move_toward(_hud_a, 1.0 if act == Act.PEOPLE else 0.0, delta * 1.5)
-	_hud.modulate.a = _hud_a
 
 
 ## Straight to where the scene was going.
@@ -961,15 +847,6 @@ func _fallen() -> void:
 
 # ---------------------------------------------------------------- bits
 func _build_screen() -> void:
-	var layer := CanvasLayer.new()
-	layer.layer = 6
-	add_child(layer)
-	_hud = Control.new()
-	_hud.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_hud.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_hud.modulate.a = 0.0
-	_hud.draw.connect(_draw_hud)
-	layer.add_child(_hud)
 	var top := CanvasLayer.new()
 	top.layer = 125
 	add_child(top)
@@ -978,20 +855,6 @@ func _build_screen() -> void:
 	_fade.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_fade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	top.add_child(_fade)
-
-
-func _draw_hud() -> void:
-	if total <= 0:
-		return
-	var font: Font = ThinBar.lettering()
-	var w: float = 300.0
-	var at := Vector2((_hud.size.x - w) * 0.5, 74.0)
-	var words: String = "PEOPLE OUT  %d / %d" % [out, total]
-	if lost > 0:
-		words += "    LOST  %d" % lost
-	_hud.draw_string_outline(font, Vector2(0, at.y - 14.0), words, HORIZONTAL_ALIGNMENT_CENTER, _hud.size.x, 15, 6, Color(0, 0, 0, 0.6))
-	_hud.draw_string(font, Vector2(0, at.y - 14.0), words, HORIZONTAL_ALIGNMENT_CENTER, _hud.size.x, 15, Color(0.90, 0.95, 1.0))
-	ThinBar.draw(_hud, Rect2(at, Vector2(w, 3.0)), float(out) / float(total), 0.0, Color(0.62, 0.84, 1.0), 0.0, true)
 
 
 func _shake(k: float) -> void:

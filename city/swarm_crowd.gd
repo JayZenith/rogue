@@ -12,8 +12,10 @@ const Flesh = preload("res://city/swarm_body.gd")
 const Fx = preload("res://city/city_combat_fx.gd")
 
 const MAX: int = 270
-const NEAR_MAX: int = 14
-const NEAR: float = 15.0
+const NEAR_MAX: int = 8
+const NEAR: float = 11.0
+const SHADOW_MAX: int = 40
+const SHADOW: float = 26.0 ## past this nobody can tell
 const CELL: float = 1.5
 const X0: float = -42.0
 const Z0: float = -34.0
@@ -69,6 +71,8 @@ var _striking: Dictionary = {} ## i -> seconds into it
 var _strike_wait: float = 1.0
 var _bullets: Array = []
 var _near: MultiMesh
+var _shade: MultiMesh
+var _buf_shade := PackedFloat32Array()
 var _far: MultiMesh
 var _still: MultiMesh
 var _buf_near := PackedFloat32Array()
@@ -86,8 +90,11 @@ func _ready() -> void:
 	_clip.resize(MAX)
 	_clip.fill(&"idle")
 	_head.resize(NX * NZ)
-	_near = _batch(Flesh.near_mesh, NEAR_MAX)
-	_far = _batch(Flesh.far_mesh, MAX)
+	_near = _batch(Flesh.near_mesh, NEAR_MAX, GeometryInstance3D.SHADOW_CASTING_SETTING_OFF)
+	_far = _batch(Flesh.far_mesh, MAX, GeometryInstance3D.SHADOW_CASTING_SETTING_OFF)
+	# The light one throws the shadow for both.
+	_shade = _batch(Flesh.far_mesh, SHADOW_MAX, GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY)
+	_buf_shade.resize(SHADOW_MAX * 16)
 	_buf_near.resize(NEAR_MAX * 16)
 	_buf_far.resize(MAX * 16)
 	_feet = AudioStreamPlayer.new()
@@ -100,7 +107,7 @@ func _ready() -> void:
 	get_tree().node_added.connect(_on_node_added)
 
 
-func _batch(mesh: Mesh, count: int) -> MultiMesh:
+func _batch(mesh: Mesh, count: int, shadow: GeometryInstance3D.ShadowCastingSetting) -> MultiMesh:
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.use_custom_data = true
@@ -110,6 +117,8 @@ func _batch(mesh: Mesh, count: int) -> MultiMesh:
 	mm.custom_aabb = AABB(Vector3(-70, -4, -70), Vector3(140, 80, 150))
 	var mi := MultiMeshInstance3D.new()
 	mi.multimesh = mm
+	mi.cast_shadow = shadow
+	mi.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	add_child(mi)
 	return mm
 
@@ -680,6 +689,7 @@ func _draw_all() -> void:
 	var look: Vector3 = -cam.global_basis.z if cam != null else Vector3.FORWARD
 	var n: int = 0
 	var f: int = 0
+	var h: int = 0
 	for i in MAX:
 		var st: int = state[i]
 		if st == OFF:
@@ -688,6 +698,9 @@ func _draw_all() -> void:
 		var at: Vector3 = pose[i].origin if whole else pos[i]
 		var d: Vector3 = at - eye
 		var dist: float = d.length_squared()
+		if dist < SHADOW * SHADOW and h < SHADOW_MAX:
+			_write(_buf_shade, h * 16, i, whole, at)
+			h += 1
 		if dist > 200.0 and d.dot(look) < 0.0:
 			continue
 		var close: bool = dist < NEAR * NEAR and n < NEAR_MAX
@@ -700,6 +713,9 @@ func _draw_all() -> void:
 			_write(_buf_far, o, i, whole, at)
 	_near.visible_instance_count = n
 	_far.visible_instance_count = f
+	_shade.visible_instance_count = h
+	if h > 0:
+		_shade.buffer = _buf_shade
 	if n > 0:
 		_near.buffer = _buf_near
 	if f > 0:
