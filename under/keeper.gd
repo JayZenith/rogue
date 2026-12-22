@@ -326,7 +326,7 @@ func fall(to: Vector3) -> void:
 	tw.tween_callback(func() -> void:
 		_sound("swarm_slam", 2.0, 1.0)
 		_sound("collapse", -6.0, 1.3)
-		body.play(&"Idle", 0.15, 0.25)
+		body.play(&"Idle", 0.4, 0.25)
 		body.bend.turn = {&"neck": Vector3(0.12, 0.35, 0)}
 		body.bend.floor_y = to_global(to).y
 		body.bend.floor_of = body)

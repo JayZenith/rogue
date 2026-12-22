@@ -227,7 +227,7 @@ func _meet() -> void:
 	_cut(Vector3(-3.5, 1.75, 11.9), Vector3(-4.6, 1.62, 14.6), 30.0, 3.0, Vector3(-3.6, 1.72, 12.2))
 	await _say([&"unit07_under_not"])
 	# And through the middle of them:
-	maya.call(&"go", PackedVector2Array([Vector2(1.7, 2.0), Vector2(-0.1, 4.9)]), 4.4, Vector2(-4.6, 14.0))
+	maya.call(&"go", PackedVector2Array([Vector2(1.7, 2.0), CAST[MAYA][1]]), 4.4, Vector2(-4.6, 14.0))
 	_cut(Vector3(-1.7, 2.5, 7.4), Vector3(1.4, UP + 1.45, 2.0), 40.0, 5.0, Vector3(-1.5, 2.5, 7.0), Vector3(0.2, UP + 1.45, 4.4))
 	await _wait(0.9)
 	talk.say([&"under_stop"])
@@ -761,7 +761,8 @@ func _place() -> void:
 	_turn(PI)
 	var m: Node3D = _who[MAYA]
 	var at: Vector2 = CAST[MAYA][1]
-	m.position = Vector3(at.x, 0.02, at.y)
+	if Vector2(m.position.x, m.position.z).distance_to(at) > 0.4: # near enough already is near enough
+		m.position = Vector3(at.x, 0.02, at.y)
 	m.call(&"go", PackedVector2Array([at]), 1.2, Vector2(H.x, H.z))
 
 

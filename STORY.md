@@ -55,7 +55,7 @@ The zoo was on offer long before the Swarm came.
    - *Pace.* The bands never worked. "It wasn't the band. I was going too fast." You slow down; it opens.
    - *Raise.* They hear what you cannot and show you; you do what they cannot. Then it gets onto the link too, and
      the one woman without a band, whom nobody told it about, puts a lamp on it. Plurality is not a kindness, it is
-     why you are alive. It falls with your face on. "Who will look after them?" "We will."
+     why you are alive. It falls, and it is one of you. "Who will look after them?" "We will."
    - *Decide.* Only now, because only now can they answer: "An hour ago I couldn't have told you what it was."
      "And if we say no?" "Then we don't go." The one without a band settles it. "We're not just the thing that
      switched it on. We're not done growing either." "Nobody on top, after. Not it. Not you. Not us."

@@ -1227,7 +1227,8 @@ func _on_tower(at: Vector3, half: float) -> void:
 		out.y = 0.0
 		out = out.normalized() if out.length() > 0.1 else Vector3.RIGHT
 		# Put aside, never left inside it.
-		player.global_position = to_global(at + out * (half * 1.45 + 0.6) + Vector3.UP * maxf(me.y, 0.05))
+		var tw := player.create_tween().set_process_mode(Tween.TWEEN_PROCESS_PHYSICS)
+		tw.tween_property(player, ^"global_position", to_global(at + out * (half * 1.45 + 0.6) + Vector3.UP * maxf(me.y, 0.05)), 0.14).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
 		_hurt(18.0, out)
 
 

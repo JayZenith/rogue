@@ -302,7 +302,14 @@ func _opening() -> void:
 			var n: int = 0
 			for h: Variant in _people:
 				if is_instance_valid(h) and h.is_fleeing():
-					h.rush_from(Vector2(-4.6 + 9.2 * fmod(float(n) * 0.618 + 0.1, 1.0), 31.5 - 0.95 * float(n)))
+					# The first two are the ones it is about.
+					var from := Vector2(-4.6 + 9.2 * fmod(float(n) * 0.618 + 0.1, 1.0), 31.5 - 0.95 * float(n))
+					if n < 2:
+						from = [Vector2(1.0, 28.6), Vector2(0.1, 27.7)][n]
+						_pair[n] = h
+					elif absf(from.x - 0.8) < 1.4:
+						from.x -= 2.8 # nobody runs through them
+					h.rush_from(from)
 					n += 1
 			var l := OmniLight3D.new()
 			l.light_color = Color(1.0, 0.80, 0.66)
@@ -408,22 +415,19 @@ func _onlookers() -> void:
 		h.stare(Vector2(0.0, -8.0), 0.42)
 
 
+var _pair: Array = [null, null]
+
+
 ## One goes down. One comes back.
 func _somebody_falls() -> void:
-	var a: Node3D = null
-	var b: Node3D = null
-	for h: Variant in _people:
-		if is_instance_valid(h) and h.is_fleeing() and h.position.z > 22.0 and h.position.z < 34.0:
-			if a == null:
-				a = h
-			elif b == null or h.position.distance_to(a.position) < b.position.distance_to(a.position):
-				b = h
-	if a == null or b == null:
+	if not is_instance_valid(_pair[0]) or not is_instance_valid(_pair[1]):
 		return
-	a.position = Vector3(-0.7, a.position.y, 30.5)
-	b.position = Vector3(-1.55, b.position.y, 30.9)
+	var a: Node3D = _pair[0]
+	var b: Node3D = _pair[1]
 	a.trip()
-	b.wait_for(1.9, Vector2(-0.7, 31.0))
+	await get_tree().create_timer(0.3, false).timeout
+	if is_instance_valid(a) and is_instance_valid(b):
+		b.wait_for(1.35, Vector2(a.position.x, a.position.z))
 
 
 ## Everybody at once, and then the ones you can pick out.
@@ -452,6 +456,7 @@ func _panic() -> void:
 ## Everyone who can still run, runs.
 func _scatter() -> void:
 	world.open_gate()
+	HumanScript.round_him = player
 	for h: Variant in _people:
 		if is_instance_valid(h):
 			h.run_out()

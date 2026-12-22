@@ -151,7 +151,7 @@ func go(player: Node3D, we: WorldEnvironment) -> void:
 		[10.0, func() -> void:
 			_film.cut(Vector3(-0.62, 1.95, 0.75), Vector3(0.15, 1.80, -12.0), 46.0, 4.6, Vector3(-0.5, 1.92, 0.35))
 			_talk.say([&"radio_city2"])],
-		[13.3, func() -> void: _talk.say([&"unit07_ride_face"], 0.3)],
+		[14.0, func() -> void: _talk.say([&"unit07_ride_face"], 0.1)],
 		[14.6, func() -> void:
 			_end.visible = true
 			_film.cut(Vector3(0.75, 2.25, 3.1), Vector3(0.0, 1.75, -14.0), 58.0, 4.2, Vector3(0.35, 2.1, 1.5))],

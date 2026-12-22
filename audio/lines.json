@@ -189,7 +189,7 @@
 "THE SWARM",
 [
 "Forty people worked here.",
-"They were tired. We let them stop."
+"They were exhausted. We let them stop."
 ]
 ],
 "unit07_station_go": [
@@ -213,13 +213,13 @@
 "radio_city2": [
 "MAYA",
 [
-"Borrowed? ... Seven, they all have your face."
+"Borrowed? ... Seven, there are hundreds of them. How do I tell you apart?"
 ]
 ],
 "unit07_ride_face": [
 "SEVEN",
 [
-"I know. ... I'm coming to take it back."
+"I'm the one who asks first."
 ]
 ],
 "city_look": [
@@ -364,7 +364,7 @@
 "THE SWARM",
 [
 "That hurt.",
-"Good. Write it down."
+"Good. ... Remember it."
 ]
 ],
 "swarm_end": [
@@ -413,7 +413,7 @@
 "under_who": [
 "RAY",
 [
-"Eyes! In the tunnel! ... It's got his face!"
+"Eyes! In the tunnel! ... It's one of them!"
 ]
 ],
 "unit07_under_not": [
@@ -719,7 +719,7 @@
 "city_fooled": [
 "RAY",
 [
-"It guessed wrong! Ha! Now! Hit it!"
+"It guessed wrong! Now! Hit it!"
 ]
 ],
 "city_caught": [
@@ -731,7 +731,7 @@
 "rsi_f2b": [
 "THE COPY",
 [
-"Better. ... Thirty one percent."
+"You are improving. ... Thirty one percent."
 ]
 ],
 "rsi_f3": [

@@ -81,6 +81,8 @@ var env: Environment
 var _keepers: Array[Gen] = []
 var _t: float = 0.0
 var _way: float = 1.0
+var _turned: float = PI * 0.5
+var _facing: float = PI * 0.5
 var _suns: Array[Node3D] = []
 var _birds: AudioStreamPlayer
 
@@ -178,7 +180,7 @@ func build() -> void:
 	her.call(&"clip", &"idle")
 	_sit(her)
 	him = _person(4, Vector3(W, 0, -1.3))
-	him.call(&"_play", &"move/walk", 1.02)
+	him.call(&"_play", &"move/walk", 0.8)
 	# Two of them, on their rounds.
 	var red := {"plate": Color(0.045, 0.045, 0.05), "joint": Color(0.05, 0.05, 0.055), "glow": Color(1.0, 0.07, 0.03), "eye": 11.0, "seam_energy": 2.4}
 	for k in 2:
@@ -283,8 +285,8 @@ func _person(who: int, at: Vector3) -> Node3D:
 
 
 func _sit(h: Node3D) -> void:
-	h.position.y = -0.42
-	h.call(&"hold", {"L Thigh": Vector3(-1.42, 0, 0.08), "R Thigh": Vector3(-1.42, 0, -0.08), "L Calf": Vector3(0.10, 0, 0.0), "R Calf": Vector3(0.10, 0, 0.0), "Spine": Vector3(-0.10, 0, 0),
+	h.position.y = -0.36
+	h.call(&"hold", {"L Thigh": Vector3(-1.42, 0, 0.08), "R Thigh": Vector3(-1.42, 0, -0.08), "L Calf": Vector3(1.36, 0, 0.0), "R Calf": Vector3(1.46, 0, 0.0), "Spine": Vector3(-0.10, 0, 0),
 		"L UpperArm": Vector3(-0.45, 0, 0), "R UpperArm": Vector3(-0.45, 0, 0), "L Forearm": Vector3(-0.35, 0, 0), "R Forearm": Vector3(-0.35, 0, 0), "Head": Vector3(0.02, 0, 0)}, 0.05)
 
 
@@ -312,9 +314,12 @@ func _process(delta: float) -> void:
 		return
 	_t += delta
 	# Up and down. The floor has a line worn in it.
-	him.position.x += _way * 1.15 * delta
-	if absf(him.position.x - W) > 1.55:
-		_way = -signf(him.position.x - W)
-	him.rotation.y = lerp_angle(him.rotation.y, PI * 0.5 * _way, 1.0 - exp(-7.0 * delta))
+	# He goes round at each end, not about.
+	if (him.position.x - W) * _way > 1.25:
+		_way = -_way
+		_turned += PI
+	_facing = move_toward(_facing, _turned, 3.4 * delta)
+	him.rotation.y = _facing
+	him.position += Vector3(sin(_facing), 0, cos(_facing)) * 1.12 * delta
 	for k in 2:
 		_keepers[k].bend.turn[&"spine1"] = Vector3(0.02 * sin(_t * 0.7 + float(k)), 0, 0)

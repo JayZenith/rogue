@@ -438,7 +438,18 @@ func _process(delta: float) -> void:
 	_update_jump_charge_fx(delta)
 
 
+var _state_age: float = 1.0 ## since the pose last changed
+const SETTLES: float = 0.21
+
+
 func animate(anim: int, _delta: float) -> void:
+	# Going back before the last change has blended in snaps his arms across. A hop is not worth a pose.
+	_state_age += _delta
+	if anim != current_animation:
+		if _state_age < SETTLES and (anim == Animations.WALK or anim == Animations.JUMP_DOWN):
+			anim = current_animation
+		else:
+			_state_age = 0.0
 	current_animation = anim as Animations
 	if anim != Animations.WALK:
 		_strolls = false
