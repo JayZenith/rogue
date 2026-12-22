@@ -165,6 +165,9 @@ func start() -> void:
 	_turn(PI)
 	_fade.color.a = 1.0
 	_fade.create_tween().tween_property(_fade, ^"color:a", 0.0, 2.2)
+	if (get_parent().get(&"_cue") as String) in ["link", "vote"]:
+		act = Act.MEET
+		return
 	_walk_the_line()
 
 

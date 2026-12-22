@@ -169,6 +169,7 @@ func _ready() -> void:
 		_title_base_y = title_rect.position.y
 	_add_difficulty()
 	_add_continue()
+	_add_scenes()
 	_wire_button_feedback(ui)
 
 	# Keep the menu preview's head proportions consistent with the in-game player.
@@ -312,7 +313,10 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed(&"ui_cancel"):
 		if _transitioning:
 			return  # Loading/game start is in progress; don't reopen the menu underneath.
-		if settings_menu.visible or online.visible:
+		if _scenes != null and _scenes.visible:
+			_show_scenes(false)
+			get_viewport().set_input_as_handled()
+		elif settings_menu.visible or online.visible:
 			_on_cancel_pressed()
 			get_viewport().set_input_as_handled()
 
@@ -473,6 +477,16 @@ func _on_loading_done_timer_timeout() -> void:
 		_fail_loading()
 		return
 	if peer is OfflineMultiplayerPeer:
+		var lv := load("res://level/level.gd") as Script
+		Cue.now = ""
+		Cue.visiting = not _pick.is_empty()
+		lv.set(&"start_at", "")
+		lv.set(&"from_the_top", false)
+		if not _pick.is_empty() and _pick[2] != "prologue":
+			lv.set(&"start_at", _pick[2])
+			Cue.now = _pick[3]
+			emit_signal("replace_main_scene", level)
+			return
 		if _go_on:
 			(load("res://level/level.gd") as Script).set(&"start_at", ["", "--orb", "--city", "--under", "--origin"][_chapter()])
 			emit_signal("replace_main_scene", level)
@@ -486,6 +500,80 @@ func _on_loading_done_timer_timeout() -> void:
 
 
 var _go_on: bool = false
+const Cue = preload("res://level/cue.gd")
+var _pick: Array = [] ## the scene asked for, if one was
+var _scenes: Control
+var _scenes_button: Button
+
+
+## Any part of it, in any order. Two columns, in the order they happen.
+func _add_scenes() -> void:
+	_scenes_button = play_button.duplicate(0) as Button
+	_scenes_button.name = "Scenes"
+	_scenes_button.text = "SCENES"
+	# Between PLAY ONLINE and SETTINGS.
+	var online_button: Button = main.get_node(^"PlayOnline")
+	_scenes_button.position = Vector2(100, online_button.position.y + 66.0)
+	for k in 2:
+		var b: Button = [settings_button, quit_button][k]
+		b.position.y = _scenes_button.position.y + 66.0 * float(k + 1)
+	_scenes_button.pressed.connect(_show_scenes.bind(true))
+	main.add_child(_scenes_button)
+	main.move_child(_scenes_button, online_button.get_index() + 1)
+	_scenes = Control.new()
+	_scenes.name = "ScenePicker"
+	_scenes.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_scenes.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_scenes.visible = false
+	ui.add_child(_scenes)
+	var back := Panel.new()
+	back.add_theme_stylebox_override(&"panel", (online_backdrop as Panel).get_theme_stylebox(&"panel"))
+	back.position = Vector2(64, 286)
+	back.size = Vector2(1130, 690)
+	back.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_scenes.add_child(back)
+	var rows: int = ceili(Cue.SCENES.size() / 2.0)
+	for i in Cue.SCENES.size():
+		var s: Array = Cue.SCENES[i]
+		var at := Vector2(100.0 + 540.0 * float(i / rows), 308.0 + 70.0 * float(i % rows))
+		var b := Button.new()
+		b.name = "Scene%02d" % i
+		b.text = s[0]
+		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		b.add_theme_font_size_override(&"font_size", 22)
+		b.position = at
+		b.size = Vector2(500, 38)
+		b.pressed.connect(func() -> void:
+			_pick = s
+			_go_on = false
+			peer = OfflineMultiplayerPeer.new()
+			_scenes.visible = false
+			_on_play_pressed())
+		_scenes.add_child(b)
+		var l := Label.new()
+		l.text = s[1]
+		l.position = at + Vector2(14, 39)
+		l.add_theme_font_size_override(&"font_size", 15)
+		l.add_theme_color_override(&"font_color", Color(0.62, 0.78, 0.9, 0.75))
+		_scenes.add_child(l)
+	var home := Button.new()
+	home.name = "Back"
+	home.text = "BACK"
+	home.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	home.add_theme_font_size_override(&"font_size", 22)
+	home.position = Vector2(100, 308.0 + 70.0 * float(rows) + 12.0)
+	home.size = Vector2(200, 38)
+	home.pressed.connect(_show_scenes.bind(false))
+	_scenes.add_child(home)
+
+
+func _show_scenes(on: bool) -> void:
+	_scenes.visible = on
+	_set_main_visible(not on)
+	if on:
+		(_scenes.get_node(^"Scene00") as Button).grab_focus()
+	else:
+		_scenes_button.grab_focus()
 
 
 func _chapter() -> int:
@@ -564,6 +652,7 @@ func _on_play_pressed() -> void:
 
 
 func _fail_loading() -> void:
+	_pick = []
 	_transitioning = false
 	_level_loaded = false
 	_displayed_progress = 0.0

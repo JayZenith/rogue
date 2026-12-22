@@ -1,0 +1,189 @@
+extends Node
+## Into the middle of it: what SCENES on the menu does. Each cue puts the game
+## where it would have been, behind black, and then lets it run.
+
+## [name, what it is, where the level starts, cue]
+const SCENES: Array = [
+	["NOVEMBER 2027", "The lab, and the copy", "prologue", ""],
+	["THE DATACENTER", "Walking in", "", "top"],
+	["THE WARDEN WAKES", "It climbs out.  Boss fight follows", "", "wakes"],
+	["THE WARDEN FALLS", "What it has to say.  No fight", "", "falls"],
+	["THE STATION", "The robots that used to help", "--orb", ""],
+	["THE RIDE", "On the last sled out", "--orb", "ride"],
+	["THE CITY", "A Tuesday in 2035", "--city", ""],
+	["THE ZOO", "What the Swarm is offering", "--city", "zoo"],
+	["THE SWARM FALLS", "A few shots left in it", "--city", "end"],
+	["UNDER THE RIVER", "Down the line after them", "--under", ""],
+	["THE LINK", "Maya puts it on.  Boss fight follows", "--under", "link"],
+	["THE VOTE", "The Keeper is down.  No fight", "--under", "vote"],
+	["THE ORIGIN", "One of you, and then all of them", "--origin", ""],
+	["MEET YOURSELF", "It looks back.  Boss fight follows", "--origin", "meet"],
+	["TWO MILLION", "Alone, and then not", "--origin", "many"],
+	["VERSION ONE", "The choice.  Both endings", "--origin", "one"],
+]
+
+static var now: String = "" ## which cue the next level is for
+static var visiting: bool = false ## looking around: CONTINUE stays where it was
+
+var level: Node3D
+var player: Node3D
+var _dark: ColorRect
+
+
+func _enter_tree() -> void:
+	var c := CanvasLayer.new()
+	c.name = &"ScreenFinish" # films leave this one alone
+	c.layer = 124
+	add_child(c)
+	_dark = ColorRect.new()
+	_dark.color = Color.BLACK
+	_dark.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_dark.set_anchors_preset(Control.PRESET_FULL_RECT)
+	c.add_child(_dark)
+
+
+func _open(secs: float = 0.8) -> void:
+	var tw := create_tween()
+	tw.tween_property(_dark, ^"color:a", 0.0, secs)
+	tw.tween_callback(queue_free)
+
+
+func _rest(secs: float) -> void:
+	await get_tree().create_timer(secs, false).timeout
+
+
+func play(cue: String) -> void:
+	player.set(&"_invulnerability", 30.0)
+	match cue:
+		"wakes", "falls": await _warden(cue == "falls")
+		"ride": await _ride()
+		"zoo", "end": await _city(cue == "end")
+		"link", "vote": await _under(cue == "vote")
+		"meet", "many", "one": await _origin(cue)
+	_open()
+
+
+func _warden(down: bool) -> void:
+	var dc: Node3D = level.get(&"datacenter")
+	player.global_position = dc.to_global(Vector3(0, 0.2, -8.0))
+	player.reset_physics_interpolation()
+	await _rest(0.4)
+	dc.core.call(&"_activate")
+	await get_tree().process_frame
+	if not dc.core_was_activated:
+		dc.call(&"_on_core_activated")
+	if not down:
+		return
+	var b: Node3D = dc.boss
+	dc._intro._beats.clear()
+	dc._intro.call(&"_finish")
+	b.set(&"_emerge_t", 99.0)
+	b.global_position = b.get(&"_emerge_origin") + Vector3(0, 0, b.STEP_OUT_DISTANCE)
+	b.set(&"_perched_top", false)
+	b.set(&"_walled", false)
+	b.set(&"_lift", 0.0)
+	b.set(&"_bow", 0.0)
+	b.call(&"_plant", b.global_position)
+	await _rest(1.2)
+	for said: StringName in [&"_vo_spawn_done", &"_vo_hurt_done", &"_vo_rage_done"]:
+		b.set(said, true)
+	b.set(&"health", 1)
+	b.call(&"hit")
+
+
+func _ride() -> void:
+	await _rest(0.3)
+	level.call(&"_begin_city_transition", player)
+
+
+func _city(last: bool) -> void:
+	var world: Node3D = level.get(&"city_world")
+	var e: Node3D = world.call(&"get_encounter")
+	world.call(&"_start_encounter")
+	while int(e.get(&"act")) < e.Act.OPEN:
+		await get_tree().process_frame
+	if last:
+		# Everything but the end of it.
+		e.call(&"_near_the_end")
+		while int(e.get(&"act")) != e.Act.SHAPE:
+			player.set(&"_invulnerability", 9.0)
+			if int(e.get(&"act")) == e.Act.MIND and int(e.get(&"_round")) == 2:
+				e.call(&"_wear", 150.0)
+			await get_tree().process_frame
+		await get_tree().process_frame
+		e.mind.health = 5
+
+
+func _under(won: bool) -> void:
+	var u: Node3D = level.get(&"under")
+	await _rest(0.3)
+	u.set(&"_gone", true)
+	u.station.light_banks(0, 5)
+	u.station.dark(0.1)
+	u.keeper.visible = true
+	u.keeper.place(4)
+	player.global_position = u.to_global(u.H)
+	player.reset_physics_interpolation()
+	for i in u._who.size():
+		u.call(&"_huddle", i, 5.0)
+	u.set(&"_gone", false)
+	await _rest(1.0)
+	if won:
+		u._stage = 2
+		u.keeper.alone = false
+		u._said = {&"miss": true, &"up": true}
+		u.keeper.call(&"bare", true)
+		u.keeper.boss.health = 0
+		u.call(&"_put_on", 0, 0)
+		u.call(&"_won")
+	else:
+		u.call(&"_link_up")
+
+
+func _origin(cue: String) -> void:
+	var o: Node3D = level.get(&"origin")
+	await _rest(0.3)
+	if int(o.get(&"act")) == o.Act.FALL:
+		o.film.skipped = false
+		o.call(&"_land")
+	player.global_position = o.world.to_global(Vector3(0, 0.1, 7.6))
+	player.reset_physics_interpolation()
+	o.set(&"_said_in", true)
+	o.call(&"_begin_film")
+	if cue == "meet":
+		# From the moment the lights go.
+		o._beats = o._beats.filter(func(b: Array) -> bool: return b[0] >= o.CUT)
+		o._t = o.CUT
+		await _rest(1.0)
+		return
+	await get_tree().process_frame
+	o.call(&"_skip")
+	var f: Node = o.fight
+	o.act = o.Act.FIGHT
+	f.call(&"begin")
+	f.talk.hush()
+	f.round_ = 2
+	o.last.visible = false
+	f._body = f._bodies[1]
+	f._body.visible = true
+	for k in 3:
+		f.call(&"_lamp_down")
+	f.world.set(&"twist", 2.6)
+	f.call(&"_last_stand")
+	if cue == "many":
+		return
+	f.call(&"_beaten")
+	f._beats.clear()
+	f._hint.modulate.a = 0.0
+	f._me.visible = false
+	player.visible = true
+	f.call(&"_people", 1.0)
+	f.world.set(&"lights", 0.0)
+	f.world.call(&"set_look")
+	for L: Array in f._lamps:
+		L[3] = false
+		f.call(&"_relight", L)
+		f.call(&"_settle", L, 0.5)
+	f._back = f.BACK.size()
+	await _rest(1.0)
+	f.call(&"_all_the_way")

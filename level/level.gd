@@ -110,6 +110,7 @@ var _arrival_tween: Tween = null
 @onready var spawned_nodes: Node3D = $SpawnedNodes
 
 
+const Cue = preload("res://level/cue.gd")
 const Arrival = preload("res://effects_shared/arrival.gd")
 static var start_at: String = "" ## from CONTINUE on the menu
 static var from_the_top: bool = false ## straight out of the prologue
@@ -117,7 +118,7 @@ static var from_the_top: bool = false ## straight out of the prologue
 
 ## Where CONTINUE goes. Nothing else is kept.
 func _reached(chapter: int) -> void:
-	if OS.get_environment("ROGUE_BOSS_TEST") != "" or DisplayServer.get_name() == "headless":
+	if Cue.visiting or OS.get_environment("ROGUE_BOSS_TEST") != "" or DisplayServer.get_name() == "headless":
 		return
 	Settings.config_file.set_value("game", "chapter", chapter)
 	Settings.save_settings()
@@ -188,8 +189,35 @@ func _ready() -> void:
 		multiplayer.peer_connected.connect(add_player)
 		multiplayer.peer_disconnected.connect(del_player)
 
+	for a: String in OS.get_cmdline_user_args():
+		if a.begins_with("--scene="):
+			for s: Array in Cue.SCENES:
+				if s[3] != "" and s[3] == a.trim_prefix("--scene="):
+					start_at = s[2]
+					Cue.now = s[3]
+	_cue = Cue.now
+	Cue.now = ""
+	if _cue == "top":
+		from_the_top = true
+		_cue = ""
 	call_deferred(&"_dev_jump_to_city")
 	call_deferred(&"_walk_in")
+	if _cue != "":
+		call_deferred(&"_play_cue")
+
+
+var _cue: String = ""
+
+
+func _play_cue() -> void:
+	var p: Node3D = _get_local_player()
+	if p == null:
+		return
+	var c: Node = Cue.new()
+	c.set(&"level", self)
+	c.set(&"player", p)
+	add_child(c)
+	c.call(&"play", _cue)
 
 
 ## Dev launch shortcut: `godot --path . -- --city` skips straight to downtown;
@@ -656,7 +684,7 @@ func _perform_legacy_teleport(player: Node3D) -> void:
 	_station.start(player)
 	player.call(&"set_edge", 0.10)
 	_reached(1)
-	if not _testing():
+	if not _testing() and _cue == "":
 		_arrive(_station, player, STATION_SHOTS, Vector3(52.0, -2.0, 63.0), "THE STATION", "EVERYTHING HERE USED TO HELP", 0.0)
 	# Landing FX + sector title card timed with the fade-in.
 	if _legacy_atmosphere != null and is_instance_valid(_legacy_atmosphere):
@@ -942,7 +970,7 @@ func _perform_city_teleport(player: Node3D) -> void:
 	_legacy_world_active = false
 	_city_transition_deadline_msec = 0
 	_reached(2)
-	if not _testing():
+	if not _testing() and _cue in ["", "ride"]:
 		cw.call(&"first_look", player, Arrival)
 	print("Level: city world active; player at %s" % str(player.global_position if player != null and is_instance_valid(player) else Vector3.ZERO))
 	_show_legacy_hud(false)
