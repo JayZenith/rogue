@@ -65,7 +65,6 @@ const BOSS_VOICE_FILES: Dictionary = {
 	&"boss_end3": "boss_end3.wav",
 	# City rogue-boss (human-sized superior AI leader) lines.
 	&"city_boss_spawn": "city_boss_spawn.wav",
-	&"city_boss_station": "city_boss_station.wav",
 	&"city_boss_swarm": "city_boss_swarm.wav",
 	&"city_boss_taunt": "city_boss_taunt.wav",
 	&"city_boss_hurt": "city_boss_hurt.wav",
@@ -87,7 +86,6 @@ const BOSS_VOICE_PRIORITY: Dictionary = {
 	&"boss_end3": 100,
 	&"city_boss_taunt": 20,
 	&"city_boss_hurt": 42,
-	&"city_boss_station": 58,
 	&"city_boss_swarm": 58,
 	&"city_boss_spawn": 70,
 	&"city_boss_death": 100,
@@ -103,11 +101,6 @@ const RESPONSE_FILES: Dictionary = {
 	&"hurt": "unit07_react_hurt.wav",
 	&"low": "unit07_react_low.wav",
 	&"death": "unit07_react_death.wav",
-	# City chapter quips + original-map orb narration (orb_city is manually triggered only).
-	&"orb_city": "unit07_orb_city.wav",
-	&"station_in": "unit07_station_in.wav",
-	&"station_seen": "unit07_station_seen.wav",
-	&"station_spread": "unit07_station_spread.wav",
 	&"city_boss_spawn": "unit07_react_city_boss_spawn.wav",
 	&"city_boss_swarm": "unit07_react_city_boss_swarm.wav",
 	&"city_boss_death": "unit07_react_city_boss_death.wav",
@@ -124,10 +117,6 @@ const RESPONSE_PRIORITY: Dictionary = {
 	&"boss_blast": 42,
 	&"boss_laser": 40,
 	&"hurt": 30,
-	&"orb_city": 60,
-	&"station_in": 62,
-	&"station_seen": 58,
-	&"station_spread": 59,
 	&"city_boss_swarm": 54,
 	&"city_boss_spawn": 50,
 	&"city_boss_death": 48,
@@ -142,10 +131,6 @@ const RESPONSE_COOLDOWNS: Dictionary = {
 	&"hurt": 16.0,
 	&"low": 20.0,
 	&"death": 4.0,
-	&"orb_city": 3.0,
-	&"station_in": 6.0,
-	&"station_seen": 6.0,
-	&"station_spread": 6.0,
 	&"city_boss_spawn": 6.0,
 	&"city_boss_swarm": 4.0,
 	&"city_boss_death": 3.0,
@@ -205,6 +190,7 @@ var _fear_target: float = 0.0
 var _hush: float = 0.0
 var _hush_target: float = 0.0
 var _dread_msec: int = -100000
+var _floor_msec: int = -100000
 var _last_boom: Dictionary = {}
 var _boss_player: AudioStreamPlayer
 var _ambient_gain: float = 0.0
@@ -538,8 +524,8 @@ func _update_music(delta: float) -> void:
 		_stop_player_response_internal()
 		response_on = false
 	# Music ducks for any speaker; narration takes precedence when voices overlap.
-	_duck_level = move_toward(_duck_level, 1.0 if (narration_on or boss_voice_on or response_on) else 0.0, delta / 0.25)
-	var duck_goal_db: float = NARRATION_DUCK_DB if narration_on else (BOSS_VOICE_DUCK_DB if boss_voice_on else (RESPONSE_DUCK_DB if response_on else 0.0))
+	_duck_level = move_toward(_duck_level, 1.0 if (narration_on or boss_voice_on or response_on or _floor_held()) else 0.0, delta / 0.25)
+	var duck_goal_db: float = NARRATION_DUCK_DB if narration_on else (BOSS_VOICE_DUCK_DB if (boss_voice_on or _floor_held()) else (RESPONSE_DUCK_DB if response_on else 0.0))
 	_duck_db = move_toward(_duck_db, duck_goal_db, delta * (absf(NARRATION_DUCK_DB) / 0.25))
 	# The Warden's reports expire, so the hush can never get stuck.
 	if Time.get_ticks_msec() - _dread_msec > 300:
@@ -591,6 +577,15 @@ func set_dread(fear: float, hush: float) -> void:
 	_fear_target = clampf(fear, 0.0, 1.0)
 	_hush_target = clampf(hush, 0.0, 1.0)
 	_dread_msec = Time.get_ticks_msec()
+
+
+## A scripted conversation (audio/talk.gd) has the floor: music dips, quips wait.
+func hold_floor() -> void:
+	_floor_msec = Time.get_ticks_msec()
+
+
+func _floor_held() -> bool:
+	return Time.get_ticks_msec() - _floor_msec < 250
 
 
 ## Current music mode: &"menu", &"ambient" or &"boss".
@@ -838,7 +833,7 @@ func _get_boss_voice_stream(line_name: StringName) -> AudioStream:
 # ---------------------------------------------------------------------------
 ## Play a UNIT-07 combat quip: &"boss_spawn", &"boss_laser", &"boss_blast", &"boss_rage",
 ## &"boss_death", &"hurt", &"low", &"death", &"city_boss_spawn", &"city_boss_swarm",
-## &"city_boss_death", or the manual orb line &"orb_city".
+## &"city_boss_death".
 ## volume_db is an offset (dB) on top of RESPONSE_DB.
 ## Never overlaps narration (queued while narration plays, except &"hurt" which is dropped),
 ## skipped in menu or while the player is dead (except &"death"), and rate-limited per line.
@@ -848,7 +843,7 @@ func play_player_response(line_name: StringName, volume_db: float = 0.0) -> void
 	var stream: AudioStream = _get_response_stream(line_name)
 	if stream == null:
 		return
-	if line_name != &"death" and _is_player_dead():
+	if line_name != &"death" and (_floor_held() or _is_player_dead()):
 		return
 	if _is_response_on_cooldown(line_name):
 		return

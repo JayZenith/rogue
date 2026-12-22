@@ -134,6 +134,13 @@ static func spawn_marker(host: Node, pos: Vector3, color: Color, radius: float, 
 	return m
 
 
+## A marker that goes off by itself when its time is up.
+static func spawn_timed(host: Node, pos: Vector3, color: Color, radius: float, duration: float) -> void:
+	var m := spawn_marker(host, pos, color, radius, duration)
+	if m != null:
+		m.create_tween().tween_callback(m.detonate).set_delay(duration)
+
+
 ## Ground lane telegraph: additive strip with a hot core line. bloom() flashes
 ## on fire and fades; fizzle() fades out on cancel.
 static func spawn_lane(host: Node, from: Vector3, dir: Vector3, length: float, width: float, color: Color, ground_y: float) -> LaneMarker:

@@ -2,7 +2,6 @@ extends CharacterBody3D
 
 
 signal exploded()
-signal spotted() ## a rogue has just picked you out
 
 enum State {
 	IDLE = 0,
@@ -72,6 +71,11 @@ func _ready() -> void:
 		var sight := SphereShape3D.new()
 		sight.radius = ROGUE_SIGHT
 		($PlayerDetectionArea/CollisionShape3D as CollisionShape3D).shape = sight
+		# Four of these hunting at once must not drown out the voices.
+		for n: Array in [[^"SoundEffects/Walk", -13.0], [^"SoundEffects/Cannon", -7.0], [^"SoundEffects/Explosion", 1.0], [^"SoundEffects/Hit", -6.0]]:
+			var s := get_node(n[0]) as AudioStreamPlayer3D
+			s.volume_db = n[1]
+			s.unit_size = 8.0
 		# Stepped by hand, so its stride and its turns quicken together.
 		animation_tree.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
 		shoot_animation.speed_scale = 1.3
@@ -103,7 +107,6 @@ func hunt(body: Node3D, call_others: bool = true) -> void:
 	player = body
 	state = State.APPROACH
 	shoot_countdown = randf_range(0.9, 1.8)
-	spotted.emit()
 	if call_others:
 		for other in get_tree().get_nodes_in_group(&"rogue_patrol"):
 			if other != self and global_position.distance_to(other.global_position) < ROGUE_CALL:

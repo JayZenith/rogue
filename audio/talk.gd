@@ -1,0 +1,66 @@
+extends Node
+## One conversation, one voice at a time. Lines wait their turn and follow each
+## other without dead air; while anyone here is speaking the music dips and the
+## player's own yelps and quips stay out of it.
+
+const GAP: float = 0.22
+## Level by speaker, matched to how loud each was recorded.
+const LEVEL: Dictionary = {"swarm": 1.0, "unit07": -3.0, "radio": 0.0, "city": -1.0}
+
+var _queue: Array[StringName] = []
+var _voice: AudioStreamPlayer
+var _wait: float = 0.0
+var current: StringName = &""
+
+
+func _ready() -> void:
+	_voice = AudioStreamPlayer.new()
+	_voice.bus = &"Voice"
+	_voice.finished.connect(func() -> void:
+		current = &""
+		_wait = GAP)
+	add_child(_voice)
+
+
+## File names in audio/voice, in the order they are to be said.
+func say(lines: Array, wait: float = 0.0) -> void:
+	for l: StringName in lines:
+		_queue.append(l)
+	_wait = maxf(_wait, wait)
+
+
+## Drop whatever has not been said yet and let this in next.
+func cut_to(lines: Array) -> void:
+	_queue.clear()
+	if _voice.playing:
+		_voice.stop()
+		current = &""
+	_wait = 0.0
+	say(lines)
+
+
+func busy() -> bool:
+	return _voice.playing or not _queue.is_empty()
+
+
+func hush() -> void:
+	_queue.clear()
+	_voice.stop()
+	current = &""
+
+
+func _process(delta: float) -> void:
+	if not busy():
+		return
+	var ga: Node = get_node_or_null(^"/root/GameAudio")
+	if ga != null:
+		ga.call(&"hold_floor")
+	if _voice.playing:
+		return
+	_wait -= delta
+	if _wait > 0.0 or (ga != null and (ga.call(&"is_narration_playing") or ga.call(&"is_boss_voice_playing"))):
+		return
+	current = _queue.pop_front()
+	_voice.stream = load("res://audio/voice/%s.wav" % current)
+	_voice.volume_db = LEVEL.get(String(current).get_slice("_", 0), 0.0)
+	_voice.play()

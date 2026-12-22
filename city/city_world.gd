@@ -21,12 +21,11 @@ extends Node3D
 ##   get_city_spawn_transform() -> Transform3D    player arrival point, +Z facing the data center (-Z world)
 ##   (Facing convention throughout: a node's local +Z points where it looks — the same
 ##    convention as the player camera rig and encounter._xf_facing().)
-##   notify_boss_arrived() -> void                triggers human panic/flee toward the checkpoint gate
 ##   notify_squad_defeated() -> void              records the mop-up hook
 ##   is_in_city_world() -> bool                   true once the city is active/entered
 ##
 ## Extra helpers: get_datacenter_ground_center(), get_buildings(), get_humans(),
-## get_encounter(), has_encounter(), is_encounter_started(), is_boss_arrived(),
+## get_encounter(), has_encounter(), is_encounter_started(),
 ## is_squad_defeated(), get_sun(), get_environment(), teleport_player(p).
 ##
 ## Coordinates: everything is authored in city-local metres with the world at
@@ -44,9 +43,9 @@ const Details = preload("res://city/city_details.gd")
 const BuildingScript = preload("res://city/city_building.gd")
 const HumanScript = preload("res://city/city_human.gd")
 
-const ENCOUNTER_PATH: String = "res://city/city_encounter.gd"
+const ENCOUNTER_PATH: String = "res://city/swarm_encounter.gd"
 ## Delay between arrival (player lands, sees people + arena) and encounter start.
-const ARRIVAL_DELAY: float = 2.3
+const ARRIVAL_DELAY: float = 3.4
 
 const CITY_ORIGIN: Vector3 = Vector3(2400.0, 0.0, 0.0)
 const GROUND_Y: float = 0.0
@@ -82,7 +81,6 @@ var _sun: DirectionalLight3D = null
 var _encounter: Node = null
 var _encounter_started: bool = false
 var _encounter_countdown: float = -1.0
-var _boss_arrived: bool = false
 var _squad_defeated: bool = false
 var _humans: Array[Node3D] = []
 var _buildings: Array[Node3D] = []
@@ -90,6 +88,9 @@ var _datacenter: Node3D = null
 var _debris_root: Node3D = null
 var _fx_root: Node3D = null
 var _dc_beacon_light: OmniLight3D = null
+var _dc_glow: StandardMaterial3D
+var _dc_fill: OmniLight3D
+var _mood: float = 0.0
 var _anim_t: float = 0.0
 var _rng: RandomNumberGenerator = RandomNumberGenerator.new()
 var _box_cache: Dictionary = {}
@@ -265,18 +266,48 @@ func get_agent_spawn_transforms() -> Array[Transform3D]:
 	return out
 
 
-## Boss arrival: every pedestrian panics and runs for the checkpoint gate.
-func notify_boss_arrived() -> void:
-	if _boss_arrived:
+## 0 = an ordinary day. 1 = the grid is theirs: smoke over the sun, no light but
+## what comes off them.
+func set_mood(k: float) -> void:
+	if _environment == null:
 		return
-	_boss_arrived = true
-	for i in _humans.size():
-		var human: Node3D = _humans[i]
-		if human == null or not is_instance_valid(human):
-			continue
-		if human.has_method(&"panic"):
-			var bias: float = (float((i * 3) % 7) - 3.0) * 0.26
-			human.call(&"panic", CITY_ORIGIN, bias)
+	_mood = k
+	_environment.background_energy_multiplier = lerpf(1.0, 0.20, k)
+	_environment.ambient_light_energy = lerpf(2.8, 1.5, k)
+	_environment.ambient_light_sky_contribution = lerpf(1.0, 0.45, k)
+	_environment.ambient_light_color = Color(0.34, 0.38, 0.50)
+	_environment.fog_light_color = Color(0.72, 0.79, 0.9).lerp(Color(0.30, 0.13, 0.11), k)
+	_environment.fog_light_energy = lerpf(0.7, 0.42, k)
+	_environment.fog_density = lerpf(0.0012, 0.0060, k)
+	_environment.fog_sky_affect = 0.62 * k
+	_environment.fog_sun_scatter = lerpf(0.1, 0.06, k)
+	_environment.glow_intensity = lerpf(0.35, 0.75, k)
+	_environment.glow_hdr_threshold = lerpf(1.3, 1.0, k)
+	_sun.light_energy = lerpf(3.0, 1.55, k)
+	_sun.light_color = Color(1.0, 0.95, 0.87).lerp(Color(1.0, 0.70, 0.52), k)
+	_dc_glow.emission = Color(0.55, 0.80, 1.0).lerp(Color(1.0, 0.045, 0.025), k)
+	_dc_glow.emission_energy_multiplier = lerpf(1.1, 2.6, k)
+	_dc_glow.albedo_color = Color(0.5, 0.6, 0.7).lerp(Color(0.9, 0.1, 0.1), k)
+	_dc_fill.light_color = Color(0.75, 0.88, 1.0).lerp(Color(1.0, 0.16, 0.10), k)
+	_dc_fill.light_energy = lerpf(0.8, 5.0, k)
+	_dc_fill.omni_range = lerpf(13.0, 26.0, k)
+
+
+## Every window in the block, out or on.
+func set_power(on: bool) -> void:
+	for v in 5:
+		var m: ShaderMaterial = Visuals.facade(v)
+		if not m.has_meta(&"lit"):
+			m.set_meta(&"lit", m.get_shader_parameter(&"lit_amount"))
+		m.set_shader_parameter(&"lit_amount", m.get_meta(&"lit") if on else 0.0)
+	var amb := get_node_or_null(^"Ambience") as AudioStreamPlayer
+	if amb != null:
+		create_tween().tween_property(amb, ^"volume_db", -15.0 if on else -50.0, 0.25)
+
+
+func set_sign(top: String, under: String) -> void:
+	(_datacenter.find_child("RogueDCLabel", true, false) as Label3D).text = top
+	(_datacenter.find_child("RogueDCSubLabel", true, false) as Label3D).text = under
 
 
 ## Rogue squad wiped out: remember the state for querying / future hooks.
@@ -284,10 +315,6 @@ func notify_squad_defeated() -> void:
 	if _squad_defeated:
 		return
 	_squad_defeated = true
-
-
-func is_boss_arrived() -> bool:
-	return _boss_arrived
 
 
 func is_squad_defeated() -> bool:
@@ -405,6 +432,7 @@ func _build() -> void:
 	Details.build_street(self, [Vector3(-18.6, 0, 27.4), Vector3(18.6, 0, 27.4), Vector3(0, 0, 46.2), Vector3(34, 0, 46), Vector3(-34, 0, 46)])
 	_build_quarantine_perimeter()
 	_build_humans()
+	set_mood(0.0)
 	_add_reflections()
 
 
@@ -1023,7 +1051,8 @@ func _build_datacenter() -> void:
 	var trim_mat: Material = Visuals.col(Color(0.2, 0.23, 0.29), 0.42, 0.45)
 	var metal_mat: Material = Visuals.col(Color(0.56, 0.6, 0.66), 0.6, 0.38)
 	var glass_mat: Material = Visuals.col(Color(0.12, 0.18, 0.28), 0.6, 0.16)
-	var glow_red: Material = Visuals.col(Color(0.9, 0.1, 0.16), 0.1, 0.4, Color(1.0, 0.16, 0.24), 3.0)
+	_dc_glow = Visuals.col(Color(0.9, 0.1, 0.16), 0.1, 0.4, Color(1.0, 0.16, 0.24), 3.0).duplicate()
+	var glow_red: Material = _dc_glow
 	var glow_amber: Material = Visuals.col(Color(0.9, 0.5, 0.1), 0.1, 0.4, Color(1.0, 0.56, 0.16), 2.6)
 	var dish_mat: Material = Visuals.col(Color(0.62, 0.65, 0.69), 0.45, 0.42)
 	var rack_wall: Material = Visuals.rack_front(0)
@@ -1061,8 +1090,8 @@ func _build_datacenter() -> void:
 	_box(main_body, "FrontSignGlass", Vector3(18.6, 0.86, 0.06), Vector3(0.0, 7.35, 8.095), glass_mat, Vector3.ZERO, false)
 	_box(main_body, "FrontSignGlowTop", Vector3(19.6, 0.09, 0.1), Vector3(0.0, 8.14, 8.1), glow_red, Vector3.ZERO, false)
 	_box(main_body, "FrontSignGlowBot", Vector3(19.6, 0.09, 0.1), Vector3(0.0, 6.56, 8.1), glow_red, Vector3.ZERO, false)
-	_label(main_body, "RogueDCLabel", "ROGUE DATA CENTER", Vector3(0.0, 7.52, 8.16), 0.0, 0.0128, Color(1.0, 0.9, 0.88, 1.0), 64)
-	_label(main_body, "RogueDCSubLabel", "DC-07  //  GENESIS GRID  //  POWER INFRA", Vector3(0.0, 6.98, 8.16), 0.0, 0.0052, Color(1.0, 0.55, 0.42, 0.95), 48)
+	_label(main_body, "RogueDCLabel", "CITY POWER + COMPUTE", Vector3(0.0, 7.52, 8.16), 0.0, 0.0128, Color(1.0, 0.9, 0.88, 1.0), 64)
+	_label(main_body, "RogueDCSubLabel", "SERVING 2.1 MILLION PEOPLE", Vector3(0.0, 6.98, 8.16), 0.0, 0.0052, Color(1.0, 0.55, 0.42, 0.95), 48)
 	# Front canopy over the rack row.
 	_box(main_body, "FrontCanopy", Vector3(21.2, 0.34, 1.5), Vector3(0.0, 4.62, 8.42), trim_mat)
 	_box(main_body, "FrontCanopyGlow", Vector3(20.2, 0.08, 0.12), Vector3(0.0, 4.44, 9.12), glow_amber, Vector3.ZERO, false)
@@ -1167,6 +1196,7 @@ func _build_datacenter() -> void:
 	fill.omni_attenuation = 1.4
 	fill.shadow_enabled = false
 	dc.add_child(fill)
+	_dc_fill = fill
 
 
 func _add_dish(parent: Node3D, node_name: String, base: Vector3, radius: float, pole_h: float, tilt: Vector3, dish_mat: Material, metal_mat: Material) -> void:
@@ -1678,7 +1708,7 @@ func _build_quarantine_perimeter() -> void:
 	_box(root, "GateSignBoard", Vector3(6.6, 1.0, 0.16), Vector3(0.0, 5.96, z_s), gate_dark)
 	_box(root, "GateSignTrimTop", Vector3(6.6, 0.07, 0.18), Vector3(0.0, 6.46, z_s + 0.01), hy, Vector3.ZERO, false)
 	_box(root, "GateSignTrimBottom", Vector3(6.6, 0.07, 0.18), Vector3(0.0, 5.46, z_s + 0.01), hy, Vector3.ZERO, false)
-	_label(root, "GateSignText", "QUARANTINE  //  CHECKPOINT 04", Vector3(0.0, 5.96, z_s - 0.1), PI, 0.0064, Color(1.0, 0.82, 0.36, 1.0), 64)
+	_label(root, "GateSignText", "CITY EXIT  //  GATE 04", Vector3(0.0, 5.96, z_s - 0.1), PI, 0.0064, Color(1.0, 0.82, 0.36, 1.0), 64)
 	# Boom arm lowered across the gate (segmented hazard stripes).
 	_box(root, "BoomPivotHousing", Vector3(0.5, 0.72, 0.46), Vector3(4.42, 1.12, z_s - 0.18), gate_dark)
 	for seg in 6:
@@ -1709,9 +1739,9 @@ func _build_quarantine_perimeter() -> void:
 
 	# --- Signage on the north fence + flank fences --------------------------
 	_box(root, "NorthSignBoard", Vector3(6.8, 1.05, 0.14), Vector3(0.0, 4.9, z_n + 0.05), gate_dark)
-	_label(root, "NorthSignText", "QUARANTINE ZONE  //  NO ENTRY", Vector3(0.0, 4.9, z_n + 0.14), 0.0, 0.0067, Color(1.0, 0.8, 0.34, 1.0), 64)
+	_label(root, "NorthSignText", "SUBSTATION  //  NO ENTRY", Vector3(0.0, 4.9, z_n + 0.14), 0.0, 0.0067, Color(1.0, 0.8, 0.34, 1.0), 64)
 	_box(root, "WestSignBoard", Vector3(0.14, 1.0, 5.6), Vector3(x_w + 0.05, 4.9, -7.0), gate_dark)
-	_label(root, "WestSignText", "QUARANTINE", Vector3(x_w + 0.14, 4.9, -7.0), PI * 0.5, 0.0082, Color(1.0, 0.8, 0.34, 1.0), 64)
+	_label(root, "WestSignText", "ROAD CLOSED", Vector3(x_w + 0.14, 4.9, -7.0), PI * 0.5, 0.0082, Color(1.0, 0.8, 0.34, 1.0), 64)
 	_box(root, "EastSignBoard", Vector3(0.14, 1.0, 5.6), Vector3(x_e - 0.05, 4.9, -7.0), gate_dark)
 	_label(root, "EastSignText", "NO ENTRY", Vector3(x_e - 0.14, 4.9, -7.0), -PI * 0.5, 0.0082, Color(1.0, 0.8, 0.34, 1.0), 64)
 

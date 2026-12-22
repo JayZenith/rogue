@@ -5,14 +5,15 @@ extends Node3D
 ## hit()/health) so player lock-on and robot combat ignore them. Before the
 ## boss shows up they stroll looping waypoint routes around the plaza, road
 ## and data-center forecourt with a procedural walk cycle (limb swing, body
-## bob, sway, short pauses). When CityWorld.notify_boss_arrived() calls
-## panic(), they spin around and sprint for the open quarantine checkpoint
-## gate with a frantic flailing run, leave the block, then shrink/sink away
-## and free themselves.
+## bob, sway, short pauses). When the swarm comes they run for cover and stay
+## down until the player reaches them, then make for the gate. The swarm does
+## not hunt them. It just does not go round them.
 
 const STATE_WALK: int = 0
 const STATE_FLEE: int = 1
 const STATE_GONE: int = 2
+const STATE_HIDE: int = 3
+const STATE_DOWN: int = 4
 
 # Microsoft Rocketbox avatars (MIT, see city/real/CREDITS.md): one skinned mesh
 # per person, driven by motion-captured clips that share the same bone names.
@@ -44,6 +45,9 @@ var _flee_points: PackedVector2Array = PackedVector2Array()
 var _flee_index: int = 0
 var _flee_speed: float = 5.8
 var _escaped_t: float = -1.0
+var _hidden: bool = false
+var _down_t: float = 0.0
+var _push := Vector3.ZERO
 
 # --- Body ------------------------------------------------------------------
 var _rig: Node3D = null
@@ -132,7 +136,7 @@ static func _library(female: bool, skel: Skeleton3D) -> AnimationLibrary:
 		return _libs[female]
 	var lib := AnimationLibrary.new()
 	var g: String = "f" if female else "m"
-	for c in [[&"walk", "_walk_neutral"], [&"run", "_run_fast_01"]]:
+	for c in [[&"walk", "_walk_neutral"], [&"run", "_run_fast_01"], [&"crouch", "_crouch_idle"]]:
 		var src: Node = (load(PEOPLE + "anim/%s%s.fbx" % [g, c[1]]) as PackedScene).instantiate()
 		var ap := src.get_node(^"AnimationPlayer") as AnimationPlayer
 		var an := ap.get_animation(ap.get_animation_list()[0]).duplicate(true) as Animation
@@ -153,66 +157,76 @@ static func _library(female: bool, skel: Skeleton3D) -> AnimationLibrary:
 	return lib
 
 
-func is_walking() -> bool:
-	return state == STATE_WALK
-
-
 func is_fleeing() -> bool:
 	return state == STATE_FLEE and not escaped
 
 
-func has_escaped() -> bool:
-	return escaped
-
-
-func get_state() -> int:
-	return state
-
-
-func get_human_index() -> int:
-	return human_index
-
-
-func get_flee_speed() -> float:
-	return _flee_speed
-
-
-func get_flee_points() -> PackedVector2Array:
-	return _flee_points
-
-
 # ---------------------------------------------------------------------------
-# Panic / flee plan
+# Getting out
 # ---------------------------------------------------------------------------
-## Called by CityWorld.notify_boss_arrived(): flee away from the arena toward
-## the open checkpoint gate and out onto the south street.
-func panic(p_world_origin: Vector3, p_lane_bias: float = 0.0) -> void:
-	if state == STATE_GONE or fleeing:
+## Run for `spot` and stay down behind it until someone comes.
+func hide_at(spot: Vector2) -> void:
+	if state != STATE_WALK:
 		return
-	fleeing = true
-	state = STATE_FLEE
-	_escaped_t = -1.0
-	var local_pos := Vector2(global_position.x - p_world_origin.x, global_position.z - p_world_origin.z)
-	_flee_speed = _rng.randf_range(5.1, 6.9)
-	_flee_points = _plan_flee(local_pos, p_lane_bias)
+	state = STATE_HIDE
+	_hidden = false
+	_flee_speed = _rng.randf_range(5.0, 6.2)
+	_flee_points = _way(Vector2(position.x, position.z), spot)
 	_flee_index = 0
 	_play(&"move/run", _flee_speed / RUN_CLIP_SPEED)
 
 
-func _plan_flee(p: Vector2, bias: float) -> PackedVector2Array:
-	var pts: Array[Vector2] = []
-	if p.y > 15.5:
-		# Already on the south plaza: straight for the checkpoint gate.
-		pts.append(Vector2(clampf(bias * 1.6, -2.8, 2.8), 42.0))
-		pts.append(Vector2(bias * 2.4 + (2.4 if bias >= 0.0 else -2.4), 50.6))
-	else:
-		# Road / forecourt / flanks / north lane: swing around to the plaza's
-		# north edge first, then stream out through the gate.
-		var side: float = 1.0 if p.x >= 0.0 else -1.0
-		pts.append(Vector2(side * 8.5 + bias * 0.4, 19.6))
-		pts.append(Vector2(clampf(bias * 1.4, -2.6, 2.6), 42.0))
-		pts.append(Vector2(bias * 2.2 + (2.2 if bias >= 0.0 else -2.2), 50.8))
-	return PackedVector2Array(pts)
+## Straight for the gate, round the data center and not through it.
+func run_out() -> void:
+	if state != STATE_WALK and state != STATE_HIDE:
+		return
+	fleeing = true
+	state = STATE_FLEE
+	_flee_speed = _rng.randf_range(5.4, 6.8)
+	var gate: float = _rng.randf_range(-2.6, 2.6)
+	_flee_points = _way(Vector2(position.x, position.z), Vector2(gate, 42.0))
+	_flee_points.append(Vector2(gate * 1.6, 51.0))
+	_flee_index = 0
+	_play(&"move/run", _flee_speed / RUN_CLIP_SPEED)
+
+
+static func _way(from: Vector2, to: Vector2) -> PackedVector2Array:
+	var pts := PackedVector2Array()
+	if from.y < -2.5 and absf(from.x) < 14.5 or to.y < -2.5 and from.y > -2.5:
+		var side: float = 15.5 * (signf(from.x) if absf(from.x) > 1.0 else 1.0)
+		if from.y < -2.5:
+			pts.append(Vector2(side, from.y))
+			pts.append(Vector2(side, 1.0))
+		else:
+			pts.append(Vector2(side, 1.0))
+			pts.append(Vector2(side, to.y))
+	if to.y > 30.0 and from.y < 15.5:
+		# Between the planters.
+		pts.append(Vector2(clampf(from.x, -8.0, 8.0), 19.0))
+	pts.append(to)
+	return pts
+
+
+## Not attacked. Just in the way.
+func trample(push: Vector3) -> void:
+	if state == STATE_DOWN or state == STATE_GONE:
+		return
+	state = STATE_DOWN
+	_down_t = 0.0
+	_push = Vector3(push.x, 0.0, push.z)
+	_anim.speed_scale = 0.25
+
+
+func is_out() -> bool:
+	return escaped
+
+
+func is_down() -> bool:
+	return state == STATE_DOWN
+
+
+func is_hiding() -> bool:
+	return state == STATE_HIDE
 
 
 # ---------------------------------------------------------------------------
@@ -228,7 +242,19 @@ func _process(delta: float) -> void:
 		if _escaped_t > 2.2:
 			queue_free()
 		return
-	if state == STATE_FLEE:
+	if state == STATE_DOWN:
+		_down_t += delta
+		_push = _push.lerp(Vector3.ZERO, 1.0 - exp(-4.0 * delta))
+		position += _push * delta
+		var f: float = smoothstep(0.0, 0.45, _down_t)
+		_rig.rotation.x = -1.5 * f
+		_rig.position.y = 0.16 * f
+		if _down_t > 0.5:
+			_anim.pause()
+		return
+	if state == STATE_HIDE and _hidden:
+		return
+	if state == STATE_FLEE or state == STATE_HIDE:
 		_update_flee(delta)
 	else:
 		_update_walk(delta)
@@ -284,6 +310,10 @@ func _update_flee(delta: float) -> void:
 
 ## Reached the street beyond the checkpoint.
 func _begin_escape() -> void:
+	if state == STATE_HIDE:
+		_hidden = true
+		_play(&"move/crouch", 1.0)
+		return
 	if escaped:
 		return
 	escaped = true

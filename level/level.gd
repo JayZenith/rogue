@@ -85,7 +85,6 @@ var _legacy_robots_spawned: bool = false
 var city_world: Node3D = null
 var legacy_orb: Node3D = null
 var _orb_active: bool = false
-var _orb_narration_requested: bool = false
 var _in_city_world: bool = false
 var _city_transitioning: bool = false
 var _city_fade_tween: Tween = null
@@ -717,17 +716,6 @@ func _setup_legacy_orb() -> void:
 	_orb_active = false
 
 
-func _play_orb_city_narration() -> void:
-	# One-shot voice line: "gotta go fight them now, jump in the orb". Audio is
-	# handled by GameAudio (key added by the audio agent); purely defensive.
-	if _orb_narration_requested:
-		return
-	_orb_narration_requested = true
-	var ga: Node = get_node_or_null(^"/root/GameAudio")
-	if ga != null and ga.has_method(&"play_player_response"):
-		ga.call(&"play_player_response", &"orb_city", 0.0)
-
-
 func _update_legacy_orb() -> void:
 	if legacy_orb == null or not is_instance_valid(legacy_orb):
 		return
@@ -742,8 +730,6 @@ func _update_legacy_orb() -> void:
 	var p: Vector3 = player.global_position
 	var d: float = float(legacy_orb.call(&"horizontal_distance_to", p))
 	legacy_orb.call(&"set_invite_target", 1.0 if d <= LEGACY_ORB_INVITE_RADIUS else 0.0)
-	if not _orb_narration_requested and bool(legacy_orb.call(&"should_play_narration", p)):
-		_play_orb_city_narration()
 	# Generous grab: inside the orb gate ring, OR within 5.2 m horizontally at
 	# any height between 4 m below and 14 m above the pad (covers tap jumps,
 	# charged/rocket jumps sailing over the gate and hops from lower walkways).
@@ -1021,7 +1007,6 @@ func spawn_robot(spawn_point, legacy_offset: Vector3 = Vector3.ZERO) -> void:
 		spawn_xf.origin += legacy_offset
 		robot.name = "LegacyRedRobot"
 		robot.rogue = true
-		robot.spotted.connect(func() -> void: if _station != null: _station.on_spotted())
 		_add_legacy_robot_beacon(robot)
 		_legacy_robots.append(robot as Node3D)
 	robot.transform = spawn_xf

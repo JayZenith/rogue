@@ -9,8 +9,8 @@ wet = 0.29
 [sub_resource type="AudioEffectReverb" id="2"]
 resource_name = "Reverb"
 room_size = 0.74
-hipass = 0.14
-wet = 0.56
+hipass = 0.3
+wet = 0.2
 
 [sub_resource type="AudioEffectCompressor" id="3"]
 resource_name = "DuckUnderDread"

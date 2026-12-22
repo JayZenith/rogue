@@ -8,6 +8,9 @@ extends Node3D
 const Trail = preload("res://effects_shared/weight_trail.gd")
 const ThinBar = preload("res://player/thin_bar.gd")
 const Column = preload("res://level/copy_column.gd")
+const Talk = preload("res://audio/talk.gd")
+## All of it, back to back: a run to the light takes thirty seconds, this seventeen.
+const LINES: Array = [&"swarm_station", &"unit07_station_go", &"radio_city", &"unit07_orb_city"]
 
 ## Everything outside the reactor pit lives above this. Lower is a fall.
 const DECK: float = -7.4
@@ -32,7 +35,7 @@ var _road := PackedFloat32Array() ## metres walked at each point of _path
 var _along: float = 0.0 ## how far down the road the player has got, in metres
 var _daylight: float = 0.0
 var _since: float = 0.0
-var _said: Dictionary = {}
+var _talk: Talk
 var _column: Column
 var _core_lamp: OmniLight3D
 var _signs: Array[Label3D] = []
@@ -42,6 +45,8 @@ func setup(env: Environment) -> void:
 	_env = env
 	_build_lights()
 	_build_bulkheads()
+	_talk = Talk.new()
+	add_child(_talk)
 	var layer := CanvasLayer.new()
 	layer.layer = 125
 	add_child(layer)
@@ -71,6 +76,7 @@ func start(player: Node3D) -> void:
 		pad.set(&"scripted", false)
 	visible = true
 	process_mode = Node.PROCESS_MODE_INHERIT
+	_talk.cut_to(LINES)
 	if _env != null:
 		_env.ambient_light_color = Color(0.40, 0.33, 0.29)
 		_env.ambient_light_energy = 1.0
@@ -89,6 +95,7 @@ func start(player: Node3D) -> void:
 
 func stop() -> void:
 	visible = false
+	_talk.hush()
 	_fade.color.a = 0.0
 	process_mode = Node.PROCESS_MODE_DISABLED
 
@@ -196,15 +203,6 @@ func _story(delta: float) -> void:
 	if _column != null:
 		_column.keep_ahead(_along)
 	var k: float = _along / _road[-1]
-	if _since > 1.2:
-		_say(&"play_boss_voice", &"city_boss_station")
-	if _since > 7.2:
-		_say(&"play_player_response", &"station_in")
-	if k > 0.45 and _since > 15.0:
-		_say(&"play_player_response", &"station_spread")
-	if k > 0.68 and _said.has(&"station_spread") and not _said.has(&"radio"):
-		_said[&"radio"] = true
-		_radio()
 	# Out of the red and into the day.
 	_daylight = move_toward(_daylight, smoothstep(0.42, 0.95, k), delta * 0.35)
 	if _env != null:
@@ -215,35 +213,6 @@ func _story(delta: float) -> void:
 	var blink: float = 0.68 + 0.32 * signf(sin(_since * 5.0))
 	for s in _signs:
 		s.modulate.a = blink
-
-
-## Every line once.
-func _say(how: StringName, line: StringName) -> void:
-	if _said.has(line):
-		return
-	_said[line] = true
-	var ga: Node = get_node_or_null(^"/root/GameAudio")
-	if ga != null:
-		ga.call(how, line)
-
-
-func on_spotted() -> void:
-	if _since > 0.5:
-		_say(&"play_player_response", &"station_seen")
-
-
-## Somebody in the city, on whatever they could find, heard through the core.
-func _radio() -> void:
-	var r := AudioStreamPlayer3D.new()
-	r.stream = load("res://audio/voice/radio_city.wav")
-	r.position = Vector3(0.0, 2.0, 0.0)
-	r.unit_size = 45.0
-	r.max_db = 4.0
-	r.volume_db = 3.0
-	r.attenuation_filter_cutoff_hz = 20500.0
-	add_child(r)
-	r.finished.connect(r.queue_free)
-	r.play()
 
 
 ## What they have, and what they want next. Hung over the road.
