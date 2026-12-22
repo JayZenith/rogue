@@ -80,6 +80,7 @@ func build(p_index: int, p_route: PackedVector2Array, p_speed: float, p_start_ro
 
 
 var _lateral: float = 0.0
+var stop_at_end: bool = false ## walk the route once and stand there
 
 func _apply_lateral(pt: Vector2, _unused: float = 0.0) -> void:
 	position.x = pt.x
@@ -277,6 +278,10 @@ func _update_walk(delta: float) -> void:
 	var to_target: Vector2 = target - pos2
 	var dist: float = to_target.length()
 	if dist < 0.22:
+		if stop_at_end and route_index == route.size() - 1:
+			if _anim.is_playing():
+				_stand()
+			return
 		route_index = (route_index + 1) % route.size()
 		return
 	var dir: Vector2 = to_target / dist
@@ -284,6 +289,13 @@ func _update_walk(delta: float) -> void:
 	position.x = pos2.x
 	position.z = pos2.y
 	_face_toward(dir, delta, 7.5)
+
+
+## Both feet under, near enough, and still.
+func _stand() -> void:
+	_anim.play(&"move/walk", 0.4)
+	_anim.seek(0.0)
+	_anim.pause()
 
 
 func _update_flee(delta: float) -> void:

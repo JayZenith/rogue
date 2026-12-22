@@ -1,0 +1,379 @@
+extends Node3D
+## Where the training runs. Nothing is here until something thinks of it: white,
+## with no far end. As it gets better at thinking there is more: a city comes
+## up out of the floor, and in the end the ground itself is bent up and over
+## until the streets hang overhead.
+##
+## One multimesh of boxes and one sheet of ground, all of it moved in the
+## vertex shader, so the whole place is two draw calls.
+
+const ViewQuality = preload("res://effects_shared/view_quality.gd")
+const HERE := Vector3(0.0, 0.0, -3000.0)
+const RADIUS: float = 34.0
+const FLAT: float = 40.0 ## where the ground starts to bend
+const SHAFT_TOP: float = 190.0
+const SHAFT_END: float = 62.0
+
+const FOLD: String = """
+shader_type spatial;
+render_mode cull_%s;
+uniform float grow = 0.0;   // how much of it has been thought of
+uniform float fold = 0.0;   // 0 flat, 1 closed overhead
+uniform float dark = 0.0;   // 0 white and empty, 1 night
+uniform float lights = 0.0; // windows
+uniform float clock = 0.0;
+uniform vec3 home; // NODE_POSITION_WORLD is the instance itself in a multimesh
+varying vec3 lp;
+varying vec3 ln;
+varying vec4 id;
+varying float far;
+varying vec2 rp;
+varying vec2 rs;
+float h21(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+vec3 bend(vec3 p, inout vec3 n) {
+	float r = length(p.xz);
+	vec2 d = r > 0.001 ? p.xz / r : vec2(1.0, 0.0);
+	if (fold < 0.002 || r < %.1f) { return p; }
+	float R = 74.0 / fold;
+	float a = (r - %.1f) / R;
+	vec2 up = vec2(-sin(a), cos(a));
+	vec2 at = vec2(%.1f + R * sin(a), R * (1.0 - cos(a))) + up * p.y;
+	float nr = dot(n.xz, d);
+	vec2 side = n.xz - d * nr;
+	vec2 m = vec2(nr * cos(a) - n.y * sin(a), nr * sin(a) + n.y * cos(a));
+	n = vec3(d.x * m.x + side.x, m.y, d.y * m.x + side.y);
+	return vec3(d.x * at.x, at.y, d.y * at.x);
+}
+"""
+const BLOCK: String = """
+void vertex() {
+	id = INSTANCE_CUSTOM;
+	vec3 at = MODEL_MATRIX[3].xyz - home;
+	vec3 size = vec3(length(MODEL_MATRIX[0].xyz), length(MODEL_MATRIX[1].xyz), length(MODEL_MATRIX[2].xyz));
+	float up = smoothstep(id.x * 0.75, id.x * 0.75 + 0.25, grow);
+	size.y *= up * (1.0 + 0.10 * sin(clock * (0.6 + id.y) + id.z * 40.0) * (1.0 - dark));
+	lp = (VERTEX + vec3(0.0, 0.5, 0.0)) * size;
+	ln = NORMAL;
+	vec3 n = NORMAL;
+	vec3 p = bend(vec3(at.x + VERTEX.x * size.x, lp.y - 0.03, at.z + VERTEX.z * size.z), n);
+	if (up < 0.004) { p = vec3(0.0, -50.0, 0.0); }
+	far = length(at.xz);
+	rp = VERTEX.xz;
+	rs = size.xz;
+	VERTEX = (inverse(MODEL_MATRIX) * vec4(p + home, 1.0)).xyz;
+	NORMAL = normalize(transpose(mat3(MODEL_MATRIX)) * n);
+}
+void fragment() {
+	float foot = smoothstep(0.0, 9.0, lp.y);
+	vec3 white = vec3(mix(0.62, 0.84, foot)) * (0.86 + 0.14 * id.y);
+	ALBEDO = mix(white, vec3(0.016, 0.017, 0.020), dark);
+	ROUGHNESS = mix(0.8, 0.24, dark);
+	METALLIC = 0.0;
+	SPECULAR = mix(0.2, 0.6, dark);
+	vec2 w = vec2(abs(ln.x) > 0.5 ? lp.z : lp.x, lp.y) / vec2(1.5, 2.3);
+	vec2 c = floor(w);
+	vec2 f = fract(w);
+	vec2 fw = fwidth(w);
+	float vis = 1.0 - smoothstep(0.35, 1.0, max(fw.x, fw.y));
+	float pane = smoothstep(0.14, 0.14 + fw.x + 0.02, f.x) * smoothstep(0.86, 0.86 - fw.x - 0.02, f.x) * smoothstep(0.24, 0.24 + fw.y + 0.02, f.y) * smoothstep(0.78, 0.78 - fw.y - 0.02, f.y);
+	float r = h21(c + id.zw * 91.0);
+	float on = step(0.70, r);
+	float wall = 1.0 - step(0.5, abs(ln.y));
+	// A front of light, walking outwards and up over your head.
+	float reached = smoothstep(0.0, 18.0, lights * 330.0 - far);
+	vec3 col = r > 0.965 ? vec3(1.0, 0.09, 0.04) * 1.6 : mix(vec3(0.75, 0.86, 1.0), vec3(1.0, 0.86, 0.66), id.y);
+	float lit = mix(0.17, on * pane, vis);
+	float front = exp(-abs(lights * 330.0 - far) * 0.09) * step(0.01, lights) * step(lights, 0.99);
+	// From the ground you see the roofs of what hangs over you: edges, and a lamp or two.
+	vec2 e = (0.5 - abs(rp)) * rs;
+	float rim = 1.0 - smoothstep(0.10, 0.22 + fwidth(e.x) + fwidth(e.y), min(e.x, e.y));
+	float lamp = smoothstep(1.1, 0.3, length(rp * rs - (id.zw - 0.5) * rs * 0.7));
+	vec3 roof = (col * rim * 0.20 + (id.z > 0.6 ? vec3(1.0, 0.09, 0.04) : vec3(1.0, 0.86, 0.66)) * lamp * 2.2) * (1.0 - wall);
+	EMISSION = (wall * col * lit * (0.75 + front * 5.0) + roof) * reached * dark;
+}
+"""
+const GROUND: String = """
+void vertex() {
+	lp = VERTEX;
+	vec3 n = vec3(0.0, 1.0, 0.0);
+	VERTEX = bend(VERTEX, n);
+	NORMAL = n;
+	far = length(lp.xz);
+}
+void fragment() {
+	vec2 g = abs(fract(lp.xz / 12.0 + 0.5) - 0.5) * 12.0;
+	float road = smoothstep(3.0, 2.6, min(g.x, g.y)) * smoothstep(38.0, 44.0, far);
+	float line = (1.0 - smoothstep(0.05, 0.05 + fwidth(g.x) * 1.5, g.x) + 1.0 - smoothstep(0.05, 0.05 + fwidth(g.y) * 1.5, g.y)) * smoothstep(38.0, 44.0, far);
+	ALBEDO = mix(vec3(0.44), vec3(0.30, 0.31, 0.34), dark);
+	ROUGHNESS = mix(0.22, 0.07, dark);
+	SPECULAR = 0.5;
+	METALLIC = dark; // black glass
+	float reached = smoothstep(0.0, 18.0, lights * 330.0 - far);
+	// Traffic, of a kind.
+	float along = min(g.x, g.y) == g.x ? lp.z : lp.x;
+	float car = smoothstep(0.90, 0.99, fract(along * 0.03 + clock * 0.35 + floor(lp.x / 12.0 + 0.5) * 0.37));
+	EMISSION = vec3(1.0, 0.07, 0.03) * line * (0.18 + 3.0 * car) * reached * dark * grow;
+}
+"""
+const SHAFT: String = """
+shader_type spatial;
+render_mode unshaded, cull_disabled, shadows_disabled, fog_disabled;
+uniform float open = 0.0; // white at the bottom, getting nearer
+varying vec3 lp;
+float h21(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+void vertex() { lp = VERTEX; }
+void fragment() {
+	float a = atan(lp.z, lp.x) / TAU + 0.5;
+	vec2 rack = vec2(a * 22.0, lp.y / 4.4);
+	vec2 rc = floor(rack); vec2 rf = fract(rack);
+	float frame = max(smoothstep(0.06, 0.03, min(rf.x, 1.0 - rf.x)), smoothstep(0.045, 0.02, min(rf.y, 1.0 - rf.y)));
+	vec2 led = vec2(rf.x * 9.0, rf.y * 34.0);
+	float r = h21(floor(led) + rc * 57.0);
+	vec2 lf = abs(fract(led) - 0.5);
+	float dot_ = step(0.80, r) * step(lf.x, 0.22) * step(lf.y, 0.16) * step(0.5, fract(r * 17.0 + TIME * (0.5 + r)));
+	float ring = smoothstep(0.10, 0.02, abs(fract(lp.y / 13.2) - 0.5));
+	float down = smoothstep(130.0, 0.0, lp.y + 64.0);
+	vec3 c = vec3(0.012, 0.012, 0.015) * (1.0 - frame) + vec3(0.03) * frame;
+	c += vec3(1.0, 0.06, 0.025) * dot_ * 1.5 * (1.0 - frame);
+	c += mix(vec3(1.0, 0.06, 0.03), vec3(1.0), pow(down, 3.0)) * ring * 2.4;
+	c += vec3(0.9, 0.95, 1.0) * pow(down, 5.0) * (0.25 + open * 2.0);
+	ALBEDO = c;
+}
+"""
+
+var environment: Environment
+var shaft: MeshInstance3D
+var _mats: Array[ShaderMaterial] = []
+var _shaft_mat: ShaderMaterial
+var _sun: DirectionalLight3D
+var _key: SpotLight3D
+var _back: SpotLight3D
+var _clock: float = 0.0
+var _sky: ProceduralSkyMaterial
+var grow: float = 0.0
+var fold: float = 0.0
+var dark: float = 0.0
+var lights: float = 0.0
+
+
+func build() -> void:
+	position = HERE
+	_make_environment()
+	_make_ground()
+	_make_blocks()
+	_make_shaft()
+	_make_walls()
+	set_look()
+
+
+func enter() -> void:
+	ViewQuality.begin(get_window(), 0.62, self)
+
+
+func _exit_tree() -> void:
+	ViewQuality.end(get_window(), self)
+
+
+func _process(delta: float) -> void:
+	_clock += delta
+	for m in _mats:
+		m.set_shader_parameter(&"clock", _clock)
+
+
+## Push the four numbers out to everything that reads them.
+func set_look() -> void:
+	for m in _mats:
+		m.set_shader_parameter(&"grow", grow)
+		m.set_shader_parameter(&"fold", fold)
+		m.set_shader_parameter(&"dark", dark)
+		m.set_shader_parameter(&"lights", lights)
+	var e: Environment = environment
+	_sky.energy_multiplier = lerpf(1.0, 0.03, dark)
+	e.ssr_enabled = dark > 0.5
+	e.background_color = Color(1.0, 1.0, 1.0).lerp(Color(0.0015, 0.0015, 0.002), dark)
+	e.ambient_light_energy = lerpf(0.70, 0.30, dark)
+	e.background_energy_multiplier = lerpf(1.35, 1.0, dark)
+	e.fog_light_energy = lerpf(1.35, 1.0, dark)
+	e.fog_light_color = Color(1.0, 1.0, 1.0).lerp(Color(0.004, 0.004, 0.006), dark)
+	e.fog_density = lerpf(0.013, 0.0018, dark)
+	e.glow_intensity = lerpf(0.25, 0.9, dark)
+	_sun.light_energy = lerpf(1.9, 0.0, dark)
+	_sun.visible = dark < 0.98
+
+
+func lamps(key: float, back: float) -> void:
+	_key.light_energy = key
+	_back.light_energy = back
+	_key.visible = key > 0.01
+	_back.visible = back > 0.01
+
+
+## A cold light over somebody, and one behind for the edge.
+func light_on(at: Vector3, from: Vector3) -> void:
+	_key.look_at_from_position(HERE + at + Vector3(0.9, 6.5, 0.0) + from * 1.6, HERE + at + Vector3.UP * 0.9)
+	_back.look_at_from_position(HERE + at + Vector3(-2.4, 4.2, 0.0) - from * 4.5, HERE + at + Vector3.UP * 1.1)
+
+
+func _make_environment() -> void:
+	var e := Environment.new()
+	e.background_mode = Environment.BG_COLOR
+	e.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	e.ambient_light_color = Color(0.94, 0.96, 1.0)
+	# Something for polished plate to mirror; never seen itself.
+	_sky = ProceduralSkyMaterial.new()
+	_sky.sky_top_color = Color(1, 1, 1)
+	_sky.sky_horizon_color = Color(0.62, 0.66, 0.72)
+	_sky.ground_horizon_color = Color(0.55, 0.57, 0.6)
+	_sky.ground_bottom_color = Color(0.75, 0.75, 0.75)
+	_sky.sun_angle_max = 0.0
+	e.sky = Sky.new()
+	e.sky.sky_material = _sky
+	e.sky.radiance_size = Sky.RADIANCE_SIZE_64
+	e.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
+	e.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	e.tonemap_white = 1.6
+	e.fog_enabled = true
+	e.fog_light_energy = 1.0
+	e.fog_sky_affect = 0.0
+	e.ssao_enabled = true
+	e.ssao_radius = 1.2
+	e.ssao_intensity = 2.6
+	e.ssr_max_steps = 28
+	e.ssr_fade_in = 0.1
+	e.ssr_fade_out = 1.5
+	e.glow_enabled = true
+	e.glow_hdr_threshold = 1.05
+	e.glow_bloom = 0.0
+	environment = e
+	_sun = DirectionalLight3D.new()
+	_sun.rotation_degrees = Vector3(-62, 28, 0)
+	_sun.light_angular_distance = 0.6
+	_sun.shadow_enabled = true
+	_sun.shadow_blur = 1.4
+	_sun.shadow_opacity = 0.9
+	_sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
+	_sun.directional_shadow_max_distance = 55.0
+	add_child(_sun)
+	_key = SpotLight3D.new()
+	_key.light_color = Color(0.92, 0.96, 1.0)
+	_key.spot_range = 14.0
+	_key.spot_angle = 24.0
+	_key.spot_angle_attenuation = 1.6
+	_key.shadow_enabled = true
+	add_child(_key)
+	_back = SpotLight3D.new()
+	_back.light_color = Color(0.62, 0.78, 1.0)
+	_back.spot_range = 14.0
+	_back.spot_angle = 30.0
+	_back.light_cull_mask = 1
+	add_child(_back)
+	lamps(0.0, 0.0)
+
+
+func _shader(cull: String, body: String) -> ShaderMaterial:
+	var sh := Shader.new()
+	sh.code = (FOLD % [cull, FLAT, FLAT, FLAT]) + body
+	var m := ShaderMaterial.new()
+	m.shader = sh
+	m.set_shader_parameter(&"home", HERE)
+	_mats.append(m)
+	return m
+
+
+func _make_ground() -> void:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var rings: Array[float] = [0.0, 10.0, 20.0, 30.0, FLAT]
+	for i in 40:
+		rings.append(FLAT + 6.0 * float(i + 1))
+	for i in rings.size() - 1:
+		for k in 72:
+			var a: float = TAU * float(k) / 72.0
+			var b: float = TAU * float(k + 1) / 72.0
+			var p: Array[Vector3] = [Vector3(cos(a), 0, sin(a)) * rings[i], Vector3(cos(b), 0, sin(b)) * rings[i], Vector3(cos(b), 0, sin(b)) * rings[i + 1], Vector3(cos(a), 0, sin(a)) * rings[i + 1]]
+			for q in [0, 2, 1, 0, 3, 2]:
+				st.set_normal(Vector3.UP)
+				st.add_vertex(p[q])
+	var mi := MeshInstance3D.new()
+	mi.mesh = st.commit()
+	mi.material_override = _shader("disabled", GROUND)
+	mi.layers = 2 # the edge light leaves no glare on it
+	mi.custom_aabb = AABB(Vector3(-300, -10, -300), Vector3(600, 260, 600))
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(mi)
+
+
+func _make_blocks() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 90210
+	var at: Array = []
+	for x in range(-23, 24):
+		for z in range(-23, 24):
+			var c := Vector3(float(x) * 12.0 + 6.0, 0, float(z) * 12.0 + 6.0)
+			var r: float = c.length()
+			if r < FLAT + 6.0 or r > FLAT + 226.0:
+				continue
+			var tall: float = rng.randf_range(7.0, 17.0) + (rng.randf_range(12.0, 30.0) if rng.randf() < 0.16 else 0.0)
+			# The ones that will hang overhead reach further down.
+			tall *= 1.0 + 1.5 * smoothstep(110.0, 220.0, r)
+			var w: float = rng.randf_range(5.2, 7.6)
+			var d: float = rng.randf_range(5.2, 7.6)
+			var id := Color((r - FLAT) / 230.0 * 0.6 + rng.randf() * 0.4, rng.randf(), rng.randf(), rng.randf())
+			at.append([Transform3D(Basis.from_scale(Vector3(w, tall, d)), c), id])
+			if rng.randf() < 0.4:
+				at.append([Transform3D(Basis.from_scale(Vector3(w * 0.62, tall + rng.randf_range(3.0, 9.0), d * 0.62)), c + Vector3(rng.randf_range(-0.8, 0.8), 0, rng.randf_range(-0.8, 0.8))), id])
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_custom_data = true
+	mm.mesh = BoxMesh.new()
+	mm.instance_count = at.size()
+	for i in at.size():
+		mm.set_instance_transform(i, at[i][0])
+		mm.set_instance_custom_data(i, at[i][1])
+	var mi := MultiMeshInstance3D.new()
+	mi.multimesh = mm
+	mi.material_override = _shader("back", BLOCK)
+	mi.custom_aabb = AABB(Vector3(-300, -10, -300), Vector3(600, 260, 600))
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(mi)
+
+
+func _make_shaft() -> void:
+	var c := CylinderMesh.new()
+	c.top_radius = 7.0
+	c.bottom_radius = 7.0
+	c.height = SHAFT_TOP - SHAFT_END + 40.0
+	c.radial_segments = 48
+	_shaft_mat = ShaderMaterial.new()
+	_shaft_mat.shader = Shader.new()
+	_shaft_mat.shader.code = SHAFT
+	c.material = _shaft_mat
+	shaft = MeshInstance3D.new()
+	shaft.mesh = c
+	shaft.position = Vector3(0, SHAFT_END + c.height * 0.5, 0)
+	shaft.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(shaft)
+
+
+func shaft_open(k: float) -> void:
+	_shaft_mat.set_shader_parameter(&"open", k)
+
+
+func _make_walls() -> void:
+	var body := StaticBody3D.new()
+	add_child(body)
+	var floor_ := CollisionShape3D.new()
+	var b := BoxShape3D.new()
+	b.size = Vector3(160, 4, 160)
+	floor_.shape = b
+	floor_.position.y = -2.0
+	body.add_child(floor_)
+	for k in 24:
+		var a: float = TAU * float(k) / 24.0
+		var w := CollisionShape3D.new()
+		var s := BoxShape3D.new()
+		s.size = Vector3(10.0, 40.0, 1.0)
+		w.shape = s
+		w.position = Vector3(sin(a) * RADIUS, 20.0, cos(a) * RADIUS)
+		w.rotation.y = a
+		body.add_child(w)

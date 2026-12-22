@@ -83,6 +83,7 @@ var _legacy_exit_queued: bool = false
 var _legacy_robots_spawned: bool = false
 ## Orb portal (legacy sector) + metropolitan city sector state.
 var city_world: Node3D = null
+var origin: Node3D = null
 var legacy_orb: Node3D = null
 var _orb_active: bool = false
 var _in_city_world: bool = false
@@ -162,6 +163,16 @@ func _dev_jump_to_city() -> void:
 	var args: PackedStringArray = OS.get_cmdline_user_args()
 	if args.has("--orb") or args.has("--legacy"):
 		_dev_jump_to_legacy_orb()
+		return
+	if args.has("--origin"):
+		var who: Node3D = _get_local_player()
+		if who != null:
+			_set_legacy_world_mode(false)
+			_park_previous_worlds_for_city()
+			_in_city_world = true
+			_show_legacy_hud(false)
+			_set_datacenter_hud_visible(false)
+			_enter_origin(who)
 		return
 	if not args.has("--city"):
 		return
@@ -776,6 +787,7 @@ func _ensure_city_world() -> Node3D:
 		return null
 	city_world = inst as Node3D
 	city_world.name = "CityWorld"
+	city_world.connect(&"go_down", func() -> void: _enter_origin(_get_local_player()))
 	add_child(city_world)
 	return city_world
 
@@ -839,6 +851,21 @@ func _perform_city_teleport(player: Node3D) -> void:
 			player.set(&"_knockback_velocity", Vector3.ZERO)
 		if player.has_method(&"reset_physics_interpolation"):
 			player.call(&"reset_physics_interpolation")
+
+
+## Under the street: where it is being trained. One way, like the others.
+func _enter_origin(player: Node3D) -> void:
+	if origin != null or player == null:
+		return
+	origin = (load("res://origin/origin_encounter.gd") as Script).new() as Node3D
+	origin.name = "Origin"
+	add_child(origin)
+	origin.call(&"setup", player)
+	world_environment.environment = (origin.get(&"world") as Node3D).get(&"environment")
+	origin.call(&"start")
+	if city_world != null and is_instance_valid(city_world):
+		city_world.queue_free()
+		city_world = null
 
 
 func _finish_city_transition() -> void:

@@ -19,7 +19,7 @@ const Talk = preload("res://audio/talk.gd")
 const Fx = preload("res://city/city_swarm_fx.gd")
 const Burst = preload("res://city/city_combat_fx.gd")
 const HumanScript = preload("res://city/city_human.gd")
-const Trail = preload("res://effects_shared/weight_trail.gd")
+const WayDown = preload("res://city/way_down.gd")
 
 const RED := Color(1.0, 0.10, 0.05)
 const ROUNDS: Array[int] = [160, 115, 78, 35, 0] ## health at each change: apart, together, apart, together
@@ -81,6 +81,7 @@ var _fade: ColorRect
 var _dying: bool = false
 var _sfx_msec: Dictionary = {}
 var _last: int = -1
+var way: WayDown
 
 
 func setup(p_world: Node, p_player: Node3D) -> void:
@@ -943,7 +944,10 @@ func _begin_end() -> void:
 			_sound("breaker", 2.0, 0.6)
 			_send_away()],
 		[13.4, func() -> void: talk.say([&"unit07_city_end"])],
-		[16.6, _after],
+		[14.9, func() -> void:
+			film.cut(WayDown.HOLE + Vector3(3.6, 4.6, 6.6), WayDown.HOLE, 50.0, 4.0, WayDown.HOLE + Vector3(2.4, 5.4, 4.6))
+			_sound("dread_groan", 0.0, 0.7)],
+		[18.6, _after],
 	])
 	_beats.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
 
@@ -954,14 +958,13 @@ func _let_go(i: int) -> void:
 		_sound_at_most("hit", -9.0, randf_range(0.6, 0.9), 70)
 
 
-## What it learned here leaves the way it came: along the ground, north.
+## What it learned here goes down, not out.
 func _send_away() -> void:
-	for k in 3:
-		var x: float = 13.2 + 0.5 * float(k)
-		var path := PackedVector3Array([Vector3(6.0 + x * 0.1, 0.06, -2.6 + 0.5 * k), Vector3(x, 0.06, -2.6 + 0.5 * k), Vector3(x, 0.06, -33.0), Vector3(x, 0.06, -120.0)])
-		var line := Trail.build(path, 0.5, 0.0, float(k) * 0.31)
-		add_child(line)
-		create_tween().tween_method(func(f: float) -> void: Trail.light(line, f), 0.0, 130.0, 5.0)
+	way = WayDown.new()
+	add_child(way)
+	way.setup(player)
+	way.entered.connect(_go_down)
+	way.drain(3.4)
 
 
 func _after() -> void:
@@ -971,13 +974,33 @@ func _after() -> void:
 	_mood_rate = 0.06
 	world.set_power(true)
 	world.notify_squad_defeated()
-	# A few of them come back to look at you.
-	for k in 3:
+	# They come back to look at you, and they are not quite what they were.
+	for k in 5:
 		var h: Node3D = HumanScript.new()
 		add_child(h)
-		var x: float = -1.6 + 1.6 * float(k)
-		h.build([1, 4, 5][k], PackedVector2Array([Vector2(x, 48.0), Vector2(x * 1.3, 38.5), Vector2(x * 1.3 + 0.4, 37.6), Vector2(x * 1.3 - 0.4, 37.4)]), 1.2, 0)
-	_beats = [[6.5, func() -> void: talk.say([&"city_thanks", &"unit07_city_same"])]]
+		var x: float = [-0.9, 0.9, -2.6, 2.7, 0.1][k]
+		var z: float = [16.4, 16.0, 15.2, 14.8, 18.4][k]
+		h.build([1, 4, 5, 0, 3][k], PackedVector2Array([Vector2(x * 1.3, 33.0 + 1.4 * float(k % 3)), Vector2(x, z)]), 1.75, 0)
+		WayDown.wear(h, k)
+		h.stop_at_end = true
+	_beats = [
+		[5.0, func() -> void: talk.say([&"city_thanks", &"unit07_city_same", &"city_parts", &"unit07_down_changed", &"city_together", &"city_under"])],
+		[21.0, func() -> void:
+			way.open()
+			_sound("warden_scrape", -4.0, 0.6)],
+		[24.0, func() -> void: talk.say([&"city_breakers", &"unit07_down_line"])],
+	]
+
+
+## Into the street.
+func _go_down() -> void:
+	talk.hush()
+	_beats.clear()
+	_sound("whoosh", 0.0, 0.6)
+	player.set(&"_invulnerability", 5.0)
+	var tw := create_tween()
+	tw.tween_property(_fade, ^"color:a", 1.0, 0.4)
+	tw.tween_callback(func() -> void: world.go_down.emit())
 
 
 # ---------------------------------------------------------------- every frame

@@ -36,6 +36,8 @@ extends Node3D
 ## Destructible towers occupy the corners / flanks; backdrop skyline sits at
 ## |x| > 70 or |z| > 70 (non-destructible, no colliders).
 
+signal go_down() ## the way under the street has been taken
+
 const Visuals = preload("res://city/city_visuals.gd")
 const Real = preload("res://city/city_real.gd")
 const ViewQuality = preload("res://effects_shared/view_quality.gd")
