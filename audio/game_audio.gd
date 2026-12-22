@@ -70,11 +70,13 @@ const BOSS_VOICE_FILES: Dictionary = {
 	&"city_boss_hurt": "city_boss_hurt.wav",
 	&"city_boss_death": "city_boss_death.wav",
 }
-const BOSS_VOICE_DB: float = 3.5
+const BOSS_VOICE_DB: float = 5.5
 ## Music ducking while the boss speaks (player narration ducks by NARRATION_DUCK_DB).
 ## How far the effects drop under a spoken line in a fight, by bus.
-const ROOM_DUCK_DB: float = 6.0
+const ROOM_DUCK_DB: float = 8.0
 const BOSS_VOICE_DUCK_DB: float = -11.0
+## A scripted conversation can last half a minute; the music must not vanish for it.
+const TALK_DUCK_DB: float = -5.0
 ## Higher value = higher priority. A playing boss line is only interrupted by a line of
 ## equal or higher priority; lower-priority requests wait as a single pending line.
 const BOSS_VOICE_PRIORITY: Dictionary = {
@@ -315,6 +317,22 @@ func _ready() -> void:
 	_refresh_mode()
 
 
+## One NaN reaching Master silences the whole game until its sound is over.
+## If the output is dead while music or a voice is still going in, cut every 3D
+## sound off: whichever one is poisoned, the rest of the game gets its sound back.
+func _guard_output(delta: float) -> void:
+	var feeding: bool = false
+	for b: StringName in [&"Music", &"Voice"]:
+		feeding = feeding or AudioServer.get_bus_peak_volume_left_db(AudioServer.get_bus_index(b), 0) > -50.0
+	_dead_air = _dead_air + delta if feeding and AudioServer.get_bus_peak_volume_left_db(0, 0) < -150.0 else 0.0
+	if _dead_air < 0.35:
+		return
+	_dead_air = -1.0
+	push_warning("GameAudio: output was dead; 3D sounds restarted")
+	for p in get_tree().root.find_children("*", "AudioStreamPlayer3D", true, false):
+		(p as AudioStreamPlayer3D).stop()
+
+
 func _exit_tree() -> void:
 	for voice in _sfx_players:
 		if is_instance_valid(voice):
@@ -369,6 +387,7 @@ func _process(delta: float) -> void:
 	if _poll_accum >= POLL_INTERVAL:
 		_poll_accum = 0.0
 		_refresh_mode()
+	_guard_output(delta)
 	_update_music(delta)
 
 
@@ -539,7 +558,7 @@ func _update_music(delta: float) -> void:
 				_room_amps.append(amp)
 		for amp: AudioEffectAmplify in _room_amps:
 			amp.volume_db = -ROOM_DUCK_DB * _room
-	var duck_goal_db: float = NARRATION_DUCK_DB if narration_on else (BOSS_VOICE_DUCK_DB if (boss_voice_on or _floor_held()) else (RESPONSE_DUCK_DB if response_on else 0.0))
+	var duck_goal_db: float = NARRATION_DUCK_DB if narration_on else (BOSS_VOICE_DUCK_DB if boss_voice_on else (RESPONSE_DUCK_DB if response_on else (TALK_DUCK_DB if _floor_held() else 0.0)))
 	_duck_db = move_toward(_duck_db, duck_goal_db, delta * (absf(NARRATION_DUCK_DB) / 0.25))
 	# The Warden's reports expire, so the hush can never get stuck.
 	if Time.get_ticks_msec() - _dread_msec > 300:
@@ -598,6 +617,7 @@ func hold_floor() -> void:
 	_floor_msec = Time.get_ticks_msec()
 
 
+var _dead_air: float = 0.0
 var _room: float = 0.0
 var _room_was: float = 0.0
 var _room_amps: Array[AudioEffectAmplify] = []

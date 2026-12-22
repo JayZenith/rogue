@@ -1750,6 +1750,10 @@ func _exit_tree() -> void:
 
 
 func park_for_transition() -> void:
+	# Parked mid-hush, the Warden would leave every bus turned down for good.
+	if is_instance_valid(boss) and is_instance_valid(boss._dread):
+		boss._dread.still = 0.0
+		boss._dread._quieten()
 	ViewQuality.end(get_window(), self)
 	visible = false
 	process_mode = Node.PROCESS_MODE_DISABLED

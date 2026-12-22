@@ -7,8 +7,8 @@ extends Node3D
 
 const Trail = preload("res://effects_shared/weight_trail.gd")
 const ThinBar = preload("res://player/thin_bar.gd")
-const Column = preload("res://level/copy_column.gd")
 const Talk = preload("res://audio/talk.gd")
+const ViewQuality = preload("res://effects_shared/view_quality.gd")
 ## All of it, back to back: a run to the light takes thirty seconds, this seventeen.
 const LINES: Array = [&"swarm_station", &"unit07_station_go", &"radio_city", &"unit07_orb_city"]
 
@@ -21,6 +21,11 @@ const FADE: float = 0.22
 
 ## The way through, as angle and radius round the ring, then straight in.
 const START := Vector3(64.8, -1.0, 78.8)
+const FAR: float = 96.0
+const EDGE: float = 20.5 ## the balcony ends this far from the light
+const LIGHT := Vector3(0.0, -3.6, 0.0)
+const DUSK := Color(0.47, 0.50, 0.58)
+const DAY := Color(0.60, 0.64, 0.70)
 
 var _player: CharacterBody3D
 var _env: Environment
@@ -36,13 +41,14 @@ var _along: float = 0.0 ## how far down the road the player has got, in metres
 var _daylight: float = 0.0
 var _since: float = 0.0
 var _talk: Talk
-var _column: Column
+var _far_was: float = 0.0
 var _core_lamp: OmniLight3D
 var _signs: Array[Label3D] = []
 
 
 func setup(env: Environment) -> void:
 	_env = env
+	_grade()
 	_build_lights()
 	_build_bulkheads()
 	_talk = Talk.new()
@@ -76,28 +82,56 @@ func start(player: Node3D) -> void:
 		pad.set(&"scripted", false)
 	visible = true
 	process_mode = Node.PROCESS_MODE_INHERIT
+	ViewQuality.begin(get_window(), 0.5, self)
+	_see(FAR)
 	_talk.cut_to(LINES)
-	if _env != null:
-		_env.ambient_light_color = Color(0.40, 0.33, 0.29)
-		_env.ambient_light_energy = 1.0
-		# The void outside is embers in the dark, not a flat orange wall.
-		_env.fog_sky_affect = 0.16
 	if _lines.is_empty():
 		# The station's floors only exist to rays once physics has seen them.
 		await get_tree().physics_frame
 		await get_tree().physics_frame
 		_build_trail()
 		_build_signs()
-		_column = Column.new()
-		add_child(_column)
-		_column.start(_path, _road)
 
 
 func stop() -> void:
 	visible = false
+	ViewQuality.end(get_window(), self)
+	_see(0.0)
 	_talk.hush()
 	_fade.color.a = 0.0
 	process_mode = Node.PROCESS_MODE_DISABLED
+
+
+## How far the player's camera draws; 0 puts it back.
+func _see(far: float) -> void:
+	if not is_instance_valid(_player):
+		return
+	var cam := _player.get(&"player_input").get(&"camera_camera") as Camera3D
+	if cam == null:
+		return
+	if _far_was == 0.0:
+		_far_was = cam.far
+	cam.far = far if far > 0.0 else _far_was
+
+
+## The red is what they brought with them: the road, their lamps, their eyes. The
+## place itself is cold steel, so there is something for the red to show up on.
+func _grade() -> void:
+	if _env == null:
+		return
+	_env.ambient_light_color = DUSK
+	_env.ambient_light_energy = 1.6
+	_env.adjustment_saturation = 1.06
+	_env.tonemap_agx_contrast = 1.18
+	# Dark haze, complete just before FAR: nothing past it has to be drawn.
+	_env.fog_mode = Environment.FOG_MODE_DEPTH
+	_env.fog_depth_begin = 30.0
+	_env.fog_depth_end = FAR - 4.0
+	_env.fog_depth_curve = 1.2
+	_env.fog_density = 1.0
+	_env.fog_light_color = Color(0.03, 0.038, 0.054)
+	_env.fog_sky_affect = 1.0
+	_env.ssao_enabled = false
 
 
 # ---------------------------------------------------------------- falling
@@ -200,14 +234,12 @@ func _story(delta: float) -> void:
 		if d < best:
 			best = d
 			_along = _road[i]
-	if _column != null:
-		_column.keep_ahead(_along)
 	var k: float = _along / _road[-1]
 	# Out of the red and into the day.
 	_daylight = move_toward(_daylight, smoothstep(0.42, 0.95, k), delta * 0.35)
 	if _env != null:
-		_env.ambient_light_color = Color(0.46, 0.25, 0.21).lerp(Color(0.58, 0.63, 0.70), _daylight)
-		_env.ambient_light_energy = lerpf(1.1, 1.5, _daylight)
+		_env.ambient_light_color = DUSK.lerp(DAY, _daylight)
+		_env.ambient_light_energy = lerpf(1.6, 1.8, _daylight)
 	_core_lamp.light_color = Color(1.0, 0.52, 0.20).lerp(Color(1.0, 0.95, 0.86), _daylight)
 	_core_lamp.light_energy = lerpf(6.0, 10.0, _daylight)
 	var blink: float = 0.68 + 0.32 * signf(sin(_since * 5.0))
@@ -217,7 +249,7 @@ func _story(delta: float) -> void:
 
 ## What they have, and what they want next. Hung over the road.
 func _build_signs() -> void:
-	_sign(Vector3(53.5, 1.9, 65.0), START, 1.5)
+	_sign(Vector3(59.6, 0.75, 72.4), START, 0.72)
 	_sign(Vector3(60.0, 0.6, 18.4), Vector3(84.0, -4.0, 25.7), 1.15)
 
 
@@ -264,9 +296,9 @@ func _build_trail() -> void:
 	for k in range(1, 40):
 		var a: float = lerpf(a0, a1, float(k) / 39.0)
 		way.append(Vector3(cos(a) * 87.0, -5.6, sin(a) * 87.0))
-	for k in range(1, 40):
-		var r: float = lerpf(87.0, 3.5, float(k) / 39.0)
-		way.append(Vector3(cos(a1) * r, -5.6 if r > 21.0 else -8.0, sin(a1) * r))
+	for k in range(1, 33):
+		var r: float = lerpf(87.0, EDGE, float(k) / 32.0)
+		way.append(Vector3(cos(a1) * r, -5.6, sin(a1) * r))
 	var path := PackedVector3Array()
 	for w in way:
 		var hit: Dictionary = _floor(w + Vector3.UP * 1.1, 9.0)
@@ -276,6 +308,11 @@ func _build_trail() -> void:
 			# Straight down the edge rather than across the gap.
 			path.append(Vector3(at.x, path[-1].y, at.z))
 		path.append(at)
+	# Past the balcony there is no floor worth following: the light goes through the air.
+	var last: Vector3 = path[-1]
+	for k in range(1, 13):
+		var u: float = float(k) / 12.0 * 0.86
+		path.append(last.lerp(LIGHT, u) + Vector3.UP * sin(u * PI) * 2.2)
 	_path = path
 	_road = PackedFloat32Array([0.0])
 	for i in range(1, path.size()):
@@ -290,9 +327,9 @@ func _build_trail() -> void:
 # ---------------------------------------------------------------- light
 func _build_lights() -> void:
 	# Round the ring road: work lamps, warm and cold by turns.
-	for i in 11:
-		var a: float = deg_to_rad(-86.0 + 17.2 * float(i))
-		_lamp(Vector3(cos(a) * 86.0, 0.2, sin(a) * 86.0), Color(1.0, 0.76, 0.52) if i % 2 == 0 else Color(0.56, 0.80, 1.0), 3.4, 21.0)
+	for i in 7:
+		var a: float = deg_to_rad(-86.0 + 28.6 * float(i))
+		_lamp(Vector3(cos(a) * 86.0, 0.2, sin(a) * 86.0), Color(1.0, 0.76, 0.52) if i % 2 == 0 else Color(0.56, 0.80, 1.0), 5.0, 27.0)
 	# The bridge, and the balcony at the end of it.
 	_lamp(Vector3(66.0, -2.4, 17.6), Color(1.0, 0.72, 0.46), 2.4, 16.0)
 	_lamp(Vector3(50.0, -2.4, 13.4), Color(1.0, 0.30, 0.18), 2.6, 16.0)
@@ -316,8 +353,8 @@ func _lamp(at: Vector3, color: Color, energy: float, reach: float) -> OmniLight3
 	l.omni_attenuation = 1.1
 	l.light_specular = 0.35
 	l.distance_fade_enabled = true
-	l.distance_fade_begin = 60.0
-	l.distance_fade_length = 25.0
+	l.distance_fade_begin = 36.0
+	l.distance_fade_length = 12.0
 	add_child(l)
 	return l
 

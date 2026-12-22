@@ -297,6 +297,9 @@ func _thin_legacy_lights() -> void:
 			if light != null:
 				light.shadow_enabled = false
 				light.light_volumetric_fog_energy = 0.0
+				light.distance_fade_enabled = true
+				light.distance_fade_begin = 48.0
+				light.distance_fade_length = 18.0
 
 
 ## Performance: the authored station is ~2-3k mesh instances, most of them
@@ -473,6 +476,11 @@ func _apply_legacy_gi_visibility() -> void:
 	var gi_quality: int = int(Settings.config_file.get_value("rendering", "gi_quality", Settings.GIQuality.LOW))
 	# It costs more than the rest of the station put together, so only at High.
 	# StationKeeper's fill lights and ambient stand in for it otherwise.
+	# Six reflection probes cost 3 ms and, without bounce light, only smear old
+	# orange light over the steel.
+	var probes := _find_legacy_node(&"ReflectionProbes")
+	if probes is Node3D:
+		(probes as Node3D).visible = gi_quality == Settings.GIQuality.HIGH
 	var use_voxel: bool = gi_type == Settings.GIType.VOXEL_GI and gi_quality == Settings.GIQuality.HIGH
 	(voxel as VoxelGI).visible = use_voxel
 	# Match the renderer's VoxelGI quality to the setting (it otherwise stays at

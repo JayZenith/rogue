@@ -26,6 +26,9 @@ const ROGUE_CALL: float = 32.0 ## others this near come too
 const ROGUE_SPEED: float = 1.55
 const ROGUE_DAMAGE: float = 15.0
 
+const STRIDE: float = 1.233 ## seconds between footfalls in the walk
+const FIRE_AT: float = 2.05 ## into the shoot animation
+
 @export var test_shoot: bool = false
 
 @export var target_position := Vector3()
@@ -34,11 +37,15 @@ const ROGUE_DAMAGE: float = 15.0
 @export var dead: bool = false
 @export var aim_preparing: float = AIM_PREPARE_TIME
 
+var _stride: float = STRIDE
 var shoot_countdown: float = SHOOT_WAIT
 var aim_countdown: float = AIM_TIME
 
 var player: Node3D = null
 var orientation := Transform3D()
+
+const CHARGE: AudioStream = preload("res://enemies/red_robot/audio/charge.wav")
+const FIRE: AudioStream = preload("res://enemies/red_robot/audio/shoot.wav")
 
 var blast_scene: PackedScene = preload("res://enemies/red_robot/laser/impact_effect/impact_effect.tscn")
 
@@ -54,6 +61,9 @@ var blast_scene: PackedScene = preload("res://enemies/red_robot/laser/impact_eff
 @onready var explosion_sound: AudioStreamPlayer3D = $SoundEffects/Explosion
 @onready var hit_sound: AudioStreamPlayer3D = $SoundEffects/Hit
 
+@onready var walk_sound: AudioStreamPlayer3D = $SoundEffects/Walk
+@onready var cannon_sound: AudioStreamPlayer3D = $SoundEffects/Cannon
+
 @onready var death: Node3D = $Death
 @onready var death_shield1: RigidBody3D = death.get_node(^"PartShield1")
 @onready var death_shield2: RigidBody3D = death.get_node(^"PartShield2")
@@ -65,6 +75,7 @@ var blast_scene: PackedScene = preload("res://enemies/red_robot/laser/impact_eff
 func _ready() -> void:
 	orientation = global_transform
 	orientation.origin = Vector3()
+	_mute_tracks()
 	$AnimationTree.active = true
 	if rogue:
 		add_to_group(&"rogue_patrol")
@@ -88,6 +99,28 @@ func _ready() -> void:
 		animation_tree.active = false
 
 	animate(0.0)
+
+
+## Footsteps and cannon used to play from inside the animations. Blended there,
+## their level can come out as NaN, which silences the entire game. They are
+## played by hand instead (`_footsteps`, `play_shoot`).
+func _mute_tracks() -> void:
+	for ap: AnimationPlayer in [shoot_animation, animation_tree.get_node(animation_tree.anim_player)]:
+		for n in ap.get_animation_list():
+			var a: Animation = ap.get_animation(n)
+			for t in a.get_track_count():
+				if a.track_get_type(t) == Animation.TYPE_AUDIO:
+					a.track_set_enabled(t, false)
+
+
+func _footsteps(delta: float) -> void:
+	if Vector2(velocity.x, velocity.z).length() < 0.4 or not is_on_floor():
+		_stride = STRIDE * 0.5
+		return
+	_stride -= delta * (ROGUE_SPEED if rogue else 1.0)
+	if _stride <= 0.0:
+		_stride += STRIDE
+		walk_sound.play()
 
 
 func resume_approach() -> void:
@@ -302,6 +335,7 @@ func _physics_process(delta: float) -> void:
 	set_velocity(velocity)
 	set_up_direction(Vector3.UP)
 	move_and_slide()
+	_footsteps(delta)
 
 	orientation.origin = Vector3() # Clear accumulated root motion displacement (was applied to speed).
 	orientation = orientation.orthonormalized() # orthonormalize orientation.
@@ -319,6 +353,12 @@ func _ground_ahead(dir: Vector3) -> bool:
 @rpc("call_local")
 func play_shoot() -> void:
 	shoot_animation.play(&"shoot")
+	cannon_sound.stream = CHARGE
+	cannon_sound.play()
+	await get_tree().create_timer(FIRE_AT / shoot_animation.speed_scale).timeout
+	if is_inside_tree() and not dead:
+		cannon_sound.stream = FIRE
+		cannon_sound.play()
 
 
 func shoot_check() -> void:
