@@ -194,6 +194,10 @@ var _jump_charge_particles: GPUParticles3D
 var _jump_charge_light: OmniLight3D
 var _charge_hud: Control
 var nova: Node3D
+var gait: SkeletonModifier3D
+var glide: Node3D
+var left_gun: Node3D
+var _glide_vel := Vector3.ZERO
 var _boss_health_hud: Control
 var _charge_orb: MeshInstance3D
 var _charge_orb_mat: StandardMaterial3D
@@ -312,6 +316,10 @@ func _ready() -> void:
 	_land_ring_scale = 2.6
 	_jump_base_db = sound_effect_jump.volume_db if sound_effect_jump != null else 0.0
 	_land_base_db = sound_effect_land.volume_db if sound_effect_land != null else 0.0
+	gait = preload("res://player/gait.gd").new()
+	gait.name = "Gait"
+	skeleton.add_child(gait)
+	gait.call(&"setup", skeleton)
 	_setup_right_arm_modifier(skeleton)
 	_mantle_active = false
 	_mantle_t = 0.0
@@ -333,6 +341,14 @@ func _ready() -> void:
 	nova.name = "Nova"
 	add_child(nova)
 	nova.setup(self, skeleton, _hud_layer)
+	left_gun = preload("res://player/left_gun.gd").new()
+	left_gun.name = "LeftGun"
+	add_child(left_gun)
+	left_gun.call(&"setup", self, skeleton)
+	glide = preload("res://player/glide.gd").new()
+	glide.name = "Glide"
+	add_child(glide)
+	glide.call(&"setup", self, skeleton)
 	_build_movement_fx()
 	_build_charge_fx()
 	_build_jump_charge_fx()
@@ -460,7 +476,7 @@ func animate(anim: int, _delta: float) -> void:
 		# Firing drives y -> 1 smoothly: idle firing = Idlecombat (0,1),
 		# moving firing = running_gun (1,1); lowered back to Idle/running_nogun
 		# when not firing after the linger finishes.
-		var speed: float = clampf(motion.length(), 0.0, 1.0)
+		var speed: float = clampf(motion.length(), 0.0, 1.0) * (0.0 if glide != null and glide.on else 1.0)
 		animation_tree["parameters/walk/blend_position"] = Vector2(speed, clampf(_gun_raise, 0.0, 1.0))
 
 
@@ -470,8 +486,11 @@ func _state_fade(secs: float) -> void:
 
 ## Somebody else has the camera and he is in no hurry.
 func _strolling() -> bool:
-	return bool(player_input.get("scripted")) and bool(player_input.get("at_ease")) \
-		and player_input.motion.length() > 0.05 and player_input.motion.length() < 0.5
+	var m: float = player_input.motion.length()
+	if player_input.scripted:
+		return player_input.at_ease and m > 0.05 and m < 0.5
+	# In your hands as well: half the stick is a walk.
+	return m > 0.05 and m < (0.62 if _strolls else 0.52) and _gun_raise < 0.05 and float(left_gun.weight) < 0.05 and not glide.on
 
 
 func apply_input(delta: float) -> void:
@@ -503,8 +522,11 @@ func apply_input(delta: float) -> void:
 		if charge_state != ChargeState.IDLE:
 			_cancel_charge(false)
 		charge_latched = bool(player_input.shooting)
+		left_gun.call(&"drop")
 	else:
 		_try_shoot(delta)
+		left_gun.call(&"tick", delta)
+	var gliding: bool = glide.call(&"tick", delta)
 	if _mantle_active:
 		_update_mantle(delta)
 		return
@@ -637,7 +659,13 @@ func apply_input(delta: float) -> void:
 		else:
 			player_input.set_charge_dip(0.0)
 
-	if on_air:
+	if gliding and not player_input.aiming:
+		var to_way: Vector3 = camera_x * player_input.motion.x + camera_z * player_input.motion.y
+		if to_way.length() > 0.05:
+			orientation.basis = Basis(orientation.basis.get_rotation_quaternion().slerp(Basis.looking_at(to_way).get_rotation_quaternion(), minf(1.0, delta * 9.0)))
+		animate(Animations.WALK, delta)
+		root_motion = Transform3D.IDENTITY
+	elif on_air:
 		if velocity.y > 0:
 			animate(Animations.JUMP_UP, delta)
 		else:
@@ -668,7 +696,7 @@ func apply_input(delta: float) -> void:
 		root_motion = Transform3D(animation_tree.get_root_motion_rotation(), animation_tree.get_root_motion_position())
 		if _strolls:
 			# The skeleton is drawn at this size, so this keeps his feet still.
-			root_motion.origin *= STROLL_GROUND
+			root_motion.origin *= STROLL_GROUND * float(gait.STRIDE)
 
 	# Apply root motion to orientation.
 	orientation *= root_motion
@@ -701,6 +729,22 @@ func apply_input(delta: float) -> void:
 			var air_blend: float = 1.0 - exp(-air_resp * delta)
 			velocity.x = lerpf(velocity.x, desired_air.x, air_blend)
 			velocity.z = lerpf(velocity.z, desired_air.z, air_blend)
+	if gliding:
+		var way: Vector3 = -(camera_x * player_input.motion.x + camera_z * player_input.motion.y)
+		_glide_vel = _glide_vel.lerp(way.limit_length(1.0) * float(glide.SPEED), 1.0 - exp(-5.5 * delta))
+		velocity.x = _glide_vel.x
+		velocity.z = _glide_vel.z
+		if on_air:
+			velocity.y = maxf(velocity.y, -float(glide.SINK))
+	else:
+		# Off it, the speed runs out through his feet and not all at once.
+		var own := Vector3(velocity.x, 0.0, velocity.z)
+		if not on_air and _glide_vel.length() > own.length() + 0.4 and player_input.motion.length() > 0.2:
+			_glide_vel = _glide_vel.lerp(own, 1.0 - exp(-6.0 * delta))
+			velocity.x = _glide_vel.x
+			velocity.z = _glide_vel.z
+		else:
+			_glide_vel = own
 	# External knockback from blasts decays smoothly and never touches input.
 	velocity.x += _knockback_velocity.x
 	velocity.z += _knockback_velocity.z
@@ -731,7 +775,7 @@ func apply_input(delta: float) -> void:
 	_apply_model_visual_basis(delta)
 
 	# Footstep dust + step audio while moving on the ground.
-	if is_on_floor() and not on_air and not _dead:
+	if is_on_floor() and not on_air and not _dead and not gliding:
 		var planar_speed: float = Vector2(velocity.x - _knockback_velocity.x, velocity.z - _knockback_velocity.z).length()
 		if _strolls:
 			# Heel down twice a cycle, starting just after the first frame.
@@ -827,6 +871,17 @@ func _apply_model_visual_basis(delta: float) -> void:
 		var brace_scale := Vector3(1.0 + 0.055 * br, 1.0 - 0.13 * br + 0.018 * br_pulse * br, 1.0 + 0.055 * br)
 		visual_basis = visual_basis * Basis(Vector3.RIGHT, -0.085 * br) * Basis.from_scale(brace_scale)
 	player_model.global_transform.basis = visual_basis
+	if delta > 0.0001 and gait != null:
+		var walking: bool = current_animation == Animations.WALK and is_on_floor()
+		var pace: float = Vector2(velocity.x, velocity.z).length()
+		var busy: float = 1.0 - maxf(clampf(_gun_raise, 0.0, 1.0), nova.weight)
+		gait.walk = move_toward(gait.walk, smoothstep(0.3, 1.0, pace) if walking and _strolls else 0.0, delta * 3.5)
+		gait.run = move_toward(gait.run, smoothstep(1.2, 3.6, pace) if walking and not _strolls and not glide.on else 0.0, delta * 4.0)
+		gait.glide = glide.k
+		gait.arms = busy
+		gait.bank = lerpf(gait.bank, clampf(_body_lean.y * 5.0, -0.5, 0.5), 1.0 - exp(-6.0 * delta))
+		player_model.position.y = (float(glide.RISE) + 0.025 * sin(Time.get_ticks_msec() * 0.0042)) * float(glide.k)
+		player_input.glide_pull = glide.k
 
 
 ## Server-authoritative tap-vs-charge firing; works aimed or hip-firing
@@ -1016,6 +1071,10 @@ func _is_hip_arm_ready() -> bool:
 
 func get_hip_aim_weight() -> float:
 	return _hip_aim_weight * (1.0 - nova.weight)
+
+
+func get_left_aim_weight() -> float:
+	return float(left_gun.weight) * (1.0 - nova.weight) if left_gun != null else 0.0
 
 
 func get_hip_aim_target() -> Vector3:
@@ -1310,6 +1369,7 @@ func _apply_damage(amount: float, flash: float, trauma: float, knockback: Vector
 	# shot fires, the meter drops, and the button must be released + pressed
 	# again before a new charge can begin.
 	_cancel_charge(true)
+	left_gun.call(&"drop")
 	health = maxf(0.0, health - amount * Difficulty.harm())
 	_damage_flash = clampf(maxf(_damage_flash, flash), 0.0, 1.0)
 	if knockback.length_squared() > 0.0001:
@@ -1337,6 +1397,7 @@ func _handle_death() -> void:
 		return
 	_dead = true
 	_cancel_charge(false)
+	left_gun.call(&"drop")
 	_cancel_jump_charge()
 	_jump_brace = 0.0
 	_death_timer = DEATH_MENU_DELAY

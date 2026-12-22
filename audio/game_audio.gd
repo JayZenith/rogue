@@ -148,6 +148,7 @@ const AUTO_RESPONSE_FOR_BOSS: Dictionary = {
 	&"city_boss_death": &"city_boss_death",
 }
 
+const Caption = preload("res://audio/caption.gd")
 const MODE_MENU: StringName = &"menu"
 const MODE_AMBIENT: StringName = &"ambient"
 const MODE_BOSS: StringName = &"boss"
@@ -169,6 +170,7 @@ const SFX_FILES: Dictionary = {
 	&"hitmarker": "hitmarker.wav",
 	&"whoosh": "whoosh.wav",
 	&"ride_launch": "ride_launch.wav",
+	&"glide_start": "glide_start.wav",
 	&"link_open": "link_open.wav",
 	&"big_explosion": "big_explosion.wav",
 	&"boss_emerge": "boss_emerge.wav",
@@ -732,6 +734,7 @@ func play_narration(narration_name: StringName, volume_db: float = 0.0) -> void:
 	_voice_player.stream = stream
 	_voice_player.volume_db = _voice_base_db + _voice_trim_db
 	_voice_player.play()
+	Caption.tell(self, StringName(String(VOICE_FILES[narration_name]).get_basename()), _voice_player)
 
 
 func stop_narration() -> void:
@@ -818,6 +821,7 @@ func _start_boss_voice(line_name: StringName, stream: AudioStream, volume_db: fl
 	_boss_voice_base_db = BOSS_VOICE_DB + volume_db
 	_boss_voice_player.volume_db = _boss_voice_base_db + _voice_trim_db
 	_boss_voice_player.play()
+	Caption.tell(self, StringName(String(BOSS_VOICE_FILES[line_name]).get_basename()), _boss_voice_player)
 
 
 func _stop_boss_voice_internal() -> void:
@@ -947,6 +951,7 @@ func _begin_player_response(line_name: StringName, stream: AudioStream, volume_d
 	_response_base_db = RESPONSE_DB + volume_db
 	_response_player.volume_db = _response_base_db + _voice_trim_db
 	_response_player.play()
+	Caption.tell(self, StringName(String(RESPONSE_FILES[line_name]).get_basename()), _response_player)
 	_response_last_msec[line_name] = Time.get_ticks_msec()
 	if line_name == &"low":
 		_low_response_spent = true

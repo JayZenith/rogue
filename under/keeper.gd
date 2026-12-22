@@ -321,11 +321,15 @@ func fall(to: Vector3) -> void:
 		x.origin.y = lerpf(from.origin.y, end.origin.y, f * f)
 		_put(x)
 		_crawl(f), 0.0, 1.0, 0.75)
+	body.bend.limbs = Gen.sprawl(3.0)
+	tw.parallel().tween_property(body.bend, ^"limp", 1.0, 0.6).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 	tw.tween_callback(func() -> void:
 		_sound("swarm_slam", 2.0, 1.0)
 		_sound("collapse", -6.0, 1.3)
-		body.anim.pause()
-		body.bend.turn = {&"neck": Vector3(-0.10, 0.45, 0), &"upper_arm.L": Vector3(-0.2, 0, 0.5), &"upper_arm.R": Vector3(0.1, 0, -0.3), &"thigh.L": Vector3(-0.2, 0, 0.1), &"thigh.R": Vector3(0.0, 0, -0.15)})
+		body.play(&"Idle", 0.15, 0.25)
+		body.bend.turn = {&"neck": Vector3(0.12, 0.35, 0)}
+		body.bend.floor_y = to_global(to).y
+		body.bend.floor_of = body)
 
 
 func go_dark() -> void:

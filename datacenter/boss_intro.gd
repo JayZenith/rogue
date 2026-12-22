@@ -95,7 +95,7 @@ func _begin_camera() -> void:
 	_place_player(FACE_OFF - BACK_UP)
 	for n in get_tree().root.find_children("*", "CanvasLayer", true, false):
 		var layer := n as CanvasLayer
-		if layer.visible and not layer.name in [&"OverclockFX", &"ScreenFinish"]:
+		if layer.visible and not layer.name in [&"OverclockFX", &"ScreenFinish", &"Captions"]:
 			layer.visible = false
 			_hidden.append(layer)
 	_bar_layer = CanvasLayer.new()

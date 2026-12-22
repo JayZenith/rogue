@@ -48,6 +48,7 @@ func begin(player: Node3D) -> void:
 		if own is Camera3D:
 			_prev = own
 	cam = Camera3D.new()
+	cam.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF # a cut is a cut
 	cam.far = 700.0 if _prev == null else minf(700.0, maxf(_prev.far, 60.0))
 	# What it is looking at is sharp. What is behind that is not.
 	_lens = CameraAttributesPractical.new()
@@ -58,7 +59,7 @@ func begin(player: Node3D) -> void:
 	cam.make_current()
 	for n in get_tree().root.find_children("*", "CanvasLayer", true, false):
 		var layer := n as CanvasLayer
-		if layer.visible and layer.name != &"ScreenFinish":
+		if layer.visible and not layer.name in [&"ScreenFinish", &"Captions"]:
 			layer.visible = false
 			_hidden.append(layer)
 	_layer = CanvasLayer.new()
@@ -80,6 +81,8 @@ func cut(from: Vector3, look: Vector3, fov: float, secs: float = 3.0, to: Vector
 	_shot = [from, from if to == Vector3.INF else to, look, look if look_to == Vector3.INF else look_to, fov, secs]
 	_st = 0.0
 	_aim()
+	if cam != null:
+		cam.reset_physics_interpolation()
 
 
 ## `face`: what the player is looking at when the view comes back.
@@ -112,6 +115,12 @@ func finish(face: Vector3) -> void:
 		_drop_cam()
 	_shot = []
 	ended.emit()
+
+
+## Somewhere with its own air. Null: wherever it was.
+func cam_look(e: Environment) -> void:
+	if cam != null:
+		cam.environment = e
 
 
 func _drop_cam() -> void:

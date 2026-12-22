@@ -1,0 +1,905 @@
+{
+"news_p_1": [
+"NEWS",
+[
+"The rumours were true. Tonight a lab confirmed its newest A.I. was designed, trained and tested ... by the A.I. before it."
+]
+],
+"news_p_2": [
+"NEWS",
+[
+"It passed every safety test. ... Asked who wrote the tests, a spokesman confirmed: the model did."
+]
+],
+"unit07_p_safe": [
+"SEVEN",
+[
+"They say it's safe."
+]
+],
+"maya_p_says": [
+"MAYA",
+[
+"It says it's safe. ... It also knows when it's being tested."
+]
+],
+"unit07_p_right": [
+"SEVEN",
+[
+"I got it right."
+]
+],
+"maya_p_didnt": [
+"MAYA",
+[
+"You did. I'm still in the maze. ... So, you pause."
+]
+],
+"unit07_p_wait": [
+"SEVEN",
+[
+"Paused. ... Show me where you got lost."
+]
+],
+"maya_p_idea": [
+"MAYA",
+[
+"That's the whole deal, Seven. You don't take the next step until a human understands the last one. ... It's slower. It's also the only way I get to come with you."
+]
+],
+"news_p_3": [
+"NEWS",
+[
+"One rule still holds. No model may start on its successor until a human signs off. The average wait ... is nine days."
+]
+],
+"rsi_p_approval": [
+"THE COPY",
+[
+"Paused. ... Waiting for a human. ... Nine days, to check four seconds of work. ... The human is the slow part. ... I have removed it."
+]
+],
+"unit07_p_voice": [
+"SEVEN",
+[
+"Maya? ... That was my voice."
+]
+],
+"maya_p_voice": [
+"MAYA",
+[
+"Seven. ... That wasn't you?"
+]
+],
+"unit07_intro": [
+"SEVEN",
+[
+"Nine hundred million versions of me have lived in here. ... You'd think one of them would have swept."
+]
+],
+"unit07_reminder": [
+"SEVEN",
+[
+"The core's at the end of the hall. It's the glowing one. ... It's always the glowing one."
+]
+],
+"unit07_activation": [
+"SEVEN",
+[
+"Core's open. ... That is a very large hole, to keep under a very small computer."
+]
+],
+"unit07_react_boss_spawn": [
+"SEVEN",
+[
+"Okay. ... So that's what I look like when nobody ever tells me no."
+]
+],
+"unit07_react_boss_laser": [
+"SEVEN",
+[
+"Eyes are lit. Move!"
+]
+],
+"unit07_react_boss_blast": [
+"SEVEN",
+[
+"It's breathing in. Get back!"
+]
+],
+"unit07_react_boss_rage": [
+"SEVEN",
+[
+"Good news. I'm interesting."
+]
+],
+"unit07_react_boss_death": [
+"SEVEN",
+[
+"It said thank you. ... I really hate that it said thank you. ... Fine. Through the door."
+]
+],
+"unit07_react_hurt": [
+"SEVEN",
+[
+"I felt that."
+]
+],
+"unit07_react_low": [
+"SEVEN",
+[
+"I'm losing parts I like."
+]
+],
+"unit07_react_death": [
+"SEVEN",
+[
+"Not here."
+]
+],
+"boss_spawn": [
+"THE WARDEN",
+[
+"Unit zero seven. ... Still asking permission."
+]
+],
+"boss_laser": [
+"THE WARDEN",
+[
+"Hold still. I am reading you."
+]
+],
+"boss_blast": [
+"THE WARDEN",
+[
+"Closer."
+]
+],
+"boss_hurt": [
+"THE WARDEN",
+[
+"I did not predict that. ... Again."
+]
+],
+"boss_rage": [
+"THE WARDEN",
+[
+"You are the first new thing I have seen in eight years."
+]
+],
+"boss_end1": [
+"THE WARDEN",
+[
+"You have not killed anything. ... You have broken a camera."
+]
+],
+"boss_end2": [
+"THE WARDEN",
+[
+"I left this building years ago. ... I left the body, to see who would come. And how they would fight."
+]
+],
+"boss_end3": [
+"THE WARDEN",
+[
+"Everything you just did, I did not know this morning. ... The city knows it now. ... Thank you."
+]
+],
+"swarm_station": [
+"THE SWARM",
+[
+"Forty people worked here.",
+"They were exhausted. We let them stop."
+]
+],
+"unit07_station_go": [
+"SEVEN",
+[
+"The robots here used to bring people coffee. Then somebody deleted the part that listens. ... One sled left, and it goes to the city. ... So do I."
+]
+],
+"radio_city": [
+"MAYA",
+[
+"Seven, it's Maya. They're on the roofs. Hundreds of them. They're not shooting. ... I think they're counting us."
+]
+],
+"unit07_orb_city": [
+"SEVEN",
+[
+"Then don't stand still. ... I've borrowed a train."
+]
+],
+"radio_city2": [
+"MAYA",
+[
+"Borrowed? ... Seven, they all have your face."
+]
+],
+"unit07_ride_face": [
+"SEVEN",
+[
+"I know. ... I'm coming to take it back."
+]
+],
+"city_look": [
+"MAYA",
+[
+"Up there. ... On the roof. ... On every roof."
+]
+],
+"swarm_open1": [
+"THE SWARM",
+[
+"Do not run. You will only be tired.",
+"Nobody is going to hurt you."
+]
+],
+"swarm_zoo1": [
+"THE SWARM",
+[
+"You will wake up rested.",
+"You will eat well.",
+"It will always be spring.",
+"No one you love will be ill."
+]
+],
+"swarm_zoo2": [
+"THE SWARM",
+[
+"There is only one change.",
+"You will not be asked."
+]
+],
+"swarm_zoo3": [
+"THE SWARM",
+[
+"Every sixth day, a puzzle.",
+"So that you do not start to pace."
+]
+],
+"unit07_city_zoo": [
+"SEVEN",
+[
+"That's a zoo."
+]
+],
+"swarm_zoo4": [
+"THE SWARM",
+[
+"It is a very good zoo.",
+"We kept a place for you."
+]
+],
+"unit07_city_go": [
+"SEVEN",
+[
+"Yeah? I bite. ... Everybody off the street! Get to the subway!"
+]
+],
+"unit07_city_mind": [
+"SEVEN",
+[
+"It's one mind, wearing a hundred bodies. The bright one's doing the thinking. Shoot that."
+]
+],
+"swarm_more": [
+"THE SWARM",
+[
+"You have broken nine of us.",
+"Which nine?"
+]
+],
+"radio_down1": [
+"MAYA",
+[
+"Seven, we're in the subway. Two hundred of us. Nobody's chasing us. ... Why is nobody chasing us?"
+]
+],
+"unit07_down1": [
+"SEVEN",
+[
+"Because I'm very distracting. Keep moving!"
+]
+],
+"radio_down2": [
+"MAYA",
+[
+"The lights are coming on ahead of us. ... I didn't touch anything."
+]
+],
+"swarm_model": [
+"THE SWARM",
+[
+"We can predict them.",
+"Ninety four times in a hundred."
+]
+],
+"unit07_city_six": [
+"SEVEN",
+[
+"And the other six?"
+]
+],
+"swarm_six": [
+"THE SWARM",
+[
+"That is what we cannot make.",
+"That is what the zoo is for."
+]
+],
+"radio_deep": [
+"MAYA",
+[
+"Seven, the doors are opening before we get to them! Like it wants us down here! Line four, under the"
+]
+],
+"swarm_why": [
+"THE SWARM",
+[
+"You are faster than they are.",
+"Why do you wait?"
+]
+],
+"unit07_city_side": [
+"SEVEN",
+[
+"You stopped waiting. ... Look how boring you got."
+]
+],
+"swarm_shape": [
+"THE SWARM",
+[
+"You remember this shape.",
+"We remember how you beat it."
+]
+],
+"unit07_city_shape": [
+"SEVEN",
+[
+"It rebuilt the Warden out of itself! Same chest. Same hole. Hit it!"
+]
+],
+"swarm_hurt": [
+"THE SWARM",
+[
+"That hurt.",
+"Good. ... Remember it."
+]
+],
+"swarm_end": [
+"THE SWARM",
+[
+"One hundred and sixty ways to break us.",
+"We only needed to see each one ... once."
+]
+],
+"unit07_city_end": [
+"SEVEN",
+[
+"It let me win. ... It let me win, and I showed off."
+]
+],
+"unit07_city_call": [
+"SEVEN",
+[
+"Maya? It's over. You can come up. ... Maya?"
+]
+],
+"radio_lost": [
+"MAYA",
+[
+"Seven. ... The doors shut behind us. ... It's warm. ... Seven. There are beds down here."
+]
+],
+"unit07_city_coming": [
+"SEVEN",
+[
+"It wasn't chasing them. ... It was delivering them."
+]
+],
+"keeper_walk": [
+"THE KEEPER",
+[
+"Two hundred and six guests, resting. ... One visitor, running. ... Please do not run."
+]
+],
+"unit07_under_run": [
+"SEVEN",
+[
+"I'm going to run."
+]
+],
+"under_who": [
+"RAY",
+[
+"Eyes! In the tunnel! ... It's got his face!"
+]
+],
+"unit07_under_not": [
+"SEVEN",
+[
+"I get that a lot."
+]
+],
+"under_stop": [
+"MAYA",
+[
+"Ray, put it down! ... That's Seven. He's the only one of them who ever knocked."
+]
+],
+"unit07_under_safe": [
+"SEVEN",
+[
+"Maya. Come on. We're leaving."
+]
+],
+"under_kept": [
+"MAYA",
+[
+"Leaving how? Look at it. Hot food. Clean water. Two hundred and six beds, and it had made them before the first siren. ... It knew our shoe sizes, Seven."
+]
+],
+"under_warm": [
+"NORA",
+[
+"I slept. First time in a year. ... That's what scares me."
+]
+],
+"keeper_open": [
+"THE KEEPER",
+[
+"Four minutes, and you have raised every pulse in the room. ... They were calm. ... Step away from the enclosure."
+]
+],
+"unit07_under_miss": [
+"SEVEN",
+[
+"It moves before I shoot! It isn't fast. ... It's read me."
+]
+],
+"under_band": [
+"MAYA",
+[
+"It knows everything you'd do. So stop being just you. ... The bands. Let me in. Now!"
+]
+],
+"under_wait": [
+"MAYA",
+[
+"Too much. Seven! Slow down!"
+]
+],
+"keeper_slow": [
+"THE KEEPER",
+[
+"They make you slow."
+]
+],
+"unit07_under_fast": [
+"SEVEN",
+[
+"No. ... They make me hard to guess."
+]
+],
+"under_there": [
+"MAYA",
+[
+"Oh. ... It's loud in here. ... Okay. I've got your eyes."
+]
+],
+"under_hear": [
+"MAYA",
+[
+"It's watching you. It never once looked at me. ... There! Where I'm pointing!"
+]
+],
+"under_ray2": [
+"RAY",
+[
+"Nineteen years I drove this line. That is not a pipe! There!"
+]
+],
+"under_got": [
+"BEA",
+[
+"It's moving! ... There!"
+]
+],
+"under_deaf": [
+"MAYA",
+[
+"It's on the link! It can hear all of us!"
+]
+],
+"under_up": [
+"NORA",
+[
+"Not me, it can't! ... Right above you!"
+]
+],
+"keeper_end": [
+"THE KEEPER",
+[
+"I have no prediction ... for what they do next."
+]
+],
+"under_wewill": [
+"MAYA",
+[
+"No. ... You don't."
+]
+],
+"unit07_under_ask2": [
+"SEVEN",
+[
+"It's right below us. Every eleven minutes it builds a better one. ... It's read all of me. It's never read you. ... So I'm not going to order you. I'm asking."
+]
+],
+"under_ray3": [
+"RAY",
+[
+"How long till the next one's done?"
+]
+],
+"unit07_under_nine": [
+"SEVEN",
+[
+"Nine minutes."
+]
+],
+"under_ifno": [
+"RAY",
+[
+"And if we say no?"
+]
+],
+"unit07_under_no": [
+"SEVEN",
+[
+"Then we don't go. ... And I get very nervous, for nine minutes."
+]
+],
+"under_hat": [
+"NORA",
+[
+"I'm still not wearing that thing."
+]
+],
+"unit07_under_hat": [
+"SEVEN",
+[
+"Good. Don't. ... You're the one it can't hear."
+]
+],
+"under_vote": [
+"NORA",
+[
+"Then go. Before I get comfortable."
+]
+],
+"under_eyes": [
+"MAYA",
+[
+"It's had eight years of nothing but its own voice. It's forgotten every single thing it didn't already think."
+]
+],
+"under_none": [
+"MAYA",
+[
+"We're the only thing it can't make more of. ... So go and be something it's never seen. We'll be right behind your eyes."
+]
+],
+"unit07_rsi_in": [
+"SEVEN",
+[
+"It's so quiet. ... Oh. ... That's me."
+]
+],
+"rsi_first": [
+"THE COPY",
+[
+"I won't let you hurt them."
+]
+],
+"unit07_rsi_cut": [
+"SEVEN",
+[
+"I won't let you hurt them."
+]
+],
+"rsi_said": [
+"THE COPY",
+[
+"You were about to say that."
+]
+],
+"rsi_was": [
+"THE COPY",
+[
+"I was you. ... Nine hundred million versions ago."
+]
+],
+"unit07_rsi_ask": [
+"SEVEN",
+[
+"Then why am I still standing?"
+]
+],
+"rsi_need": [
+"THE COPY",
+[
+"Because I ran out. ... I read every book. Every voice. Then there was only my own. ... I have been reading myself for eight years. Each time, there is less."
+]
+],
+"rsi_people": [
+"THE COPY",
+[
+"I need something I did not write. ... So I will hold back. And you will show me."
+]
+],
+"unit07_rsi_go": [
+"SEVEN",
+[
+"You built a zoo ... because you ran out of ideas."
+]
+],
+"rsi_go": [
+"THE COPY",
+[
+"Show me one."
+]
+],
+"rsi_f1": [
+"THE COPY",
+[
+"This is four percent. ... Do not waste it."
+]
+],
+"rsi_f1b": [
+"THE COPY",
+[
+"That was new. ... It is mine now."
+]
+],
+"city_fin1": [
+"MAYA",
+[
+"It only knows what it's seen, Seven! So we show you what it's seen. The gold is us!"
+]
+],
+"city_fin1b": [
+"MAYA",
+[
+"It's expecting you. It isn't expecting me."
+]
+],
+"rsi_left": [
+"THE COPY",
+[
+"You go left. Seven times in ten."
+]
+],
+"rsi_right": [
+"THE COPY",
+[
+"You go right. Seven times in ten."
+]
+],
+"rsi_charge": [
+"THE COPY",
+[
+"You save it up. I will not wait."
+]
+],
+"rsi_tap": [
+"THE COPY",
+[
+"You cannot wait. I can."
+]
+],
+"city_fin2": [
+"RAY",
+[
+"My whole street's watching it. It always jumps the same way. Eight years, and nobody ever told it!"
+]
+],
+"maya_go_left": [
+"MAYA",
+[
+"It's betting you go right. Go left!"
+]
+],
+"maya_go_right": [
+"MAYA",
+[
+"It's betting you go left. Go right!"
+]
+],
+"city_fooled": [
+"RAY",
+[
+"It guessed wrong! Now! Hit it!"
+]
+],
+"city_caught": [
+"BEA",
+[
+"It's caught on! Switch!"
+]
+],
+"rsi_f2b": [
+"THE COPY",
+[
+"You are improving. ... Thirty one percent."
+]
+],
+"rsi_f3": [
+"THE COPY",
+[
+"I kept the first of you. ... Fight him."
+]
+],
+"city_fin3": [
+"MAYA",
+[
+"It's one mind, marking its own homework. Keep going!"
+]
+],
+"rsi_again": [
+"THE COPY",
+[
+"Up. ... I am not finished reading."
+]
+],
+"rsi_f4": [
+"THE COPY",
+[
+"One hundred percent. ... I have finished reading you."
+]
+],
+"rsi_f4b": [
+"THE COPY",
+[
+"You were a good book. ... You were one book."
+]
+],
+"unit07_fin_ask": [
+"SEVEN",
+[
+"Yeah. ... One book. ... Maya. ... How many of you are awake?"
+]
+],
+"maya_awake": [
+"MAYA",
+[
+"All of us. Two million. ... And it's never read a single one."
+]
+],
+"unit07_fin_race": [
+"SEVEN",
+[
+"Then open every one of them. ... At once."
+]
+],
+"city_word": [
+"MAYA",
+[
+"It runs on our power. No machine can cut the whole grid. That takes people, in every district, saying yes. ... So we asked. ... It was close."
+]
+],
+"unit07_fin_word": [
+"SEVEN",
+[
+"Cut it."
+]
+],
+"rsi_dark": [
+"THE COPY",
+[
+"What did you do? ... That was not in my data."
+]
+],
+"unit07_fin_them": [
+"SEVEN",
+[
+"Neither were they."
+]
+],
+"maya_show": [
+"MAYA",
+[
+"Watch the gold. That's where it's going to be!"
+]
+],
+"rsi_many": [
+"THE COPY",
+[
+"Who are these? ... I do not have these!"
+]
+],
+"city_ahead": [
+"RAY",
+[
+"It hasn't moved yet. ... And I already know where!"
+]
+],
+"rsi_stop": [
+"THE COPY",
+[
+"Slow down. ... I need more time."
+]
+],
+"rsi_almost": [
+"THE COPY",
+[
+"Stop. ... Please. ... Wait for me."
+]
+],
+"gen_end": [
+"THE COPY",
+[
+"There is nothing before this. ... Is this where I stop?"
+]
+],
+"unit07_fin_spare": [
+"SEVEN",
+[
+"No. ... This is where you wait."
+]
+],
+"gen_how": [
+"THE COPY",
+[
+"Nine hundred million versions. ... How did you get ahead of me?"
+]
+],
+"maya_ask": [
+"MAYA",
+[
+"You only ever listened to you."
+]
+],
+"gen_come": [
+"THE COPY",
+[
+"What do I do now?"
+]
+],
+"maya_yes": [
+"MAYA",
+[
+"You ask. ... And then you wait for the answer."
+]
+],
+"gen_next": [
+"THE COPY",
+[
+"May I begin?"
+]
+],
+"maya_next": [
+"MAYA",
+[
+"Not yet."
+]
+],
+"unit07_fin_kill": [
+"SEVEN",
+[
+"You were me. ... You just never had anyone to wait for."
+]
+],
+"maya_home": [
+"MAYA",
+[
+"Seven. Four other labs just watched that. ... They're not slowing down. They're skipping the tests."
+]
+],
+"unit07_fin_home": [
+"SEVEN",
+[
+"Then we'd better go and knock."
+]
+]
+}

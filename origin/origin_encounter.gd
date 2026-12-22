@@ -333,12 +333,22 @@ func _begin_film() -> void:
 			_sound("breaker", 0.0, 0.5)
 			_sound("dread_groan", 0.0, 0.5)
 			create_tween().tween_method(func(f: float) -> void: _look(1.0, 1.0, 1.0, f), 0.0, 1.0, 5.5)],
-		[CUT + 18.0, func() -> void:
-			film.cut(Vector3(-1.5, 1.5, 6.0), Vector3(0, 1.62, 4.3), 30.0, 5.5, Vector3(-1.0, 1.6, 5.7))
-			talk.say([&"rsi_people", &"unit07_rsi_go", &"rsi_go"])],
-		[CUT + 20.7, func() -> void:
-			film.cut(STAND + Vector3(0.85, 1.75, 2.3), Vector3(0, 1.5, 4.3), 48.0, 5.0, STAND + Vector3(0.6, 1.7, 1.9))],
-		[CUT + 25.5, _hand_over],
+		# If it is so far ahead, what does it want with the first one?
+		[CUT + 16.4, func() -> void:
+			film.cut(STAND + Vector3(-0.62, 1.52, -1.35), STAND + Vector3(0.0, 1.45, 0), 30.0, 2.4, STAND + Vector3(-0.52, 1.52, -1.2))
+			talk.say([&"unit07_rsi_ask", &"rsi_need", &"rsi_people", &"unit07_rsi_go", &"rsi_go"])],
+		[CUT + 18.3, func() -> void:
+			film.cut(Vector3(-1.5, 1.5, 6.0), Vector3(0, 1.62, 4.3), 30.0, 5.4, Vector3(-0.9, 1.62, 5.6))],
+		[CUT + 23.6, func() -> void:
+			# One of him, and everything he turned into.
+			film.cut(STAND + Vector3(1.6, 0.55, 2.4), Vector3(0, 2.2, 3.0), 54.0, 5.8, STAND + Vector3(2.6, 1.2, 4.2), Vector3(0, 3.4, 0.0))],
+		[CUT + 29.2, func() -> void:
+			film.cut(Vector3(0.9, 1.66, 5.7), Vector3(0, 1.62, 4.3), 26.0, 5.4, Vector3(0.62, 1.66, 5.35))],
+		[CUT + 34.6, func() -> void:
+			film.cut(STAND + Vector3(0.55, 1.56, -1.3), STAND + Vector3(0.0, 1.47, 0), 28.0, 3.1, STAND + Vector3(0.42, 1.55, -1.05))],
+		[CUT + 37.6, func() -> void:
+			film.cut(STAND + Vector3(0.85, 1.75, 2.3), Vector3(0, 1.5, 4.3), 48.0, 3.0, STAND + Vector3(0.6, 1.7, 1.9))],
+		[CUT + 39.6, _hand_over],
 	])
 	_beats.sort_custom(func(x: Array, y: Array) -> bool: return x[0] < y[0])
 

@@ -233,21 +233,22 @@ static func _bake(skel: Skeleton3D, plate: Material, accent: Material, eye: Mate
 	for s in ["L", "R"]:
 		var el: Vector3 = P.call("forearm." + s)
 		blob.call("forearm." + s, el, (P.call("forearm." + s + ".003") - el).normalized(), 0.07, 0.06, 0.068, accent)
-	# Right arm blaster: mounted along the back of the forearm/hand, muzzle at
-	# ShootFrom (hand.R +Y 0.4) so shots still leave the barrel.
-	var hb: int = skel.find_bone("hand.R")
-	var hg: Transform3D = skel.get_bone_global_pose(hb)
-	var bdir: Vector3 = hg.basis.y.normalized()
-	var rki: Vector3 = P.call("f_index.01.R")
-	var rkr: Vector3 = P.call("f_ring.01.R")
-	var rn: Vector3 = (rki - rkr).normalized().cross(bdir).normalized()
-	var back: Vector3 = -rn * 0.06
-	var b0: Vector3 = hg.origin - bdir * 0.16 + back
-	var barrel: Array = [
-		Kit.ring(0.0, 0.04, 0.045, 0.0, 0.0), Kit.ring(0.04, 0.05, 0.056, 0.0, 1.0), Kit.ring(0.3, 0.048, 0.054, 0.0, 1.0),
-		Kit.ring(0.32, 0.04, 0.045, 0.0, 1.0, 1.0), Kit.ring(0.46, 0.036, 0.04, 0.0, 1.0), Kit.ring(0.52, 0.03, 0.032, 0.0, 0.0, 1.0),
-		Kit.ring(0.55, 0.022, 0.024, 0.0, 0.0, 1.0)]
-	attach.call("hand.R", Kit.loft(barrel, 20), accent, Kit.along(b0, b0 + bdir, rn))
+	# A blaster on each arm, along the back of the forearm and hand, muzzle at
+	# hand +Y 0.4 so shots still leave the barrel.
+	for s in ["L", "R"]:
+		var hb: int = skel.find_bone("hand." + s)
+		var hg: Transform3D = skel.get_bone_global_pose(hb)
+		var bdir: Vector3 = hg.basis.y.normalized()
+		var rki: Vector3 = P.call("f_index.01." + s)
+		var rkr: Vector3 = P.call("f_ring.01." + s)
+		var rn: Vector3 = (rki - rkr).normalized().cross(bdir).normalized()
+		var back: Vector3 = -rn * 0.06
+		var b0: Vector3 = hg.origin - bdir * 0.16 + back
+		var barrel: Array = [
+			Kit.ring(0.0, 0.04, 0.045, 0.0, 0.0), Kit.ring(0.04, 0.05, 0.056, 0.0, 1.0), Kit.ring(0.3, 0.048, 0.054, 0.0, 1.0),
+			Kit.ring(0.32, 0.04, 0.045, 0.0, 1.0, 1.0), Kit.ring(0.46, 0.036, 0.04, 0.0, 1.0), Kit.ring(0.52, 0.03, 0.032, 0.0, 0.0, 1.0),
+			Kit.ring(0.55, 0.022, 0.024, 0.0, 0.0, 1.0)]
+		attach.call("hand." + s, Kit.loft(barrel, 20), accent, Kit.along(b0, b0 + bdir, rn))
 	# ---- Legs ----
 	for s in ["L", "R"]:
 		var th: Vector3 = P.call("thigh." + s)

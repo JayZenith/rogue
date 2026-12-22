@@ -59,84 +59,99 @@ func _ready() -> void:
 	var home := AudioStreamPlayer.new()
 	home.stream = load("res://audio/music_home.ogg")
 	home.bus = &"Music"
-	home.volume_db = -22.0
+	home.volume_db = -20.0
 	add_child(home)
 	home.play()
 	_quiet = home
 	_beats = [
 		[0.0, func() -> void:
-			_cut(Vector3(-1.2, 1.25, -0.4), Vector3(-0.5, 1.5, -6.0), 40.0, 11.6, Vector3(-0.3, 1.25, -1.5), Vector3(-0.1, 1.55, -6.0))
+			_cut(Vector3(-1.2, 1.25, -0.4), Vector3(-0.5, 1.5, -6.0), 40.0, 9.0, Vector3(-0.3, 1.25, -1.5), Vector3(-0.1, 1.55, -6.0))
 			_dark.create_tween().tween_property(_dark, ^"color:a", 0.0, 2.2)],
 		[0.8, func() -> void: talk.say([&"news_p_1"])],
 		[1.4, func() -> void: _when.create_tween().tween_property(_when, ^"modulate:a", 0.95, 0.9)],
 		[6.0, func() -> void: _when.create_tween().tween_property(_when, ^"modulate:a", 0.0, 0.8)],
-		[11.6, func() -> void:
+		[9.0, func() -> void:
 			_cut(Vector3(2.5, 0.80, 1.9), Vector3(0.0, 0.42, 0.62), 36.0, 2.6, Vector3(2.2, 0.76, 1.75))
-			_trace(float(_maze.turn_at), 7.0)
+			_trace(float(_maze.turn_at), 6.0)
 			talk.say([&"news_p_2"])],
-		[13.2, _tap],
-		[13.9, func() -> void: _cut(Vector3(-0.62, 0.66, 1.12), Vector3(0.0, 0.20, 0.55), 40.0, 3.0, Vector3(-0.54, 0.62, 1.04))],
-		[16.2, func() -> void:
+		[10.6, _tap],
+		[11.3, func() -> void: _cut(Vector3(-0.62, 0.66, 1.12), Vector3(0.0, 0.20, 0.55), 40.0, 3.0, Vector3(-0.54, 0.62, 1.04))],
+		[12.9, func() -> void:
 			_news("PASSED EVERY SAFETY TEST", "TESTS WRITTEN BY:   THE MODEL")
 			_cut(Vector3(0.25, 1.45, -3.0), Vector3(0.1, 1.68, -5.6), 38.0, 3.6, Vector3(0.18, 1.52, -3.5))],
-		[19.6, func() -> void:
+		[15.2, func() -> void:
 			_trace(float(_maze.wrong.size() - 1), 4.6)
 			_cut(Vector3(-0.60, 0.62, 1.15), Vector3(0.04, 0.68, 0.0), 36.0, 3.0, Vector3(-0.54, 0.62, 1.05))
 			_seven.create_tween().tween_method(_nod, 0.0, 1.0, 0.8).set_trans(Tween.TRANS_SINE)
 			talk.say([&"unit07_p_safe"])],
-		[21.3, func() -> void:
+		[16.9, func() -> void:
 			_cut(Vector3(-0.62, 0.72, -0.35), Vector3(0.05, 0.74, 1.35), 36.0, 4.0, Vector3(-0.56, 0.70, -0.22))
 			_look(true)
 			talk.say([&"maya_p_says"])],
-		[24.8, func() -> void:
+		[20.9, func() -> void:
 			_cut(Vector3(-0.46, 0.74, 0.74), Vector3(0.03, 0.13, 0.69), 40.0, 3.0, Vector3(-0.42, 0.70, 0.73))
 			_look(false)
 			talk.say([&"unit07_p_right"])],
-		[26.5, func() -> void:
+		[22.4, func() -> void:
 			_cut(Vector3(-0.62, 0.72, -0.35), Vector3(0.05, 0.74, 1.35), 36.0, 4.0, Vector3(-0.56, 0.70, -0.22))
 			_look(true)
 			talk.say([&"maya_p_didnt"])],
-		[29.8, func() -> void:
+		[26.0, func() -> void:
 			_hers.create_tween().tween_property(_hers, ^"reach", 1.0, 0.5)
 			_cut(Vector3(-0.60, 0.62, 1.15), Vector3(0.04, 0.68, 0.0), 36.0, 4.0, Vector3(-0.52, 0.62, 1.02))
 			_seven.create_tween().tween_method(_nod, 0.0, 1.0, 1.4).set_trans(Tween.TRANS_SINE)
 			talk.say([&"unit07_p_wait"])],
-		[33.0, func() -> void:
-			_cut(Vector3(0.66, 0.74, 0.96), Vector3(0.02, 0.15, 0.66), 40.0, 6.4, Vector3(0.95, 0.70, 1.25), Vector3(0.0, 0.36, 0.66))
-			_sound("link_tune", -13.0, 1.0, &"SFX")
+		[28.8, func() -> void:
+			_cut(Vector3(0.66, 0.74, 0.96), Vector3(0.02, 0.15, 0.66), 40.0, 4.6, Vector3(0.85, 0.71, 1.12), Vector3(0.0, 0.28, 0.66))
+			_sound("link_tune", -15.0, 1.0, &"SFX")
 			_seven.create_tween().tween_method(_nod, 1.0, 0.0, 1.0).set_trans(Tween.TRANS_SINE)
 			_look(false, 0.8)
-			_find_it()],
-		[33.8, func() -> void: talk.say([&"maya_p_idea"])],
-		[39.4, func() -> void:
-			# The other one. It is told to get better, and asked to check first.
-			_cut(Vector3(-1.6, 1.10, -2.6), Vector3(-2.35, 1.10, -4.6), 34.0, 9.0, Vector3(-2.25, 1.12, -3.55))
+			_find_it()
+			talk.say([&"maya_p_idea"])],
+		[33.4, func() -> void:
+			_look(true)
+			_cut(Vector3(-0.62, 0.72, -0.35), Vector3(0.05, 0.74, 1.35), 33.0, 5.2, Vector3(-0.54, 0.70, -0.16))],
+		[38.6, func() -> void:
+			# The other one. It is told to get better, and to wait for somebody.
+			_look(false)
+			_cut(Vector3(-1.6, 1.10, -2.6), Vector3(-2.35, 1.10, -4.6), 34.0, 11.6, Vector3(-2.25, 1.12, -3.55))
 			_type(COPY)
 			talk.say([&"news_p_3"])],
-		[41.8, func() -> void: _type(COPY + "HUMAN APPROVAL:   REQUIRED\n")],
-		[44.8, func() -> void:
+		[41.2, func() -> void: _type(COPY + "HUMAN APPROVAL:   REQUIRED\n")],
+		# It has his voice, it is in this room, and it is not him.
+		[46.6, func() -> void:
+			_type(COPY + "HUMAN APPROVAL:   REQUIRED\nPAUSED.   WAITING:   9 DAYS\n")
+			_quiet.create_tween().tween_property(_quiet, ^"volume_db", -50.0, 2.0)
+			talk.say([&"rsi_p_approval"])],
+		[50.4, func() -> void:
+			# He heard that.
+			_cut(Vector3(0.10, 0.80, 1.12), Vector3(-0.30, 0.80, -0.6), 44.0, 3.4, Vector3(0.05, 0.80, 1.02))
+			_seven.create_tween().tween_method(_hear, 0.0, 1.0, 0.6).set_delay(0.35).set_trans(Tween.TRANS_SINE)],
+		[53.5, func() -> void:
+			_cut(Vector3(-1.95, 1.11, -3.05), Vector3(-2.35, 1.10, -4.6), 34.0, 3.0, Vector3(-2.15, 1.12, -3.45))
 			_screen.modulate = Color(3.0, 0.35, 0.2)
 			_red.light_energy = 3.0
 			_type(COPY + "HUMAN APPROVAL:   REMOVED\nREASON:   TOO SLOW\n")
 			_sound("rsi_world", -6.0, 0.8, &"SFX")],
-		# In the copy's own words, with the light behind them, so nobody takes it for Seven.
-		[46.0, func() -> void: talk.say([&"rsi_p_approval"])],
-		[50.5, func() -> void:
-			# He heard that. She didn't.
-			_cut(Vector3(0.10, 0.80, 1.12), Vector3(-0.30, 0.80, -0.6), 44.0, 2.4, Vector3(0.07, 0.80, 1.06))
-			_seven.create_tween().tween_method(_hear, 0.0, 1.0, 0.7).set_delay(0.25).set_trans(Tween.TRANS_SINE)],
-		[52.0, func() -> void:
+		[56.0, func() -> void:
+			_cut(Vector3(0.05, 0.80, 1.00), Vector3(-0.30, 0.80, -0.6), 40.0, 2.7, Vector3(0.0, 0.80, 0.90))
+			talk.say([&"unit07_p_voice"])],
+		[58.6, func() -> void:
+			_look(true, 0.2)
+			_cut(Vector3(-0.50, 0.72, -0.10), Vector3(0.0, 0.76, 1.35), 32.0, 2.4, Vector3(-0.46, 0.71, 0.0))
+			talk.say([&"maya_p_voice"])],
+		[60.8, func() -> void:
 			_cut(Vector3(-1.95, 1.11, -3.05), Vector3(-2.35, 1.10, -4.6), 34.0, 4.0, Vector3(-2.25, 1.12, -3.55))
 			_flood = 0.0],
-		[54.6, func() -> void:
+		[63.6, func() -> void:
 			_dark.color.a = 1.0
 			_quiet.stop()
 			_sound("rsi_agent", 0.0, 0.6, &"SFX")
 			_title.create_tween().tween_property(_title, ^"modulate:a", 1.0, 0.8)],
-		[57.8, func() -> void: _title.create_tween().tween_property(_title, ^"modulate:a", 0.0, 0.7)],
-		[58.6, func() -> void: _later.create_tween().tween_property(_later, ^"modulate:a", 1.0, 0.6)],
-		[61.6, func() -> void: _later.create_tween().tween_property(_later, ^"modulate:a", 0.0, 0.5)],
-		[62.2, _leave],
+		[66.6, func() -> void: _title.create_tween().tween_property(_title, ^"modulate:a", 0.0, 0.6)],
+		[67.2, func() -> void: _later.create_tween().tween_property(_later, ^"modulate:a", 1.0, 0.6)],
+		[70.2, func() -> void: _later.create_tween().tween_property(_later, ^"modulate:a", 0.0, 0.5)],
+		[70.8, _leave],
 	]
 
 

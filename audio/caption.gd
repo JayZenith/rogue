@@ -1,0 +1,92 @@
+extends CanvasLayer
+## Who is talking, and what they said. One line at the foot of the screen, the
+## name in that voice's own colour, gone when the voice is.
+
+const INK: Dictionary = {
+	"SEVEN": Color(0.42, 0.80, 1.0), "MAYA": Color(1.0, 0.80, 0.46), "RAY": Color(1.0, 0.72, 0.40), "BEA": Color(1.0, 0.76, 0.52), "NORA": Color(0.95, 0.78, 0.62),
+	"NEWS": Color(0.72, 0.76, 0.80), "THE WARDEN": Color(1.0, 0.24, 0.20), "THE SWARM": Color(1.0, 0.34, 0.26), "THE KEEPER": Color(1.0, 0.42, 0.34), "THE COPY": Color(1.0, 0.30, 0.34)}
+
+static var _one: CanvasLayer
+static var _lines: Dictionary = {}
+
+var _voice: AudioStreamPlayer
+var _owner: Node
+var _parts: Array = [] # [text, share of the time]
+var _name: Label
+var _text: Label
+var _row: HBoxContainer
+var _a: float = 0.0
+var _cap: String = ""
+
+
+static func tell(from: Node, line: StringName, voice: AudioStreamPlayer) -> void:
+	if _lines.is_empty():
+		_lines = JSON.parse_string(FileAccess.get_file_as_string("res://audio/lines.json"))
+	if not is_instance_valid(_one):
+		_one = load("res://audio/caption.gd").new()
+		from.get_tree().root.add_child(_one)
+	_one.call(&"_say", line, voice)
+
+
+func _init() -> void:
+	name = &"Captions" # films leave this one alone
+	layer = 96
+	_row = HBoxContainer.new()
+	_row.anchor_left = 0.5
+	_row.anchor_right = 0.5
+	_row.anchor_top = 1.0
+	_row.anchor_bottom = 1.0
+	_row.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_row.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	_row.offset_bottom = -52.0
+	_row.add_theme_constant_override(&"separation", 14)
+	_row.modulate.a = 0.0
+	add_child(_row)
+	_name = _label(19)
+	_text = _label(25)
+
+
+func _label(size: int) -> Label:
+	var l := Label.new()
+	l.add_theme_font_size_override(&"font_size", size)
+	l.add_theme_color_override(&"font_outline_color", Color(0, 0, 0, 0.85))
+	l.add_theme_constant_override(&"outline_size", 7)
+	l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_row.add_child(l)
+	return l
+
+
+func _say(line: StringName, voice: AudioStreamPlayer) -> void:
+	_parts.clear()
+	if not _lines.has(String(line)):
+		return
+	_voice = voice
+	var who: String = _lines[String(line)][0]
+	_name.text = who
+	_name.add_theme_color_override(&"font_color", INK.get(who, Color.WHITE))
+	# A breath in the line is a new caption, so nobody reads ahead of the voice.
+	var all: float = 0.0
+	for turn: String in _lines[String(line)][1]:
+		var held: String = ""
+		for bit: String in turn.split(" ... "):
+			held = bit if held == "" else held + " " + bit
+			if held.length() < 26 and bit != turn.split(" ... ")[-1]:
+				continue
+			_parts.append([held, float(held.length()) + 7.0])
+			all += float(held.length()) + 7.0
+			held = ""
+	for p: Array in _parts:
+		p[1] /= all
+
+
+func _process(delta: float) -> void:
+	var on: bool = is_instance_valid(_voice) and _voice.playing and not _parts.is_empty()
+	if on:
+		var f: float = _voice.get_playback_position() / maxf(_voice.stream.get_length(), 0.1)
+		var i: int = 0
+		while i < _parts.size() - 1 and f > float(_parts[i][1]):
+			f -= float(_parts[i][1])
+			i += 1
+		_text.text = _parts[i][0]
+	_a = move_toward(_a, 1.0 if on else 0.0, delta * (9.0 if on else 4.0))
+	_row.modulate.a = _a

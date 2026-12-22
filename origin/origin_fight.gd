@@ -1649,16 +1649,16 @@ func _ask() -> void:
 		_play("music_together", -5.0, false)
 		create_tween().tween_method(_people, 0.0, 0.5, 7.0))
 	_at(14.2, func() -> void: talk.call(&"say", [&"unit07_fin_race"]))
-	_at(20.4, func() -> void:
-		film.call(&"cut", c + Vector3(-1.5, 0.75, -1.6), c + Vector3(0, 0.78, 0), 36.0, 9.0, c + Vector3(-1.15, 0.75, -1.3))
+	_at(18.0, func() -> void:
+		film.call(&"cut", c + Vector3(-1.5, 0.75, -1.6), c + Vector3(0, 0.78, 0), 36.0, 11.0, c + Vector3(-1.15, 0.75, -1.3))
 		talk.call(&"say", [&"city_word"]))
-	_at(26.6, func() -> void: talk.call(&"say", [&"unit07_fin_word"]))
-	_at(27.6, _cut_power)
-	_at(31.4, func() -> void:
+	_at(27.6, func() -> void: talk.call(&"say", [&"unit07_fin_word"]))
+	_at(28.8, _cut_power)
+	_at(32.6, func() -> void:
 		film.call(&"cut", _body.position + Vector3(0.75, 1.35, 1.9), _body.position + Vector3(0, 1.45, 0), 32.0, 4.0, _body.position + Vector3(0.6, 1.4, 1.6))
 		_body.eye.emission_energy_multiplier = 2.0
 		talk.call(&"say", [&"rsi_dark"]))
-	_at(34.0, func() -> void:
+	_at(36.3, func() -> void:
 		_me.visible = false
 		player.visible = true
 		player.global_position = to_global(Vector3(0, 0.05, 9.0))
@@ -1667,8 +1667,8 @@ func _ask() -> void:
 		film.call(&"cut", Vector3(1.6, 0.7, 6.4), Vector3(0, 1.4, 11.0), 52.0, 5.0, Vector3(1.2, 0.9, 5.4))
 		for L: Array in _lamps:
 			L[3] = false)
-	_at(35.4, func() -> void: talk.call(&"say", [&"unit07_fin_them"]))
-	_at(37.4, _together)
+	_at(37.3, func() -> void: talk.call(&"say", [&"unit07_fin_them"]))
+	_at(39.0, _together)
 
 
 func _people(f: float) -> void:

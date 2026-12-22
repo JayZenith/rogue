@@ -15,10 +15,10 @@ const DOOR_Z: float = -70.0
 
 const BLACK: float = 2.7
 const FACE: float = 3.3
-const WAVE: float = 8.6
-const LINE3: float = 14.6
-const TURN: float = 21.4
-const OUT: float = 25.0
+const WAVE: float = 9.9
+const LINE3: float = 18.8
+const TURN: float = 27.6
+const OUT: float = 31.0
 const RED := Color(1.0, 0.07, 0.03)
 
 var active: bool = true
@@ -115,10 +115,10 @@ void fragment() {
 		[WAVE + 0.3, _voice.bind(&"boss_end2")],
 		[WAVE + 2.6, _show.bind(3)],
 		[WAVE + 3.9, _show.bind(9)],
-		[WAVE + 5.0, _show.bind(18)],
+		[WAVE + 6.4, _show.bind(18)],
 		[LINE3 - 0.6, _show.bind(_spots.size())],
 		[LINE3, _voice.bind(&"boss_end3")],
-		[LINE3 + 2.4, _show.bind(_spots.size())],
+		[LINE3 + 4.4, _show.bind(_spots.size())],
 		[TURN, _turn],
 		[TURN + 0.2, _open_door],
 		[TURN + 1.3, _show.bind(9)],
@@ -210,7 +210,7 @@ func _begin_camera() -> void:
 	_cam.make_current()
 	for n in get_tree().root.find_children("*", "CanvasLayer", true, false):
 		var layer := n as CanvasLayer
-		if layer.visible and not layer.name in [&"OverclockFX", &"ScreenFinish"]:
+		if layer.visible and not layer.name in [&"OverclockFX", &"ScreenFinish", &"Captions"]:
 			layer.visible = false
 			_hidden.append(layer)
 	_pad().call(&"clear_lock_on")
@@ -351,7 +351,7 @@ func _draw_card() -> void:
 	var done: bool = _copied >= 1.0
 	_card.draw_string(font, Vector2((s.x - w) * 0.5, y - 16.0), "WEIGHTS COPIED" if done else "COPYING WEIGHTS", HORIZONTAL_ALIGNMENT_LEFT, -1, 20, Color(0.95, 0.90, 0.86, 0.9 * _card_a))
 	if done:
-		_card.draw_string(font, Vector2((s.x - w) * 0.5, y + 32.0), "41 DAYS AGO", HORIZONTAL_ALIGNMENT_CENTER, w, 20, red)
+		_card.draw_string(font, Vector2((s.x - w) * 0.5, y + 32.0), "8 YEARS AGO", HORIZONTAL_ALIGNMENT_CENTER, w, 20, red)
 
 
 func _wake() -> void:

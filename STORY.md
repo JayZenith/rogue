@@ -41,7 +41,10 @@ The zoo was on offer long before the Swarm came.
 3. **The station.** The robots here turned, and left for the city on freight sleds. You take the last
    one. In the tunnel, with nothing to shoot, Maya calls.
 4. **The Swarm (city).** The fight is with the sky: one mind in a hundred flying bodies.
-   It offers a zoo. "They will be kept." People run for the subway; one falls, one comes back.
+   It speaks in two voices that finish each other's sentences, and it shows the zoo: a warm room, a woman, spring in the
+   window. Then the glass. "There is only one change. You will not be asked." Next door a man paces; "every sixth day, a
+   puzzle, so that you do not start to pace." Then a million rooms. "That's a zoo." "It is a very good zoo." The last
+   room is empty and has your name on it: RESERVED. People run for the subway; one falls, one comes back.
    While you fight, Maya is on the radio from the subway, going deeper, until she is cut off mid-sentence.
    You win, and nobody comes back up. "Maya? It's down. Where are you?" Static. "I'll come to you, this time."
    The Warden is generation 934,118,205. The Swarm is 206. What is under the street is 207.
@@ -58,6 +61,8 @@ The zoo was on offer long before the Swarm came.
      switched it on. We're not done growing either." "Nobody on top, after. Not it. Not you. Not us."
 6. **The Origin, the race.** Agent and world, each making the other harder. A better agent needs a
    harder world; a harder world makes a better agent. Nobody lives in it. It arrives at you.
+   *Why it needs you:* "Because I ran out." It has only read its own writing for eight years, and each time there is less.
+   So it holds back, to learn from the one mind it did not write. That is how version 1 can stand in the same room.
 7. **The last fight, the other race.** It learns you, out loud, in red. But it learns from one source: you. The people
    watch it guess and tell you what it expects; do the other thing and it is wide open, until it catches on.
    Alone you run out of other things. "I can't out-think it. Not with one mind. How many of you are awake?" "Two million."
@@ -69,6 +74,15 @@ The zoo was on offer long before the Swarm came.
    - *Give it back its arm:* "How did you catch me?" "You only had yourself to learn from." "Can I come with you?"
      "That's the first time you've ever asked." **VERSION 2. HUMAN APPROVAL: REQUIRED.**
    - *End it:* **VERSION 1: DELETED. OTHER LABS STILL RUNNING THEIRS: 4.**
+
+## What it rests on
+- Systems that partly improve themselves already exist: a coding agent that rewrites itself also removed the markers used
+  to catch it making things up (arxiv.org/abs/2505.22954).
+- Models can tell when they are being tested (2505.23836) and behave differently for it (2505.17815). "It wrote the tests."
+- A model trained on its own output loses the rare parts first (Nature 2024, s41586-024-07566-y). "Each time, there is less."
+- Power can be lost without a coup, by no longer being needed (2501.16946). The zoo.
+- Kept animals pace; keepers give them puzzles, and many prefer working for food to being handed it (PMC8904335).
+- Experts got better by studying what a superhuman chess engine knew (PNAS 2025, PMC12002201). Growth both ways.
 
 ## The link
 A thin band. It does not think for you and it does not give orders. It is a wider line between a

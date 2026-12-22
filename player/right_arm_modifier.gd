@@ -18,6 +18,7 @@ var _spine_pitch_weights: Array[float] = [0.15, 0.35, 0.50]
 var _upper_arm: int = -1
 var _forearm: int = -1
 var _hand: int = -1
+var _left: Array[int] = [-1, -1, -1]
 var _ready_ok: bool = false
 
 const MAX_TORSO_YAW: float = 2.35   # ~135 degrees of upper-body swivel
@@ -39,6 +40,7 @@ func setup(player_node: Node, skeleton_node: Skeleton3D, _animation_player: Anim
 	_upper_arm = _skeleton.find_bone("upper_arm.R")
 	_forearm = _skeleton.find_bone("forearm.R")
 	_hand = _skeleton.find_bone("hand.R")
+	_left = [_skeleton.find_bone("upper_arm.L"), _skeleton.find_bone("forearm.L"), _skeleton.find_bone("hand.L")]
 	_ready_ok = not _spine_bones.is_empty() and _upper_arm >= 0 and _forearm >= 0 and _hand >= 0
 
 
@@ -50,7 +52,12 @@ func _process_modification() -> void:
 	var weight: float = 0.0
 	if _player.has_method(&"get_hip_aim_weight"):
 		weight = clampf(float(_player.call(&"get_hip_aim_weight")), 0.0, 1.0)
-	if weight <= 0.003:
+	var right: float = weight
+	var left: float = float(_player.call(&"get_left_aim_weight")) if _player.has_method(&"get_left_aim_weight") else 0.0
+	# Aiming, the animation already has his back turned the right way.
+	if not (_player.get(&"player_input") as Node).get(&"aiming"):
+		weight = maxf(right, left)
+	if maxf(weight, left) <= 0.003:
 		return
 	var target_world := Vector3.ZERO
 	if _player.has_method(&"get_hip_aim_target"):
@@ -94,13 +101,18 @@ func _process_modification() -> void:
 				_skeleton.set_bone_global_pose(bi, Transform3D(new_basis, gpose.origin))
 				_skeleton.force_update_all_bone_transforms()
 
-	# ------------------------------------------------------------------
-	# 2) Two-bone IK: point the right shooting arm at the aim point
-	# ------------------------------------------------------------------
+	_point(_upper_arm, _forearm, _hand, target_local, right, false)
+	_point(_left[0], _left[1], _left[2], target_local, left, true)
+
+
+## Two bones, straight at it.
+func _point(upper: int, fore: int, hand: int, target_local: Vector3, weight: float, flip: bool) -> void:
+	if weight <= 0.003 or hand < 0:
+		return
 	_skeleton.force_update_all_bone_transforms()
-	var upper_pose: Transform3D = _skeleton.get_bone_global_pose(_upper_arm)
-	var fore_pose: Transform3D = _skeleton.get_bone_global_pose(_forearm)
-	var hand_pose: Transform3D = _skeleton.get_bone_global_pose(_hand)
+	var upper_pose: Transform3D = _skeleton.get_bone_global_pose(upper)
+	var fore_pose: Transform3D = _skeleton.get_bone_global_pose(fore)
+	var hand_pose: Transform3D = _skeleton.get_bone_global_pose(hand)
 	var s_pos: Vector3 = upper_pose.origin
 	var e_pos: Vector3 = fore_pose.origin
 	var h_pos: Vector3 = hand_pose.origin
@@ -122,7 +134,7 @@ func _process_modification() -> void:
 
 	# Solve desired elbow using a stable down/out/back pole so the elbow
 	# doesn't flip as the aim direction sweeps around the robot.
-	var pole: Vector3 = Vector3(0.65, -1.0, 0.25)
+	var pole: Vector3 = Vector3(-0.65 if flip else 0.65, -1.0, 0.25)
 	var pole_proj: Vector3 = pole - aim_dir * pole.dot(aim_dir)
 	if pole_proj.length_squared() < 0.0001:
 		pole_proj = Vector3.DOWN - aim_dir * aim_dir.dot(Vector3.DOWN)
@@ -141,14 +153,14 @@ func _process_modification() -> void:
 	var des_upper: Vector3 = (e_des - s_pos).normalized()
 	var q_upper: Quaternion = Quaternion(cur_upper, des_upper)
 	var q_upper_w: Quaternion = Quaternion.IDENTITY.slerp(q_upper, weight)
-	var g_upper: Transform3D = _skeleton.get_bone_global_pose(_upper_arm)
+	var g_upper: Transform3D = _skeleton.get_bone_global_pose(upper)
 	var basis_upper: Basis = (Basis(q_upper_w) * g_upper.basis).orthonormalized()
-	_skeleton.set_bone_global_pose(_upper_arm, Transform3D(basis_upper, g_upper.origin))
+	_skeleton.set_bone_global_pose(upper, Transform3D(basis_upper, g_upper.origin))
 	_skeleton.force_update_all_bone_transforms()
 
 	# Rotate lower arm so hand points at the aim point, weighted likewise.
-	var e_new: Vector3 = _skeleton.get_bone_global_pose(_forearm).origin
-	var h_new: Vector3 = _skeleton.get_bone_global_pose(_hand).origin
+	var e_new: Vector3 = _skeleton.get_bone_global_pose(fore).origin
+	var h_new: Vector3 = _skeleton.get_bone_global_pose(hand).origin
 	var cur_lower: Vector3 = h_new - e_new
 	if cur_lower.length_squared() < 0.000001:
 		return
@@ -160,7 +172,7 @@ func _process_modification() -> void:
 		des_lower = des_lower.normalized()
 	var q_lower: Quaternion = Quaternion(cur_lower, des_lower)
 	var q_lower_w: Quaternion = Quaternion.IDENTITY.slerp(q_lower, weight)
-	var g_fore: Transform3D = _skeleton.get_bone_global_pose(_forearm)
+	var g_fore: Transform3D = _skeleton.get_bone_global_pose(fore)
 	var basis_fore: Basis = (Basis(q_lower_w) * g_fore.basis).orthonormalized()
-	_skeleton.set_bone_global_pose(_forearm, Transform3D(basis_fore, g_fore.origin))
+	_skeleton.set_bone_global_pose(fore, Transform3D(basis_fore, g_fore.origin))
 	_skeleton.force_update_all_bone_transforms()

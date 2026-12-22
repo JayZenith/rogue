@@ -104,7 +104,7 @@ func _ready() -> void:
 	_feet = AudioStreamPlayer.new()
 	_feet.stream = load("res://audio/sfx/swarm_feet.wav")
 	(_feet.stream as AudioStreamWAV).loop_mode = AudioStreamWAV.LOOP_FORWARD
-	(_feet.stream as AudioStreamWAV).loop_end = int(4.0 * 44100.0)
+	(_feet.stream as AudioStreamWAV).loop_end = int(6.0 * 44100.0)
 	_feet.bus = &"SFX"
 	_feet.volume_db = -80.0
 	add_child(_feet)
@@ -269,6 +269,12 @@ func spawn(at: Vector3, how: int, face: float = 0.0) -> int:
 
 ## Standing at the top of a lane, looking down.
 func perch(lane: int, shift: float = 0.0) -> int:
+	if lanes[lane].get("gone", false):
+		# That roof is in the street now.
+		var left: Array = range(lanes.size()).filter(func(k: int) -> bool: return not lanes[k].get("gone", false))
+		if left.is_empty():
+			return -1
+		lane = left.pick_random()
 	var l: Dictionary = lanes[lane]
 	var out: Vector3 = l["out"]
 	var i: int = spawn(l["points"][0] + Vector3(out.z, 0.0, -out.x) * shift, PERCH, atan2(out.x, out.z) + randf_range(-0.2, 0.2))
@@ -639,7 +645,8 @@ func _down(i: int, delta: float) -> void:
 		pos[i].y -= delta * 0.5
 		if t[i] > 4.6:
 			state[i] = OFF
-	_set_clip(i, &"hurt" if t[i] < 0.3 else &"air", 0.0 if t[i] > 0.5 else 1.0)
+	# Limbs where they were: a stopped stride, not a curled-up one.
+	_set_clip(i, &"hurt" if t[i] < 0.25 else &"walk", 0.0 if t[i] > 0.6 else 1.2)
 
 
 # ---------------------------------------------------------------- hurting you

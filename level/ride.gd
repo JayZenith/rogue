@@ -15,7 +15,7 @@ const RED := Color(1.0, 0.10, 0.04)
 const WARM := Color(1.0, 0.66, 0.34)
 const LONG: float = 260.0
 const GAP: float = 13.0 ## between one ring of lamps and the next
-const DAY: float = 12.6 ## when it runs out of tunnel
+const DAY: float = 18.4 ## when it runs out of tunnel
 
 const TUNNEL: String = """
 shader_type spatial;
@@ -25,7 +25,7 @@ varying vec3 lp;
 float h(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5); }
 void vertex() { lp = VERTEX; }
 void fragment() {
-	float z = lp.y + along;
+	float z = lp.y - along; // +y of the tube is behind him: the walls go back past him
 	float a = atan(lp.x, lp.z) / 6.2832 + 0.5;
 	vec2 cell = floor(vec2(a * 18.0, z / 3.25));
 	vec2 f = fract(vec2(a * 18.0, z / 3.25));
@@ -138,15 +138,23 @@ func go(player: Node3D, we: WorldEnvironment) -> void:
 	_film.begin(player)
 	we.environment = _air()
 	_play("ride_tunnel", 0.0)
+	get_tree().create_timer(11.6).timeout.connect(func() -> void:
+		if not _done:
+			_play("ride_tunnel", -1.0, 6.4))
 	_beats = [
-		# Coming at you, him leaning into it.
-		[0.0, func() -> void: _film.cut(Vector3(1.9, 1.05, -5.4), Vector3(-0.1, 1.35, -0.8), 44.0, 4.6, Vector3(1.2, 1.25, -4.4))],
-		[0.9, func() -> void: _talk.say([&"radio_city"])],
-		[4.5, func() -> void: _film.cut(Vector3(-1.5, 1.95, -2.0), Vector3(0.05, 1.78, -0.9), 34.0, 4.4, Vector3(-1.15, 1.9, -2.15))],
-		[5.7, func() -> void: _talk.say([&"unit07_orb_city"])],
-		[8.7, func() -> void:
+		# Behind his shoulder, facing the way he got on, and the camera never crosses to the other side of that.
+		[0.0, func() -> void: _film.cut(Vector3(1.25, 2.15, 3.4), Vector3(0.0, 1.55, -9.0), 60.0, 5.6, Vector3(0.75, 1.95, 1.7), Vector3(0.0, 1.6, -9.0))],
+		[1.0, func() -> void: _talk.say([&"radio_city"])],
+		# Alongside: the wall going by behind him, right to left the whole time.
+		[5.6, func() -> void: _film.cut(Vector3(2.5, 1.55, -0.2), Vector3(-0.2, 1.62, -1.5), 40.0, 4.4, Vector3(2.35, 1.62, -0.9), Vector3(-0.2, 1.66, -1.7))],
+		[6.4, func() -> void: _talk.say([&"unit07_orb_city"])],
+		[10.0, func() -> void:
+			_film.cut(Vector3(-0.62, 1.95, 0.75), Vector3(0.15, 1.80, -12.0), 46.0, 4.6, Vector3(-0.5, 1.92, 0.35))
+			_talk.say([&"radio_city2"])],
+		[13.3, func() -> void: _talk.say([&"unit07_ride_face"], 0.3)],
+		[14.6, func() -> void:
 			_end.visible = true
-			_film.cut(Vector3(0.75, 2.25, 3.1), Vector3(0.0, 1.75, -14.0), 58.0, 4.4, Vector3(0.35, 2.1, 1.9))],
+			_film.cut(Vector3(0.75, 2.25, 3.1), Vector3(0.0, 1.75, -14.0), 58.0, 4.2, Vector3(0.35, 2.1, 1.5))],
 		[DAY, _out],
 	]
 
@@ -199,7 +207,7 @@ func _build_tunnel() -> void:
 	_seven.position = Vector3(0, 0.35, -0.85)
 	_seven.rotation.y = PI
 	# Weight forward, one hand on the rail.
-	_seven.bend.turn = {&"spine1": Vector3(0.12, 0, 0), &"neck": Vector3(-0.06, 0, 0), &"upper_arm.L": Vector3(-0.55, 0, 0.05), &"forearm.L": Vector3(-0.35, 0, 0)}
+	_seven.bend.turn = {&"spine1": Vector3(0.16, 0.10, 0), &"neck": Vector3(-0.12, -0.10, 0), &"upper_arm.L": Vector3(-0.55, 0, 0.05), &"forearm.L": Vector3(-0.35, 0, 0)}
 	_lamp = OmniLight3D.new()
 	_lamp.light_color = WARM
 	_lamp.omni_range = 12.0
@@ -289,10 +297,10 @@ func leave() -> void:
 	queue_free()
 
 
-func _play(n: String, db: float) -> void:
+func _play(n: String, db: float, from: float = 0.0) -> void:
 	var a := AudioStreamPlayer.new()
 	a.stream = load("res://audio/sfx/%s.wav" % n)
 	a.volume_db = db
 	a.bus = &"SFX"
 	add_child(a)
-	a.play()
+	a.play(from)

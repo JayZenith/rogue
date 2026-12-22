@@ -1913,54 +1913,38 @@ func _build_humans() -> void:
 	var root := Node3D.new()
 	root.name = "Pedestrians"
 	add_child(root)
-	# Looping routes in city-local XZ (clear of static cover / the data center).
-	var routes: Array[Dictionary] = [
-		{   # Spawn plaza inner loop
-			"pts": PackedVector2Array([Vector2(-12.4, 28.5), Vector2(-12.4, 39.2), Vector2(4.2, 39.2), Vector2(4.2, 19.6), Vector2(-4.5, 17.2), Vector2(-4.5, 28.5)]),
-			"count": 3, "speed": 1.25,
-		},
-		{   # South plaza outer loop (around trees / planters)
-			"pts": PackedVector2Array([Vector2(-20.6, 17.2), Vector2(-20.6, 35.4), Vector2(20.6, 35.4), Vector2(20.6, 17.2)]),
-			"count": 3, "speed": 1.35,
-		},
-		{   # Data-center forecourt, west side
-			"pts": PackedVector2Array([Vector2(-15.0, 1.2), Vector2(-15.0, -2.7), Vector2(-4.6, -2.7), Vector2(-4.6, 1.2)]),
-			"count": 2, "speed": 1.1,
-		},
-		{   # Data-center forecourt, east side
-			"pts": PackedVector2Array([Vector2(15.0, 1.2), Vector2(15.0, -2.7), Vector2(4.6, -2.7), Vector2(4.6, 1.2)]),
-			"count": 2, "speed": 1.15,
-		},
-		{   # East flank corridor loop
-			"pts": PackedVector2Array([Vector2(15.0, -2.2), Vector2(15.0, -12.8), Vector2(20.0, -12.8), Vector2(20.0, -7.5), Vector2(26.0, -7.5), Vector2(26.0, -2.2)]),
-			"count": 2, "speed": 1.3,
-		},
-		{   # West flank corridor loop
-			"pts": PackedVector2Array([Vector2(-15.0, -2.2), Vector2(-15.0, -12.8), Vector2(-20.0, -12.8), Vector2(-20.0, -7.5), Vector2(-26.0, -7.5), Vector2(-26.0, -2.2)]),
-			"count": 2, "speed": 1.3,
-		},
-		{   # North service lane behind the data center
-			"pts": PackedVector2Array([Vector2(-19.5, -22.4), Vector2(-19.5, -31.2), Vector2(19.5, -31.2), Vector2(19.5, -22.4)]),
-			"count": 2, "speed": 1.2,
-		},
-		{   # Road loop (along the lanes, between crosswalks)
-			"pts": PackedVector2Array([Vector2(-29.5, 5.4), Vector2(-29.5, 10.7), Vector2(19.5, 10.7), Vector2(19.5, 5.4)]),
-			"count": 2, "speed": 1.4,
-		},
-	]
+	# Nobody is here for nothing: they are talking, or they are on their way somewhere.
 	var idx: int = 0
-	for r in routes:
-		var pts: PackedVector2Array = r["pts"] as PackedVector2Array
-		var count: int = int(r["count"])
-		for k in count:
-			if idx >= 24:
-				break
-			var human: Node3D = HumanScript.new() as Node3D
-			human.name = "Pedestrian%02d" % idx
-			root.add_child(human)
-			var start_i: int = (int(floor(float(k) * float(pts.size()) / float(maxi(count, 1)))) + idx * 2) % pts.size()
-			var spd: float = float(r["speed"]) * (0.9 + 0.022 * float((idx * 7) % 9))
-			human.call(&"build", idx, pts, spd, start_i)
-			human.set(&"world_origin", CITY_ORIGIN)
-			_humans.append(human)
+	for g: Array in [[Vector2(-5.0, 25.0), 2], [Vector2(4.6, 28.6), 3], [Vector2(-12.3, 33.0), 2], [Vector2(5.4, 0.2), 2], [Vector2(-6.2, 0.0), 2]]:
+		var c: Vector2 = g[0]
+		var them: Array = []
+		for k in int(g[1]):
+			var a: float = TAU * float(k) / float(g[1]) + c.x
+			var at: Vector2 = c + Vector2(sin(a), cos(a)) * (0.52 if int(g[1]) == 2 else 0.68)
+			them.append(_person(root, idx, PackedVector2Array([at]), 1.2, 0))
 			idx += 1
+		for h: Node3D in them:
+			h.call(&"chat", them, c)
+	# In at one end of the street and out at the other, at the pace of people who do it every day.
+	for w: Array in [
+			[[Vector2(-38.5, 11.4), Vector2(38.5, 11.4)], 1.42, 0.10], [[Vector2(-38.5, 11.9), Vector2(38.5, 11.9)], 1.30, 0.55],
+			[[Vector2(38.5, 4.7), Vector2(-38.5, 4.7)], 1.46, 0.30], [[Vector2(38.5, 5.2), Vector2(-38.5, 5.2)], 1.34, 0.75],
+			[[Vector2(-17.4, -30.0), Vector2(-17.4, 1.6), Vector2(-20.6, 17.0), Vector2(-20.6, 39.0)], 1.38, 0.2],
+			[[Vector2(20.6, 39.0), Vector2(20.6, 17.0), Vector2(17.4, 1.6), Vector2(17.4, -30.0)], 1.36, 0.45]]:
+		var pts := PackedVector2Array(w[0])
+		var h: Node3D = _person(root, idx, pts, w[1], 0)
+		h.set(&"round_trip", true)
+		h.set(&"route_index", 1)
+		var at: Vector2 = pts[0].lerp(pts[1], w[2])
+		h.position = Vector3(at.x, h.position.y, at.y)
+		idx += 1
+
+
+func _person(root: Node3D, idx: int, pts: PackedVector2Array, speed: float, from: int) -> Node3D:
+	var human: Node3D = HumanScript.new() as Node3D
+	human.name = "Pedestrian%02d" % idx
+	root.add_child(human)
+	human.call(&"build", idx, pts, speed, from)
+	human.set(&"world_origin", CITY_ORIGIN)
+	_humans.append(human)
+	return human

@@ -64,6 +64,15 @@ var _air: AudioStreamPlayer
 var _near: OmniLight3D
 var _torch: Array[SpotLight3D] = []
 var _left: bool = false
+var _score: AudioStreamPlayer
+var _clock: float = -1.0 ## seconds until it has built the next one
+
+
+## The same pulse all the way down; how close it is changes.
+func _music(db: float, pitch: float, secs: float) -> void:
+	var tw := _score.create_tween().set_parallel()
+	tw.tween_property(_score, ^"volume_db", db, secs)
+	tw.tween_property(_score, ^"pitch_scale", pitch, secs)
 
 
 func setup(p_player: Node3D) -> void:
@@ -135,6 +144,13 @@ func setup(p_player: Node3D) -> void:
 	_air.bus = &"SFX"
 	_air.volume_db = -9.0
 	add_child(_air)
+	_score = AudioStreamPlayer.new()
+	var os: AudioStreamOggVorbis = load("res://audio/music_under.ogg")
+	os.loop = true
+	_score.stream = os
+	_score.volume_db = -17.0
+	_score.bus = &"Music"
+	add_child(_score)
 
 
 func start() -> void:
@@ -156,13 +172,20 @@ func start() -> void:
 func _walk_the_line() -> void:
 	_gone = false
 	film.begin(player)
+	_score.play()
 	_walk(-0.42)
 	_cut(Vector3(-3.7, 0.45, 94.5), Vector3(-5.0, 1.15, 104.0), 42.0, 4.0, Vector3(-3.9, 0.5, 93.8), Vector3(-5.0, 1.2, 101.0))
-	await _wait(3.4)
-	_cut(Vector3(-4.2, 2.5, 106.5), Vector3(-5.0, 1.5, 78.0), 50.0, 3.0, Vector3(-4.4, 2.3, 103.8))
-	await _wait(2.4)
+	await _wait(0.8)
+	# It is on every speaker down here, and it has already counted him.
+	talk.say([&"keeper_walk"])
+	await _wait(2.6)
+	_cut(Vector3(-4.2, 2.5, 106.5), Vector3(-5.0, 1.5, 78.0), 50.0, 7.0, Vector3(-4.6, 2.0, 101.6))
+	await _until_quiet(0.1)
+	_cut(Vector3(-4.5, 1.72, 93.2), Vector3(-5.0, 1.50, 97.5), 30.0, 3.0, Vector3(-4.6, 1.70, 93.4))
 	_walk(0.0)
+	await _say([&"unit07_under_run"])
 	film.finish(Vector3(-5.0, 1.8, 60.0))
+	_say_hint("HOLD   L3  /  SHIFT     GLIDE", 4.0)
 
 
 # ---------------------------------------------------------------- 1. found
@@ -170,6 +193,7 @@ func _meet() -> void:
 	act = Act.MEET
 	_gone = false
 	_say_hint("", 0.0)
+	_music(-22.0, 0.94, 1.2)
 	film.begin(player)
 	player.global_position = to_global(Vector3(-4.6, 0.15, 14.6))
 	player.reset_physics_interpolation()
@@ -184,7 +208,7 @@ func _meet() -> void:
 	maya.call(&"go", PackedVector2Array([Vector2(3.0, -2.9)]), 1.0, Vector2(-4.0, 13.0))
 	# What they see: two blue eyes in a tunnel.
 	_cut(Vector3(-2.3, 2.5, 6.4), Vector3(-4.6, 1.35, 14.6), 34.0, 3.8, Vector3(-2.6, 2.4, 7.4))
-	_sound("robot_walk", -4.0, 0.8)
+	_sound("player_step", -2.0, 0.8)
 	await _wait(0.7)
 	_sound("breaker", -8.0, 1.6)
 	for s in _torch:
@@ -200,7 +224,7 @@ func _meet() -> void:
 	_cut(Vector3(-3.5, 1.75, 11.9), Vector3(-4.6, 1.62, 14.6), 30.0, 3.0, Vector3(-3.6, 1.72, 12.2))
 	await _say([&"unit07_under_not"])
 	# And through the middle of them:
-	maya.call(&"go", PackedVector2Array([Vector2(1.7, 2.0), Vector2(-0.1, 4.9)]), 2.1, Vector2(-4.6, 14.0))
+	maya.call(&"go", PackedVector2Array([Vector2(1.7, 2.0), Vector2(-0.1, 4.9)]), 4.4, Vector2(-4.6, 14.0))
 	_cut(Vector3(-1.7, 2.5, 7.4), Vector3(1.4, UP + 1.45, 2.0), 40.0, 5.0, Vector3(-1.5, 2.5, 7.0), Vector3(0.2, UP + 1.45, 4.4))
 	await _wait(0.9)
 	talk.say([&"under_stop"])
@@ -266,13 +290,14 @@ func _meet() -> void:
 	_sound("warden_shriek1", -5.0, 1.2)
 	film.shake = 0.5
 	for i in _who.size():
-		_huddle(i, 3.8)
+		_huddle(i, 5.2)
 	await _wait(1.1)
 	film.finish(up + Vector3(0, -1.0, 0))
 	act = Act.HUNT
 	_stage = 0
 	_st = 0.0
 	keeper.hunting = true
+	_music(-7.0, 1.0, 0.4)
 
 
 # ---------------------------------------------------------------- 2. alone, and then not
@@ -466,6 +491,7 @@ func _shine(delta: float) -> void:
 func _link_up() -> void:
 	act = Act.MEET
 	_gone = false
+	_music(-15.0, 1.0, 0.6)
 	keeper.hunting = false
 	keeper._busy = ""
 	keeper.place(4)
@@ -473,7 +499,7 @@ func _link_up() -> void:
 	_place()
 	var maya: Node3D = _who[MAYA]
 	maya.position = Vector3(1.0, 0.02, 3.4)
-	maya.call(&"go", PackedVector2Array([CAST[MAYA][1]]), 3.2, Vector2(H.x, H.z))
+	maya.call(&"go", PackedVector2Array([CAST[MAYA][1]]), 4.6, Vector2(H.x, H.z))
 	_near.light_energy = 1.5
 	_cut(Vector3(-2.0, UP + 1.5, 8.6), Vector3(-0.3, UP + 1.45, 5.4), 38.0, 5.6, Vector3(-1.7, UP + 1.5, 8.2))
 	await _say([&"under_band"], MAYA)
@@ -522,7 +548,7 @@ func _link_up() -> void:
 	_bright = 0.45
 	keeper.marked = 1.0
 	film.finish(keeper.at)
-	_huddle(MAYA, 3.4)
+	_huddle(MAYA, 5.0)
 	_say_hint("SHOOT WHAT THEY SEE", 3.5)
 	act = Act.HUNT
 	_stage = 1
@@ -531,6 +557,7 @@ func _link_up() -> void:
 	keeper.alone = false
 	keeper.hunting = true
 	keeper._wait = 2.6
+	_music(-6.0, 1.06, 0.3)
 	_spot_it()
 
 
@@ -538,6 +565,7 @@ func _link_up() -> void:
 func _won() -> void:
 	act = Act.DOOR
 	_gone = false
+	_music(-40.0, 0.9, 1.4)
 	film.begin(player)
 	_rush = 0.0
 	var me: Vector3 = to_local(player.global_position)
@@ -608,11 +636,12 @@ func _ask(d: Vector3, me: Vector3) -> void:
 			NO: to = Vector2(me.x - 0.1, me.z + 2.1)
 		if _gone:
 			_who[i].position = Vector3(to.x, 0.02, to.y)
-		_who[i].call(&"go", PackedVector2Array([to]), 2.6, Vector2(me.x, me.z))
+		_who[i].call(&"go", PackedVector2Array([to]), 4.2, Vector2(me.x, me.z))
 	var her := Vector3(me.x + 1.0, UP, me.z + 1.15)
 	_near.light_energy = 1.2
 	_cut(me + Vector3(1.0, 1.55, 2.5), me + Vector3(0, 1.5, -1.0), 38.0, 3.4, me + Vector3(0.85, 1.55, 2.2))
 	await _wait(1.0)
+	_music(-20.0, 1.0, 5.0)
 	talk.say([&"unit07_under_ask2"])
 	await _wait(2.4)
 	_turn(0.0)
@@ -621,6 +650,9 @@ func _ask(d: Vector3, me: Vector3) -> void:
 	await _until_quiet()
 	_cut(me + Vector3(-0.80, 1.62, -0.65), me + Vector3(-1.05, 1.56, 1.35), 30.0, 9.0, me + Vector3(-0.90, 1.62, -0.25))
 	await _say([&"under_ray3"], RAY)
+	_on_him(me, 2.0)
+	await _say([&"unit07_under_nine"])
+	_cut(me + Vector3(-0.72, 1.62, -0.10), me + Vector3(-1.05, 1.57, 1.35), 27.0, 3.0, me + Vector3(-0.76, 1.62, 0.02))
 	await _say([&"under_ifno"], RAY)
 	_on_him(me, 2.0)
 	await _say([&"unit07_under_no"])
@@ -650,7 +682,8 @@ func _ask(d: Vector3, me: Vector3) -> void:
 		_who[i].call(&"go", PackedVector2Array([Vector2(d.x + side * (2.0 + 0.35 * fmod(k, 2.0)), d.z + 3.0 + 0.85 * k)]), 1.6, Vector2(d.x, d.z + 1.0))
 	film.finish(d + Vector3(0, 1.6, -4.0))
 	_turn(PI)
-	_say_hint("GO", 4.0)
+	_clock = 540.0
+	_music(-7.0, 1.08, 1.0)
 
 
 # ---------------------------------------------------------------- shots
@@ -781,6 +814,10 @@ func _process(delta: float) -> void:
 	if not is_instance_valid(player) or _left:
 		return
 	_t += delta
+	if _clock > 0.0:
+		_clock -= delta
+		_hint.text = "NEXT GENERATION   %d:%02d" % [int(_clock) / 60, int(_clock) % 60]
+		_hint.modulate.a = move_toward(_hint.modulate.a, 0.9, delta * 2.0)
 	_pulse += delta * _rate
 	var me: Vector3 = to_local(player.global_position)
 	_near.position = me + Vector3(0, 1.5, 0) + (player.get(&"orientation") as Transform3D).basis.z * 0.9

@@ -40,7 +40,12 @@ var _charge_dip: float = 0.0
 var _charge_dip_target: float = 0.0
 var _fov_kick: float = 0.0
 var _sprint_fov: float = 0.0
-var nova_held: bool = false ## R, or R1 and triangle together
+var nova_held: bool = false ## R, or L1 and L2 held together
+var left_shooting: bool = false ## L1: the other arm
+var glide_held: bool = false ## the left stick, pressed in
+var _both_t: float = 0.0
+const BOTH: float = 0.16 ## a tap of L1 while aiming is still only a shot
+var glide_pull: float = 0.0
 var nova_pull: float = 0.0 ## room for the globe over his head
 
 # Lock-on state (readable by player.gd and lock_on_reticle.gd).
@@ -111,6 +116,8 @@ func _process(delta: float) -> void:
 		jumping = false
 		jump_held = false
 		nova_held = false
+		left_shooting = false
+		glide_held = false
 		_pending_scroll = Vector2.ZERO
 		shoot_target = lock_point
 		_track_lock_camera(delta)
@@ -162,10 +169,12 @@ func _process(delta: float) -> void:
 		else:
 			camera_animation.play("far")
 
-	nova_held = Input.is_action_pressed(&"nova") or _nova_combo()
-	# With R1 down, triangle is the other half of the power shot, not a jump.
-	jump_held = Input.is_action_pressed("jump") and not _nova_combo()
-	if Input.is_action_just_pressed("jump") and not _nova_combo():
+	_both_t = _both_t + delta if Input.is_action_pressed(&"shoot_left") and Input.is_action_pressed(&"aim") else 0.0
+	nova_held = Input.is_action_pressed(&"nova") or _both_t > BOTH
+	left_shooting = Input.is_action_pressed(&"shoot_left") and _both_t <= BOTH
+	glide_held = Input.is_action_pressed(&"glide")
+	jump_held = Input.is_action_pressed("jump")
+	if Input.is_action_just_pressed("jump"):
 		jump.rpc()
 
 	shooting = Input.is_action_pressed("shoot")
@@ -203,13 +212,6 @@ func _process(delta: float) -> void:
 # ---------------------------------------------------------------------------
 # Lock-on targeting / camera tracking / target ring
 # ---------------------------------------------------------------------------
-
-func _nova_combo() -> bool:
-	for d: int in Input.get_connected_joypads():
-		if Input.is_joy_button_pressed(d, JOY_BUTTON_RIGHT_SHOULDER) and Input.is_joy_button_pressed(d, JOY_BUTTON_Y):
-			return true
-	return false
-
 
 func is_locked_on() -> bool:
 	return locked_on and _is_lock_active()
@@ -556,7 +558,7 @@ func _update_camera_feel(delta: float) -> void:
 	_charge_dip = lerpf(_charge_dip, _charge_dip_target, 1.0 - exp(-11.0 * delta))
 	if camera_rot != null:
 		# Looking steeply up swings the arm down through the street; the rig rises to meet it.
-		camera_rot.position.y = _bob_offset - _land_dip - _charge_dip + 1.0 * smoothstep(0.40, 1.10, -camera_rot.rotation.x) - 0.35 * nova_pull
+		camera_rot.position.y = _bob_offset - _land_dip - _charge_dip + 1.0 * smoothstep(0.40, 1.10, -camera_rot.rotation.x) - 0.35 * nova_pull - 0.12 * glide_pull
 		# Let the existing aim animation supply its share of the shoulder offset.
 		var shoulder_x := minf(-0.95 - camera_camera.get_parent_node_3d().position.x, 0.0) if locked_on else 0.0
 		var offset := lerpf(camera_rot.position.x, shoulder_x, 1.0 - exp(-12.0 * delta))
@@ -572,7 +574,7 @@ func _update_camera_feel(delta: float) -> void:
 	_fov_kick = lerpf(_fov_kick, 0.0, 1.0 - exp(-13.0 * delta))
 	_sprint_fov = lerpf(_sprint_fov, sprint_target, 1.0 - exp(-5.5 * delta))
 	if camera_camera != null:
-		camera_camera.fov = _base_fov + _fov_kick + _sprint_fov + 9.0 * nova_pull
+		camera_camera.fov = _base_fov + _fov_kick + _sprint_fov + 9.0 * nova_pull + 7.0 * glide_pull
 
 ## Called on landing/jump feedback (player.gd).
 func add_landing_dip(amount: float) -> void:

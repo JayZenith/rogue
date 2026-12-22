@@ -89,6 +89,10 @@ func build(p_index: int, p_route: PackedVector2Array, p_speed: float, p_start_ro
 
 
 var _lateral: float = 0.0
+var mates: Array = [] ## the first of them keeps the conversation going
+var _floor: float = 0.0
+var _turn_n: int = 0
+var round_trip: bool = false ## off the end of the street and in again at the other
 var stop_at_end: bool = false ## walk the route once and stand there
 
 func _apply_lateral(pt: Vector2, _unused: float = 0.0) -> void:
@@ -179,7 +183,7 @@ func go(pts: PackedVector2Array, speed: float, at: Vector2) -> void:
 	walk_speed = speed
 	stop_at_end = true
 	face_at = at
-	_play(&"move/walk", speed / WALK_CLIP_SPEED)
+	_stride(speed)
 
 
 ## Already there.
@@ -217,6 +221,39 @@ func wait_for(secs: float, at: Vector2) -> void:
 		_wait_t = secs
 		face_at = at
 		_anim.play(&"move/crouch", 0.25)
+
+
+## Nobody walks faster than a walk: past that they run.
+func _stride(speed: float) -> void:
+	if speed > 2.3:
+		_play(&"move/run", clampf(speed / RUN_CLIP_SPEED, 0.72, 1.2))
+	else:
+		_play(&"move/walk", speed / WALK_CLIP_SPEED)
+
+
+## Stood with these people, talking. One of them has the floor at a time.
+func chat(with: Array, at: Vector2) -> void:
+	mates = with
+	face_at = at
+	stop_at_end = true
+	position.x = route[-1].x
+	position.z = route[-1].y
+	_yaw = atan2(at.x - position.x, at.y - position.z)
+	rotation.y = _yaw
+	_anim.play(&"move/listen")
+	_anim.seek(_rng.randf() * _anim.current_animation_length)
+	_floor = _rng.randf_range(0.5, 2.5)
+
+
+func _pass_it_on(delta: float) -> void:
+	_floor -= delta
+	if _floor > 0.0:
+		return
+	_floor = _rng.randf_range(3.0, 6.5)
+	_turn_n += 1
+	for k in mates.size():
+		if is_instance_valid(mates[k]) and mates[k].state == STATE_WALK:
+			mates[k].speak(k == _turn_n % mates.size())
 
 
 func _play(clip: StringName, rate: float) -> void:
@@ -418,10 +455,17 @@ func _update_walk(delta: float) -> void:
 	var dist: float = to_target.length()
 	if dist < 0.22:
 		if stop_at_end and route_index == route.size() - 1:
-			if _anim.current_animation == "move/walk":
+			if _anim.current_animation in ["move/walk", "move/run"]:
 				_stand()
+			if not mates.is_empty() and mates[0] == self:
+				_pass_it_on(delta)
 			if face_at != Vector2.INF:
 				_face_toward(face_at - pos2, delta, 4.0)
+			return
+		if round_trip and route_index == route.size() - 1:
+			position.x = route[0].x
+			position.z = route[0].y
+			route_index = 1
 			return
 		route_index = (route_index + 1) % route.size()
 		return
@@ -434,7 +478,7 @@ func _update_walk(delta: float) -> void:
 
 ## Both feet under, near enough, and still.
 func _stand() -> void:
-	_play(&"move/idle", 1.0)
+	_play([&"move/idle", &"move/listen", &"move/look", &"move/idle"][human_index % 4], _rng.randf_range(0.85, 1.05))
 
 
 func _update_flee(delta: float) -> void:
