@@ -221,6 +221,9 @@ func _draw() -> void:
 	var w: float = minf(BAR_WIDTH, size.x - 160.0)
 	var at := Vector2((size.x - w) * 0.5, size.y - BOTTOM_OFFSET)
 	var title: String = TITLE_CITY_BOSS if _is_city_boss else TITLE_GIANT_ROBOT
+	var own: Variant = _boss.get("title") if is_instance_valid(_boss) else null
+	if own is String and own != "":
+		title = own
 	var name_at := Vector2(0.0, at.y - 14.0)
 	draw_string_outline(_font, name_at, title, HORIZONTAL_ALIGNMENT_CENTER, size.x, 15, 6, Color(0.0, 0.0, 0.0, 0.6))
 	draw_string(_font, name_at, title, HORIZONTAL_ALIGNMENT_CENTER, size.x, 15, Color(0.92, 0.84, 0.82))

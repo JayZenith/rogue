@@ -5,7 +5,7 @@ extends Node
 
 const GAP: float = 0.22
 ## Level by speaker, matched to how loud each was recorded.
-const LEVEL: Dictionary = {"swarm": 1.0, "unit07": -3.0, "radio": 0.0, "city": -1.0, "rsi": 1.0}
+const LEVEL: Dictionary = {"swarm": 1.0, "unit07": -3.0, "radio": 0.0, "city": -1.0, "rsi": 1.0, "maya": -1.0, "gen": 0.0}
 
 var _queue: Array[StringName] = []
 var _voice: AudioStreamPlayer

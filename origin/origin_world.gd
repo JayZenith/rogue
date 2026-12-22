@@ -22,6 +22,8 @@ uniform float fold = 0.0;   // 0 flat, 1 closed overhead
 uniform float dark = 0.0;   // 0 white and empty, 1 night
 uniform float lights = 0.0; // windows
 uniform float clock = 0.0;
+uniform float twist = 0.0;  // the far streets turned against the near ones
+uniform float people = 0.0; // lamps that are not its own
 uniform vec3 home; // NODE_POSITION_WORLD is the instance itself in a multimesh
 varying vec3 lp;
 varying vec3 ln;
@@ -42,7 +44,10 @@ vec3 bend(vec3 p, inout vec3 n) {
 	vec2 side = n.xz - d * nr;
 	vec2 m = vec2(nr * cos(a) - n.y * sin(a), nr * sin(a) + n.y * cos(a));
 	n = vec3(d.x * m.x + side.x, m.y, d.y * m.x + side.y);
-	return vec3(d.x * at.x, at.y, d.y * at.x);
+	float w = twist * (r - %.1f) / 230.0;
+	mat2 turn = mat2(vec2(cos(w), sin(w)), vec2(-sin(w), cos(w)));
+	n.xz = turn * n.xz;
+	return vec3(turn * (d * at.x), at.y).xzy;
 }
 """
 const BLOCK: String = """
@@ -90,6 +95,11 @@ void fragment() {
 	float lamp = smoothstep(1.1, 0.3, length(rp * rs - (id.zw - 0.5) * rs * 0.7));
 	vec3 roof = (col * rim * 0.20 + (id.z > 0.6 ? vec3(1.0, 0.09, 0.04) : vec3(1.0, 0.86, 0.66)) * lamp * 2.2) * (1.0 - wall);
 	EMISSION = (wall * col * lit * (0.75 + front * 5.0) + roof) * reached * dark;
+	// Somebody at a window with a lamp they made.
+	float here = smoothstep(id.y * 0.8, id.y * 0.8 + 0.2, people);
+	float mine = step(0.86, h21(c + id.yx * 57.0)) * (0.8 + 0.2 * sin(clock * 2.0 + r * 40.0));
+	float held = smoothstep(1.5, 0.2, length(rp * rs - (id.wz - 0.5) * rs * 0.7));
+	EMISSION += vec3(1.0, 0.56, 0.17) * here * (wall * mix(0.10, mine * pane, vis) * 1.7 + (1.0 - wall) * held * 2.6) * max(dark, 0.25);
 }
 """
 const GROUND: String = """
@@ -154,6 +164,9 @@ var grow: float = 0.0
 var fold: float = 0.0
 var dark: float = 0.0
 var lights: float = 0.0
+var twist: float = 0.0
+var people: float = 0.0
+var dawn: float = 0.0 ## the light that comes at the end
 
 
 func build() -> void:
@@ -187,14 +200,18 @@ func set_look() -> void:
 		m.set_shader_parameter(&"fold", fold)
 		m.set_shader_parameter(&"dark", dark)
 		m.set_shader_parameter(&"lights", lights)
+		m.set_shader_parameter(&"twist", twist)
+		m.set_shader_parameter(&"people", people)
 	var e: Environment = environment
 	_sky.energy_multiplier = lerpf(1.0, 0.03, dark)
 	e.ssr_enabled = dark > 0.5
-	e.background_color = Color(1.0, 1.0, 1.0).lerp(Color(0.0015, 0.0015, 0.002), dark)
+	var air := Color(1.0, 1.0, 1.0).lerp(Color(1.0, 0.80, 0.60), dawn)
+	_sun.light_color = Color(1, 1, 1).lerp(Color(1.0, 0.72, 0.46), dawn)
+	e.background_color = air.lerp(Color(0.0015, 0.0015, 0.002), dark)
 	e.ambient_light_energy = lerpf(0.70, 0.30, dark)
 	e.background_energy_multiplier = lerpf(1.35, 1.0, dark)
 	e.fog_light_energy = lerpf(1.35, 1.0, dark)
-	e.fog_light_color = Color(1.0, 1.0, 1.0).lerp(Color(0.004, 0.004, 0.006), dark)
+	e.fog_light_color = air.lerp(Color(0.004, 0.004, 0.006), dark)
 	e.fog_density = lerpf(0.013, 0.0018, dark)
 	e.glow_intensity = lerpf(0.25, 0.9, dark)
 	_sun.light_energy = lerpf(1.9, 0.0, dark)
@@ -272,7 +289,7 @@ func _make_environment() -> void:
 
 func _shader(cull: String, body: String) -> ShaderMaterial:
 	var sh := Shader.new()
-	sh.code = (FOLD % [cull, FLAT, FLAT, FLAT]) + body
+	sh.code = (FOLD % [cull, FLAT, FLAT, FLAT, FLAT]) + body
 	var m := ShaderMaterial.new()
 	m.shader = sh
 	m.set_shader_parameter(&"home", HERE)

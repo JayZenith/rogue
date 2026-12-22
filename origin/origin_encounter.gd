@@ -13,6 +13,7 @@ const Pattern = preload("res://city/swarm_patterns.gd")
 const SwarmBody = preload("res://city/swarm_body.gd")
 const Warden = preload("res://datacenter/datacenter_boss.gd")
 const ThinBar = preload("res://player/thin_bar.gd")
+const Fight = preload("res://origin/origin_fight.gd")
 
 const STAND := Vector3(0.0, 0.05, 7.4) ## where you end up standing
 const NEAR: float = 8.5
@@ -41,7 +42,7 @@ const LOOKS: Array[Dictionary] = [
 const LAST: Dictionary = {"plate": Color(0.93, 0.93, 0.92), "joint": Color(0.80, 0.80, 0.80), "glow": Color(1.0, 0.97, 0.9), "eye": 5.0, "wear": 0.0, "plate_rough": 0.10, "plate_metal": 0.0,
 	"clearcoat_amount": 1.0, "seam_energy": 0.5, "rim_energy": 0.0, "size": 1.0}
 
-enum Act { WAIT, FALL, WALK, FILM, AFTER }
+enum Act { WAIT, FALL, WALK, FILM, AFTER, FIGHT }
 
 signal arrived() ## the scene is over and it is standing there
 
@@ -65,6 +66,7 @@ var _word: Label
 var _shown: float = 1.0
 var _hud: CanvasLayer
 var _white: ColorRect
+var fight: Fight
 var _cam_x: float = 0.0
 var _said_in: bool = false
 var _idle: float = 0.0
@@ -73,6 +75,7 @@ var _dodge_v: float = 0.0
 var _dodge_side: float = 1.0
 var _flash_was: float = 0.0
 var _clip: StringName = &""
+var _shots_seen: int = 0
 var _mine: OmniLight3D ## so you can see yourself
 
 
@@ -134,6 +137,9 @@ func setup(p_player: Node3D) -> void:
 	_mine.light_specular = 0.0
 	_mine.light_energy = 0.0
 	world.add_child(_mine)
+	fight = Fight.new()
+	world.add_child(fight)
+	fight.setup(self)
 	_build_swarm()
 	_build_screen()
 
@@ -529,6 +535,7 @@ func _mirror(delta: float) -> void:
 	# Shots do not land: it left before you decided.
 	var flash: float = player.get(&"_muzzle_light_t")
 	if flash > _flash_was + 0.2:
+		_shots_seen += 1
 		_dodge_side = -_dodge_side
 		_dodge_v = 24.0 * _dodge_side
 		_sound("whoosh", -10.0, 1.5)
@@ -605,6 +612,9 @@ func _process(delta: float) -> void:
 				_look(smoothstep(0.0, 0.62, f), smoothstep(0.62, 1.0, f), 0.0, 0.0)
 		Act.AFTER:
 			_mirror(delta)
+			if _t > 9.0 or _shots_seen >= 2 and _t > 3.0:
+				act = Act.FIGHT
+				fight.begin()
 
 
 ## Straight to the two of you.

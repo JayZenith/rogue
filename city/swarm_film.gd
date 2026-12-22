@@ -6,6 +6,7 @@ signal ended()
 
 var on: bool = false
 var skipped: bool = false
+var can_skip: bool = true
 var cam: Camera3D
 var _player: Node3D
 var _prev: Camera3D
@@ -98,7 +99,7 @@ func _exit_tree() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if on and _t > 0.8 and (event.is_action_pressed(&"jump") or event.is_action_pressed(&"ui_cancel")):
+	if on and can_skip and _t > 0.8 and (event.is_action_pressed(&"jump") or event.is_action_pressed(&"ui_cancel")):
 		get_viewport().set_input_as_handled()
 		skipped = true
 

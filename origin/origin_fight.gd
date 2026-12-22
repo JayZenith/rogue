@@ -1,0 +1,1637 @@
+extends Node3D
+## The last fight. It learns you: which way you go, how you shoot, how far off
+## you like to stand. Beaten, it gets up again knowing it. So do the people
+## above: each time it changes they send down a light they have made. In the end
+## there is nothing left in you that it does not know, and the only thing to do
+## is the one it never did, which is to ask.
+
+const Gen = preload("res://origin/gen_body.gd")
+const Rival = preload("res://origin/rival.gd")
+const Tower = preload("res://origin/tower.gd")
+const Human = preload("res://city/city_human.gd")
+
+enum P { OFF, FIGHT, DOWN, LAST, ASK, TOGETHER, SMALL, END }
+
+const LIFE: Array[int] = [30, 38, 46]
+const FIRST_COUNT: int = 934118207
+const GOLD := Color(1.0, 0.56, 0.17)
+const RED := Color(1.0, 0.10, 0.04)
+const COLD := Color(0.80, 0.90, 1.0)
+const HUES: Array[Color] = [Color(0.80, 0.90, 1.0), Color(1.0, 0.55, 0.42), Color(1.0, 0.12, 0.05)]
+## Its way back: [which look, its number].
+const BACK: Array = [[7, 112], [6, 40], [5, 17], [4, 9], [3, 5], [2, 3], [1, 2]]
+const FIGURES: int = 72
+
+var enc: Node3D ## origin_encounter
+var world: Node3D
+var player: Node3D
+var talk: Node
+var film: Node3D
+var boss: Rival
+var phase: int = P.OFF
+var round_: int = 0
+var spared: bool = false
+
+# What it knows.
+var _went := Vector2.ZERO ## seconds going left, right, while being shot at
+var _taps: int = 0
+var _charged: int = 0
+var _far: float = 0.0
+var _far_n: float = 0.0
+var _bias: float = 0.0 ## -1 you go left, 1 right
+var _knows_charge: bool = false
+var _tape: Array = [] ## [place, turn, fired] ten times a second
+var _tape_t: float = 0.0
+var _fired: bool = false
+
+var _t: float = 0.0
+var _beats: Array = []
+var _body: Gen
+var _bodies: Array[Gen] = []
+var _me: Gen ## you, sat down
+var _echo: Gen
+var _echo_t: float = -1.0
+var _vel := Vector3.ZERO
+var _orbit: float = 1.0
+var _orbit_t: float = 0.0
+var _height: float = 0.0
+var _step_t: float = 0.0
+var _step_v := Vector3.ZERO
+var _step_wait: float = 0.0
+var _clip: StringName = &""
+var _wait: float = 2.5
+var _move: StringName = &""
+var _mt: float = 0.0
+var _m_to := Vector3.ZERO
+var _m_from := Vector3.ZERO
+var _m_hit: bool = false
+var _last_move: StringName = &""
+var _bolts: Array = [] ## [node, velocity, life, whose]
+var _rings: Array = [] ## [node, radius, hit, reach]
+var _bullets: Array = []
+var _towers: Array[Tower] = []
+var _strip: MeshInstance3D
+var _strip_mat: ShaderMaterial
+var _lamps: Array = [] ## [node, light, wait, lost]
+var _figures: MultiMeshInstance3D
+var _held: MultiMeshInstance3D
+var _spots: Array[Vector3] = []
+var _shown: int = 0
+var _back: int = 0
+var _hud: CanvasLayer
+var _note: Label
+var _hint: Label
+var _title: Label
+var _under: Label
+var _dark: ColorRect
+var _bar: ColorRect
+var _hold: float = 0.0
+var _found: OmniLight3D ## everyone's light, on it
+var _music: AudioStreamPlayer
+var _dying: bool = false
+var _spare_wait: float = 0.0
+var _sfx: Dictionary = {}
+
+
+func setup(p_enc: Node3D) -> void:
+	enc = p_enc
+	world = enc.get(&"world")
+	player = enc.get(&"player")
+	talk = enc.get(&"talk")
+	film = enc.get(&"film")
+	boss = Rival.new()
+	boss.name = "CityBoss"
+	add_child(boss)
+	for i in 2:
+		var b := Gen.new()
+		add_child(b)
+		var look: Dictionary = (enc.get(&"LAST") as Dictionary).duplicate()
+		look["glow"] = HUES[i + 1]
+		look["eye"] = 7.0
+		look["seam_energy"] = 1.6 + float(i)
+		if i == 1:
+			look["plate"] = Color(0.42, 0.012, 0.012)
+			look["joint"] = Color(0.75, 0.75, 0.75)
+		b.build(look)
+		b.visible = false
+		_bodies.append(b)
+	var mine: Dictionary = (enc.get(&"LOOKS") as Array)[2]
+	_me = Gen.new()
+	add_child(_me)
+	_me.build(mine)
+	_me.visible = false
+	_echo = Gen.new()
+	add_child(_echo)
+	var ghost: Dictionary = mine.duplicate()
+	ghost["plate"] = Color(0.10, 0.02, 0.015)
+	ghost["joint"] = Color(0.05, 0.01, 0.01)
+	ghost["glow"] = RED
+	_echo.build(ghost)
+	_echo.visible = false
+	for i in 18:
+		var t := Tower.new()
+		add_child(t)
+		t.struck.connect(_on_tower)
+		_towers.append(t)
+	_found = OmniLight3D.new()
+	_found.light_color = Color(1.0, 0.72, 0.42)
+	_found.omni_range = 7.0
+	_found.light_energy = 0.0
+	add_child(_found)
+	_build_strip()
+	_build_figures()
+	_build_screen()
+	_music = AudioStreamPlayer.new()
+	_music.bus = &"Music"
+	add_child(_music)
+	get_tree().node_added.connect(_on_node)
+
+
+# ---------------------------------------------------------------- building
+func _build_strip() -> void:
+	_strip = MeshInstance3D.new()
+	var q := PlaneMesh.new()
+	q.size = Vector2(1, 1)
+	_strip.mesh = q
+	_strip_mat = ShaderMaterial.new()
+	_strip_mat.shader = Shader.new()
+	_strip_mat.shader.code = """shader_type spatial;
+render_mode unshaded, blend_add, depth_draw_never, shadows_disabled;
+uniform float f = 0.0;
+void fragment() {
+	float a = abs(UV.x - 0.5) * 2.0;
+	float run = step(1.0 - UV.y, f);
+	ALBEDO = vec3(1.0, 0.09, 0.04) * (smoothstep(0.86, 1.0, a) * 2.2 + (1.0 - a) * 0.5) * run;
+}"""
+	_strip.material_override = _strip_mat
+	_strip.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_strip.visible = false
+	add_child(_strip)
+
+
+## People, as light: whoever stood up, standing here.
+func _build_figures() -> void:
+	var parts := SurfaceTool.new()
+	parts.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var h: Node3D = Human.new()
+	add_child(h)
+	h.call(&"build", 1, PackedVector2Array([Vector2.ZERO, Vector2(0, 1)]), 1.0, 0)
+	h.call(&"_stand")
+	h.set_process(false)
+	for a: AnimationPlayer in h.find_children("*", "AnimationPlayer", true, false):
+		var clip: StringName = a.current_animation
+		if clip != &"":
+			a.stop()
+			a.play(clip, 0.0)
+		a.advance(0.4)
+	for n in h.find_children("*", "MeshInstance3D", true, false):
+		var mi := n as MeshInstance3D
+		if mi.skin != null and mi.visible:
+			_stiffen(mi, h, parts)
+	var im := ImporterMesh.new()
+	im.add_surface(Mesh.PRIMITIVE_TRIANGLES, parts.commit_to_arrays())
+	im.generate_lods(60.0, 60.0, [])
+	var m := im.get_mesh()
+	h.queue_free()
+	var mat := ShaderMaterial.new()
+	mat.shader = Shader.new()
+	mat.shader.code = """shader_type spatial;
+render_mode blend_add, depth_draw_always, unshaded, shadows_disabled;
+varying float up; varying float id;
+void vertex() { up = VERTEX.y; id = INSTANCE_CUSTOM.x; float k = INSTANCE_CUSTOM.y; VERTEX.x += sin(TIME * 0.9 + id * 40.0) * 0.012 * up; if (k < 0.01) { VERTEX = vec3(0.0, -9.0, 0.0); } id = k; }
+void fragment() {
+	float rim = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 1.6);
+	float lamp = exp(-abs(up - 1.02) * 2.6);
+	ALBEDO = vec3(1.0, 0.56, 0.17) * (rim * 0.85 + 0.07 + lamp * 0.28) * id * smoothstep(-0.1, 0.5, up) * smoothstep(2.5, 6.0, -VERTEX.z);
+}"""
+	_figures = _many(m, mat)
+	var ball := SphereMesh.new()
+	ball.radius = 0.055
+	ball.height = 0.11
+	ball.radial_segments = 10
+	ball.rings = 6
+	var bm := StandardMaterial3D.new()
+	bm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	bm.albedo_color = Color(4.0, 2.4, 0.9)
+	bm.distance_fade_mode = BaseMaterial3D.DISTANCE_FADE_PIXEL_DITHER
+	bm.distance_fade_min_distance = 2.5
+	bm.distance_fade_max_distance = 6.0
+	_held = _many(ball, bm)
+	for i in FIGURES:
+		# Behind you first, then all the way round.
+		var row: int = 0 if i < 5 else 1 + (i - 5) / 16
+		var k: int = i if i < 5 else (i - 5) % 16
+		var n: int = 5 if i < 5 else 16
+		var spread: float = 1.0 if i < 5 else lerpf(2.2, TAU, minf(1.0, float(row - 1) / 2.0))
+		var a: float = (float(k) + 0.5 * float(row % 2)) / float(n) * spread - spread * 0.5 + 0.03 * sin(float(i) * 5.0)
+		var r: float = 15.0 + 2.6 * float(row) + 0.5 * sin(float(i) * 9.0)
+		_spots.append(Vector3(sin(a) * r, 0.0, cos(a) * r))
+	_place_figures(0)
+
+
+## The mesh as it stands this moment, without its bones.
+static func _stiffen(mi: MeshInstance3D, root: Node3D, into: SurfaceTool) -> void:
+	var sk := mi.get_node(mi.skeleton) as Skeleton3D
+	var up: Transform3D = root.global_transform.affine_inverse() * sk.global_transform
+	var bones: Array[Transform3D] = []
+	for i in mi.skin.get_bind_count():
+		var b: int = mi.skin.get_bind_bone(i)
+		if b < 0:
+			b = sk.find_bone(mi.skin.get_bind_name(i))
+		bones.append(up * sk.get_bone_global_pose(maxi(b, 0)) * mi.skin.get_bind_pose(i))
+	for s in mi.mesh.get_surface_count():
+		var arr: Array = mi.mesh.surface_get_arrays(s)
+		var v: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+		var nn: PackedVector3Array = arr[Mesh.ARRAY_NORMAL]
+		var bi: PackedInt32Array = arr[Mesh.ARRAY_BONES]
+		var bw: PackedFloat32Array = arr[Mesh.ARRAY_WEIGHTS]
+		var per: int = bi.size() / v.size()
+		for i in v.size():
+			var p := Vector3.ZERO
+			var q := Vector3.ZERO
+			for k in per:
+				var w: float = bw[i * per + k]
+				if w > 0.0:
+					var x: Transform3D = bones[bi[i * per + k]]
+					p += (x * v[i]) * w
+					q += (x.basis * nn[i]) * w
+			v[i] = p
+			nn[i] = q.normalized()
+		var out: Array = []
+		out.resize(Mesh.ARRAY_MAX)
+		out[Mesh.ARRAY_VERTEX] = v
+		out[Mesh.ARRAY_NORMAL] = nn
+		out[Mesh.ARRAY_INDEX] = arr[Mesh.ARRAY_INDEX]
+		var m := ArrayMesh.new()
+		m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, out)
+		into.append_from(m, 0, Transform3D.IDENTITY)
+
+
+func _many(m: Mesh, mat: Material) -> MultiMeshInstance3D:
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_custom_data = true
+	mm.mesh = m
+	mm.instance_count = FIGURES
+	var mi := MultiMeshInstance3D.new()
+	mi.multimesh = mm
+	mi.material_override = mat
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.custom_aabb = AABB(Vector3(-40, -2, -40), Vector3(80, 8, 80))
+	mi.visible = false
+	add_child(mi)
+	return mi
+
+
+## How many are standing here. The new ones come up out of nothing.
+func _place_figures(n: int) -> void:
+	var from: int = _shown
+	_shown = n
+	_figures.visible = n > 0
+	_held.visible = n > 0
+	for i in FIGURES:
+		_figure(i, 1.0 if i < mini(from, n) else 0.0)
+	if n > from:
+		create_tween().tween_method(func(f: float) -> void:
+			for i in range(from, n):
+				_figure(i, clampf(f * 2.0 - float(i - from) / float(n - from), 0.0, 1.0)), 0.0, 1.0, 1.6)
+
+
+func _figure(i: int, k: float) -> void:
+	var at: Vector3 = _spots[i]
+	var size: float = 0.90 + 0.12 * fposmod(float(i) * 0.618, 1.0)
+	if i % 7 == 3:
+		size *= 0.72 # someone's child
+	var face := Basis(Vector3.UP, atan2(-at.x, -at.z)).scaled(Vector3.ONE * size)
+	_figures.multimesh.set_instance_transform(i, Transform3D(face, at))
+	_figures.multimesh.set_instance_custom_data(i, Color(float(i) / float(FIGURES), k, 0, 0))
+	_held.multimesh.set_instance_transform(i, Transform3D(Basis.from_scale(Vector3.ONE * maxf(k, 0.001)), at + face * Vector3(0.0, 1.02, 0.28)))
+
+
+func _build_screen() -> void:
+	_hud = CanvasLayer.new()
+	_hud.layer = 124
+	add_child(_hud)
+	_dark = ColorRect.new()
+	_dark.color = Color(0, 0, 0, 0)
+	_dark.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_dark.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_hud.add_child(_dark)
+	_note = _label(21, 0.70, Color(1.0, 0.42, 0.34))
+	_hint = _label(20, 0.80, Color(1.0, 0.86, 0.66))
+	_title = _label(78, 0.40, Color(1, 1, 1))
+	_under = _label(20, 0.55, Color(1, 1, 1))
+	_bar = ColorRect.new()
+	_bar.color = GOLD
+	_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_bar.anchor_left = 0.5
+	_bar.anchor_right = 0.5
+	_bar.anchor_top = 0.85
+	_bar.anchor_bottom = 0.85
+	_hud.add_child(_bar)
+
+
+func _label(size: int, y: float, c: Color) -> Label:
+	var l := Label.new()
+	l.add_theme_font_override(&"font", enc.get(&"ThinBar").lettering())
+	l.add_theme_font_size_override(&"font_size", size)
+	l.add_theme_color_override(&"font_color", c)
+	l.add_theme_color_override(&"font_outline_color", Color(0, 0, 0, 0.55))
+	l.add_theme_constant_override(&"outline_size", 5)
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	l.anchor_right = 1.0
+	l.anchor_top = y
+	l.anchor_bottom = y
+	l.modulate.a = 0.0
+	_hud.add_child(l)
+	return l
+
+
+func _say_note(s: String, secs: float = 3.4) -> void:
+	_note.text = s
+	var tw := create_tween()
+	tw.tween_property(_note, ^"modulate:a", 1.0, 0.25)
+	tw.tween_interval(secs)
+	tw.tween_property(_note, ^"modulate:a", 0.0, 0.8)
+
+
+# ---------------------------------------------------------------- the rounds
+func begin() -> void:
+	_body = enc.get(&"last")
+	_height = 0.0
+	_go(P.FIGHT)
+	world.call(&"lamps", 7.0, 14.0)
+	round_ = 0
+	boss.title = "GENERATION " + _count(0)
+	_wake(LIFE[0])
+	_play("music_rsi", -7.0, true)
+	talk.call(&"say", [&"rsi_f1"])
+	_wait = 2.6
+
+
+func _count(add: int) -> String:
+	return enc.call(&"_commas", FIRST_COUNT + add)
+
+
+func _wake(life: int) -> void:
+	boss.max_health = life
+	boss.health = life
+	boss.state = 2
+
+
+func _go(p: int) -> void:
+	phase = p
+	_t = 0.0
+	_beats.clear()
+	_move = &""
+
+
+func _at(when: float, what: Callable) -> void:
+	_beats.append([when, what])
+	_beats.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
+
+
+## It is only ever down for as long as it takes to be better.
+func _round_over() -> void:
+	boss.state = 3
+	_go(P.DOWN)
+	_clear_air()
+	_echo.visible = false
+	_echo_t = -1.0
+	if round_ == 2:
+		_last_stand()
+		return
+	_learn()
+	var old: Gen = _body
+	old.position.y = 0.0
+	old.drop(-1.0, 1.0)
+	enc.call(&"_spark", old.position + Vector3.UP)
+	_sound("swarm_slam", 0.0, 0.7)
+	_sound("dread_groan", 0.0, 0.8)
+	_shake(0.8)
+	create_tween().tween_property(_music, ^"volume_db", -24.0, 0.8)
+	if round_ == 0:
+		_at(1.6, func() -> void: talk.call(&"say", [&"rsi_f1b", &"city_fin1", &"city_fin1b"]))
+		_at(6.8, _lamp_down)
+		_at(12.6, _rise)
+	else:
+		_at(1.6, func() -> void: talk.call(&"say", [&"rsi_f2b", &"city_fin2"]))
+		_at(4.6, _lamp_down)
+		_at(6.0, _lamp_down)
+		_at(9.0, _rise)
+
+
+## Everything it took down about you, and it says so.
+func _learn() -> void:
+	_bias = 0.0
+	if _went.x + _went.y > 1.5:
+		_bias = clampf((_went.y - _went.x) / (_went.x + _went.y) * 2.2, -1.0, 1.0)
+		if absf(_bias) < 0.35:
+			_bias = 0.35 if _bias >= 0.0 else -0.35
+	_knows_charge = _charged * 2 > _taps
+	_went *= 0.3
+	_taps = 0
+	_charged = 0
+
+
+func _knows() -> Array:
+	var out: Array = []
+	out.append(["YOU GO LEFT", &"rsi_left"] if _bias < 0.0 else ["YOU GO RIGHT", &"rsi_right"])
+	out.append(["YOU CHARGE YOUR SHOTS", &"rsi_charge"] if _knows_charge else ["YOU FIRE FAST", &"rsi_tap"])
+	return out
+
+
+func _rise() -> void:
+	var old: Gen = _body
+	round_ += 1
+	_body = _bodies[round_ - 1]
+	_body.visible = true
+	_body.position = Vector3(old.position.x, 0, old.position.z)
+	_body.rotation = Vector3(0, old.rotation.y, 0)
+	_body.scale = Vector3(0.9, 0.5, 0.9)
+	_clip = &""
+	_body.create_tween().tween_property(_body, ^"scale", Vector3.ONE * (1.0 + 0.10 * float(round_)), 0.6).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	enc.call(&"_spark", _body.position + Vector3.UP)
+	_sound("warden_inhale", 2.0, 1.1)
+	_shake(0.6)
+	boss.title = "GENERATION " + _count(17 if round_ == 1 else 40961)
+	var k: Array = _knows()
+	_say_note("LEARNED:   " + k[0][0] + "     " + k[1][0])
+	# And the place with it.
+	create_tween().tween_method(func(f: float) -> void:
+		world.set(&"lights", fposmod(f, 1.0) if f < 1.0 else 1.0)
+		world.set(&"twist", lerpf(0.0 if round_ == 1 else 1.1, 1.1 if round_ == 1 else 2.6, smoothstep(0.0, 1.0, f)))
+		world.call(&"set_look"), 0.0, 1.0, 3.2)
+	create_tween().tween_property(_music, ^"volume_db", -6.0, 1.5)
+	_music.pitch_scale = 1.0 + 0.05 * float(round_)
+	_go(P.FIGHT)
+	_wake(LIFE[round_])
+	_wait = 2.0
+	if round_ == 1:
+		talk.call(&"say", [k[0][1], k[1][1]])
+		_at(24.0, func() -> void: talk.call(&"say", [&"city_fin3"]))
+	else:
+		talk.call(&"say", [&"rsi_f3", k[0][1]])
+		if _tape.size() > 20:
+			_echo_t = 0.0
+			_echo.visible = true
+
+
+## A light they made up there, on its way down to you.
+func _lamp_down() -> void:
+	var first: bool = _lamps.is_empty()
+	var node := Node3D.new()
+	add_child(node)
+	var core := MeshInstance3D.new()
+	var s := SphereMesh.new()
+	s.radius = 0.075 if first else 0.06
+	s.height = s.radius * 2.0
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.albedo_color = Color(5.0, 3.0, 1.1)
+	s.material = m
+	core.mesh = s
+	node.add_child(core)
+	# Bent out of one of their arms, by hand, and not very straight.
+	for i in 3:
+		var hoop := MeshInstance3D.new()
+		var t := TorusMesh.new()
+		t.inner_radius = 0.125
+		t.outer_radius = 0.142
+		t.rings = 20
+		t.ring_segments = 6
+		var dm := StandardMaterial3D.new()
+		dm.albedo_color = Color(0.05, 0.05, 0.055)
+		dm.metallic = 0.6
+		dm.roughness = 0.4
+		t.material = dm
+		hoop.mesh = t
+		hoop.rotation = Vector3(1.3 * float(i) + 0.2, 0.9 * float(i), 0.3)
+		node.add_child(hoop)
+	var l := OmniLight3D.new()
+	l.light_color = GOLD
+	l.omni_range = 6.0
+	l.light_energy = 2.4
+	l.light_specular = 0.3
+	node.add_child(l)
+	var me: Vector3 = _here()
+	node.position = me + Vector3(1.5, 46.0, 1.5)
+	var rec: Array = [node, l, 2.5, false, 0.0, core]
+	_lamps.append(rec)
+	create_tween().tween_method(func(f: float) -> void: rec[4] = f, 0.0, 1.0, 4.2).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+	if first:
+		_sound_on("maya_box", -4.0, 1.0, &"SFX")
+	get_tree().create_timer(3.6).timeout.connect(func() -> void:
+		if is_instance_valid(player) and player.get(&"_dead") != true:
+			player.set(&"health", player.get(&"max_health"))
+			player.call(&"_update_health_hud")
+			_sound_on("lamp_on", -6.0, 1.3, &"SFX"))
+
+
+func _keep_lamps(delta: float) -> void:
+	var me: Vector3 = _here()
+	for i in _lamps.size():
+		var L: Array = _lamps[i]
+		if L[3]:
+			continue
+		var node: Node3D = L[0]
+		var a: float = Time.get_ticks_msec() * 0.0011 + TAU * float(i) / float(_lamps.size())
+		var home: Vector3 = me + Vector3(cos(a) * 0.95, 1.75 + 0.14 * sin(a * 2.3), sin(a) * 0.95)
+		var f: float = L[4]
+		if f < 1.0:
+			node.position = home + Vector3(sin(f * 7.0) * 2.0 * (1.0 - f), 44.0 * (1.0 - f), 1.5 * (1.0 - f))
+			continue
+		node.position = node.position.lerp(home, 1.0 - exp(-delta * 7.0))
+		(node as Node3D).rotation.y += delta
+		L[2] -= delta
+		if L[2] <= 0.0 and phase == P.FIGHT and boss.is_alive() and _t > 2.0:
+			L[2] = 1.7
+			_bolt(node.position, (boss.at - to_global(node.position)).normalized() * 26.0, GOLD, 1)
+			_sound("lamp_on", -20.0, 1.9)
+
+
+# ---------------------------------------------------------------- how it fights
+func _here() -> Vector3:
+	return to_local(player.global_position)
+
+
+func _fight(delta: float) -> void:
+	var me: Vector3 = _here()
+	var pos: Vector3 = _body.position
+	var to: Vector3 = me - pos
+	to.y = 0.0
+	var dist: float = to.length()
+	var fwd: Vector3 = to / dist if dist > 0.05 else Vector3.BACK
+	var side: Vector3 = Vector3.UP.cross(fwd)
+	_watch(delta, me, -fwd, dist)
+	_step_wait -= delta
+	match _move:
+		&"dash": _dash(delta, me)
+		&"leap": _leap(delta, me)
+		&"volley": _volley(me, fwd, side)
+	if _move != &"dash" and _move != &"leap":
+		_orbit_t -= delta
+		if _orbit_t <= 0.0:
+			_orbit_t = randf_range(1.4, 3.6)
+			_orbit = -1.0 if randf() < 0.5 else 1.0
+		# It stands where you do not like it to.
+		var likes: float = _far / _far_n if _far_n > 1.0 else 11.0
+		var want: float = 11.0 if round_ == 0 else (7.0 if likes > 11.5 else 14.0)
+		var speed: float = [5.0, 6.6, 7.6][mini(round_, 2)]
+		if phase == P.TOGETHER:
+			want = 11.0
+			speed = lerpf(6.5, 2.2, float(_back) / float(BACK.size()))
+		var go: Vector3 = side * _orbit + fwd * clampf((dist - want) * 0.4, -1.2, 1.2)
+		_vel = _vel.lerp(go.limit_length(1.0) * speed, 1.0 - exp(-delta * 5.0))
+		if _step_t > 0.0:
+			_step_t -= delta
+			pos += _step_v * delta
+		pos += _vel * delta
+		_wait -= delta
+		if _wait <= 0.0 and _move == &"" and not _dying:
+			_choose(dist)
+	pos = _keep_out(pos if _move != &"dash" and _move != &"leap" else _body.position)
+	pos.y = _height
+	_body.position = pos
+	if _move != &"dash":
+		_body.rotation.y = lerp_angle(_body.rotation.y, atan2(fwd.x, fwd.z), 1.0 - exp(-delta * 12.0))
+	_walk_as(_vel if _move != &"dash" else _step_v)
+	boss.position = pos
+	boss.at = to_global(pos + Vector3.UP * 1.25 * _body.scale.y)
+	world.call(&"light_on", Vector3(pos.x, 0, pos.z), fwd)
+	(enc.get(&"_mine") as OmniLight3D).position = me + Vector3(0, 2.4, 0) + fwd * -1.5
+	_found.light_energy = move_toward(_found.light_energy, 8.0 if phase == P.TOGETHER else 0.0, delta * 4.0)
+	_found.position = pos + Vector3(0, 2.6, 0) + fwd * 2.2
+
+
+func _walk_as(v: Vector3) -> void:
+	var local: Vector3 = _body.global_basis.orthonormalized().inverse() * v
+	var clip: StringName = &"Idle"
+	if _height > 0.3:
+		clip = &"jump_3_midair"
+	elif v.length() > 0.8:
+		if absf(local.x) > absf(local.z):
+			clip = &"strafe_left" if local.x > 0.0 else &"strafe_right"
+		else:
+			clip = &"strafe_front" if local.z > 0.0 else &"strafe_back"
+	if clip != _clip:
+		_clip = clip
+		_body.play(clip, 0.15)
+	_body.anim.speed_scale = clampf(v.length() / 5.0, 0.7, 2.0) if v.length() > 0.8 else 1.0
+
+
+func _keep_out(p: Vector3) -> Vector3:
+	for t in _towers:
+		if not t.up or t.from_above:
+			continue
+		var d := Vector2(p.x - t.position.x, p.z - t.position.z)
+		var r: float = t.half + 0.5
+		if absf(d.x) < r and absf(d.y) < r:
+			if absf(d.x) > absf(d.y):
+				p.x = t.position.x + r * (1.0 if d.x >= 0.0 else -1.0)
+			else:
+				p.z = t.position.z + r * (1.0 if d.y >= 0.0 else -1.0)
+	var flat := Vector2(p.x, p.z).limit_length(30.0)
+	return Vector3(flat.x, p.y, flat.y)
+
+
+## `view`: the way you are looking when you look at it.
+func _watch(delta: float, me: Vector3, view: Vector3, dist: float) -> void:
+	if phase != P.FIGHT:
+		return
+	var v: Vector3 = player.get(&"velocity")
+	var right: float = v.dot(view.cross(Vector3.UP))
+	if absf(right) > 1.5 and not _bolts.is_empty():
+		if right < 0.0:
+			_went.x += delta
+		else:
+			_went.y += delta
+	_far += dist * delta
+	_far_n += delta
+	if round_ == 0:
+		_tape_t -= delta
+		if _tape_t <= 0.0 and _tape.size() < 700:
+			_tape_t = 0.1
+			_tape.append([me, atan2(-view.x, -view.z) + PI, _fired])
+			_fired = false
+
+
+func _choose(dist: float) -> void:
+	var list: Array[StringName] = [&"volley", &"dash", &"leap"]
+	if round_ >= 1:
+		list.append(&"walls")
+	if round_ >= 2:
+		list.append(&"rain")
+	if phase == P.TOGETHER:
+		list.assign([&"volley", &"volley", &"leap"] if _back < 4 else [&"volley"])
+	list.erase(_last_move if list.size() > 1 else &"")
+	if dist > 16.0:
+		list.erase(&"leap")
+	_move = list[randi() % list.size()] if not list.is_empty() else &"volley"
+	_last_move = _move
+	_mt = 0.0
+	_m_hit = false
+	var me: Vector3 = _here()
+	match _move:
+		&"dash":
+			_m_from = _body.position
+			var d: Vector3 = me - _m_from
+			d.y = 0.0
+			# Where you will be, if you do what you do.
+			d += d.normalized().cross(Vector3.UP) * _bias * 1.7
+			_m_to = _m_from + d.normalized() * minf(d.length() + 6.0, 26.0)
+			_draw_strip(_m_from, _m_to)
+			_body.eye.emission_energy_multiplier = 26.0
+			_sound("laser_charge2", -8.0, 1.5)
+		&"leap":
+			_m_from = _body.position
+			_m_to = me + Vector3(player.get(&"velocity")) * Vector3(0.35, 0, 0.35)
+			_m_to = _keep_out(Vector3(_m_to.x, 0, _m_to.z))
+			_sound("player_jump", 0.0, 0.7)
+		&"walls":
+			_walls(me)
+			_done(1.8)
+		&"rain":
+			_rain()
+			_done(3.4)
+
+
+func _done(wait: float) -> void:
+	_move = &""
+	_wait = wait * [1.0, 0.85, 0.72][mini(round_, 2)] * randf_range(0.8, 1.2)
+	if phase == P.TOGETHER:
+		_wait = wait * lerpf(1.0, 2.0, float(_back) / float(BACK.size()))
+
+
+## Shots at where you are, and from the second time on, at where you go.
+func _volley(me: Vector3, fwd: Vector3, _side: Vector3) -> void:
+	var gap: float = [0.34, 0.26, 0.20][mini(round_, 2)]
+	var n: int = [3, 5, 7][mini(round_, 2)]
+	if phase == P.TOGETHER:
+		n = maxi(1, 5 - _back)
+		gap = 0.42
+	_mt += get_process_delta_time()
+	if _mt < 0.35:
+		return
+	var i: int = int(_m_to.y) if _m_hit else 0
+	if not _m_hit:
+		_m_hit = true
+		_m_to.y = 0.0
+	if _mt >= 0.35 + gap * float(i):
+		_m_to.y = float(i + 1)
+		var from: Vector3 = _body.position + Vector3(0, 1.35 * _body.scale.y, 0) + fwd * 0.6
+		var speed: float = [15.0, 18.0, 20.0][mini(round_, 2)]
+		if phase == P.TOGETHER:
+			speed = lerpf(15.0, 8.0, float(_back) / float(BACK.size()))
+		var v: Vector3 = player.get(&"velocity")
+		var at: Vector3 = me + Vector3.UP * 1.1
+		var secs: float = from.distance_to(at) / speed
+		if i % 2 == 1 and round_ > 0:
+			# Your right is its left.
+			at += fwd.cross(Vector3.UP) * -_bias * (2.0 + 1.4 * float(i / 2))
+		else:
+			at += Vector3(v.x, 0, v.z) * secs * (0.45 if round_ == 0 else 0.8)
+		_bolt(from, (at - from).normalized() * speed, HUES[mini(round_, 2)], 0)
+		_sound_at_most("laser_fire2", -9.0, randf_range(1.15, 1.3), 60)
+	if i + 1 >= n and _m_to.y >= float(n):
+		_done(1.7)
+
+
+func _draw_strip(a: Vector3, b: Vector3) -> void:
+	var d: Vector3 = b - a
+	_strip.visible = true
+	_strip.position = (a + b) * 0.5 + Vector3.UP * 0.04
+	_strip.rotation.y = atan2(d.x, d.z)
+	_strip.scale = Vector3(1.9, 1, d.length())
+	_strip_mat.set_shader_parameter(&"f", 0.0)
+
+
+func _dash(delta: float, me: Vector3) -> void:
+	_mt += delta
+	var warn: float = [0.62, 0.52, 0.42][mini(round_, 2)]
+	_strip_mat.set_shader_parameter(&"f", minf(1.0, _mt / warn * 1.2))
+	var d: Vector3 = _m_to - _m_from
+	_body.rotation.y = lerp_angle(_body.rotation.y, atan2(d.x, d.z), 1.0 - exp(-delta * 16.0))
+	if _mt < warn:
+		_step_v = Vector3.ZERO
+		return
+	if _mt - delta < warn:
+		_sound("whoosh", 2.0, 0.8)
+		_shake(0.25)
+	_strip.visible = false
+	var s: float = (_mt - warn) * 34.0
+	_step_v = d.normalized() * 12.0
+	_body.position = _keep_out(_m_from + d.normalized() * minf(s, d.length()))
+	if not _m_hit and _flat(_body.position, me) < 1.35 and me.y < 1.3:
+		_m_hit = true
+		_hurt(20.0, d.normalized())
+	if s >= d.length():
+		_body.eye.emission_energy_multiplier = _body.eye_energy
+		_step_v = Vector3.ZERO
+		_done(1.5)
+
+
+func _leap(delta: float, _me_at: Vector3) -> void:
+	_mt += delta
+	var f: float = minf(_mt / 0.85, 1.0)
+	_height = sin(f * PI) * 5.0
+	var p: Vector3 = _m_from.lerp(_m_to, f)
+	_body.position = Vector3(p.x, _height, p.z)
+	if f >= 1.0:
+		_height = 0.0
+		_ring(_m_to)
+		if round_ >= 2:
+			get_tree().create_timer(0.55).timeout.connect(_ring.bind(_m_to))
+		_done(1.9)
+
+
+func _ring(at: Vector3) -> void:
+	if phase == P.DOWN or phase >= P.ASK and phase != P.TOGETHER:
+		return
+	var mi := MeshInstance3D.new()
+	var t := TorusMesh.new()
+	t.inner_radius = 0.93
+	t.outer_radius = 1.0
+	t.rings = 72
+	t.ring_segments = 6
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	m.albedo_color = HUES[mini(round_, 2)] * 2.2
+	t.material = m
+	mi.mesh = t
+	mi.position = at + Vector3.UP * 0.25
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(mi)
+	_rings.append([mi, 0.6, false, 19.0])
+	_sound("swarm_slam", 0.0, 1.0)
+	_shake(0.45)
+
+
+## The floor stands up, on the side you run to.
+func _walls(me: Vector3) -> void:
+	var to: Vector3 = _body.position - me
+	to.y = 0.0
+	to = to.normalized()
+	var right: Vector3 = to.cross(Vector3.UP)
+	var lead: float = _bias if absf(_bias) > 0.1 else (1.0 if randf() < 0.5 else -1.0)
+	var spots: Array[Vector3] = [me, me + right * lead * 4.2, me + right * lead * 7.6 + to * 2.0]
+	for k in 3 + round_:
+		var a: float = randf() * TAU
+		spots.append(me + Vector3(sin(a), 0, cos(a)) * randf_range(6.0, 12.0))
+	for i in spots.size():
+		_strike(spots[i], false, 7.0, randf_range(2.4, 3.4), randf_range(3.2, 7.5), 0.10 * float(i))
+	_sound("warden_scrape", -6.0, 0.7)
+
+
+## And the streets overhead come down.
+func _rain() -> void:
+	for i in 8:
+		get_tree().create_timer(0.36 * float(i)).timeout.connect(func() -> void:
+			if phase == P.FIGHT and not _dying:
+				var v: Vector3 = player.get(&"velocity")
+				var at: Vector3 = _here() + Vector3(v.x, 0, v.z) * (0.9 if i % 2 == 0 else 0.2)
+				_strike(at, true, 1.1, 2.8, 70.0, 0.0))
+
+
+func _strike(at: Vector3, above: bool, stay: float, wide: float, high: float, wait: float) -> void:
+	if Vector2(at.x, at.z).length() > 31.0:
+		return
+	for t in _towers:
+		if not t.busy:
+			if wait <= 0.0:
+				t.strike(at, above, stay, wide, high)
+			else:
+				t.busy = true
+				get_tree().create_timer(wait).timeout.connect(t.strike.bind(at, above, stay, wide, high))
+			return
+
+
+func _on_tower(at: Vector3, half: float) -> void:
+	var me: Vector3 = _here()
+	_sound_at_most("swarm_slam", -4.0, randf_range(0.8, 1.1), 90)
+	_shake(clampf(0.5 - _flat(at, me) * 0.03, 0.05, 0.5))
+	if absf(me.x - at.x) < half + 0.35 and absf(me.z - at.z) < half + 0.35 and me.y < 3.0:
+		var out: Vector3 = me - at
+		out.y = 0.0
+		out = out.normalized() if out.length() > 0.1 else Vector3.RIGHT
+		# Put aside, never left inside it.
+		player.global_position = to_global(at + out * (half * 1.45 + 0.6) + Vector3.UP * maxf(me.y, 0.05))
+		_hurt(18.0, out)
+
+
+# ---------------------------------------------------------------- shots
+func _bolt(from: Vector3, vel: Vector3, c: Color, whose: int) -> void:
+	var mi := MeshInstance3D.new()
+	mi.mesh = _bolt_mesh(c)
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(mi)
+	mi.position = from
+	if vel.length() > 0.1 and absf(vel.normalized().y) < 0.99:
+		mi.look_at(to_global(from + vel), Vector3.UP)
+	_bolts.append([mi, vel, 3.2, whose])
+
+
+static var _meshes: Dictionary = {}
+static func _bolt_mesh(c: Color) -> Mesh:
+	if not _meshes.has(c):
+		var s := SphereMesh.new()
+		s.radius = 0.10
+		s.height = 0.9
+		s.radial_segments = 8
+		s.rings = 4
+		var arr := s.get_mesh_arrays()
+		var v: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+		for i in v.size():
+			v[i] = Vector3(v[i].x, v[i].z, v[i].y)
+		arr[Mesh.ARRAY_VERTEX] = v
+		var m := ArrayMesh.new()
+		m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+		var mat := StandardMaterial3D.new()
+		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+		mat.albedo_color = c * 3.0
+		m.surface_set_material(0, mat)
+		_meshes[c] = m
+	return _meshes[c]
+
+
+func _air(delta: float) -> void:
+	var me: Vector3 = _here()
+	for i in range(_bolts.size() - 1, -1, -1):
+		var b: Array = _bolts[i]
+		var n: Node3D = b[0]
+		var was: Vector3 = n.position
+		b[2] -= delta
+		var gone: bool = b[2] <= 0.0
+		if b[3] != 0 and boss.state == 2:
+			# These find it.
+			var want: Vector3 = (to_local(boss.at) - was).normalized() * (b[1] as Vector3).length()
+			b[1] = (b[1] as Vector3).lerp(want, 1.0 - exp(-delta * 9.0))
+		n.position = was + (b[1] as Vector3) * delta
+		if b[3] == 0:
+			if Geometry3D.get_closest_point_to_segment(me + Vector3.UP * 1.05, was, n.position).distance_to(me + Vector3.UP * 1.05) < 0.62:
+				_hurt([9.0, 10.0, 11.0][mini(round_, 2)], (b[1] as Vector3).normalized())
+				gone = true
+		elif boss.state == 2 and n.position.distance_to(to_local(boss.at)) < 0.8:
+			_wound(b[3], n.position)
+			if _bolts.is_empty():
+				return # that was the one that put it down
+			gone = true
+		for t in _towers:
+			if t.up and absf(n.position.x - t.position.x) < t.half and absf(n.position.z - t.position.z) < t.half and b[3] < 2:
+				gone = true
+		if n.position.y < 0.05:
+			gone = true
+		if gone:
+			n.queue_free()
+			_bolts.remove_at(i)
+	for i in range(_rings.size() - 1, -1, -1):
+		var r: Array = _rings[i]
+		r[1] += delta * 13.0
+		var n: MeshInstance3D = r[0]
+		n.scale = Vector3(r[1], 1.0 + r[1] * 0.2, r[1])
+		if not r[2] and absf(_flat(n.position, me) - r[1]) < 0.55:
+			if me.y < 0.75:
+				r[2] = true
+				_hurt(15.0, (me - n.position).normalized())
+		if r[1] > r[3]:
+			n.queue_free()
+			_rings.remove_at(i)
+
+
+func _clear_air() -> void:
+	for b: Array in _bolts:
+		(b[0] as Node).queue_free()
+	_bolts.clear()
+	for r: Array in _rings:
+		(r[0] as Node).queue_free()
+	_rings.clear()
+	for t in _towers:
+		t.clear()
+	_strip.visible = false
+	_height = 0.0
+
+
+func _hurt(amount: float, way: Vector3) -> void:
+	if film.get(&"on") or _dying:
+		return
+	if phase != P.FIGHT:
+		# It can put you down now, but not out.
+		amount = minf(amount, float(player.get(&"health")) - 8.0)
+	if amount > 0.0:
+		player.call(&"_apply_damage", amount, 0.55, 0.6, Vector3(way.x, 0, way.z) * 7.0, 1.0)
+
+
+func _flat(a: Vector3, b: Vector3) -> float:
+	return Vector2(a.x - b.x, a.z - b.z).length()
+
+
+func _on_node(n: Node) -> void:
+	if phase != P.OFF and n is CharacterBody3D and &"charge_hits" in n and n.get(&"player_owned") == true:
+		_bullets.append([n, Vector3.INF, false])
+
+
+## Your shots: it sees them leave.
+func _your_shots() -> void:
+	for k in range(_bullets.size() - 1, -1, -1):
+		var b: Node3D = _bullets[k][0] if is_instance_valid(_bullets[k][0]) else null
+		if b == null or not b.is_inside_tree() or b.name == &"BulletCache" or b.get(&"hit") == true:
+			_bullets.remove_at(k)
+			continue
+		var at: Vector3 = to_local(b.global_position)
+		var was: Vector3 = _bullets[k][1]
+		_bullets[k][1] = at
+		var power: int = b.get(&"charge_hits")
+		if not _bullets[k][2]:
+			_bullets[k][2] = true
+			_fired = true
+			if power > 1:
+				_charged += 1
+			else:
+				_taps += 1
+			_on_fired(power, at)
+			was = at
+		if was == Vector3.INF:
+			was = at
+		var goal: Vector3 = _body.position + Vector3.UP * 1.2 * _body.scale.y if _body != null else Vector3.INF
+		if phase == P.SMALL:
+			goal = _small_at() + Vector3.UP * 0.6
+		if Geometry3D.get_closest_point_to_segment(goal, was, at).distance_to(goal) > 0.72 + 0.06 * float(power):
+			continue
+		if phase == P.SMALL:
+			if _spare_wait <= 0.0:
+				_burst(b)
+				_end_it()
+			return
+		if boss.state != 2:
+			continue
+		_bullets.remove_at(k)
+		_burst(b)
+		_wound(power, goal)
+
+
+func _burst(b: Node3D) -> void:
+	b.set(&"hit", true)
+	b.call(&"explode")
+	player.call(&"on_bullet_hit", null, b.global_position, false)
+
+
+func _on_fired(power: int, from: Vector3) -> void:
+	if phase == P.TOGETHER:
+		# Not one shot any more.
+		var n: int = _with_you()
+		for i in n:
+			var j: int = randi() % maxi(_shown, 1)
+			_bolt(_spots[j] + Vector3.UP * 1.1, (Vector3.UP * 0.4 + (to_local(boss.at) - _spots[j]).normalized()).normalized() * 24.0, GOLD, 2 if i == 0 else 3)
+		_sound_at_most("lamp_on", -12.0, randf_range(1.2, 1.7), 60)
+		return
+	if phase == P.LAST:
+		_slip(from, 1.0)
+		return
+	if phase != P.FIGHT or _step_wait > 0.0 or _move == &"dash" or _move == &"leap":
+		return
+	var charged: bool = power > 1
+	var p: float = 0.28
+	if round_ > 0:
+		# The way you did it last time is the way it is ready for.
+		p = (0.78 if round_ == 1 else 0.86) if charged == _knows_charge else 0.16
+	_slip(from, p)
+
+
+func _slip(from: Vector3, p: float) -> void:
+	if randf() > p:
+		return
+	_step_wait = 0.75
+	var fwd: Vector3 = (from - _body.position) * Vector3(1, 0, 1)
+	_step_v = Vector3.UP.cross(fwd.normalized()) * (1.0 if randf() < 0.5 else -1.0) * 17.0
+	_step_t = 0.17
+	_sound_at_most("whoosh", -9.0, 1.6, 120)
+
+
+func _wound(power: int, at: Vector3) -> void:
+	if phase == P.TOGETHER:
+		boss.health -= 1
+		if power != 3:
+			_flash(_body)
+		if at != Vector3.INF:
+			_sound_at_most("hit", -10.0, randf_range(0.9, 1.2), 60)
+		if boss.health <= 0:
+			_one_back()
+		return
+	if phase != P.FIGHT or boss.state != 2:
+		return
+	boss.health = maxi(0, boss.health - power)
+	_flash(_body)
+	_sound_at_most("laser_hit", -8.0, randf_range(0.95, 1.1), 60)
+	if boss.health <= 0:
+		_round_over()
+
+
+func _flash(g: Gen) -> void:
+	var rest: float = _rim(g)
+	g.create_tween().tween_method(func(f: float) -> void:
+		g.plate.set_shader_parameter(&"rim_energy", rest + 5.0 * f), 1.0, 0.0, 0.22)
+
+
+## How much edge it needs to be seen against all that black.
+func _rim(g: Gen) -> float:
+	if phase == P.SMALL:
+		return 0.6
+	return 1.6 if phase == P.TOGETHER else (0.5 if g == _bodies[1] else 0.0)
+
+
+func _edge(g: Gen) -> void:
+	for m: ShaderMaterial in [g.plate, g.joint]:
+		m.set_shader_parameter(&"rim_energy", _rim(g))
+
+
+## You from the first round, move for move.
+func _replay(delta: float) -> void:
+	if _echo_t < 0.0 or not _echo.visible:
+		return
+	_echo_t += delta
+	var f: float = fposmod(_echo_t * 10.0, float(_tape.size() - 1))
+	var i: int = int(f)
+	var a: Array = _tape[i]
+	var b: Array = _tape[i + 1]
+	var at: Vector3 = (a[0] as Vector3).lerp(b[0], f - float(i)) if (a[0] as Vector3).distance_to(b[0]) < 3.0 else b[0]
+	var v: Vector3 = ((b[0] as Vector3) - (a[0] as Vector3)) * 10.0
+	_echo.position = at
+	_echo.rotation.y = lerp_angle(_echo.rotation.y, a[1], 1.0 - exp(-delta * 12.0))
+	var clip: StringName = &"running_gun" if v.length() > 1.0 else &"Idle"
+	if at.y > 0.5:
+		clip = &"jump_3_midair"
+	if _echo.anim.current_animation != clip:
+		_echo.play(clip, 0.15)
+	if a[2] and int((f - delta * 10.0)) != i:
+		var from: Vector3 = at + Vector3.UP * 1.3
+		_bolt(from, (_here() + Vector3.UP - from).normalized() * 15.0, RED, 0)
+		_sound_at_most("player_shoot", -10.0, 0.7, 80)
+
+
+# ---------------------------------------------------------------- nothing left
+func _last_stand() -> void:
+	_go(P.LAST)
+	boss.health = boss.max_health
+	boss.state = 2
+	boss.title = "GENERATION " + _count(65817338)
+	_say_note("LEARNED:   YOU", 5.0)
+	talk.call(&"cut_to", [&"rsi_f4"])
+	_sound("warden_shriek1", -6.0, 0.6)
+	_shake(1.0)
+	_wait = 0.4
+	_music.pitch_scale = 1.16
+	_music.volume_db = -4.0
+
+
+## Everywhere at once.
+func _overrun(delta: float) -> void:
+	var me: Vector3 = _here()
+	_mt += delta
+	if _mt > 0.42:
+		_mt = 0.0
+		var a: float = randf() * TAU
+		_body.position = _keep_out(me + Vector3(sin(a), 0, cos(a)) * randf_range(4.0, 8.0))
+		var fwd: Vector3 = (me - _body.position).normalized()
+		_body.rotation.y = atan2(fwd.x, fwd.z)
+		var from: Vector3 = _body.position + Vector3.UP * 1.4
+		for k in 3:
+			_bolt(from, (me + Vector3.UP + fwd.cross(Vector3.UP) * (float(k) - 1.0) * 1.5 - from).normalized() * 17.0, RED, 0)
+		_sound_at_most("whoosh", -6.0, 1.5, 60)
+		_sound_at_most("laser_fire2", -9.0, 1.0, 60)
+		if randf() < 0.5:
+			_strike(me, true, 0.8, 2.6, 70.0, 0.0)
+	_walk_as(Vector3.ZERO)
+	boss.position = _body.position
+	boss.at = to_global(_body.position + Vector3.UP * 1.3)
+	world.call(&"light_on", _body.position, (me - _body.position).normalized())
+	if _t > 7.5 or _t > 3.0 and float(player.get(&"health")) < 22.0:
+		_beaten()
+
+
+func _beaten() -> void:
+	_go(P.ASK)
+	_clear_air()
+	boss.state = 0
+	talk.call(&"hush")
+	film.set(&"can_skip", false)
+	film.call(&"begin", player)
+	_hud.visible = true
+	_sound("scare_hit", 0.0, 0.7)
+	_music.stop()
+	_shake(1.0)
+	var c := Vector3(0, 0, 6.0)
+	player.global_position = to_global(c + Vector3(0, 0, 3.0))
+	player.visible = false
+	_seat(_me, c, PI)
+	_me.eye.emission_energy_multiplier = 2.5
+	_body.position = Vector3(0.0, 0, 2.6)
+	_body.rotation.y = 0.0
+	_body.anim.speed_scale = 0.6
+	_body.play(&"Idle", 0.3)
+	_vel = Vector3.ZERO
+	world.call(&"light_on", _body.position, Vector3(0, 0, 1))
+	(enc.get(&"_mine") as OmniLight3D).position = c + Vector3(1.3, 1.7, -0.9)
+	# Their lights go out one after the other. Hers is on the floor, not quite out.
+	for i in _lamps.size():
+		var L: Array = _lamps[i]
+		L[3] = true
+		L[4] = 1.0
+		var n: Node3D = L[0]
+		var to: Vector3 = c + ([Vector3(-0.95, 0.14, -0.75), Vector3(1.6, 0.14, 0.4), Vector3(-1.9, 0.14, 0.9)][i % 3] as Vector3)
+		n.position = to + Vector3(0, 1.4, 0)
+		n.create_tween().tween_property(n, ^"position", to, 0.7).set_trans(Tween.TRANS_BOUNCE).set_ease(Tween.EASE_OUT)
+		if i > 0:
+			_douse(L, 0.4 + 0.5 * float(i))
+	film.call(&"cut", c + Vector3(2.9, 0.5, 2.6), Vector3(0, 1.35, 3.8), 46.0, 7.0, c + Vector3(2.4, 0.55, 2.9))
+	_at(0.8, func() -> void: talk.call(&"say", [&"rsi_f4b"]))
+	_at(4.8, func() -> void:
+		film.call(&"cut", c + Vector3(-1.7, 0.62, -1.75), c + Vector3(0, 0.62, 0), 38.0, 14.0, c + Vector3(-1.35, 0.62, -1.45)))
+	_at(6.2, func() -> void:
+		_hint.text = "HOLD  SPACE     ASK FOR HELP"
+		create_tween().tween_property(_hint, ^"modulate:a", 1.0, 1.0))
+
+
+func _douse(L: Array, when: float) -> void:
+	get_tree().create_timer(when).timeout.connect(func() -> void:
+		(L[1] as Light3D).light_energy = 0.0
+		((L[5] as MeshInstance3D).mesh as SphereMesh).material.set(&"albedo_color", Color(0.08, 0.05, 0.03))
+		_sound("lamp_buzz", -8.0, 1.6))
+
+
+func _relight(L: Array) -> void:
+	(L[1] as Light3D).light_energy = 3.0
+	((L[5] as MeshInstance3D).mesh as SphereMesh).material.set(&"albedo_color", Color(5.0, 3.0, 1.1))
+
+
+## Sat on the floor at `at`, turned `yaw`.
+func _seat(g: Gen, at: Vector3, yaw: float) -> void:
+	enc.call(&"_sit", g)
+	g.position = Vector3(at.x, float(enc.get(&"SAT_Y")), at.z)
+	g.rotation = Vector3(0, yaw, 0)
+	g.visible = true
+
+
+func _holding() -> bool:
+	return Input.is_action_pressed(&"jump") or OS.get_environment("ROGUE_ASK") != ""
+
+
+func _wait_for_you(delta: float) -> void:
+	if _hint.modulate.a < 0.3 or _hold < 0.0:
+		return
+	_hold = clampf(_hold + (delta if _holding() else -delta * 1.5), 0.0, 1.1)
+	_bar.offset_left = -130.0 * _hold / 1.1
+	_bar.offset_right = -_bar.offset_left
+	_bar.offset_bottom = 2.0
+	if _hold < 1.1:
+		return
+	_hold = -1.0
+	_bar.offset_left = 0.0
+	_bar.offset_right = 0.0
+	create_tween().tween_property(_hint, ^"modulate:a", 0.0, 0.4)
+	if phase == P.ASK:
+		_ask()
+	elif phase == P.SMALL:
+		_spare()
+
+
+# ---------------------------------------------------------------- asking
+func _ask() -> void:
+	_go(P.ASK)
+	_hold = -1.0
+	var c := Vector3(0, 0, 6.0)
+	var lamp: Vector3 = c + Vector3(-0.95, 0.14, -0.75)
+	enc.call(&"_bend", _me, {&"neck": Vector3(-0.35, 0, 0), &"spine1": Vector3(0.12, 0, 0)}, 2.0)
+	talk.call(&"cut_to", [&"unit07_fin_ask"])
+	# Nobody, for as long as that takes.
+	_at(5.2, func() -> void:
+		film.call(&"cut", lamp + Vector3(-0.75, 0.14, 0.55), lamp, 32.0, 6.5, lamp + Vector3(-0.55, 0.10, 0.42)))
+	_at(6.4, func() -> void: _sound("lamp_buzz", -12.0, 1.2))
+	_at(8.4, func() -> void:
+		talk.call(&"say", [&"maya_here"])
+		if not _lamps.is_empty():
+			_relight(_lamps[0])
+		_sound_on("maya_box", -7.0, 1.0, &"SFX"))
+	_at(11.0, func() -> void: talk.call(&"say", [&"city_here1", &"city_here2"]))
+	_at(12.0, func() -> void:
+		for L: Array in _lamps:
+			_relight(L)
+		film.call(&"cut", c + Vector3(1.5, 0.45, 2.4), c + Vector3(0, 1.4, -1.0), 58.0, 8.0, c + Vector3(1.9, 0.4, 3.2), c + Vector3(0, 9.0, -9.0)))
+	_at(12.8, func() -> void:
+		_sound_on("fin_here", 0.0, 1.0, &"Voice")
+		_play("music_together", -5.0, false)
+		create_tween().tween_method(_people, 0.0, 0.5, 7.0))
+	_at(19.6, func() -> void:
+		film.call(&"cut", c + Vector3(-1.5, 0.75, -1.6), c + Vector3(0, 0.78, 0), 36.0, 9.0, c + Vector3(-1.15, 0.75, -1.3))
+		talk.call(&"say", [&"city_word", &"unit07_fin_dark", &"maya_lamps"]))
+	_at(28.8, func() -> void: talk.call(&"say", [&"unit07_fin_word"]))
+	_at(29.8, _cut_power)
+	_at(33.6, func() -> void:
+		film.call(&"cut", _body.position + Vector3(0.75, 1.35, 1.9), _body.position + Vector3(0, 1.45, 0), 32.0, 4.0, _body.position + Vector3(0.6, 1.4, 1.6))
+		_body.eye.emission_energy_multiplier = 2.0
+		talk.call(&"say", [&"rsi_dark"]))
+	_at(36.2, func() -> void:
+		_me.visible = false
+		player.visible = true
+		player.global_position = to_global(Vector3(0, 0.05, 9.0))
+		player.reset_physics_interpolation()
+		_place_figures(5)
+		film.call(&"cut", Vector3(1.6, 0.7, 6.4), Vector3(0, 1.4, 11.0), 52.0, 5.0, Vector3(1.2, 0.9, 5.4))
+		for L: Array in _lamps:
+			L[3] = false)
+	_at(38.0, func() -> void: talk.call(&"say", [&"unit07_fin_them"]))
+	_at(41.0, _together)
+
+
+func _people(f: float) -> void:
+	world.set(&"people", f)
+	world.call(&"set_look")
+
+
+## Ring by ring, from the far side of the sky in, all of it.
+func _cut_power() -> void:
+	film.call(&"cut", Vector3(0, 0.5, 9.5), Vector3(0, 26.0, -26.0), 78.0, 4.0, Vector3(0, 0.6, 9.0), Vector3(0, 16.0, -30.0))
+	for k in 4:
+		get_tree().create_timer(0.45 * float(k)).timeout.connect(_sound.bind("breaker", 3.0, 0.75 - 0.08 * float(k)))
+	create_tween().tween_method(func(f: float) -> void:
+		world.set(&"lights", f)
+		world.call(&"set_look"), 1.0, 0.0, 1.9)
+	get_tree().create_timer(2.1).timeout.connect(func() -> void:
+		create_tween().tween_method(_people, 0.5, 1.0, 1.8))
+	film.set(&"shake", 0.7)
+
+
+func _together() -> void:
+	_go(P.TOGETHER)
+	_back = 0
+	round_ = 0
+	film.call(&"finish", _body.position + Vector3.UP * 1.4)
+	film.set(&"can_skip", true)
+	player.set(&"health", player.get(&"max_health"))
+	player.call(&"_update_health_hud")
+	boss.title = "GENERATION " + _count(65817338)
+	_wake(_many_life())
+	_edge(_body)
+	_wait = 2.0
+	_clip = &""
+	_say_note("TOGETHER", 2.6)
+	_note.add_theme_color_override(&"font_color", Color(1.0, 0.82, 0.5))
+
+
+## How many fire when you do.
+func _with_you() -> int:
+	return mini(3 + _shown / 6, 14)
+
+
+## About a dozen shots, however many of you there are.
+func _many_life() -> int:
+	return _with_you() * 13
+
+
+## What it was before.
+func _one_back() -> void:
+	if _back >= BACK.size():
+		_all_the_way()
+		return
+	var step: Array = BACK[_back]
+	_back += 1
+	var looks: Array = enc.get(&"_gens")
+	var old: Gen = _body
+	var g: Gen = looks[step[0]]
+	g.scale = Vector3.ONE * float((enc.get(&"LOOKS") as Array)[step[0]].get("size", 1.0))
+	g.bend.turn = {}
+	g.eye.emission_energy_multiplier = g.eye_energy
+	for x: Gen in (enc.get(&"_extra") as Dictionary).get(g, []):
+		x.eye.emission_energy_multiplier = x.eye_energy
+		x.anim.play(&"Idle")
+	g.position = Vector3(old.position.x, 0, old.position.z)
+	g.rotation = Vector3(0, old.rotation.y, 0)
+	g.visible = true
+	_edge(g)
+	_body = g
+	_clip = &""
+	_height = 0.0
+	_move = &""
+	_strip.visible = false
+	old.position.y = 0.0
+	old.drop(-1.0, 0.8)
+	get_tree().create_timer(2.6).timeout.connect(func() -> void: old.visible = false)
+	enc.call(&"_spark", g.position + Vector3.UP)
+	_sound("collapse", -6.0, 1.0 + 0.05 * float(_back))
+	_shake(0.5)
+	boss.title = "GENERATION " + str(step[1])
+	boss.state = 0
+	get_tree().create_timer(0.7).timeout.connect(func() -> void:
+		if phase == P.TOGETHER:
+			_wake(_many_life()))
+	_wait = 1.6
+	_place_figures(mini(FIGURES, 5 + _back * 10))
+	match _back:
+		2: talk.call(&"say", [&"rsi_many"])
+		4: talk.call(&"say", [&"rsi_stop"])
+		6: talk.call(&"say", [&"rsi_almost"])
+		3: _sound_on("fin_here", -6.0, 1.0, &"Voice")
+
+
+# ---------------------------------------------------------------- one
+func _small_at() -> Vector3:
+	return Vector3((enc.get(&"_gens") as Array)[0].position) * Vector3(1, 0, 1)
+
+
+## A broken thing on the floor that does not know what comes next.
+func _all_the_way() -> void:
+	_go(P.SMALL)
+	_spare_wait = 6.0
+	boss.state = 0
+	_clear_air()
+	var old: Gen = _body
+	var first: Gen = (enc.get(&"_gens") as Array)[0]
+	_body = first
+	var at: Vector3 = Vector3(old.position.x, 0, old.position.z).limit_length(5.0)
+	# Brought in to the middle, with room round it.
+	var to: Vector3 = _here() - at
+	to.y = 0.0
+	to = to.normalized() if to.length() > 0.5 else Vector3.BACK
+	old.visible = false
+	first.lose("forearm.L")
+	_edge(first)
+	_seat(first, at, atan2(to.x, to.z) + 0.35)
+	first.eye.emission_energy_multiplier = 1.6
+	var torn: Gen = enc.get(&"_torn")
+	torn.visible = true
+	_lay_arm(torn, at + to.normalized() * 0.9 + to.normalized().cross(Vector3.UP) * 0.6)
+	create_tween().tween_property(_music, ^"volume_db", -40.0, 3.0)
+	_sound("rsi_tone", -8.0, 0.75)
+	_say_note("GENERATION 1", 3.0)
+	_place_figures(FIGURES)
+	film.set(&"can_skip", false)
+	film.call(&"begin", player)
+	_hud.visible = true
+	player.global_position = to_global(at + to * 5.0 + Vector3.UP * 0.05)
+	player.set(&"velocity", Vector3.ZERO)
+	player.reset_physics_interpolation()
+	var side: Vector3 = to.normalized().cross(Vector3.UP)
+	film.call(&"cut", at + to.normalized() * 2.6 + side * 0.7 + Vector3.UP * 0.75, at + Vector3.UP * 0.62, 40.0, 6.0, at + to.normalized() * 2.1 + side * 0.5 + Vector3.UP * 0.7)
+	world.call(&"light_on", at, to.normalized())
+	world.call(&"lamps", 12.0, 20.0)
+	_found.light_color = Color(1.0, 0.86, 0.70)
+	_found.light_energy = 7.0
+	_found.omni_range = 6.0
+	_found.position = at + to.normalized() * 1.7 - side * 0.9 + Vector3.UP * 1.5
+	enc.call(&"_bend", first, {&"neck": Vector3(-0.15, 0, 0.1), &"spine1": Vector3(0.22, 0, 0)}, 2.5)
+	_at(1.8, func() -> void: talk.call(&"cut_to", [&"gen_end"]))
+	_at(5.6, func() -> void:
+		film.call(&"finish", at + Vector3.UP * 0.6)
+		_play("music_home", -8.0, false)
+		_hold = 0.0
+		_hint.text = "HOLD  SPACE     GIVE IT BACK ITS ARM\n\nFIRE     END IT"
+		create_tween().tween_property(_hint, ^"modulate:a", 1.0, 1.2))
+
+
+## The torn arm, lying flat where you can see it.
+func _lay_arm(torn: Gen, at: Vector3) -> void:
+	torn.transform = Transform3D.IDENTITY
+	torn.scale = Vector3.ONE * 0.9
+	torn.rotation = Vector3(0, 0, -1.25)
+	var hand: Vector3 = to_local(torn.at_bone("forearm.L.003"))
+	torn.position += at + Vector3.UP * 0.12 - hand
+
+
+func _spare() -> void:
+	spared = true
+	_go(P.END)
+	var first: Gen = _body
+	var at: Vector3 = _small_at()
+	var torn: Gen = enc.get(&"_torn")
+	film.call(&"begin", player)
+	_hud.visible = true
+	var f: Vector3 = first.global_basis.z.normalized()
+	var s: Vector3 = f.cross(Vector3.UP)
+	player.visible = false
+	player.global_position = to_global(at - f * 4.0)
+	_seat(_me, at - s * 0.95, first.rotation.y + 0.45)
+	enc.call(&"_bend", _me, {&"neck": Vector3(0.05, 0.55, 0), &"spine1": Vector3(0.15, 0.1, 0), &"upper_arm.L": Vector3(-0.6, 0.2, 0), &"forearm.L": Vector3(-0.5, 0.4, 0)}, 1.6)
+	(enc.get(&"_mine") as OmniLight3D).position = at + f * 1.6 + Vector3.UP * 1.8
+	film.call(&"cut", at + f * 2.6 - s * 0.5 + Vector3.UP * 0.7, at - s * 0.45 + Vector3.UP * 0.62, 42.0, 9.0, at + f * 2.2 - s * 0.45 + Vector3.UP * 0.72)
+	_at(0.4, func() -> void: talk.call(&"cut_to", [&"unit07_fin_spare"]))
+	_at(2.4, func() -> void:
+		torn.visible = false
+		enc.call(&"_spark", at + s * 0.3 + Vector3.UP * 0.6)
+		_sound_on("lamp_on", -4.0, 1.0, &"SFX")
+		first.create_tween().tween_method(func(k: float) -> void: first.regrow("forearm.L", k), 0.05, 1.0, 1.2).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		enc.call(&"_bend", first, {&"upper_arm.L": Vector3(-0.75, 0, -0.1), &"forearm.L": Vector3(-0.8, 0, -0.1), &"neck": Vector3(0.24, 0.3, 0)}, 2.0)
+		first.create_tween().tween_property(first.eye, ^"emission_energy_multiplier", 7.0, 3.0))
+	_at(4.4, func() -> void: talk.call(&"say", [&"gen_how", &"maya_ask", &"gen_come", &"maya_yes"]))
+	_at(10.2, func() -> void: enc.call(&"_bend", first, {&"neck": Vector3(-0.25, 0.5, 0), &"spine1": Vector3(0.10, 0, 0)}, 1.8))
+	_at(14.0, func() -> void:
+		if not _lamps.is_empty():
+			_lamps[0][3] = true
+			var n: Node3D = _lamps[0][0]
+			n.create_tween().tween_property(n, ^"position", at + f * 0.75 - s * 0.45 + Vector3.UP * 0.32, 2.0).set_trans(Tween.TRANS_SINE))
+	_at(16.6, func() -> void:
+		_morning(at, f, 1.0)
+		film.call(&"cut", at - f * 3.0 - s * 0.45 + Vector3.UP * 0.75, at - s * 0.45 + f * 4.0 + Vector3.UP * 1.0, 46.0, 15.0, at - f * 7.5 - s * 0.45 + Vector3.UP * 1.5, at - s * 0.45 + f * 6.0 + Vector3.UP * 2.0))
+	_at(31.0, _close.bind("NOBODY GETS BETTER ALONE"))
+
+
+func _end_it() -> void:
+	_go(P.END)
+	_hold = -1.0
+	create_tween().tween_property(_hint, ^"modulate:a", 0.0, 0.2)
+	var at: Vector3 = _small_at()
+	var first: Gen = _body
+	# It only lets its head down, and the light goes out of it.
+	enc.call(&"_bend", first, {&"neck": Vector3(0.75, 0, 0.12), &"spine1": Vector3(0.38, 0, 0.06)}, 2.2)
+	first.create_tween().tween_property(first.eye, ^"emission_energy_multiplier", 0.0, 2.6)
+	first.create_tween().tween_method(func(k: float) -> void:
+		first.plate.set_shader_parameter(&"seam_energy", k)
+		first.joint.set_shader_parameter(&"seam_energy", k), 1.6, 0.0, 2.6)
+	_music.stop()
+	film.call(&"begin", player)
+	_hud.visible = true
+	var f: Vector3 = (_here() - at).normalized()
+	f.y = 0.0
+	var s: Vector3 = f.cross(Vector3.UP)
+	enc.call(&"_spark", at + Vector3.UP * 0.6)
+	film.call(&"cut", at + f * 3.0 + s * 1.0 + Vector3.UP * 0.8, at + Vector3.UP * 0.4, 42.0, 7.0, at + f * 3.6 + s * 1.2 + Vector3.UP * 0.9)
+	_at(3.4, func() -> void: talk.call(&"cut_to", [&"unit07_fin_kill"]))
+	_at(7.4, func() -> void:
+		_play("music_home", -12.0, false)
+		player.global_position = to_global(at + f * 3.0)
+		film.call(&"cut", at + f * 1.6 + s * 0.8 + Vector3.UP * 1.2, at + f * 3.0 + Vector3.UP * 1.3, 38.0, 6.0))
+	_at(8.6, func() -> void: talk.call(&"say", [&"maya_home", &"unit07_fin_home"]))
+	_at(13.4, func() -> void:
+		_morning(at, f, 0.55)
+		film.call(&"cut", at + f * 6.0 + s * 2.6 + Vector3.UP * 1.3, at + f * 1.5 - s * 0.6 + Vector3.UP * 1.4, 50.0, 14.0, at + f * 9.5 + s * 4.0 + Vector3.UP * 1.9, at + f * 1.5 - s * 0.6 + Vector3.UP * 2.0))
+	_at(27.0, _close.bind("IT ONLY WANTED TO BE BETTER"))
+
+
+## The city lies down flat again, and there is a sky.
+func _morning(_where: Vector3, _f: Vector3, warm: float) -> void:
+	_place_figures(FIGURES)
+	for i in range(1, _lamps.size()):
+		_lamps[i][3] = true
+		(_lamps[i][0] as Node3D).visible = false
+	_found.create_tween().tween_property(_found, ^"light_energy", 1.5, 8.0)
+	create_tween().tween_property(_music, ^"volume_db", -4.0, 4.0)
+	create_tween().tween_method(func(k: float) -> void:
+		world.set(&"fold", 1.0 - smoothstep(0.0, 0.85, k))
+		world.set(&"twist", 2.6 * (1.0 - smoothstep(0.0, 0.7, k)))
+		world.set(&"dark", 1.0 - 0.82 * smoothstep(0.25, 1.0, k))
+		world.set(&"dawn", warm)
+		world.set(&"lights", 0.0)
+		world.call(&"set_look")
+		world.call(&"lamps", 7.0 * (1.0 - k), 14.0 * (1.0 - k)), 0.0, 1.0, 13.0)
+
+
+func _close(line: String) -> void:
+	_title.text = "R O G U E"
+	_under.text = line
+	var tw := create_tween()
+	tw.tween_property(_dark, ^"color:a", 1.0, 3.0)
+	tw.tween_property(_title, ^"modulate:a", 1.0, 1.6)
+	tw.tween_interval(1.2)
+	tw.tween_property(_under, ^"modulate:a", 1.0, 1.6)
+	tw.tween_interval(6.0)
+	tw.tween_property(_title, ^"modulate:a", 0.0, 1.5)
+	tw.parallel().tween_property(_under, ^"modulate:a", 0.0, 1.5)
+	tw.parallel().tween_property(_music, ^"volume_db", -50.0, 1.5)
+	tw.tween_callback(func() -> void:
+		film.call(&"finish", _small_at() + Vector3.UP)
+		player.call(&"_return_to_main_menu"))
+
+
+# ---------------------------------------------------------------- every frame
+func _process(delta: float) -> void:
+	if phase == P.OFF or not is_instance_valid(player):
+		return
+	_t += delta
+	while not _beats.is_empty() and _t >= float(_beats[0][0]):
+		(_beats.pop_front()[1] as Callable).call()
+	_your_shots()
+	_air(delta)
+	_keep_lamps(delta)
+	_spare_wait -= delta
+	match phase:
+		P.FIGHT:
+			if not _dying:
+				_fight(delta)
+				_replay(delta)
+			if player.get(&"_dead") == true and not _dying:
+				_fallen()
+			if round_ == 2:
+				# It cannot keep still any more.
+				world.set(&"twist", 2.6 + 0.9 * sin(_t * 0.25))
+				world.call(&"set_look")
+		P.TOGETHER:
+			_fight(delta)
+			player.set(&"health", minf(100.0, float(player.get(&"health")) + delta * 3.0))
+		P.LAST: _overrun(delta)
+		P.ASK, P.SMALL: _wait_for_you(delta)
+	if phase == P.ASK and not _lamps.is_empty() and _t < 8.4 and _hold < 0.0 or phase == P.ASK and _hold >= 0.0 and not _lamps.is_empty():
+		(_lamps[0][1] as Light3D).light_energy = 0.5 + 0.9 * absf(sin(_t * 9.0) * sin(_t * 2.3))
+
+
+## It waits for you to get up. It wants to see what you do next.
+func _fallen() -> void:
+	_dying = true
+	_clear_air()
+	_move = &""
+	var label: Label = player.get(&"_death_label")
+	if label != null:
+		label.text = "UNIT-07 OFFLINE\nREBOOTING"
+	talk.call(&"cut_to", [&"rsi_again"])
+	var tw := create_tween()
+	tw.tween_interval(1.3)
+	tw.tween_property(_dark, ^"color:a", 1.0, 0.45)
+	tw.tween_callback(func() -> void:
+		player.global_position = to_global(Vector3(0, 0.1, 18.0))
+		player.set(&"velocity", Vector3.ZERO)
+		player.set(&"_knockback_velocity", Vector3.ZERO)
+		player.reset_physics_interpolation()
+		player.call(&"revive", 3.0)
+		_body.position = Vector3(0, 0, 2.0)
+		boss.health = mini(boss.health + 6, boss.max_health))
+	tw.tween_interval(0.25)
+	tw.tween_property(_dark, ^"color:a", 0.0, 0.6)
+	tw.tween_callback(func() -> void:
+		_dying = false
+		_wait = 1.6)
+
+
+# ---------------------------------------------------------------- bits
+func _play(n: String, db: float, loop: bool) -> void:
+	var st: AudioStreamOggVorbis = load("res://audio/%s.ogg" % n)
+	st.loop = loop
+	_music.stream = st
+	_music.volume_db = db
+	_music.pitch_scale = 1.0
+	_music.play()
+
+
+func _shake(k: float) -> void:
+	player.call(&"add_camera_shake_trauma", k)
+	film.set(&"shake", maxf(film.get(&"shake"), k))
+
+
+func _sound(n: String, db: float, pitch: float) -> void:
+	enc.call(&"_sound", n, db, pitch)
+
+
+func _sound_on(n: String, db: float, pitch: float, bus: StringName) -> void:
+	var s := AudioStreamPlayer.new()
+	s.stream = load("res://audio/sfx/%s.wav" % n)
+	s.volume_db = db
+	s.pitch_scale = pitch
+	s.bus = bus
+	add_child(s)
+	s.finished.connect(s.queue_free)
+	s.play()
+
+
+func _sound_at_most(n: String, db: float, pitch: float, msec: int) -> void:
+	var now: int = Time.get_ticks_msec()
+	if now - int(_sfx.get(n, -10000)) >= msec:
+		_sfx[n] = now
+		_sound(n, db, pitch)
