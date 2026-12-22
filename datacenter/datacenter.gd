@@ -228,7 +228,6 @@ var _torch: SpotLight3D = null
 var _mist: FogMaterial = null
 var vault: StaticBody3D
 var _signs: Array[Label3D] = []
-var _bar_out: float = 0.0
 var _hud_hidden: bool = false
 var _focus: float = 0.0 # the lamp, narrowed by aiming
 var _dust_mat: ShaderMaterial
@@ -1519,9 +1518,7 @@ func _update_hud_quiet() -> void:
 	if boss != null and is_instance_valid(boss) and boss.state == 2:
 		out = boss._dread.mode in boss._dread.ALONE
 		face = boss._face_t > 0.0
-	# Slid off the top rather than faded: the readout runs its own fade.
-	_bar_out = move_toward(_bar_out, 1.0 if out else 0.0, 0.06)
-	pl._boss_health_hud.position.y = -160.0 * _bar_out
+	pl._boss_health_hud.quiet = out
 	if face != _hud_hidden:
 		_hud_hidden = face
 		pl._hud_layer.visible = not face

@@ -1375,7 +1375,7 @@ func _build_health_hud() -> void:
 	_damage_vignette.offset_bottom = 0.0
 	_hud_layer.add_child(_damage_vignette)
 
-	# Bottom-left hull HUD: one sleek custom-drawn sci-fi health bar.
+	# One thin line, top left.
 	_hull_hud = HullHud.new()
 	_hull_hud.name = "HealthPanel"
 	_hud_layer.add_child(_hull_hud)
