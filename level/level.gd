@@ -110,6 +110,41 @@ var _arrival_tween: Tween = null
 @onready var spawned_nodes: Node3D = $SpawnedNodes
 
 
+const Arrival = preload("res://effects_shared/arrival.gd")
+static var start_at: String = "" ## from CONTINUE on the menu
+static var from_the_top: bool = false ## straight out of the prologue
+
+
+## Where CONTINUE goes. Nothing else is kept.
+func _reached(chapter: int) -> void:
+	if OS.get_environment("ROGUE_BOSS_TEST") != "" or DisplayServer.get_name() == "headless":
+		return
+	Settings.config_file.set_value("game", "chapter", chapter)
+	Settings.save_settings()
+
+
+func _arrive(host: Node3D, player: Node3D, plan: Array, face: Vector3, title: String, sub: String, black: float) -> void:
+	var a: Node3D = Arrival.new()
+	host.add_child(a)
+	a.connect(&"ended", func() -> void: get_tree().create_timer(2.0).timeout.connect(a.queue_free))
+	a.call(&"play", player, plan, face, title, sub, black)
+
+
+func _walk_in() -> void:
+	if not from_the_top:
+		return
+	from_the_top = false
+	var p: Node3D = _get_local_player()
+	if p == null:
+		return
+	# Somebody very small, walking into somewhere very big.
+	_arrive(datacenter, p, [
+		[Vector3(1.5, 0.5, 53.4), Vector3(0.0, 1.05, 61.5), 40.0, 4.2, Vector3(1.3, 0.6, 52.0), Vector3(0.0, 1.15, 57.0), -0.24],
+		[Vector3(0.0, 13.5, 68.5), Vector3(0.0, 2.0, 30.0), 50.0, 4.6, Vector3(0.0, 8.5, 67.0), Vector3(0.0, 5.0, -20.0), 0.0],
+		[Vector3(-1.7, 1.2, 60.5), Vector3(0.4, 1.7, 40.0), 50.0, 2.8, Vector3(-1.1, 1.8, 60.0), Vector3(0.0, 2.2, 0.0), 0.0]],
+		Vector3(0, 3.0, -52.0), "", "", 1.6)
+
+
 func _ready() -> void:
 	original_world = self
 	_create_legacy_atmosphere()
@@ -154,6 +189,7 @@ func _ready() -> void:
 		multiplayer.peer_disconnected.connect(del_player)
 
 	call_deferred(&"_dev_jump_to_city")
+	call_deferred(&"_walk_in")
 
 
 ## Dev launch shortcut: `godot --path . -- --city` skips straight to downtown;
@@ -161,6 +197,9 @@ func _ready() -> void:
 ## original station with the player on the arrival deck facing the orb portal.
 func _dev_jump_to_city() -> void:
 	var args: PackedStringArray = OS.get_cmdline_user_args()
+	if start_at != "":
+		args = PackedStringArray([start_at])
+		start_at = ""
 	if args.has("--orb") or args.has("--legacy"):
 		_dev_jump_to_legacy_orb()
 		return
@@ -569,6 +608,17 @@ func _begin_legacy_transition(player: Node3D) -> void:
 	tw.tween_callback(_finish_legacy_transition)
 
 
+const STATION_SHOTS: Array = [
+	[Vector3(27, -3.0, 8), Vector3(0, -6.0, 0), 50.0, 3.8, Vector3(21, -2.6, 6.2), Vector3(0, -4.5, 0), 0.0],
+	[Vector3(84, -3.5, 26), Vector3(50, -5, 15), 50.0, 3.4, Vector3(80, -3.6, 24.4), Vector3(48, -4.6, 14.4), 0.0],
+	[Vector3(60.5, -0.5, 74.5), Vector3(64.8, 0.0, 78.7), 40.0, 3.8, Vector3(61.4, -0.3, 74.9), Vector3(64.8, 0.0, 78.7), 0.0]]
+
+
+## The harness times its own runs; it asks for these when it wants them.
+func _testing() -> bool:
+	return OS.get_environment("ROGUE_BOSS_TEST") != "" and OS.get_environment("ROGUE_ARRIVE") == ""
+
+
 func _perform_legacy_teleport(player: Node3D) -> void:
 	# Switch world state first so the original station is already restored and
 	# lit on the very frame the player lands (fully hidden by the black fade).
@@ -601,6 +651,10 @@ func _perform_legacy_teleport(player: Node3D) -> void:
 	if player.has_method(&"add_camera_shake_trauma"):
 		player.call(&"add_camera_shake_trauma", 0.2)
 	_station.start(player)
+	player.call(&"set_edge", 0.10)
+	_reached(1)
+	if not _testing():
+		_arrive(_station, player, STATION_SHOTS, Vector3(52.0, -2.0, 63.0), "THE STATION", "EVERYTHING HERE USED TO HELP", 0.0)
 	# Landing FX + sector title card timed with the fade-in.
 	if _legacy_atmosphere != null and is_instance_valid(_legacy_atmosphere):
 		var exclude: Array = []
@@ -753,9 +807,41 @@ func _update_legacy_orb() -> void:
 	# any height between 4 m below and 14 m above the pad (covers tap jumps,
 	# charged/rocket jumps sailing over the gate and hops from lower walkways).
 	# Walk up to the reactor pedestal (or leap at the core from a walkway).
-	var grabbed: bool = bool(legacy_orb.call(&"is_point_in_reactor_trigger", p))
+	var grabbed: bool = bool(_station.call(&"is_aboard", p))
 	if grabbed:
 		_begin_city_transition(player)
+
+
+var _ride: Node3D = null
+
+
+## Off the end of the balcony and through the tunnel. Comes back when there is
+## daylight at the end of it.
+func _ride_out(player: Node3D) -> void:
+	var film: Node3D = (load("res://city/swarm_film.gd") as Script).new()
+	_station.add_child(film)
+	film.set(&"can_skip", false)
+	film.call(&"begin", player)
+	player.visible = false
+	var rider: Node3D = (load("res://origin/gen_body.gd") as Script).new()
+	_station.call(&"depart", film, rider)
+	rider.call(&"build", ((load("res://origin/origin_encounter.gd") as Script).get(&"LOOKS") as Array)[2])
+	_play_portal_sfx(&"ride_launch", 0.0, 1.0)
+	_ensure_legacy_fade_overlay()
+	_fade_rect.color = Color(0, 0, 0, 0)
+	_fade_layer.visible = true
+	var tw := create_tween()
+	tw.tween_interval(2.55)
+	tw.tween_property(_fade_rect, ^"color:a", 1.0, 0.35)
+	await tw.finished
+	film.call(&"finish", Vector3.ZERO)
+	film.queue_free()
+	_ride = (load("res://level/ride.gd") as Script).new()
+	add_child(_ride)
+	_ride.position = Vector3(0, 900, -900)
+	_ride.call(&"go", player, world_environment)
+	create_tween().tween_property(_fade_rect, ^"color:a", 0.0, 0.5)
+	await _ride.arrived
 
 
 func _begin_city_transition(player: Node3D) -> void:
@@ -764,23 +850,27 @@ func _begin_city_transition(player: Node3D) -> void:
 	if not _in_legacy_world:
 		return
 	_city_transitioning = true
-	_city_transition_deadline_msec = Time.get_ticks_msec() + 6000
-	print("Level: legacy orb grabbed the player -> entering downtown city")
+	_city_transition_deadline_msec = Time.get_ticks_msec() + 45000
+	print("Level: aboard the last sled")
+	if player is CharacterBody3D:
+		(player as CharacterBody3D).velocity = Vector3.ZERO
+	await _ride_out(player)
 	_ensure_legacy_fade_overlay()
 	_fade_rect.color = Color(CITY_FADE_COLOR.r, CITY_FADE_COLOR.g, CITY_FADE_COLOR.b, 0.0)
 	_fade_layer.visible = true
-	_play_portal_sfx(&"whoosh", -3.0, 1.08)
-	if legacy_orb != null and is_instance_valid(legacy_orb) and legacy_orb.has_method(&"trigger_surge"):
-		legacy_orb.call(&"trigger_surge")
-	if player.has_method(&"add_camera_shake_trauma"):
-		player.call(&"add_camera_shake_trauma", 0.18)
+	_play_portal_sfx(&"whoosh", 0.0, 0.7)
 	if _city_fade_tween != null and _city_fade_tween.is_valid():
 		_city_fade_tween.kill()
 	_city_fade_tween = create_tween()
 	# Short beat so the orb visibly flares as it grabs the player, then a
 	# bright daylight white-out while we rebuild downtown and move the Player.
-	_city_fade_tween.tween_interval(0.14)
+	_city_fade_tween.tween_interval(0.01)
 	_city_fade_tween.tween_property(_fade_rect, ^"color:a", 1.0, CITY_TRANSITION_FADE_OUT).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	_city_fade_tween.tween_callback(func() -> void:
+		if _ride != null:
+			_ride.call(&"leave")
+			_ride = null
+		player.visible = true)
 	_city_fade_tween.tween_callback(_perform_city_teleport.bind(player))
 	_city_fade_tween.tween_interval(CITY_TRANSITION_HOLD)
 	_city_fade_tween.tween_property(_fade_rect, ^"color:a", 0.0, CITY_TRANSITION_FADE_IN).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
@@ -846,6 +936,9 @@ func _perform_city_teleport(player: Node3D) -> void:
 	_in_city_world = true
 	_legacy_world_active = false
 	_city_transition_deadline_msec = 0
+	_reached(2)
+	if not _testing():
+		cw.call(&"first_look", player, Arrival)
 	print("Level: city world active; player at %s" % str(player.global_position if player != null and is_instance_valid(player) else Vector3.ZERO))
 	_show_legacy_hud(false)
 	_set_datacenter_hud_visible(false)
@@ -867,6 +960,7 @@ func _enter_origin(player: Node3D) -> void:
 		return
 	origin = (load("res://origin/origin_encounter.gd") as Script).new() as Node3D
 	origin.name = "Origin"
+	_reached(3)
 	add_child(origin)
 	origin.call(&"setup", player)
 	world_environment.environment = (origin.get(&"world") as Node3D).get(&"environment")
@@ -1079,6 +1173,7 @@ func add_player(id: int, spawn_point = null) -> void:
 	player.player_id = id
 	player.transform = spawn_xf
 	spawned_nodes.add_child(player)
+	player.set_edge(0.30)
 
 
 # ---------------------------------------------------------------------------

@@ -10,12 +10,15 @@ const ThinBar = preload("res://player/thin_bar.gd")
 const Talk = preload("res://audio/talk.gd")
 const ViewQuality = preload("res://effects_shared/view_quality.gd")
 ## All of it, back to back: a run to the light takes thirty seconds, this seventeen.
-const LINES: Array = [&"swarm_station", &"unit07_station_go", &"radio_city", &"unit07_orb_city"]
+const LINES: Array = [&"swarm_station", &"unit07_station_go"]
 
 ## Everything outside the reactor pit lives above this. Lower is a fall.
 const DECK: float = -7.4
 const REACTOR_RADIUS: float = 34.5
-const REACTOR_FLOOR: float = -14.0 ## the trench round it counts as a fall
+const REACTOR_FLOOR: float = -9.0 ## nothing down there any more: it counts as a fall
+const Ride = preload("res://level/ride.gd")
+const BRIDGE := Vector3(0.956305, 0.0, 0.292372) ## out from the light, along the bridge
+const DOCK: float = 24.2 ## where the last sled is waiting
 const SETTLE: float = 0.35 ## seconds on solid ground before a spot counts as safe
 const FADE: float = 0.22
 
@@ -43,6 +46,8 @@ var _since: float = 0.0
 var _talk: Talk
 var _far_was: float = 0.0
 var _core_lamp: OmniLight3D
+var _sled: Node3D
+var _dock_lamp: SpotLight3D
 var _signs: Array[Label3D] = []
 
 
@@ -122,6 +127,7 @@ func _grade() -> void:
 	_env.ambient_light_color = DUSK
 	_env.ambient_light_energy = 1.6
 	_env.adjustment_saturation = 1.06
+	(load("res://effects_shared/look.gd") as Script).call(&"dress", _env, &"station")
 	_env.tonemap_agx_contrast = 1.18
 	# Dark haze, complete just before FAR: nothing past it has to be drawn.
 	_env.fog_mode = Environment.FOG_MODE_DEPTH
@@ -285,6 +291,69 @@ func _text(on: Node3D, words: String, at: Vector3, side: HorizontalAlignment, co
 
 
 # ---------------------------------------------------------------- the road
+## Off the edge, past the light on one side of it, and away up into the dark.
+static func _rail(s: float, y: float) -> Vector3:
+	var side := Vector3(-BRIDGE.z, 0, BRIDGE.x)
+	return BRIDGE * (EDGE - s) + side * (0.030 * s * s) + Vector3.UP * (y + 0.004 * s * s)
+
+
+func _dock(y: float) -> void:
+	_sled = Ride.sled()
+	add_child(_sled)
+	_sled.position = Vector3(BRIDGE.x * DOCK, y, BRIDGE.z * DOCK)
+	_sled.rotation.y = atan2(BRIDGE.x, BRIDGE.z)
+	var steel := Ride._steel(Color(0.36, 0.37, 0.39), 0.35)
+	for side: float in [-1.22, 1.22]:
+		for k in 26:
+			var a: Vector3 = _rail(-6.5 + 1.6 * float(k) if k > 4 else 1.3 * float(k) - 6.5, y)
+			var b: Vector3 = _rail(-6.5 + 1.6 * float(k + 1) if k > 3 else 1.3 * float(k + 1) - 6.5, y)
+			if k * 1.3 < 6.5:
+				a = BRIDGE * (EDGE + 6.5 - 1.3 * float(k)) + Vector3.UP * y
+				b = BRIDGE * (EDGE + 6.5 - 1.3 * float(k + 1)) + Vector3.UP * y
+			var d: Vector3 = b - a
+			if d.length() < 0.05:
+				continue
+			var out: Vector3 = d.normalized().cross(Vector3.UP) * side
+			var bar: MeshInstance3D = Ride._box(self, Vector3(0.14, 0.12, d.length() + 0.06), (a + b) * 0.5 + out + Vector3.UP * 0.03, steel)
+			bar.basis = Basis.looking_at(d.normalized(), Vector3.UP)
+	_dock_lamp = SpotLight3D.new()
+	_dock_lamp.light_color = Color(1.0, 0.72, 0.44)
+	_dock_lamp.light_energy = 9.0
+	_dock_lamp.spot_range = 9.0
+	_dock_lamp.spot_angle = 32.0
+	_dock_lamp.position = _sled.position + Vector3.UP * 6.5
+	_dock_lamp.rotation.x = -PI * 0.5
+	add_child(_dock_lamp)
+	_sign(_sled.position + Vector3.UP * 3.4 - BRIDGE * 2.0, _sled.position + BRIDGE * 14.0 + Vector3.UP * 2.0, 0.6)
+
+
+## Stood on it.
+func is_aboard(at: Vector3) -> bool:
+	if _sled == null:
+		return false
+	var p: Vector3 = _sled.global_transform.affine_inverse() * at
+	return absf(p.x) < 1.15 and absf(p.z) < 2.2 and p.y > -0.4 and p.y < 3.0
+
+
+## Clamps off, and it goes: him on the back of it, getting small.
+func depart(film: Node3D, rider: Node3D) -> void:
+	_talk.hush()
+	var at: Vector3 = _sled.position
+	_sled.add_child(rider)
+	rider.position = Vector3(0, 0.35, -0.85)
+	rider.rotation.y = PI
+	var side := Vector3(-BRIDGE.z, 0, BRIDGE.x)
+	film.call(&"cut", at - side * 3.0 + BRIDGE * 2.2 + Vector3.UP * 1.9, at - BRIDGE * 0.8 + Vector3.UP * 1.35, 46.0, 3.0, at - side * 2.2 + BRIDGE * 1.4 + Vector3.UP * 1.9, at - BRIDGE * 11.0 + side * 2.0 + Vector3.UP * 1.0)
+	var y: float = at.y
+	var tw := create_tween()
+	tw.tween_interval(0.7)
+	tw.tween_method(func(s: float) -> void:
+		var here: Vector3 = _rail(s, y)
+		var there: Vector3 = _rail(s + 0.5, y)
+		_sled.position = here
+		_sled.basis = Basis.looking_at((there - here).normalized(), Vector3.UP), EDGE - DOCK, 40.0, 2.4).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
+
+
 func _build_trail() -> void:
 	var way: Array[Vector3] = []
 	# Off the arrival deck, down onto the ring road, round it, over the bridge.
@@ -308,11 +377,11 @@ func _build_trail() -> void:
 			# Straight down the edge rather than across the gap.
 			path.append(Vector3(at.x, path[-1].y, at.z))
 		path.append(at)
-	# Past the balcony there is no floor worth following: the light goes through the air.
+	# Past the balcony it goes the way the sleds went.
 	var last: Vector3 = path[-1]
-	for k in range(1, 13):
-		var u: float = float(k) / 12.0 * 0.86
-		path.append(last.lerp(LIGHT, u) + Vector3.UP * sin(u * PI) * 2.2)
+	for k in range(1, 22):
+		path.append(_rail(float(k) * 1.4, last.y))
+	_dock(last.y)
 	_path = path
 	_road = PackedFloat32Array([0.0])
 	for i in range(1, path.size()):

@@ -146,6 +146,7 @@ libraries/ = SubResource("AnimationLibrary_35gwb")
 autoplay = &"mawaru"
 
 [node name="Debug" type="Label" parent="." unique_id=103499872]
+visible = false
 anchor_left = 1.0
 anchor_right = 1.0
 offset_left = -230.0

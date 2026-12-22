@@ -64,6 +64,7 @@ var _cam_zero_forward: Vector3 = Vector3(0.0, 0.0, -1.0)
 # Cinematic control: walk by `scripted_motion` while the view tracks `lock_point`.
 var scripted: bool = false
 var scripted_motion := Vector2.ZERO
+var at_ease: bool = false ## nobody to point a gun at: he just stands there
 
 # Camera and effects
 @export var camera_animation: AnimationPlayer
@@ -103,7 +104,7 @@ func _ready() -> void:
 func _process(delta: float) -> void:
 	if scripted:
 		motion = scripted_motion
-		aiming = true
+		aiming = not at_ease
 		shooting = false
 		jumping = false
 		jump_held = false

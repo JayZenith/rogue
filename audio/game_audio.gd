@@ -168,6 +168,8 @@ const SFX_FILES: Dictionary = {
 	&"collapse": "collapse.wav",
 	&"hitmarker": "hitmarker.wav",
 	&"whoosh": "whoosh.wav",
+	&"ride_launch": "ride_launch.wav",
+	&"link_open": "link_open.wav",
 	&"big_explosion": "big_explosion.wav",
 	&"boss_emerge": "boss_emerge.wav",
 	&"warden_step": "warden_step.wav",

@@ -168,6 +168,7 @@ func _ready() -> void:
 	if title_rect != null:
 		_title_base_y = title_rect.position.y
 	_add_difficulty()
+	_add_continue()
 	_wire_button_feedback(ui)
 
 	# Keep the menu preview's head proportions consistent with the in-game player.
@@ -472,12 +473,42 @@ func _on_loading_done_timer_timeout() -> void:
 		_fail_loading()
 		return
 	if peer is OfflineMultiplayerPeer:
+		if _go_on:
+			(load("res://level/level.gd") as Script).set(&"start_at", ["", "--orb", "--city", "--origin"][_chapter()])
+			emit_signal("replace_main_scene", level)
+			return
 		# Alone, it starts where it started.
 		const Prologue = preload("res://prologue/prologue.gd")
 		Prologue.next = level
 		emit_signal("replace_main_scene", load("res://prologue/prologue.tscn"))
 		return
 	emit_signal("replace_main_scene", level)
+
+
+var _go_on: bool = false
+
+
+func _chapter() -> int:
+	return clampi(int(Settings.config_file.get_value("game", "chapter", 0)), 0, 3)
+
+
+## Over PLAY, once there is somewhere to go back to.
+func _add_continue() -> void:
+	if _chapter() == 0:
+		return
+	var b := play_button.duplicate(0) as Button
+	b.name = "Continue"
+	b.text = "CONTINUE   " + ["", "THE STATION", "THE CITY", "THE ORIGIN"][_chapter()]
+	# Make room for it: everything down to PLAY ONLINE moves over a little.
+	for n: Button in [play_button, main.get_node(^"Difficulty"), main.get_node(^"PlayOnline")]:
+		n.position.y += 42.0
+	b.position = play_button.position - Vector2(0, play_button.size.y + 16.0)
+	b.pressed.connect(func() -> void:
+		_go_on = true
+		_on_play_pressed())
+	main.add_child(b)
+	main.move_child(b, play_button.get_index())
+	b.grab_focus.call_deferred()
 
 
 ## Under PLAY: press it to change.

@@ -210,11 +210,12 @@ func _begin_camera() -> void:
 	_cam.make_current()
 	for n in get_tree().root.find_children("*", "CanvasLayer", true, false):
 		var layer := n as CanvasLayer
-		if layer.visible and layer.name != &"OverclockFX":
+		if layer.visible and not layer.name in [&"OverclockFX", &"ScreenFinish"]:
 			layer.visible = false
 			_hidden.append(layer)
 	_pad().call(&"clear_lock_on")
 	_pad().set(&"scripted", true)
+	_pad().set(&"at_ease", true)
 	_pad().set(&"scripted_motion", Vector2.ZERO)
 	_player.visible = false
 	_layer = CanvasLayer.new()
@@ -253,6 +254,7 @@ func _end_camera() -> void:
 		for i in 90:
 			pad.call(&"_track_lock_camera", 1.0 / 60.0)
 		pad.set(&"scripted", false)
+		pad.set(&"at_ease", false)
 	if is_instance_valid(_prev_cam) and _prev_cam.is_inside_tree():
 		_prev_cam.make_current()
 

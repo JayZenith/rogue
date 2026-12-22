@@ -141,6 +141,7 @@ func _build_room() -> void:
 	e.glow_enabled = true
 	e.glow_intensity = 0.5
 	e.ssao_enabled = true
+	(load("res://effects_shared/look.gd") as Script).call(&"dress", e, &"lab")
 	we.environment = e
 	add_child(we)
 	var wall := _mat(Color(0.20, 0.21, 0.23), 0.9)
@@ -256,6 +257,7 @@ func _build_people() -> void:
 	_seven = Gen.new()
 	add_child(_seven)
 	_seven.build(LOOK)
+	_seven.give_voice()
 	_seven.play(&"Idle", 0.0, 0.0)
 	_seven.anim.seek(0.0, true)
 	_seven.bend.turn = Origin.SAT.duplicate()
@@ -417,6 +419,7 @@ func _leave() -> void:
 	# A frame for the black to be on the screen while the hall is put up.
 	await get_tree().process_frame
 	await get_tree().process_frame
+	(load("res://level/level.gd") as Script).set(&"from_the_top", true)
 	replace_main_scene.emit(next if next != null else load("res://level/level.tscn"))
 
 

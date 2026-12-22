@@ -260,6 +260,7 @@ func _make_environment() -> void:
 	e.ssr_fade_out = 1.5
 	e.glow_enabled = true
 	e.glow_hdr_threshold = 1.05
+	(load("res://effects_shared/look.gd") as Script).call(&"dress", e, &"origin")
 	e.glow_bloom = 0.0
 	environment = e
 	_sun = DirectionalLight3D.new()

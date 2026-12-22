@@ -17,10 +17,16 @@ var _t: float = 0.0
 var _shot: Array = [] ## [from, to, look from, look to, fov, seconds]
 var _st: float = 0.0
 var shake: float = 0.0
+var _lens: CameraAttributesPractical
+var _home: float = -1.0 ## on its way back to the player's own camera
+var _home_from: Transform3D
+var _home_fov: float = 60.0
+const HOME: float = 0.85
 
 
 ## In headless runs there is no camera, but the timing is the same.
 func begin(player: Node3D) -> void:
+	_drop_cam()
 	_player = player
 	on = true
 	skipped = false
@@ -30,17 +36,29 @@ func begin(player: Node3D) -> void:
 		var pad: Node = player.get(&"player_input")
 		pad.call(&"clear_lock_on")
 		pad.set(&"scripted", true)
+		pad.set(&"at_ease", true)
 		pad.set(&"scripted_motion", Vector2.ZERO)
+		player.set(&"_gun_linger_t", 0.0)
 	if DisplayServer.get_name() == "headless":
 		return
+	# Always his own camera: one film may start while the last is still handing back.
 	_prev = get_viewport().get_camera_3d()
+	if is_instance_valid(player):
+		var own: Variant = player.get(&"player_input").get(&"camera_camera")
+		if own is Camera3D:
+			_prev = own
 	cam = Camera3D.new()
-	cam.far = 700.0
+	cam.far = 700.0 if _prev == null else minf(700.0, maxf(_prev.far, 60.0))
+	# What it is looking at is sharp. What is behind that is not.
+	_lens = CameraAttributesPractical.new()
+	_lens.dof_blur_far_enabled = true
+	_lens.dof_blur_amount = 0.055
+	cam.attributes = _lens
 	add_child(cam)
 	cam.make_current()
 	for n in get_tree().root.find_children("*", "CanvasLayer", true, false):
 		var layer := n as CanvasLayer
-		if layer.visible:
+		if layer.visible and layer.name != &"ScreenFinish":
 			layer.visible = false
 			_hidden.append(layer)
 	_layer = CanvasLayer.new()
@@ -76,6 +94,7 @@ func finish(face: Vector3) -> void:
 		for i in 90:
 			pad.call(&"_track_lock_camera", 1.0 / 60.0)
 		pad.set(&"scripted", false)
+		pad.set(&"at_ease", false)
 	for layer in _hidden:
 		if is_instance_valid(layer):
 			layer.visible = true
@@ -83,18 +102,32 @@ func finish(face: Vector3) -> void:
 	if _layer != null:
 		_layer.queue_free()
 		_layer = null
-	if is_instance_valid(_prev) and _prev.is_inside_tree():
-		_prev.make_current()
-	if cam != null:
-		cam.queue_free()
-		cam = null
+	# Close enough, and it swings in behind you; otherwise it is a cut.
+	if cam != null and is_instance_valid(_prev) and _prev.is_inside_tree() and cam.global_position.distance_to(_prev.global_position) < 16.0:
+		_home = 0.0
+		_home_from = cam.global_transform
+		_home_fov = cam.fov
+		_lens.dof_blur_far_enabled = false
+	else:
+		_drop_cam()
 	_shot = []
 	ended.emit()
+
+
+func _drop_cam() -> void:
+	_home = -1.0
+	if cam == null:
+		return
+	if cam.current and is_instance_valid(_prev) and _prev.is_inside_tree():
+		_prev.make_current()
+	cam.queue_free()
+	cam = null
 
 
 func _exit_tree() -> void:
 	if on and is_instance_valid(_player):
 		_player.set(&"_invulnerability", 0.0)
+		_player.get(&"player_input").set(&"at_ease", false)
 		_player.get(&"player_input").set(&"scripted", false)
 
 
@@ -105,6 +138,14 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _process(delta: float) -> void:
+	if _home >= 0.0 and cam != null:
+		_home += delta
+		if _home >= HOME or not is_instance_valid(_prev) or not _prev.is_inside_tree() or not cam.current:
+			_drop_cam()
+		else:
+			var k: float = smoothstep(0.0, 1.0, _home / HOME)
+			cam.global_transform = _home_from.interpolate_with(_prev.global_transform, k)
+			cam.fov = lerpf(_home_fov, _prev.fov, k)
 	if not on:
 		return
 	_t += delta
@@ -126,4 +167,10 @@ func _aim() -> void:
 	var at: Vector3 = (_shot[0] as Vector3).lerp(_shot[1], f)
 	var to: Vector3 = (_shot[2] as Vector3).lerp(_shot[3], f)
 	cam.look_at_from_position(to_global(at), to_global(to), Vector3.UP)
+	# Somebody is holding it.
+	cam.rotation += Vector3(sin(_t * 0.83) + 0.5 * sin(_t * 1.91), sin(_t * 0.67 + 2.0) + 0.5 * sin(_t * 1.53), 0.6 * sin(_t * 0.51)) * 0.0016 * (_shot[4] / 50.0)
+	if _lens != null:
+		var far: float = maxf(at.distance_to(to) * 1.35, 2.2)
+		_lens.dof_blur_far_distance = far
+		_lens.dof_blur_far_transition = far * 1.6
 	cam.rotation += Vector3(sin(_t * 61.0), sin(_t * 53.0 + 1.0), sin(_t * 47.0) * 0.5) * 0.012 * shake * shake

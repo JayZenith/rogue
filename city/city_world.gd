@@ -141,6 +141,21 @@ func activate(player: Node3D = null) -> void:
 	_anim_t = 0.0
 
 
+## An ordinary afternoon, for as long as it lasts.
+func first_look(player: Node3D, arrival: Script) -> void:
+	var a: Node3D = arrival.new()
+	add_child(a)
+	_encounter_countdown = 99.0
+	a.connect(&"ended", func() -> void:
+		_encounter_countdown = ARRIVAL_DELAY
+		get_tree().create_timer(2.0).timeout.connect(a.queue_free))
+	a.call(&"play", player, [
+		[Vector3(-6.0, 34.0, 62.0), Vector3(4.0, 22.0, -30.0), 52.0, 5.0, Vector3(-3.0, 17.0, 55.0), Vector3(2.0, 5.0, 0.0), 0.0],
+		[Vector3(-14.6, 1.25, 41.6), Vector3(-10.0, 1.3, 30.0), 36.0, 4.2, Vector3(-13.6, 1.3, 40.6), Vector3(-7.0, 1.4, 30.0), 0.0],
+		[Vector3(2.4, 1.2, 29.2), Vector3(0.0, 1.35, 33.0), 38.0, 3.2, Vector3(1.7, 1.3, 29.6), Vector3(0.0, 1.45, 33.0), 0.0]],
+		Vector3(0.0, 4.0, 0.0), "THE CITY", "2.1 MILLION PEOPLE. A TUESDAY", 0.0)
+
+
 ## Swaps the parent Level's WorldEnvironment to the daytime city Environment
 ## (sky + ambient + fog). Safe no-op when used standalone without a parent
 ## WorldEnvironment; get_environment() is still available to callers.
@@ -477,6 +492,7 @@ func _create_environment() -> Environment:
 	env.fog_sky_affect = 0.0
 	env.fog_aerial_perspective = 0.5
 	env.fog_sun_scatter = 0.1
+	(load("res://effects_shared/look.gd") as Script).call(&"dress", env, &"city")
 	return env
 
 

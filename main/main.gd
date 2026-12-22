@@ -14,6 +14,7 @@ render_mode unshaded;
 uniform vec3 edge_tint : source_color = vec3(0.008, 0.02, 0.045);
 uniform float vignette_strength : hint_range(0.0, 0.6) = 0.32;
 uniform float top_scrim_strength : hint_range(0.0, 0.5) = 0.16;
+uniform float grain = 0.055;
 uniform float bottom_scrim_strength : hint_range(0.0, 0.5) = 0.20;
 void fragment() {
 	vec2 uv = UV;
@@ -24,7 +25,13 @@ void fragment() {
 	float top = smoothstep(0.22, 0.0, uv.y);
 	float bottom = smoothstep(0.78, 1.0, uv.y);
 	float alpha = max(vig * vignette_strength, max(top * top_scrim_strength, bottom * bottom_scrim_strength));
-	COLOR = vec4(edge_tint, clamp(alpha, 0.0, 0.85));
+	alpha = clamp(alpha, 0.0, 0.85);
+	// Grain, a new roll of it every twenty-fourth of a second.
+	vec2 g = floor(FRAGCOORD.xy / 1.6) + floor(TIME * 24.0) * vec2(37.0, 17.0);
+	float n = fract(sin(dot(mod(g, 1024.0), vec2(12.9898, 78.233))) * 43758.5453) - 0.5;
+	float ga = abs(n) * grain;
+	float a = 1.0 - (1.0 - alpha) * (1.0 - ga);
+	COLOR = vec4((edge_tint * alpha * (1.0 - ga) + vec3(step(0.0, n)) * ga) / max(a, 0.0001), a);
 }
 """
 
@@ -112,7 +119,7 @@ func _update_finish_for_scene(scene_root: Node) -> void:
 		return
 	# Only 3D gameplay gets the cinematic edge shading; the menu owns its own
 	# terminal-style backdrop and stays crisp.
-	_finish_layer.visible = scene_root.has_method(&"setup_datacenter_scene")
+	_finish_layer.visible = scene_root.has_method(&"setup_datacenter_scene") or scene_root.name == &"Prologue"
 
 
 func go_to_main_menu() -> void:

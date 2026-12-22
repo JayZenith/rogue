@@ -334,6 +334,7 @@ func _create_environment() -> Environment:
 	env.volumetric_fog_anisotropy = 0.3
 	env.volumetric_fog_temporal_reprojection_enabled = true
 	env.volumetric_fog_temporal_reprojection_amount = 0.9
+	(load("res://effects_shared/look.gd") as Script).call(&"dress", env, &"hall")
 	return env
 
 

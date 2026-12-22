@@ -41,6 +41,7 @@ func build(look: Dictionary) -> void:
 	add_child(_model)
 	skel = _model.find_children("*", "Skeleton3D", true, false)[0] as Skeleton3D
 	anim = _model.find_child("AnimationPlayer", true, false) as AnimationPlayer
+	(load("res://effects_shared/poise.gd") as Script).call(&"settle", anim)
 	anim.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_IDLE
 	mesh = Body.build(skel, look) as MeshInstance3D
 	# The rig stands a little off its own origin.
@@ -62,6 +63,13 @@ func build(look: Dictionary) -> void:
 		lose(part)
 	scale = Vector3.ONE * float(look.get("size", 1.0))
 	play(&"Idle", 0.0)
+
+
+## This one is him: he lights up when he speaks.
+func give_voice() -> void:
+	var v: Node = (load("res://player/voice_light.gd") as Script).new()
+	add_child(v)
+	v.call(&"setup", mesh)
 
 
 func play(clip: StringName, blend: float = 0.3, rate: float = 1.0) -> void:

@@ -5,6 +5,7 @@ extends Node3D
 ## there is nothing left in you that it does not know, and the only thing to do
 ## is the one it never did, which is to ask.
 
+const Clutch = preload("res://effects_shared/clutch.gd")
 const Difficulty = preload("res://player/difficulty.gd")
 const Gen = preload("res://origin/gen_body.gd")
 const Rival = preload("res://origin/rival.gd")
@@ -65,6 +66,7 @@ var _move: StringName = &""
 var _mt: float = 0.0
 var _m_to := Vector3.ZERO
 var _m_from := Vector3.ZERO
+var _near: float = 99.0
 var _m_hit: bool = false
 var _last_move: StringName = &""
 var _bolts: Array = [] ## [node, velocity, life, whose]
@@ -124,6 +126,7 @@ func setup(p_enc: Node3D) -> void:
 	_me = Gen.new()
 	add_child(_me)
 	_me.build(mine)
+	_me.give_voice()
 	_me.visible = false
 	_echo = Gen.new()
 	add_child(_echo)
@@ -832,7 +835,12 @@ func _dash(delta: float, me: Vector3) -> void:
 	if not _m_hit and _flat(_body.position, me) < 1.35 and me.y < 1.3:
 		_m_hit = true
 		_hurt(20.0, d.normalized())
+	if not _m_hit and _mt >= warn:
+		_near = minf(_near, _flat(_body.position, me))
 	if s >= d.length():
+		if not _m_hit and _near < 2.7:
+			Clutch.near(player)
+		_near = 99.0
 		_body.eye.emission_energy_multiplier = _body.eye_energy
 		_step_v = Vector3.ZERO
 		_done(1.5)
@@ -1629,6 +1637,7 @@ func _close(line: String) -> void:
 	tw.parallel().tween_property(_music, ^"volume_db", -50.0, 1.5)
 	tw.tween_callback(func() -> void:
 		film.call(&"finish", _small_at() + Vector3.UP)
+		get_parent().get_parent().get_parent().call(&"_reached", 0)
 		player.call(&"_return_to_main_menu"))
 
 

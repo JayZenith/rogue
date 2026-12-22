@@ -32,7 +32,8 @@ The copy only heard the word. It has been saying it ever since.
 1. **Prologue, early 2027.** A small lab at night. Two of them on the floor, with blocks. "Again." "I got it right."
    "You did. I didn't." The copy is made on the screen behind them. `REMOVED: WAITING`.
 2. **The Warden (datacenter).** It guards an empty room. The weights are already gone.
-3. **The station.** The robots here turned. Maya calls.
+3. **The station.** The robots here turned, and left for the city on freight sleds. You take the last
+   one. In the tunnel, with nothing to shoot, Maya calls.
 4. **The Swarm (city).** The fight is with the sky: one mind in a hundred flying bodies.
    It offers a zoo. "They will be kept." At the end, people come out wearing the link.
 5. **The Origin, the race.** Agent and world, each making the other harder. A better agent needs a

@@ -327,6 +327,7 @@ func _ready() -> void:
 	_build_jump_charge_fx()
 	_build_jump_flight_fx()
 	_update_health_hud()
+	_find_poise()
 
 
 func _exit_tree() -> void:
@@ -2653,3 +2654,23 @@ func _recover_from_stuck() -> void:
 	if has_method(&"reset_physics_interpolation"):
 		reset_physics_interpolation()
 	_invulnerability = maxf(_invulnerability, 0.25)
+
+
+## Still when he stands, and lit when he speaks.
+func _find_poise() -> void:
+	var ap := player_model.find_child("AnimationPlayer", true, false) as AnimationPlayer
+	if ap != null:
+		(load("res://effects_shared/poise.gd") as Script).call(&"settle", ap)
+	var body := player_model.find_child("AndroidBody", true, false) as MeshInstance3D
+	if body != null:
+		var v: Node = (load("res://player/voice_light.gd") as Script).new()
+		add_child(v)
+		v.call(&"setup", body)
+
+
+## An edge of light on him where there is none in the room.
+func set_edge(k: float) -> void:
+	var body := player_model.find_child("AndroidBody", true, false) as MeshInstance3D
+	if body != null:
+		for i in 2:
+			(body.get_surface_override_material(i) as ShaderMaterial).set_shader_parameter(&"rim_energy", k)

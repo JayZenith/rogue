@@ -95,7 +95,7 @@ func _begin_camera() -> void:
 	_place_player(FACE_OFF - BACK_UP)
 	for n in get_tree().root.find_children("*", "CanvasLayer", true, false):
 		var layer := n as CanvasLayer
-		if layer.visible and layer.name != &"OverclockFX":
+		if layer.visible and not layer.name in [&"OverclockFX", &"ScreenFinish"]:
 			layer.visible = false
 			_hidden.append(layer)
 	_bar_layer = CanvasLayer.new()
@@ -123,6 +123,7 @@ func _end_camera() -> void:
 		if _t < HANDBACK:
 			_place_player(FACE_OFF)
 		_pad().set(&"scripted", false)
+		_pad().set(&"at_ease", false)
 	for layer in _hidden:
 		if is_instance_valid(layer):
 			layer.visible = true
@@ -143,6 +144,7 @@ func _place_player(gap: float) -> void:
 	var pi: Node = _pad()
 	pi.call(&"clear_lock_on")
 	pi.set(&"scripted", true)
+	pi.set(&"at_ease", true)
 	pi.set(&"scripted_motion", Vector2.ZERO)
 	pi.set(&"lock_point", _origin + Vector3(-3.0, 3.0, 0.0))
 	# Settle the damped camera before it is on screen.
@@ -182,6 +184,7 @@ func _to_player_view() -> void:
 func _back_away() -> void:
 	var pi: Node = _pad()
 	var gap: float = _player.global_position.z - _origin.z - BossScript.STEP_OUT_DISTANCE
+	pi.set(&"at_ease", gap >= FACE_OFF) # gun up only while he gives ground
 	pi.set(&"scripted_motion", Vector2(0.0, 0.8) if gap < FACE_OFF else Vector2.ZERO)
 
 

@@ -3,6 +3,7 @@ extends Node
 ## other without dead air; while anyone here is speaking the music dips and the
 ## player's own yelps and quips stay out of it.
 
+const VoiceLight = preload("res://player/voice_light.gd")
 const GAP: float = 0.22
 ## Level by speaker, matched to how loud each was recorded.
 const LEVEL: Dictionary = {"swarm": 4.0, "unit07": 1.0, "radio": 3.0, "city": 1.0, "rsi": 3.0, "maya": 1.0, "gen": 2.0, "news": -5.0}
@@ -18,6 +19,7 @@ func _ready() -> void:
 	_voice.bus = &"Voice"
 	_voice.finished.connect(func() -> void:
 		current = &""
+		VoiceLight.line = &""
 		_wait = GAP)
 	add_child(_voice)
 
@@ -47,6 +49,7 @@ func hush() -> void:
 	_queue.clear()
 	_voice.stop()
 	current = &""
+	VoiceLight.line = &""
 
 
 func _process(delta: float) -> void:
@@ -63,4 +66,5 @@ func _process(delta: float) -> void:
 	current = _queue.pop_front()
 	_voice.stream = load("res://audio/voice/%s.wav" % current)
 	_voice.volume_db = LEVEL.get(String(current).get_slice("_", 0), 0.0)
+	VoiceLight.line = current
 	_voice.play()

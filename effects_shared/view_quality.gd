@@ -6,6 +6,7 @@ extends RefCounted
 
 static var _saved: Dictionary = {}
 static var _owner_id: int = 0
+static var _pace: Node
 
 
 static func begin(w: Window, scale: float, who: Node) -> void:
@@ -18,6 +19,9 @@ static func begin(w: Window, scale: float, who: Node) -> void:
 	w.use_taa = true
 	w.fsr_sharpness = 0.0
 	w.scaling_3d_scale = maxf(w.scaling_3d_scale, scale)
+	_pace = (load("res://effects_shared/pace.gd") as Script).new()
+	_pace.set(&"base", scale)
+	w.add_child.call_deferred(_pace)
 	# Half-resolution, lowest sample count: 5 ms down to about 1 on an iGPU.
 	RenderingServer.environment_set_ssao_quality(RenderingServer.ENV_SSAO_QUALITY_VERY_LOW, true, 0.5, 2, 50.0, 300.0)
 
@@ -30,6 +34,9 @@ static func end(w: Window, who: Node) -> void:
 
 
 static func _restore(w: Window) -> void:
+	if is_instance_valid(_pace):
+		_pace.queue_free()
+	_pace = null
 	for k in _saved:
 		w.set(k, _saved[k])
 	_saved = {}

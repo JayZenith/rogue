@@ -60,6 +60,8 @@ var _members: Array[int] = []
 var _form_at := Vector3.ZERO
 var _form_dir := Vector3.ZERO
 var _form_hit: bool = false
+const Clutch = preload("res://effects_shared/clutch.gd")
+var _near: float = 99.0 ## how close it has come this time
 var _spent: bool = false ## it has hit you once this time
 var _form_wait: float = 5.0
 var _form_n: int = 0
@@ -530,6 +532,7 @@ func _formations(delta: float) -> void:
 			_ft = 0.0
 			_form_hit = false
 			_spent = false
+			_near = 99.0
 			_call_form()
 		return
 	_ft += delta
@@ -703,10 +706,16 @@ func _spear(p: Vector3, alive: Array[int]) -> void:
 			continue
 		crowd.goal[i] = at
 		crowd.glow[i] = 1.6 + 1.2 * smoothstep(0.0, CHARGE, _ft)
+		if _ft > CHARGE and not _spent:
+			_near = minf(_near, crowd.chest(i).distance_to(p + Vector3.UP))
 		if _ft > CHARGE and not _spent and crowd.chest(i).distance_to(p + Vector3.UP) < 1.6:
 			_spent = true
 			_shake(0.9)
 			player.call(&"_apply_damage", 21.0, 0.9, 1.3, flat * 17.0 + Vector3.UP * 3.0, 6.0)
+	if head > down and _near < 3.0 and not _spent and _ft > CHARGE:
+		_near = 99.0
+		_spent = true
+		Clutch.near(player)
 	# It has thrown all of itself. For a moment there is nothing round the mind.
 	if head > down + up + 16.0:
 		crowd.haste = 0.5
