@@ -20,6 +20,7 @@ const PHASE_CHARGE: int = 0
 const PHASE_FIRE: int = 1
 const PHASE_FADE: int = 2
 
+const Vaults = preload("res://datacenter/vaults.gd")
 const ARM_LENGTH: float = 6.0 # the arm behind the beam sweeps too: no hiding under it
 const CHARGE_TIME: float = 0.95
 const SWEEP_TIME: float = 1.75
@@ -432,7 +433,10 @@ func _update_beam_segment(theta: float) -> void:
 	_place_anchored(_beam_root, theta)
 	var dir := Vector3(sin(_world_yaw_for_theta(theta)), 0.0, cos(_world_yaw_for_theta(theta)))
 	beam_origin = _last_emitter
-	beam_end = beam_origin + dir * BEAM_LENGTH
+	# The hard walls stop it.
+	var reach: float = maxf(Vaults.reach(beam_origin, dir, BEAM_LENGTH), 1.0)
+	_beam_root.scale = Vector3(1.0, 1.0, reach / BEAM_LENGTH)
+	beam_end = beam_origin + dir * reach
 	beam_angle_deg = rad_to_deg(theta)
 	# Tangential sweep direction (theta decreases from boss-left to boss-right).
 	var tan_angle: float = _world_yaw_for_theta(theta + (PI * 0.5 if _returning else -PI * 0.5))
@@ -676,7 +680,7 @@ func _check_laser_hit() -> void:
 		var prev_hit := false
 		if _prev_fire_valid:
 			var pdir := Vector3(sin(_world_yaw_for_theta(_prev_fire_theta)), 0.0, cos(_world_yaw_for_theta(_prev_fire_theta)))
-			var prev_end: Vector3 = _last_emitter + pdir * BEAM_LENGTH
+			var prev_end: Vector3 = _last_emitter + pdir * Vaults.reach(_last_emitter, pdir, BEAM_LENGTH)
 			var cp_prev: Vector2 = _closest_point_on_beam_xz(_last_emitter - pdir * ARM_LENGTH, prev_end, ppos)
 			if Vector2(ppos.x, ppos.z).distance_to(cp_prev) <= HIT_HALF_WIDTH + PLAYER_RADIUS:
 				prev_hit = true

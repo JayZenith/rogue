@@ -28,7 +28,7 @@ float h(float n) { return fract(sin(n * 91.345 + seed) * 47453.5453); }
 void fragment() {
 	vec2 uv = SCREEN_UV;
 	// A jump scare snaps the picture in on its face.
-	uv = 0.5 + (uv - 0.5) * (1.0 - 0.20 * scare);
+	uv = 0.5 + (uv - 0.5) * (1.0 - 0.30 * scare);
 	uv += (vec2(h(floor(TIME * 40.0)), h(floor(TIME * 40.0) + 5.0)) - 0.5) * 0.022 * scare;
 	vec2 c = uv - 0.5;
 	float r = length(c);
@@ -64,6 +64,8 @@ void fragment() {
 	// Dead hall: all that is left is a little grey, and anything burning red.
 	col *= 1.0 - still * 0.80 * (1.0 - red * smoothstep(0.35, 0.8, col.r));
 	col += (h(dot(floor(FRAGCOORD.xy * 0.75), vec2(1.0, 0.7371)) + fract(TIME) * 7.0) - 0.5) * 0.055 * dread;
+	// The burn left on the eye by a face that close.
+	col = mix(col, vec3(dot(col, vec3(0.4, 0.4, 0.2)) * 1.5) * vec3(1.15, 0.40, 0.34), scare * 0.22);
 	col = mix(col, vec3(1.0), flash);
 	COLOR = vec4(col, 1.0);
 }
@@ -478,7 +480,7 @@ func _update_ui(real_dt: float) -> void:
 	_dread_fx = move_toward(_dread_fx, fear, real_dt * 1.5)
 	_scare_fx = move_toward(_scare_fx, 0.0, real_dt * 1.7)
 	_post_mat.set_shader_parameter("dread", _dread_fx)
-	_post_mat.set_shader_parameter("still", boss._dread.still if fear > 0.0 else 0.0)
+	_post_mat.set_shader_parameter("still", boss._dread.still if fear > 0.0 and boss._dread.mode not in [13, 14] else 0.0)
 	_post_mat.set_shader_parameter("scare", _scare_fx * _scare_fx)
 	_post_mat.set_shader_parameter("flash", _flash)
 	_post_mat.set_shader_parameter("seed", float(Time.get_ticks_msec() % 997))

@@ -13,6 +13,7 @@ signal boss_spawned(boss: Node3D)
 signal boss_defeated()
 
 const Real = preload("res://city/city_real.gd")
+const Vaults = preload("res://datacenter/vaults.gd")
 const HallScares = preload("res://datacenter/hall_scares.gd")
 const IntroScript = preload("res://datacenter/boss_intro.gd")
 const ViewQuality = preload("res://effects_shared/view_quality.gd")
@@ -26,10 +27,10 @@ const DirectorScript = preload("res://datacenter/overclock_director.gd")
 var director: Node = null
 const OBSTACLE_GROUP: StringName = &"destructible_obstacles"
 
-const HALL_LIGHT: float = 7.5
-const AMBIENT_CALM: float = 0.85
-const AMBIENT_ALERT: float = 0.11
-const HALL_HALF_WIDTH: float = 24.0
+const HALL_LIGHT: float = 5.0
+const AMBIENT_CALM: float = 0.46
+const AMBIENT_ALERT: float = 0.075
+const HALL_HALF_WIDTH: float = 42.0
 const HALL_HALF_LENGTH: float = 70.0
 const CEILING_HEIGHT: float = 46.0
 const CORE_HITS_REQUIRED: int = 10
@@ -41,7 +42,7 @@ const PLAYER_SPAWN_POSITION: Vector3 = Vector3(0.0, 0.1, 62.0)
 const LEGACY_DOOR_HALF_WIDTH: float = 4.0
 const LEGACY_DOOR_HEIGHT: float = 10.0
 
-const RACK_ROWS_X: Array[float] = [-21.0, -15.5, -10.0, 10.0, 15.5, 21.0]
+const RACK_ROWS_X: Array[float] = [-34.5, -20.25, 20.25, 34.5]
 const RACK_BAYS: Array[float] = [15.0, 15.0, 25.0] # bays per block (1.5 m each)
 const RACK_BLOCK_STARTS_Z: Array[float] = [-39.0, -11.0, 16.0]
 const RACK_BAY_SPACING: float = 1.5
@@ -60,8 +61,8 @@ const PILLAR_Z: Array[float] = [-38.0, -24.0, -10.0, 4.0, 18.0, 32.0, 46.0, 58.0
 const WALL_RIBBON_Z: Array[float] = [-63.0, -49.0, -35.0, -21.0, -7.0, 7.0, 21.0, 35.0, 49.0, 63.0]
 
 const COVER_CRATES: Array = [
-	[Vector3(-6.2, 0.0, -39.5), Vector3(2.4, 2.2, 2.4), 0.1],
-	[Vector3(6.2, 0.0, -39.5), Vector3(2.4, 2.2, 2.4), -0.08],
+	[Vector3(-9.8, 0.0, -36.5), Vector3(2.4, 2.2, 2.4), 0.1],
+	[Vector3(9.8, 0.0, -36.5), Vector3(2.4, 2.2, 2.4), -0.08],
 	[Vector3(-9.6, 0.0, -43.2), Vector3(2.2, 3.0, 2.6), 0.2],
 	[Vector3(9.6, 0.0, -43.2), Vector3(2.2, 3.0, 2.6), -0.15],
 	[Vector3(-5.2, 0.0, -31.0), Vector3(2.2, 1.6, 2.2), 0.05],
@@ -69,7 +70,8 @@ const COVER_CRATES: Array = [
 	[Vector3(-4.6, 0.0, -14.0), Vector3(2.0, 1.8, 2.0), 0.12],
 	[Vector3(4.6, 0.0, -14.0), Vector3(2.0, 1.8, 2.0), -0.1],
 	[Vector3(-4.8, 0.0, 14.0), Vector3(2.2, 2.4, 2.2), 0.0],
-	[Vector3(4.8, 0.0, 14.0), Vector3(2.2, 2.4, 2.2), 0.0],
+	[Vector3(33.0, 0.0, -30.0), Vector3(2.6, 2.4, 2.2), 0.4],
+	[Vector3(-24.0, 0.0, 0.5), Vector3(2.4, 2.0, 2.4), 0.2],
 	[Vector3(-6.5, 0.0, 40.0), Vector3(2.0, 1.5, 2.0), 0.1],
 	[Vector3(6.5, 0.0, 40.0), Vector3(2.0, 1.5, 2.0), -0.1],
 	[Vector3(-7.0, 0.0, 55.5), Vector3(2.2, 2.0, 2.2), 0.0],
@@ -224,6 +226,15 @@ var _alarm_labels: Array = []
 var _boss_fill: OmniLight3D = null
 var _torch: SpotLight3D = null
 var _mist: FogMaterial = null
+var vault: StaticBody3D
+var _signs: Array[Label3D] = []
+var _bar_out: float = 0.0
+var _hud_hidden: bool = false
+var _focus: float = 0.0 # the lamp, narrowed by aiming
+var _dust_mat: ShaderMaterial
+var _shaft_mat: ShaderMaterial
+var _near_dust: GPUParticles3D
+var _cables: MultiMeshInstance3D
 var _mist_box: FogVolume = null
 var _scares: HallScares = null
 var _wall_mat: ShaderMaterial
@@ -248,6 +259,7 @@ func _ready() -> void:
 	_build_shell()
 	_build_wall_details()
 	_build_racks()
+	vault = Vaults.build(self, _rack_mat, _dark_metal, _trim_metal, _yellow, _cyan_soft)
 	_build_ceiling_lights()
 	_build_floor_guides()
 	_build_pillars()
@@ -881,7 +893,7 @@ func _build_ceiling_lights() -> void:
 	var fixture_mesh := _make_box_mesh(Vector3(1.05, 0.28, 10.3), _dark_metal)
 	var strip_xforms: Array = []
 	var fixture_xforms: Array = []
-	var rows: Array[float] = [-18.0, -12.0, -6.0, 0.0, 6.0, 12.0, 18.0]
+	var rows: Array[float] = [-34.0, -27.0, -18.0, -9.0, 0.0, 9.0, 18.0, 27.0, 34.0]
 	for x in rows:
 		for i in 10:
 			var z: float = -58.0 + float(i) * 13.0
@@ -914,24 +926,24 @@ func _build_overhead_services() -> void:
 	duct.material = _galv
 	var ducts: Array = []
 	var along := Basis(Vector3.RIGHT, PI * 0.5)
-	for x in [-15.0, -9.0, 9.0, 15.0]:
+	for x in [-32.0, -22.0, -9.0, 9.0, 22.0, 32.0]:
 		ducts.append(Transform3D(along.scaled_local(Vector3(1, 136, 1)), Vector3(x, CEILING_HEIGHT - 2.8, 0)))
 		for i in 34:
 			ducts.append(Transform3D(along.scaled_local(Vector3(1.05, 0.12, 1.05)), Vector3(x, CEILING_HEIGHT - 2.8, -66.0 + float(i) * 4.0)))
 	_add_multimesh(duct, ducts, false)
 	for side in [-1.0, 1.0]:
 		# Maintenance gantry high on the wall.
-		_queue_static_box(Vector3(2.6, 0.18, 138.0), Vector3(side * 21.9, 27.0, 0.0), _dark_metal)
+		_queue_static_box(Vector3(2.6, 0.18, 138.0), Vector3(side * (HALL_HALF_WIDTH - 2.1), 27.0, 0.0), _dark_metal)
 		for ry in [27.6, 28.2]:
-			_queue_static_box(Vector3(0.08, 0.08, 138.0), Vector3(side * 20.65, ry, 0.0), _yellow)
+			_queue_static_box(Vector3(0.08, 0.08, 138.0), Vector3(side * (HALL_HALF_WIDTH - 3.35), ry, 0.0), _yellow)
 		# Yellow fibre raceway plus a ladder tray packed with cable.
-		_queue_static_box(Vector3(0.5, 0.22, 137.0), Vector3(side * 22.0, 8.6, 0.0), _yellow)
-		_queue_static_box(Vector3(0.9, 0.06, 137.0), Vector3(side * 21.9, 9.6, 0.0), _galv)
+		_queue_static_box(Vector3(0.5, 0.22, 137.0), Vector3(side * (HALL_HALF_WIDTH - 2.0), 8.6, 0.0), _yellow)
+		_queue_static_box(Vector3(0.9, 0.06, 137.0), Vector3(side * (HALL_HALF_WIDTH - 2.1), 9.6, 0.0), _galv)
 		for k in 5:
 			var cable: Material = [_dark_metal, _dark_metal, _make_standard_mat(Color(0.03, 0.10, 0.26), 0.0, 0.6), _dark_metal, _make_standard_mat(Color(0.35, 0.05, 0.03), 0.0, 0.6)][k]
-			_queue_static_box(Vector3(0.12, 0.12, 137.0), Vector3(side * (21.6 + float(k) * 0.15), 9.70 + 0.05 * float(k % 2), 0.0), cable)
+			_queue_static_box(Vector3(0.12, 0.12, 137.0), Vector3(side * (HALL_HALF_WIDTH - 2.4 + float(k) * 0.15), 9.70 + 0.05 * float(k % 2), 0.0), cable)
 	for i in 14:
-		_queue_static_box(Vector3(47.0, 0.22, 0.22), Vector3(0, CEILING_HEIGHT - 4.6, -65.0 + float(i) * 10.0), _dark_metal)
+		_queue_static_box(Vector3(HALL_HALF_WIDTH * 2.0 - 1.0, 0.22, 0.22), Vector3(0, CEILING_HEIGHT - 4.6, -65.0 + float(i) * 10.0), _dark_metal)
 func _build_pillars() -> void:
 	# 16 pillars batched into 5 hall-wide MultiMeshes (shafts, bases, capitals,
 	# cyan strips, amber strips) instead of 80 individual MeshInstances.
@@ -1205,6 +1217,7 @@ func _add_label(text: String, pos: Vector3, rot_y: float, pixel_size: float, col
 	label.position = pos
 	label.rotation.y = rot_y
 	add_child(label)
+	_signs.append(label)
 	return label
 
 
@@ -1272,6 +1285,7 @@ func _build_lights() -> void:
 	_torch.spot_angle_attenuation = 0.8
 	_torch.light_volumetric_fog_energy = 2.0
 	_torch.shadow_enabled = true
+	_torch.light_projector = _lamp_cookie()
 	_torch.visible = false
 	add_child(_torch)
 	# Cold vapour lying on the floor; it crawls out of this.
@@ -1281,7 +1295,7 @@ func _build_lights() -> void:
 	_mist.height_falloff = 0.9
 	_mist.edge_fade = 0.2
 	_mist_box = FogVolume.new()
-	_mist_box.size = Vector3(48.0, 6.0, 136.0)
+	_mist_box.size = Vector3(HALL_HALF_WIDTH * 2.0, 6.0, 136.0)
 	_mist_box.position.y = 2.6
 	_mist_box.material = _mist
 	_mist_box.visible = false
@@ -1297,7 +1311,7 @@ func _build_lights() -> void:
 		pr.box_projection = true
 		pr.interior = true
 		pr.ambient_mode = ReflectionProbe.AMBIENT_DISABLED
-		pr.size = Vector3(48.0, CEILING_HEIGHT, 50.0)
+		pr.size = Vector3(HALL_HALF_WIDTH * 2.0, CEILING_HEIGHT, 50.0)
 		pr.origin_offset = Vector3(0.0, 5.0 - CEILING_HEIGHT * 0.5, 0.0)
 		pr.position = Vector3(0.0, CEILING_HEIGHT * 0.5, z)
 		pr.max_distance = 90.0
@@ -1346,7 +1360,7 @@ func _build_failure_sparks() -> void:
 ## eases back once the Warden is dead.
 func _update_alert(delta: float) -> void:
 	var target: float = 1.0 if core_was_activated and not boss_was_defeated else 0.0
-	if is_equal_approx(_alert, target) and target == 0.0 and not _scares.busy:
+	if is_equal_approx(_alert, target) and target == 0.0 and not _scares.busy and _scares.cut > 900.0:
 		return
 	var was: float = _alert
 	# Blackout while the Warden climbs out; `flare` is the roar.
@@ -1358,6 +1372,19 @@ func _update_alert(delta: float) -> void:
 	if boss != null and is_instance_valid(boss) and boss._dread != null:
 		lit *= (1.0 - boss._dread.dark) * (1.0 - 0.5 * boss._dread.gloom)
 	_alert = move_toward(_alert, target, delta / 2.6)
+	# How much of the hall still has lamps burning over it.
+	var room: float = lerpf(0.16, 1.0, smoothstep(-45.0, 45.0, _scares.cut)) if _scares.cut < 900.0 else 1.0
+	for m: ShaderMaterial in [_lamp_mat, _shaft_mat]:
+		m.set_shader_parameter(&"cut", _scares.cut)
+	_shaft_mat.set_shader_parameter(&"power", lit * (1.0 - 0.8 * _alert))
+	_wall_mat.set_shader_parameter(&"wet", smoothstep(0.0, 1.0, _alert))
+	_rack_mat.set_shader_parameter(&"led_energy", 2.6 * lerpf(0.10, 1.0, lit))
+	_cyan_soft.emission_energy_multiplier = 1.2 * lit * lerpf(1.0, 0.35, _alert)
+	_cyan_glow.emission_energy_multiplier = 2.4 * lit * lerpf(1.0, 0.45, _alert)
+	_amber_glow.emission_energy_multiplier = 2.6 * lerpf(0.03, 1.0, lit) * lerpf(1.0, 0.5, _alert)
+	for l in _signs:
+		l.transparency = 1.0 - lerpf(0.05, 1.0, lit)
+	_cables.visible = core_was_activated
 	_lamp_mat.set_shader_parameter(&"alert", _alert)
 	_lamp_mat.set_shader_parameter(&"power", lit)
 	_floor_mat.set_shader_parameter(&"wet", smoothstep(0.0, 1.0, _alert))
@@ -1377,15 +1404,15 @@ func _update_alert(delta: float) -> void:
 			(a[0] as Label3D).modulate = Color(1.0, 0.16, 0.08) if on else a[3]
 	for i in _hall_lights.size():
 		var gone: float = smoothstep(0.0, 0.14, _alert * 1.3 - float(i) / 7.0)
-		_hall_lights[i].light_energy = lerpf(HALL_LIGHT, HALL_LIGHT * 0.045, gone) * lerpf(0.05, 1.0, lit)
+		_hall_lights[i].light_energy = lerpf(HALL_LIGHT, HALL_LIGHT * 0.045, gone) * lerpf(0.05, 1.0, lit) * (1.0 - smoothstep(_scares.cut - 2.0, _scares.cut + 2.0, _hall_lights[i].position.z))
 		_hall_lights[i].light_color = Color(0.93, 0.96, 1.0).lerp(Color(0.62, 0.76, 1.0), gone)
 	for i in _beacons.size():
 		# Sweeping-beacon rhythm, staggered along the hall.
 		var s: float = maxf(sin(_fx_time * 4.4 - float(i) * 1.05), 0.0)
 		_beacons[i].light_energy = _alert * lit * (0.6 + 24.0 * s * s * s + 30.0 * flare)
 	for p in _probes:
-		p.intensity = lerpf(1.0, 0.20, _alert) * lerpf(0.12, 1.0, lit)
-	environment.ambient_light_energy = lerpf(AMBIENT_CALM, AMBIENT_ALERT, _alert) * lerpf(0.10, 1.0, lit)
+		p.intensity = lerpf(1.0, 0.20, _alert) * lerpf(0.12, 1.0, lit) * room
+	environment.ambient_light_energy = lerpf(AMBIENT_CALM, AMBIENT_ALERT, _alert) * lerpf(0.10, 1.0, lit) * room
 	# Smoke thickens until the far end of the hall is gone.
 	environment.fog_density = lerpf(0.0022, 0.0125, _alert)
 	environment.fog_light_color = Color(0.16, 0.18, 0.21).lerp(Color(0.020, 0.005, 0.007), _alert)
@@ -1397,49 +1424,178 @@ func _update_alert(delta: float) -> void:
 			away = (boss.global_position - pl.global_position) * Vector3(1, 0, 1)
 			away = away.normalized() if away.length() > 1.0 else Vector3(0, 0, -1)
 		var at: Vector3 = boss.global_position + away * 27.0
-		at = Vector3(clampf(at.x, -20.0, 20.0), CEILING_HEIGHT - 9.0, clampf(at.z, -66.0, 66.0))
+		at = Vector3(clampf(at.x, -36.0, 36.0), CEILING_HEIGHT - 9.0, clampf(at.z, -66.0, 66.0))
 		_key_light.global_position = _key_light.global_position.lerp(at, 1.0 - exp(-delta * 1.6)) if was > 0.0 else at
 		var look: Vector3 = boss.global_position - away * 14.0 + Vector3.UP * 2.0
 		if _key_light.global_position.distance_to(look) > 1.0:
 			_key_light.look_at(look, Vector3.UP)
 		var key: float = lit
-		if boss._walled and not boss._airborne:
+		if boss._walled and not boss._airborne and boss.state == 2:
 			# On the wall a failing lamp rakes down it, so it is seen in flashes, all edges.
 			var out: float = signf(boss._flat.x)
-			_key_light.global_position = Vector3(out * 8.0, boss.global_position.y + 15.0, boss.global_position.z - 12.0)
+			_key_light.global_position = Vector3(out * 24.0, minf(boss.global_position.y + 15.0, 43.0), boss.global_position.z - 12.0)
 			_key_light.look_at(boss.global_position, Vector3.UP)
 			var beat: float = sin(_fx_time * 23.0) + sin(_fx_time * 37.0 + 1.3) + sin(_fx_time * 5.1)
 			key = 7.0 if beat > 0.7 else 1.6
 		_key_light.light_energy = _alert * key * (11.0 + 40.0 * flare)
 		# Low fill on the side facing the player so the armour never goes black.
 		_boss_fill.global_position = boss.global_position - away * 13.0 + Vector3.UP * 9.0
-		_boss_fill.light_energy = _alert * lit * 4.5
-		if boss._walled and not boss._airborne:
-			_boss_fill.global_position = Vector3(signf(boss._flat.x) * 9.0, boss.global_position.y + 1.0, boss.global_position.z)
+		_boss_fill.light_energy = _alert * lit * 8.0
+		if boss._dread.mode == 14 and boss._dread._lit:
+			# The strobe has to show all of it, once, from below.
+			_boss_fill.global_position = boss.global_position - away * 11.0 + Vector3.UP * 5.0
+			_boss_fill.light_color = Color(0.80, 0.90, 1.0)
+			_boss_fill.light_energy = 26.0
+		else:
+			_boss_fill.light_color = Color(1.0, 0.62, 0.48)
+		if boss._walled and not boss._airborne and boss.state == 2:
+			_boss_fill.global_position = Vector3(signf(boss._flat.x) * 27.0, boss.global_position.y + 1.0, boss.global_position.z)
 			_boss_fill.light_energy = _alert * (3.0 + 7.0 * lit)
 
 
 func _update_torch(delta: float) -> void:
 	var pl: Node3D = director.player if director != null else null
-	var on: bool = _alert > 0.0 and pl != null and is_instance_valid(pl)
+	var on: bool = (_alert > 0.0 or _scares.lamp > 0.0) and pl != null and is_instance_valid(pl)
 	_torch.visible = on
 	if not on:
+		_dust_mat.set_shader_parameter(&"lamp_pow", 0.0)
 		return
 	var cam: Camera3D = pl.player_input.camera_camera
 	var fwd: Vector3 = -cam.global_basis.z
 	_torch.global_position = pl.global_position + Vector3.UP * 1.75 + cam.global_basis.x * 0.45 + fwd * 0.7
 	var want := Basis.looking_at(fwd, Vector3.UP if absf(fwd.y) < 0.98 else Vector3.FORWARD)
-	# Lags the head a touch, like something strapped on.
+	# Lags the head a touch, like something strapped on, and rides the walk.
+	var walk: float = clampf(Vector2(pl.velocity.x, pl.velocity.z).length() / 6.0, 0.0, 1.0)
+	want = want * Basis.from_euler(Vector3(0.011 * sin(_fx_time * 11.0), 0.014 * sin(_fx_time * 5.5), 0.0) * walk + Vector3(0.004 * sin(_fx_time * 1.7), 0.005 * sin(_fx_time * 1.1), 0.0))
 	_torch.global_basis = _torch.global_basis.orthonormalized().slerp(want, 1.0 - exp(-14.0 * delta))
+	# Aiming narrows it to a long hard beam.
+	var tight: float = 1.0 if pl.player_input.aiming else 0.0
+	var power: float = maxf(_alert, _scares.lamp)
 	# It falters when the thing gets close.
 	var near: float = 0.0
-	if boss != null and is_instance_valid(boss) and not boss_was_defeated:
+	if boss != null and is_instance_valid(boss) and not boss_was_defeated and boss.state == 2:
 		near = 1.0 - smoothstep(9.0, 20.0, boss.global_position.distance_to(pl.global_position))
+		var d: Node = boss._dread
+		if d.mode in d.ALONE:
+			# The hall is out and this is all there is, when there is this.
+			power = d.lamp * 2.3
+			near = 0.0
+		else:
+			power *= 1.0 - 0.97 * smoothstep(0.88, 1.0, d.dark)
+	if _intro != null and is_instance_valid(_intro) and _intro.active:
+		power = _intro.lamp * 1.7
+		tight = 0.25
+		near = -1.0
+	_focus = lerpf(_focus, tight, 1.0 - exp(-10.0 * delta))
 	var cut: float = 1.0 if sin(_fx_time * 31.0) + sin(_fx_time * 47.3) + sin(_fx_time * 3.1) < 2.35 - 0.75 * near else 0.15
-	var out: float = 0.0
-	if boss != null and is_instance_valid(boss) and boss._dread != null:
-		out = smoothstep(0.88, 1.0, boss._dread.dark)
-	_torch.light_energy = 30.0 * _alert * cut * (1.0 - 0.97 * out)
+	_torch.spot_angle = lerpf(34.0, 15.0, _focus)
+	_torch.spot_range = lerpf(54.0, 85.0, _focus)
+	_torch.light_energy = lerpf(75.0, 150.0, _focus) * power * cut
+	_near_dust.global_position = pl.global_position + Vector3.UP * 4.0 + fwd * 9.0
+	_dust_mat.set_shader_parameter(&"lamp_pos", _torch.global_position)
+	_dust_mat.set_shader_parameter(&"lamp_dir", -_torch.global_basis.z)
+	_dust_mat.set_shader_parameter(&"lamp_cos", cos(deg_to_rad(_torch.spot_angle)))
+	_dust_mat.set_shader_parameter(&"lamp_pow", power * cut * lerpf(1.0, 1.6, _focus))
+
+
+## Is the player's lamp on something `size` metres across at `at`?
+func lamp_sees(at: Vector3, size: float) -> bool:
+	if not _torch.visible or _torch.light_energy < 20.0:
+		return false
+	var to: Vector3 = at - _torch.global_position
+	var d: float = to.length()
+	if Vaults.blocked(_torch.global_position, at):
+		return false
+	return d < _torch.spot_range * 0.8 and (-_torch.global_basis.z).angle_to(to) < deg_to_rad(_torch.spot_angle) * 0.75 + atan(size * 0.5 / maxf(d, 1.0))
+
+
+## With only the lamp left there are no readouts, and nothing at all over its face.
+func _update_hud_quiet() -> void:
+	var pl: Node3D = director.player if director != null else null
+	if pl == null or not is_instance_valid(pl) or (_intro != null and is_instance_valid(_intro) and _intro.active):
+		return
+	var out: bool = false
+	var face: bool = false
+	if boss != null and is_instance_valid(boss) and boss.state == 2:
+		out = boss._dread.mode in boss._dread.ALONE
+		face = boss._face_t > 0.0
+	# Slid off the top rather than faded: the readout runs its own fade.
+	_bar_out = move_toward(_bar_out, 1.0 if out else 0.0, 0.06)
+	pl._boss_health_hud.position.y = -160.0 * _bar_out
+	if face != _hud_hidden:
+		_hud_hidden = face
+		pl._hud_layer.visible = not face
+
+
+func drop_lamps(z: float) -> void:
+	_scares.drop(z)
+
+
+## What the beam looks like on a wall: a hot middle, the reflector's rings, dirt.
+func _lamp_cookie() -> ImageTexture:
+	var n: int = 192
+	var img := Image.create(n, n, false, Image.FORMAT_RGB8)
+	var dirt := FastNoiseLite.new()
+	dirt.frequency = 0.035
+	for y in n:
+		for x in n:
+			var p := Vector2(float(x) - n * 0.5, float(y) - n * 0.5) / (n * 0.5)
+			var d: float = p.length()
+			var v: float = 0.34 + 0.66 * exp(-d * d * 9.0)
+			v += 0.16 * exp(-pow((d - 0.62) / 0.035, 2.0)) + 0.09 * exp(-pow((d - 0.40) / 0.05, 2.0)) - 0.06 * exp(-pow((d - 0.52) / 0.04, 2.0))
+			v *= 0.90 + 0.10 * sin(atan2(p.y, p.x) * 7.0 + d * 5.0)
+			v *= 1.0 - 0.45 * smoothstep(0.12, 0.5, dirt.get_noise_2d(x, y))
+			v *= 1.0 - smoothstep(0.80, 0.97, d)
+			img.set_pixel(x, y, Color(v, v * lerpf(1.0, 0.95, d), v * lerpf(1.0, 0.86, d)))
+	img.generate_mipmaps()
+	return ImageTexture.create_from_image(img)
+
+
+## Conduit and cable torn out of the roof when the core goes. It never hangs still.
+func _build_cables() -> void:
+	var sh := Shader.new()
+	sh.code = """
+shader_type spatial;
+varying float hot;
+void vertex() {
+	vec3 o = MODEL_MATRIX[3].xyz;
+	float down = 0.5 - VERTEX.y;
+	float s = o.x * 1.7 + o.z;
+	vec3 w = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	w.x += (sin(TIME * 0.7 + s) * 0.55 + sin(TIME * 1.9 + s * 2.0) * 0.12) * down * down * 1.8 + sin(down * 7.0 + s) * 0.35 * down;
+	w.z += (cos(TIME * 0.55 + s * 1.3) * 0.5) * down * down * 1.8 + cos(down * 5.0 + s) * 0.45 * down;
+	VERTEX = (inverse(MODEL_MATRIX) * vec4(w, 1.0)).xyz;
+	hot = step(0.985, down) * step(0.75, fract(s * 3.71));
+}
+void fragment() {
+	ALBEDO = vec3(0.022, 0.020, 0.022);
+	ROUGHNESS = 0.32;
+	METALLIC = 0.1;
+	EMISSION = vec3(6.0, 1.6, 0.4) * hot * step(0.55, fract(sin(floor(TIME * 13.0) * 12.9) * 4375.5));
+}
+"""
+	var mat := ShaderMaterial.new()
+	mat.shader = sh
+	var c := CylinderMesh.new()
+	c.top_radius = 0.09
+	c.bottom_radius = 0.07
+	c.height = 1.0
+	c.radial_segments = 5
+	c.rings = 14
+	c.cap_top = false
+	c.material = mat
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 77
+	var xf: Array = []
+	for i in 40:
+		var at := Vector3(rng.randf_range(-36.0, 36.0), CEILING_HEIGHT - 4.5, rng.randf_range(-58.0, 40.0))
+		# Clumps, a few strands off the same break.
+		for k in rng.randi_range(2, 4):
+			var len: float = rng.randf_range(12.0, 33.0)
+			var w: float = rng.randf_range(0.6, 1.7)
+			xf.append(Transform3D(Basis.from_scale(Vector3(w, len, w)), at + Vector3(rng.randf_range(-0.9, 0.9), -len * 0.5, rng.randf_range(-0.9, 0.9))))
+	_cables = _add_multimesh(c, xf, true, AABB(), "TornCables")
+	_cables.visible = false
 
 
 ## Floating dust/data motes drifting through the whole hall plus soft
@@ -1447,7 +1603,7 @@ func _update_torch(delta: float) -> void:
 func _build_atmosphere() -> void:
 	var motes := GPUParticles3D.new()
 	motes.name = "AirMotes"
-	motes.amount = 700
+	motes.amount = 900
 	motes.lifetime = 14.0
 	motes.preprocess = 14.0
 	motes.local_coords = false
@@ -1477,28 +1633,45 @@ func _build_atmosphere() -> void:
 	motes.process_material = pm
 	var quad := QuadMesh.new()
 	quad.size = Vector2(0.05, 0.05)
-	var mat := StandardMaterial3D.new()
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-	mat.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
-	mat.vertex_color_use_as_albedo = true
-	mat.albedo_color = Color(0.55, 0.8, 1.2, 0.55)
-	mat.distance_fade_mode = BaseMaterial3D.DISTANCE_FADE_PIXEL_ALPHA
-	mat.distance_fade_min_distance = 0.5
-	mat.distance_fade_max_distance = 3.0
-	var g2 := Gradient.new()
-	g2.colors = PackedColorArray([Color(1, 1, 1, 1), Color(1, 1, 1, 0)])
-	var soft := GradientTexture2D.new()
-	soft.gradient = g2
-	soft.fill = GradientTexture2D.FILL_RADIAL
-	soft.fill_from = Vector2(0.5, 0.5)
-	soft.fill_to = Vector2(0.5, 0.0)
-	soft.width = 32
-	soft.height = 32
-	mat.albedo_texture = soft
-	quad.material = mat
+	# Dust is only there when light is on it.
+	var dust := Shader.new()
+	dust.code = """
+shader_type spatial;
+render_mode blend_add, unshaded, depth_draw_never, shadows_disabled, cull_disabled;
+uniform vec3 lamp_pos;
+uniform vec3 lamp_dir = vec3(0.0, 0.0, -1.0);
+uniform float lamp_cos = 0.9;
+uniform float lamp_pow = 0.0;
+uniform float base = 0.25;
+varying float lum;
+void vertex() {
+	vec3 o = MODEL_MATRIX[3].xyz;
+	float k = length(MODEL_MATRIX[0].xyz);
+	MODELVIEW_MATRIX = VIEW_MATRIX * mat4(INV_VIEW_MATRIX[0] * k, INV_VIEW_MATRIX[1] * k, INV_VIEW_MATRIX[2] * k, MODEL_MATRIX[3]);
+	vec3 d = o - lamp_pos;
+	float l = length(d);
+	float cone = smoothstep(lamp_cos, mix(lamp_cos, 1.0, 0.5), dot(d / max(l, 0.01), lamp_dir));
+	lum = (base + lamp_pow * cone * 5.0 / (1.0 + l * l * 0.02)) * smoothstep(0.5, 2.5, -(MODELVIEW_MATRIX * vec4(0.0, 0.0, 0.0, 1.0)).z);
+}
+void fragment() {
+	ALBEDO = vec3(0.75, 0.86, 1.0) * lum * COLOR.a * max(1.0 - 2.0 * length(UV - 0.5), 0.0);
+}
+"""
+	_dust_mat = ShaderMaterial.new()
+	_dust_mat.shader = dust
+	quad.material = _dust_mat
 	motes.draw_pass_1 = quad
+	# A thicker handful that stays round the player, for the beam to find.
+	_near_dust = motes.duplicate() as GPUParticles3D
+	_near_dust.name = "NearDust"
+	_near_dust.amount = 420
+	_near_dust.lifetime = 6.0
+	_near_dust.preprocess = 0.0
+	_near_dust.visibility_aabb = AABB(Vector3(-20, -12, -20), Vector3(40, 24, 40))
+	var npm := pm.duplicate() as ParticleProcessMaterial
+	npm.emission_box_extents = Vector3(11.0, 5.0, 11.0)
+	_near_dust.process_material = npm
+	add_child(_near_dust)
 	motes.position = Vector3(0.0, 11.5, 0.0)
 	add_child(motes)
 
@@ -1509,15 +1682,19 @@ shader_type spatial;
 render_mode blend_add, unshaded, cull_disabled, depth_draw_never, shadows_disabled;
 uniform vec3 color : source_color = vec3(0.45, 0.7, 1.0);
 uniform float intensity = 0.014;
+uniform float power = 1.0;
+uniform float cut = 1000.0;
+varying float on;
+void vertex() { on = step(MODEL_MATRIX[3].z, cut); }
 void fragment() {
 	float ndv = abs(dot(NORMAL, VIEW));
 	float v = pow(UV.y, 1.6); // fade toward the floor
 	float edge = pow(ndv, 2.5);
-	ALBEDO = color * intensity * (1.0 - v) * edge;
+	ALBEDO = color * intensity * power * on * (1.0 - v) * edge;
 }
 """
-	var shaft_mat := ShaderMaterial.new()
-	shaft_mat.shader = shaft_shader
+	_shaft_mat = ShaderMaterial.new()
+	_shaft_mat.shader = shaft_shader
 	var shaft_mesh := CylinderMesh.new()
 	shaft_mesh.top_radius = 0.6
 	shaft_mesh.bottom_radius = 3.2
@@ -1526,7 +1703,7 @@ void fragment() {
 	shaft_mesh.rings = 1
 	shaft_mesh.cap_top = false
 	shaft_mesh.cap_bottom = false
-	shaft_mesh.material = shaft_mat
+	shaft_mesh.material = _shaft_mat
 	# Single central nave row (10 additive prisms) keeps the cathedral depth cue
 	# while limiting transparent overdraw on integrated GPUs.
 	var xforms: Array = []
@@ -1535,6 +1712,7 @@ void fragment() {
 		var b := Basis.IDENTITY.scaled(Vector3(1.0, 1.0, 3.2))
 		xforms.append(Transform3D(b, Vector3(0.0, CEILING_HEIGHT - 0.5 - 11.0, z)))
 	_add_multimesh(shaft_mesh, xforms, false, AABB(), "LightShafts")
+	_build_cables()
 
 
 func _spawn_core() -> void:
@@ -1705,6 +1883,7 @@ func _process(delta: float) -> void:
 	_fx_time += delta
 	_update_alert(delta)
 	_update_torch(delta)
+	_update_hud_quiet()
 	if director != null and (director.player == null or not is_instance_valid(director.player)):
 		director.attach_player(_find_player())
 	# Exponential decays/lerps keep every telegraph transition smooth (no pops).
@@ -1734,7 +1913,14 @@ func _process(delta: float) -> void:
 	_halo_energy = lerpf(_halo_energy, energy_target, 1.0 - exp(-delta * 12.0))
 	_core_halo_mat.emission = _halo_color
 	_core_halo_mat.albedo_color = _halo_color.darkened(0.6)
-	_core_halo_mat.emission_energy_multiplier = maxf(_halo_energy, 0.15)
+	# Nothing glows through a true blackout.
+	var live: float = 1.0
+	if core_was_activated:
+		if _intro != null and is_instance_valid(_intro):
+			live = 1.0 - _intro.dark
+		if boss != null and is_instance_valid(boss) and boss._dread != null:
+			live *= 1.0 - boss._dread.dark
+	_core_halo_mat.emission_energy_multiplier = maxf(_halo_energy, 0.15) * lerpf(0.04, 1.0, live)
 	if _core_beam_mat != null:
 		var beam_target: float = 0.0
 		if core != null and is_instance_valid(core):
@@ -1746,10 +1932,11 @@ func _process(delta: float) -> void:
 		beam_target *= 0.9 + 0.1 * sin(_fx_time * (2.2 + _halo_ratio * 4.2))
 		_beam_intensity = lerpf(_beam_intensity, beam_target, 1.0 - exp(-delta * 9.0))
 		_core_beam_mat.set_shader_parameter(&"color", _halo_color.lerp(Color(0.78, 0.93, 1.0), 0.16))
-		_core_beam_mat.set_shader_parameter(&"intensity", _beam_intensity)
+		_core_beam_mat.set_shader_parameter(&"intensity", _beam_intensity * live)
 	if _core_rim_light != null and is_instance_valid(_core_rim_light):
 		_core_rim_light.light_color = _halo_color.lerp(Color(0.55, 0.8, 1.0), 0.22)
 		_core_rim_light.light_energy = 6.5 + _halo_ratio * 1.6 + _core_hit_pulse * 2.6 + 0.4 * sin(_fx_time * pulse_speed)
+		_core_rim_light.light_energy *= live
 
 
 ## Sinks the 12 pylons (and their top ring) into the floor with a small

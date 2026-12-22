@@ -53,17 +53,24 @@ const FxHelpers = preload("res://datacenter/fx_helpers.gd")
 const BossVisuals = preload("res://datacenter/boss_visuals.gd")
 const Kit = preload("res://effects_shared/android_kit.gd")
 const Sculpt = preload("res://datacenter/boss_sculpt.gd")
+const Vaults = preload("res://datacenter/vaults.gd")
 const DreadScript = preload("res://datacenter/boss_dread.gd")
 const HITS_TO_KILL: int = 34
 const HEALTH_BAR_SEGMENTS: int = 10
 
 # Entrance: blackout, three heaves up out of the core, eyes, roar, walk out.
-const BLACKOUT_TIME: float = 1.2
-const RISE_TIME: float = 5.4 # end of the climb, blackout included
-const EYES_TIME: float = 5.7
-const ROAR_TIME: float = 6.9
-const RISE_HOLD: float = 3.1
-const STEP_OUT_TIME: float = 4.2
+# The entrance, in seconds from the core opening.
+const CLAW_TIME: float = 3.6 # first hand over the rim, the other a second later
+const HAUL_TIME: float = 5.6
+const RISE_TIME: float = 8.4 # it is out, on all fours
+const LOOK_TIME: float = 8.8 # the head comes round
+const GONE_TIME: float = 10.0 # the lamp fails; when it is back, nothing is there
+const EYES_TIME: float = 14.3 # it is on the wall
+const DROP_TIME: float = 15.4
+const ROAR_TIME: float = 16.0
+const ACTIVE_TIME: float = 18.6
+const CRAWL_DEPTH: float = 20.0
+const CRAWL_OUT: float = 5.0
 const STEP_OUT_DISTANCE: float = 16.0
 const RIG_SCALE: float = 1.75
 const BODY_RADIUS: float = 4.3
@@ -103,9 +110,9 @@ const LASER_REACH: float = 5.5
 # each side wall: x beyond WALL_X is height up the wall. Feet and hands are
 # planted on that unrolled sheet and folded into the hall, so it climbs through
 # the corner with some limbs on each surface.
-const WALL_X: float = 22.4
-const WALL_SPEED: float = 19.0
-const LEAP_TIME: float = 0.55
+const WALL_X: float = 40.4
+const WALL_SPEED: float = 26.0
+const LEAP_TIME: float = 0.62
 const LAND_DAMAGE: float = 14.0
 
 # Boss voice-over pacing. `*_LEN` are conservative spoken lengths used as a
@@ -259,6 +266,13 @@ var _hitch_t: float = 0.0
 var _leap_from := Transform3D.IDENTITY
 var _lean: float = 0.0
 var _grab_t: float = 0.0
+var _skull_mat: ShaderMaterial
+var _perched_top: bool = false
+var _lift: float = 0.0 # how far it is up on the rack walls
+const FACE_SHOT: float = 0.55
+var _face_t: float = -1.0 # -1 = not running
+var _face_cam: Camera3D
+var _face_light: OmniLight3D
 var _claw_db: float = 0.0
 var _gouges: Array[Decal] = []
 var _gouge_i: int = 0
@@ -476,7 +490,10 @@ func _build() -> void:
 		var no := Vector3(sin(na), 0, cos(na))
 		_sculpt.path([no * 0.62 + Vector3(0, -1.2, -0.2), no * 0.30 + Vector3(0, -0.4, -0.1), no * 0.42 + Vector3(0, 0.3, 0)], 0.10, 0.07, _joint_mat, _head, 0.0)
 	var hs: float = 7.4
-	var skull := _loft(Kit.head_rings(hs), _bone_mat, _head, Vector3(0, -0.2, 0), Vector3(0, 0.8, 0))
+	_skull_mat = ShaderMaterial.new()
+	_skull_mat.shader = preload("res://datacenter/skull.gdshader")
+	_armor_mats.append(_skull_mat)
+	var skull := _loft(Kit.head_rings(hs), _skull_mat, _head, Vector3(0, -0.2, 0), Vector3(0, 0.8, 0))
 	skull.scale = Vector3(0.86, 1.0, 1.12)
 	# Skull: slanted eyes sunk in black sockets, a second pair above, no nose,
 	# and a jaw that comes apart in three.
@@ -486,7 +503,7 @@ func _build() -> void:
 		socket.rotation.z = 0.45 * side
 		_blade(0.50, 0.055, 0.05, 0.0, _eye_mat, _head, Vector3(0.13 * side, 0.63, 0.94), Vector3(0.54 * side, 0.86, 0.72))
 		_blade(0.20, 0.035, 0.035, 0.0, _eye_mat, _head, Vector3(0.20 * side, 1.12, 0.84), Vector3(0.38 * side, 1.26, 0.70))
-		_blade(1.15, 0.17, 0.12, 0.10, _bone_mat, _head, Vector3(0.02 * side, 0.78, 0.98), Vector3(0.75 * side, 1.24, 0.45))
+		_blade(1.15, 0.17, 0.12, 0.10, _skull_mat, _head, Vector3(0.02 * side, 0.78, 0.98), Vector3(0.75 * side, 1.24, 0.45))
 		_sculpt.path([Vector3(0.42 * side, 1.25, 0.1), Vector3(1.0 * side, 1.9, -0.5), Vector3(1.35 * side, 2.9, -0.5), Vector3(1.05 * side, 3.7, 0.35)], 0.24, 0.015, _bone_mat, _head, 1.0, 0.0, 0.18)
 		_sculpt.path([Vector3(0.55 * side, 0.9, -0.1), Vector3(1.15 * side, 1.1, -0.7), Vector3(1.7 * side, 1.75, -0.8)], 0.16, 0.012, _bone_mat, _head, 1.0, 0.0, 0.18)
 		_sculpt.path([Vector3(0.09 * side, 0.52, 0.92), Vector3(0.05 * side, 0.36, 0.94)], 0.05, 0.02, _joint_plain, _head)
@@ -495,19 +512,28 @@ func _build() -> void:
 		hinge.position = Vector3(0.52 * side, 0.34, 0.30)
 		_head.add_child(hinge)
 		_mandibles.append(hinge)
-		_sculpt.path([Vector3.ZERO, Vector3(0.22 * side, -0.35, 0.45), Vector3(-0.05 * side, -0.62, 0.95), Vector3(-0.38 * side, -0.55, 1.10)], 0.17, 0.02, _bone_mat, hinge, 1.0, 0.0, 0.15)
+		_sculpt.path([Vector3.ZERO, Vector3(0.22 * side, -0.35, 0.45), Vector3(-0.05 * side, -0.62, 0.95), Vector3(-0.38 * side, -0.55, 1.10)], 0.17, 0.02, _skull_mat, hinge, 1.0, 0.0, 0.15)
 		for k in 3:
 			_blade(0.34, 0.05, 0.05, 0.0, _bone_mat, hinge, Vector3((0.15 - 0.10 * k) * side, -0.38 - 0.11 * k, 0.5 + 0.22 * k), Vector3((-0.25 - 0.10 * k) * side, -0.40 - 0.08 * k, 0.6 + 0.24 * k))
-	for k in 7:
-		var tx: float = (float(k) - 3.0) * 0.095
-		_blade(0.36 - 0.5 * absf(tx), 0.042, 0.042, 0.0, _bone_mat, _head, Vector3(tx, 0.28, 0.90 - 0.7 * absf(tx)), Vector3(tx * 1.05, -0.2, 0.96 - 0.7 * absf(tx)))
+	# A hole where the lower face should be, and far too many needles round it.
+	var pit := StandardMaterial3D.new()
+	pit.albedo_color = Color(0.012, 0.002, 0.002)
+	pit.roughness = 0.12
+	var maw := _add_sphere(0.44, Vector3(0.0, 0.0, 0.70), pit, _head)
+	maw.scale = Vector3(1.08, 0.92, 0.98)
+	for k in 13:
+		var tx: float = (float(k) - 6.0) * 0.066
+		var long: float = 0.44 + 0.16 * sin(float(k) * 2.4) - 0.35 * absf(tx)
+		var tz: float = 1.12 - 1.25 * tx * tx
+		_blade(long, 0.030, 0.030, 0.0, _bone_mat, _head, Vector3(tx, 0.36 - 0.5 * tx * tx, tz - 0.04), Vector3(tx * 1.12, 0.36 - long, tz + 0.05))
 	_jaw = Node3D.new()
 	_jaw.position = Vector3(0.0, 0.18, 0.05)
 	_head.add_child(_jaw)
-	_sculpt.path([Vector3(-0.50, 0.05, 0.1), Vector3(-0.38, -0.30, 0.6), Vector3(0, -0.42, 0.88), Vector3(0.38, -0.30, 0.6), Vector3(0.50, 0.05, 0.1)], 0.13, 0.13, _bone_mat, _jaw, 1.0, 0.0, 0.1)
-	for k in 7:
-		var tx: float = (float(k) - 3.0) * 0.10
-		_blade(0.34 - 0.4 * absf(tx), 0.04, 0.04, 0.0, _bone_mat, _jaw, Vector3(tx, -0.36 + 0.5 * absf(tx), 0.84 - 0.6 * absf(tx)), Vector3(tx, 0.2, 0.82 - 0.6 * absf(tx)))
+	_sculpt.path([Vector3(-0.50, 0.05, 0.1), Vector3(-0.38, -0.30, 0.6), Vector3(0, -0.42, 0.88), Vector3(0.38, -0.30, 0.6), Vector3(0.50, 0.05, 0.1)], 0.13, 0.13, _skull_mat, _jaw, 1.0, 0.0, 0.1)
+	for k in 12:
+		var tx: float = (float(k) - 5.5) * 0.070
+		var long: float = 0.42 + 0.14 * sin(float(k) * 3.1 + 1.0) - 0.4 * absf(tx)
+		_blade(long, 0.028, 0.028, 0.0, _bone_mat, _jaw, Vector3(tx, -0.38 + 0.5 * absf(tx), 0.90 - 0.7 * absf(tx)), Vector3(tx * 1.05, -0.38 + 0.5 * absf(tx) + long, 0.97 - 0.7 * absf(tx)))
 	# The furnace seen down its throat.
 	var throat := _add_sphere(0.30, Vector3(0.0, 0.05, 0.34), _vent_mat, _head)
 	throat.scale = Vector3(1.0, 1.0, 0.7)
@@ -863,7 +889,7 @@ func _add_dangler(parent: Node3D, at: Vector3, length: float) -> void:
 func _animate_details(delta: float) -> void:
 	if _finger_kick.size() != 10:
 		_finger_kick.resize(10)
-	var frozen: bool = state == State.ACTIVE and _dread.frozen
+	var frozen: bool = _awake() and _dread.frozen
 	for h in 2:
 		var open: float = clampf(_blast_visual_charge + _roar + (_laser_pose if h == LASER_HAND else 0.0), 0.0, 1.0)
 		for k in 5:
@@ -879,7 +905,9 @@ func _animate_details(delta: float) -> void:
 			for j in 3:
 				(chain[j] as Node3D).rotation.x = lerp_angle((chain[j] as Node3D).rotation.x, rest[j] + _finger_kick[i] * (0.5 if j == 0 else 0.8), 1.0 - exp(-14.0 * delta))
 	var gape: float = maxf(_roar, _blast_visual_charge)
-	if state == State.ACTIVE:
+	if _face_t > 0.0 or _grab_t > 0.0:
+		gape = 1.0
+	elif state == State.ACTIVE:
 		if _dread.frozen:
 			gape = maxf(gape, 0.75)
 		elif _dread.speed > VELOCITY_MAX_SPEED:
@@ -1027,12 +1055,18 @@ func begin_emergence(core_origin: Vector3, target_player: Node3D) -> void:
 	_gaze_yaw = 0.0
 	_gaze_pitch = 0.2
 	_spin_left = 0.0
-	_crawl = 0.0
+	_crawl = 1.0
 	_limp = 0.0
 	_twist = 0.0
 	_planar_vel = Vector2.ZERO
 	_step_weight = 0.0
 	_bow = 1.0
+	_lift = 0.0
+	_perched_top = false
+	_walled = false
+	_airborne = false
+	_wall_phase = 0
+	_yaw = 0.0
 	_roar = 0.0
 	_tilt = 0.0
 	_tilt_vel = 0.0
@@ -1078,7 +1112,10 @@ func begin_emergence(core_origin: Vector3, target_player: Node3D) -> void:
 	state = State.EMERGING
 	rotation = Vector3(0.0, 0.0, 0.0)
 	velocity = Vector3.ZERO
-	global_position = core_origin + Vector3(0.0, -RISE_DEPTH, 0.0)
+	global_position = core_origin + Vector3(0.0, -CRAWL_DEPTH, 0.0)
+	var host: Node = get_parent()
+	if host != null and host.get(&"vault") is PhysicsBody3D:
+		add_collision_exception_with(host.get(&"vault"))
 	_last_anim_pos = global_position
 	visible = true
 	collision_layer = 0
@@ -1117,60 +1154,70 @@ func _physics_process(delta: float) -> void:
 
 func _process_emerging(delta: float) -> void:
 	_emerge_t += delta
-	# The boss always emerges facing straight down the hall (+Z).
-	_yaw = 0.0
-	rotation.y = 0.0
+	# Out of the shaft it faces straight down the hall (+Z).
+	if _emerge_t < GONE_TIME:
+		_yaw = 0.0
+		rotation.y = 0.0
 	_yaw_vel = 0.0
 	_head_yaw_target = 0.0
 	_head_pitch_target = 0.14
 	velocity = Vector3.ZERO
 
-	var rise_end: float = RISE_TIME
-	var hold_end: float = RISE_TIME + RISE_HOLD
-	_bow = lerpf(_bow, 0.0 if _emerge_t > EYES_TIME + 0.25 else 1.0, 1.0 - exp(-3.2 * delta))
-	var roar_k: float = (_emerge_t - ROAR_TIME) / 1.5
-	_roar = smoothstep(0.0, 0.10, roar_k) * (1.0 - smoothstep(0.72, 1.0, roar_k))
-	if _emerge_t < rise_end:
-		# It hauls itself up in three heaves, head bowed, eyes dark.
-		var k: float = clampf((_emerge_t - BLACKOUT_TIME) / (RISE_TIME - BLACKOUT_TIME), 0.0, 1.0)
-		var e: float = k - 0.85 * sin(k * TAU * 3.0) / (TAU * 3.0)
-		global_position = _emerge_origin + Vector3(0.0, -RISE_DEPTH + RISE_DEPTH * e, 0.0)
-		_walk_safe_reset_pose_layers()
-		var heave: float = sin(k * TAU * 1.5)
-		_emerge_roll = heave * 0.045 * (1.0 - k)
-		_emerge_torso_bias = 0.10 * (1.0 - k)
-		_health_bar.visible = false
-	elif _emerge_t < hold_end:
-		# Stand tall in the opened core, posture settling, eyes powering up.
-		global_position = _emerge_origin
-		_walk_safe_reset_pose_layers()
-		_health_bar.visible = false
-	else:
-		# Weighty eased step-out into the hall (quintic smootherstep: zero
-		# velocity and acceleration at both ends, so the walk blend ramps in
-		# and out with no pop).
-		_health_bar.visible = false
-		_walk_safe_reset_pose_layers()
-		var k: float = clampf((_emerge_t - hold_end) / STEP_OUT_TIME, 0.0, 1.0)
-		var k2: float = k * k
-		var k3: float = k2 * k
-		var e: float = k3 * (k * (k * 6.0 - 15.0) + 10.0)
-		global_position = _emerge_origin + Vector3(0.0, 0.0, STEP_OUT_DISTANCE * e)
-		# Shoulder the player clear of the landing spot before collisions come
-		# online, so nobody is swallowed or shoved under the floor when the
-		# giant finishes stepping out of the core.
-		if k > 0.66:
-			_push_player_from_step_out(delta, false)
-		if k >= 1.0:
-			global_position = _emerge_origin + Vector3(0.0, 0.0, STEP_OUT_DISTANCE)
+	_bow = lerpf(_bow, 0.0 if _emerge_t > LOOK_TIME else 1.0, 1.0 - exp(-3.2 * delta))
+	var roar_k: float = (_emerge_t - ROAR_TIME) / 2.0
+	_roar = smoothstep(0.0, 0.06, roar_k) * (1.0 - smoothstep(0.78, 1.0, roar_k))
+	_health_bar.visible = false
+	_walk_safe_reset_pose_layers()
+	if _emerge_t < GONE_TIME:
+		# Hand over hand out of the shaft, in three hauls, face down.
+		var k: float = clampf((_emerge_t - HAUL_TIME) / (RISE_TIME - HAUL_TIME), 0.0, 1.0)
+		var e: float = k - 0.9 * sin(k * TAU * 3.0) / (TAU * 3.0)
+		global_position = _emerge_origin + Vector3(0.0, -CRAWL_DEPTH * (1.0 - e), CRAWL_OUT * e)
+		_emerge_roll = sin(k * TAU * 1.5) * 0.10 * (1.0 - k)
+		# It has seen the lamp.
+		_dread.frozen = _emerge_t > LOOK_TIME + 0.1
+	elif _emerge_t < DROP_TIME:
+		if not _perched_top:
+			_perch_for_entrance()
+		_dread.frozen = _emerge_t > GONE_TIME + 1.0
+	elif _perched_top:
+		_perched_top = false
+		_dread.frozen = false
+		_walled = true
+		_begin_leap(_emerge_origin + Vector3(0.0, 0.0, STEP_OUT_DISTANCE))
+		_dread.dark = 0.0
+	elif _walled:
+		_wall_t += delta
+		if _fly():
+			_touch_down()
 			_push_player_from_step_out(delta, true)
-			collision_layer = 1
-			collision_mask = 1
-			_find_player_cd = 0.0
-			if not is_instance_valid(player):
-				player = _find_player()
-			state = State.ACTIVE
-			_on_became_active()
+	elif _emerge_t >= ACTIVE_TIME:
+		collision_layer = 1
+		collision_mask = 1
+		_find_player_cd = 0.0
+		if not is_instance_valid(player):
+			player = _find_player()
+		state = State.ACTIVE
+		_on_became_active()
+
+
+## While the lamp was out it got up on the rack wall beside the player.
+func _perch_for_entrance() -> void:
+	_perched_top = true
+	global_position = _emerge_origin + Vector3(-13.5, 0.0, STEP_OUT_DISTANCE + 0.5)
+	_yaw = PI * 0.4
+	if is_instance_valid(player):
+		var to: Vector3 = player.global_position - global_position
+		_yaw = atan2(to.x, to.z)
+	rotation.y = _yaw
+	_lift = Vaults.HEIGHT * 0.88
+	_plant(global_position)
+	_gaze_yaw = _yaw
+
+
+## Awake enough to look at things: the fight, and the end of the entrance.
+func _awake() -> bool:
+	return state == State.ACTIVE or (state == State.EMERGING and _emerge_t > LOOK_TIME)
 
 
 # ---------------------------------------------------------------------------
@@ -1182,7 +1229,9 @@ func _fold(p: Vector3) -> Transform3D:
 	if _airborne:
 		return Transform3D(_frame.basis, _frame * (p - _flat))
 	if not _walled or absf(p.x) <= WALL_X:
-		return Transform3D(Basis.IDENTITY, p)
+		# Rack walls are ground too, a long way up.
+		var h: float = Vaults.top(p.x, p.z) if state == State.ACTIVE or _perched_top else 0.0
+		return Transform3D(Basis.IDENTITY, p + Vector3.UP * h)
 	var side: float = signf(p.x)
 	return Transform3D(Basis(Vector3.BACK, side * PI * 0.5), Vector3(side * WALL_X, absf(p.x) - WALL_X, p.z))
 
@@ -1203,9 +1252,22 @@ func _body_frame() -> Transform3D:
 	return Transform3D(Basis(Vector3.BACK, ang), at)
 
 
+## On all fours the body rides up over a rack wall as it gets there; walking, it
+## only steps over.
+func _climb_over(delta: float) -> void:
+	var near: float = Vaults.nearest(global_position.x, global_position.z)
+	var want: float = 0.0
+	if state == State.ACTIVE or _perched_top:
+		want = Vaults.HEIGHT * lerpf(0.25, 0.88, _crawl) * smoothstep(7.5, 2.0, near)
+	_lift = lerpf(_lift, want, 1.0 - exp(-11.0 * delta))
+	if _lift < 0.02:
+		_lift = 0.0
+
+
 func _place_mount() -> void:
 	if not _walled:
-		_frame = Transform3D(Basis.IDENTITY, global_position)
+		_climb_over(get_physics_process_delta_time())
+		_frame = Transform3D(Basis.IDENTITY, global_position + Vector3.UP * _lift)
 	_mount.global_transform = Transform3D(_frame.basis * Basis(Vector3.UP, _yaw), _frame.origin)
 	var cap := _col.shape as CapsuleShape3D
 	var h: float = lerpf(17.0, 9.0, _crawl) * RIG_SCALE
@@ -1215,7 +1277,7 @@ func _place_mount() -> void:
 	_col_chest.disabled = _crawl < 0.5 or collision_layer == 0
 	if not _col_chest.disabled:
 		var c: Vector3 = _torso.global_transform * Vector3(0.0, 3.0, 0.4)
-		_col_chest.global_position = Vector3(clampf(c.x, -19.0, 19.0), maxf(c.y, 4.8), c.z)
+		_col_chest.global_position = Vector3(clampf(c.x, -WALL_X + 3.4, WALL_X - 3.4), maxf(c.y, 4.8), c.z)
 
 
 func _process_wall(delta: float, player_alive: bool) -> void:
@@ -1234,6 +1296,8 @@ func _process_wall(delta: float, player_alive: bool) -> void:
 		_flat = Vector3(global_position.x, 0.0, global_position.z)
 		# The nearer wall, unless it is already in the middle.
 		_wall_side = signf(global_position.x) if absf(global_position.x) > 4.0 else (1.0 if randf() < 0.5 else -1.0)
+		if is_instance_valid(player) and absf(player.global_position.x) > 15.0:
+			_wall_side = signf(player.global_position.x)
 		_wall_runs = randi_range(1, 2)
 		_wall_to = _wall_spot()
 	if (_knocked or not player_alive or not _dread.wall) and _wall_phase < 3:
@@ -1274,11 +1338,7 @@ func _process_wall(delta: float, player_alive: bool) -> void:
 				_begin_leap()
 		3:
 			_dread.frozen = false
-			var k: float = clampf(_wall_t / LEAP_TIME, 0.0, 1.0)
-			_frame.basis = _leap_from.basis.slerp(Basis.IDENTITY, smoothstep(0.0, 0.8, k)).orthonormalized()
-			_frame.origin = _leap_from.origin.lerp(_flat, k) + Vector3.UP * 5.0 * sin(PI * k) * (1.0 - k)
-			global_position = _frame.origin
-			if k >= 1.0:
+			if _fly():
 				_land()
 			return
 	_frame = _body_frame()
@@ -1293,13 +1353,17 @@ func _turn_flat(want: float, step: float) -> void:
 func _wall_spot() -> Vector3:
 	var pz: float = player.global_position.z if is_instance_valid(player) else _flat.z
 	var ahead: float = randf_range(5.0, 13.0) * (1.0 if randf() < 0.5 else -1.0)
-	return Vector3(_wall_side * (WALL_X + randf_range(11.0, 19.0)), 0.0, clampf(pz + ahead, -56.0, 56.0))
+	# From the nave the rack walls hide the bottom of the hall, so it goes higher.
+	var up: float = randf_range(12.0, 19.0) if is_instance_valid(player) and absf(player.global_position.x) > 15.0 else randf_range(25.0, 31.0)
+	return Vector3(_wall_side * (WALL_X + up), 0.0, clampf(pz + ahead, -56.0, 56.0))
 
 
 ## Off the wall. Aimed to come down in front of the player's eyes.
-func _begin_leap() -> void:
-	var land := Vector3(_wall_side * 12.0, 0.0, _flat.z)
-	if not _knocked and is_instance_valid(player) and _is_player_alive():
+func _begin_leap(to := Vector3.INF) -> void:
+	var land := Vector3(_wall_side * (WALL_X - 7.5), 0.0, _flat.z)
+	if to != Vector3.INF:
+		land = to
+	elif not _knocked and is_instance_valid(player) and _is_player_alive():
 		land = _in_view(12.5)
 	var yaw_to: float = _yaw
 	if is_instance_valid(player):
@@ -1309,26 +1373,68 @@ func _begin_leap() -> void:
 	_yaw = yaw_to
 	rotation.y = _yaw
 	_flat = land
+	_lift = 0.0
 	_wall_phase = 3
 	_wall_t = 0.0
 	_airborne = true
 	_dread.leaping()
 
 
-func _land() -> void:
+## One frame of the pounce. True once it is down.
+func _fly() -> bool:
+	var k: float = clampf(_wall_t / LEAP_TIME, 0.0, 1.0)
+	_frame.basis = _leap_from.basis.slerp(Basis.IDENTITY, smoothstep(0.0, 0.8, k)).orthonormalized()
+	_frame.origin = _leap_from.origin.lerp(_flat, k) + Vector3.UP * 5.0 * sin(PI * k) * (1.0 - k)
+	global_position = _frame.origin
+	return k >= 1.0
+
+
+## Feet and hands straight to where they belong, with no steps in between.
+func _plant(at: Vector3) -> void:
+	_last_anim_pos = at
+	_planar_vel = Vector2.ZERO
+	for i in 2:
+		_feet[i].pos = _foot_home(i, at, _yaw)
+		_feet[i].yaw = _yaw
+		_feet[i].t = 1.0
+		_hands[i].pos = _hand_home(i, at)
+		_hands[i].t = 1.0
+
+
+func _touch_down() -> void:
 	_walled = false
 	_airborne = false
 	_wall_phase = 0
 	global_position = _flat
-	_last_anim_pos = _flat
-	_planar_vel = Vector2.ZERO
-	for i in 2:
-		_feet[i].pos = _foot_home(i, _flat, _yaw)
-		_feet[i].yaw = _yaw
-		_feet[i].t = 1.0
-		_hands[i].pos = _hand_home(i, _flat)
-		_hands[i].t = 1.0
+	_plant(_flat)
 	_on_footstep(_flat, 1.6)
+
+
+## Between two flashes of the lamp: `gap` metres in front of the player, wrong.
+func _blink(gap: float) -> void:
+	var at: Vector3 = _in_view(gap)
+	at.y = global_position.y
+	var to: Vector3 = player.global_position - at
+	_yaw = atan2(to.x, to.z)
+	rotation.y = _yaw
+	global_position = at
+	_plant(at)
+	velocity = Vector3.ZERO
+	_vx_vel = 0.0
+	_vz_vel = 0.0
+	_gaze_yaw = _yaw
+	_tilt = [-2.6, -0.8, 0.8, 2.6].pick_random()
+	_tilt_target = _tilt
+	_tilt_cd = 1.0
+	for i in 5:
+		_misfire()
+	var host: Node = _get_effect_parent()
+	if host != null and host.has_method(&"destroy_obstacles_in_radius"):
+		host.call(&"destroy_obstacles_in_radius", at, 5.0, at, 8.0)
+
+
+func _land() -> void:
+	_touch_down()
 	var host: Node = _get_effect_parent()
 	if host != null and host.has_method(&"destroy_obstacles_in_radius"):
 		host.call(&"destroy_obstacles_in_radius", _flat, 7.5, _flat, 10.0)
@@ -1350,9 +1456,9 @@ func _in_view(gap: float) -> Vector3:
 	var best := Vector3.ZERO
 	for a: float in [0.0, 0.5, -0.5, 1.0, -1.0, 1.6, -1.6, PI]:
 		best = player.global_position + fwd.rotated(Vector3.UP, a) * gap
-		if absf(best.x) < 15.5 and absf(best.z) < 60.0:
+		if absf(best.x) < 34.0 and absf(best.z) < 60.0 and not Vaults.blocked(player.global_position + Vector3.UP * 2.0, best + Vector3.UP * 7.0):
 			break
-	return Vector3(clampf(best.x, -15.5, 15.5), 0.0, clampf(best.z, -60.0, 60.0))
+	return Vector3(clampf(best.x, -34.0, 34.0), 0.0, clampf(best.z, -60.0, 60.0))
 
 
 # ---------------------------------------------------------------------------
@@ -1362,9 +1468,11 @@ func _in_view(gap: float) -> Vector3:
 func _scare() -> void:
 	if not _is_player_alive():
 		return
-	player.rpc(&"add_camera_shake_trauma", 0.85)
+	player.rpc(&"add_camera_shake_trauma", 1.0)
 	if player.global_position.distance_to(global_position) < 24.0:
-		_grab_t = 0.8
+		_grab_t = 0.95
+		if _dread.big or randf() < 0.35:
+			_face_shot()
 		var d := _dir()
 		if d != null:
 			d.scare()
@@ -1372,10 +1480,55 @@ func _scare() -> void:
 
 ## For a moment the player cannot look away from its face.
 func _hold_view(delta: float) -> void:
+	if _face_t > 0.0:
+		_shoot_face(delta)
 	if _grab_t <= 0.0:
 		return
 	_grab_t -= delta
 	_release_view(_grab_t > 0.0 and _is_player_alive())
+
+
+## Half a second with nothing on screen but its face, coming closer.
+func _face_shot() -> void:
+	if _face_cam == null:
+		_face_cam = Camera3D.new()
+		_face_cam.top_level = true
+		_face_cam.near = 0.1
+		add_child(_face_cam)
+		_face_light = OmniLight3D.new()
+		_face_light.light_color = Color(0.80, 0.90, 1.0)
+		_face_light.omni_range = 13.0
+		_face_light.position = Vector3(1.3, -1.5, 2.3)
+		_head.add_child(_face_light)
+	_face_t = FACE_SHOT
+	_tilt = [-0.5, 0.5, 2.7].pick_random()
+	_shoot_face(0.0)
+	_face_cam.make_current()
+
+
+func _shoot_face(delta: float) -> void:
+	_face_t -= delta
+	if _face_t <= 0.0 or not _is_player_alive():
+		_end_face_shot()
+		return
+	var k: float = 1.0 - _face_t / FACE_SHOT
+	var out: Vector3 = _head.global_basis.z.normalized()
+	var at: Vector3 = _head.global_position + Vector3.UP * 0.8
+	var jolt := Vector3(randf_range(-1, 1), randf_range(-1, 1), randf_range(-1, 1)) * lerpf(0.10, 0.28, k)
+	_face_cam.fov = lerpf(58.0, 74.0, k)
+	_face_cam.look_at_from_position(at + out * lerpf(8.5, 4.9, k * k) + Vector3.DOWN * 1.3 + jolt, at + Vector3.DOWN * 0.15 + jolt * 0.6, Vector3.UP)
+	_face_light.light_energy = 6.0 * (0.12 + randf() * randf())
+
+
+func _end_face_shot() -> void:
+	if _face_t == -1.0:
+		return
+	_face_t = -1.0
+	_face_light.light_energy = 0.0
+	if is_instance_valid(player) and player.is_inside_tree():
+		var pad: Node = player.get(&"player_input")
+		if pad != null:
+			(pad.get(&"camera_camera") as Camera3D).make_current()
 
 
 func _release_view(held: bool) -> void:
@@ -1394,6 +1547,7 @@ func _release_view(held: bool) -> void:
 
 
 func _exit_tree() -> void:
+	_end_face_shot()
 	if _grab_t > 0.0:
 		_release_view(false)
 
@@ -1453,7 +1607,10 @@ func _process_active(delta: float) -> void:
 			player = _find_player()
 
 	# Gravity.
-	if not is_on_floor():
+	if _lift > 0.0:
+		velocity.y = 0.0
+		global_position.y = 0.0
+	elif not is_on_floor():
 		velocity.y -= 26.0 * delta
 	else:
 		velocity.y = -0.5
@@ -1467,10 +1624,16 @@ func _process_active(delta: float) -> void:
 	# ---- Dread: how it carries itself right now ----
 	var attacking: bool = _blast_charging or is_instance_valid(_active_laser)
 	_dread.mouth = _head.global_position
+	var host: Node = _get_effect_parent()
+	_dread.in_beam = host != null and host.has_method(&"lamp_sees") and (bool(host.call(&"lamp_sees", _head.global_position, 5.0)) or bool(host.call(&"lamp_sees", _chest.global_position + Vector3.UP * 4.0, 7.0)))
 	_dread.tick(delta, self, player if player_alive else null, attacking, _player_is_watching(), _phase2)
 	if _dread.wants_goal and player_alive:
 		_dread.goal = _pick_goal()
 		_dread.wants_goal = false
+	if _dread.blink > 0.0:
+		if player_alive:
+			_blink(_dread.blink)
+		_dread.blink = 0.0
 	if _dread.scare:
 		_dread.scare = false
 		_scare()
@@ -1648,7 +1811,7 @@ func _update_animation(delta: float) -> void:
 	var planar_delta := Vector2(pos.x - _last_anim_pos.x, pos.z - _last_anim_pos.z)
 	var instant_speed: float = planar_delta.length() / maxf(delta, 0.0001)
 	_last_anim_pos = pos
-	if state == State.ACTIVE and _dread.frozen:
+	if _awake() and _dread.frozen:
 		_ratchet_neck(delta)
 		_point_head()
 		_animate_details(delta)
@@ -1714,7 +1877,7 @@ func _update_animation(delta: float) -> void:
 	_tilt = r.x
 	_tilt_vel = r.y
 
-	var crawling: bool = state == State.ACTIVE and (_dread.crawl or laser_alive) and not _blast_charging
+	var crawling: bool = _emerge_t < DROP_TIME if state == State.EMERGING else state == State.ACTIVE and (_dread.crawl or laser_alive) and not _blast_charging
 	_crawl = move_toward(lerpf(_crawl, 1.0 if crawling else 0.0, 1.0 - exp(-4.5 * delta)), 1.0 if crawling else 0.0, delta * 0.15)
 	_lean = lerpf(_lean, 1.0 if _dread.lean and state == State.ACTIVE else 0.0, 1.0 - exp(-12.0 * delta))
 	_limp = lerpf(_limp, 1.0 if _dread.limp and state == State.ACTIVE else 0.0, 1.0 - exp(-9.0 * delta))
@@ -1725,7 +1888,7 @@ func _update_animation(delta: float) -> void:
 		var res: Vector2 = _damp(_j_cur[j], _j_target[j], _j_vel[j], JOINT_SMOOTH_TIMES[j], delta)
 		_j_cur[j] = res.x
 		_j_vel[j] = res.y
-	if state == State.ACTIVE:
+	if _awake():
 		_ratchet_neck(delta)
 		if _dread.kick:
 			_misfire()
@@ -1787,7 +1950,7 @@ func _ratchet_neck(delta: float) -> void:
 
 
 func _point_head() -> void:
-	var face := Basis(Vector3.UP, _gaze_yaw) * Basis(Vector3.RIGHT, _gaze_pitch) * Basis(Vector3.BACK, _tilt)
+	var face := Basis(Vector3.UP, _gaze_yaw) * Basis(Vector3.RIGHT, _gaze_pitch) * Basis(Vector3.BACK, _tilt + (randf_range(-0.22, 0.22) if _grab_t > 0.0 else 0.0))
 	_head.quaternion = (_chest_off.global_transform.basis.orthonormalized().inverse() * face).get_rotation_quaternion()
 
 
@@ -1820,6 +1983,10 @@ func _pick_goal() -> Vector3:
 			p = player.global_position + away.rotated(Vector3.UP, side * randf_range(0.15, 0.5)) * maxf(gap - randf_range(5.0, 8.0), DreadScript.CLOSE)
 		DreadScript.Mode.CIRCLE:
 			p = player.global_position + away.rotated(Vector3.UP, _dread.side * 0.7) * 15.0
+		DreadScript.Mode.HUNT:
+			p = Vaults.hiding_place(player.global_position, 12.0, 27.0)
+			if p == Vector3.INF:
+				p = player.global_position + (_in_view(1.0) - player.global_position).normalized().rotated(Vector3.UP, side * randf_range(1.1, 2.7)) * randf_range(17.0, 24.0)
 		DreadScript.Mode.HUSH when not _dread.closing:
 			# Somewhere out there, off to one side, never where it was last.
 			var fwd: Vector3 = (_in_view(1.0) - player.global_position).normalized()
@@ -1827,7 +1994,7 @@ func _pick_goal() -> Vector3:
 		_:
 			# In the dark: right in front of your eyes, or right behind your back.
 			p = _in_view(-14.0 if _dread.behind else 13.0)
-	return Vector3(clampf(p.x, -16.0, 16.0), global_position.y, clampf(p.z, -60.0, 62.0))
+	return Vector3(clampf(p.x, -34.0, 34.0), global_position.y, clampf(p.z, -60.0, 62.0))
 
 
 ## Where a foot wants to stand for a body at `base` facing `yaw`.
@@ -1846,7 +2013,7 @@ func _update_feet(delta: float) -> void:
 			_feet[i].pos = _foot_home(i, base, _yaw) + Basis(Vector3.UP, _yaw) * Vector3(0.0, 2.0, -6.0)
 			_feet[i].t = 1.0
 		return
-	if state != State.ACTIVE and _emerge_t < RISE_TIME + RISE_HOLD:
+	if state != State.ACTIVE:
 		for i in 2:
 			_feet[i].pos = _foot_home(i, base, _yaw)
 			_feet[i].yaw = _yaw
@@ -1962,6 +2129,16 @@ func _update_hands(delta: float) -> void:
 		for i in 2:
 			_hands[i].pos = _hand_home(i, base) + Basis(Vector3.UP, _yaw) * Vector3(0.0, 6.0, 4.5)
 			_hands[i].t = 1.0
+		return
+	if state == State.EMERGING and _emerge_t < RISE_TIME - 0.9:
+		# Up over the rim, one and then the other, and they hold.
+		for i in 2:
+			var up: float = clampf((_emerge_t - CLAW_TIME - 1.1 * float(i)) / 0.28, 0.0, 1.0)
+			var rim: Vector3 = _emerge_origin + Vector3(-5.4 if i == 0 else 5.4, 0.9, 9.6)
+			_hands[i].pos = (rim + Vector3(0.0, -13.0, -4.5)).lerp(rim, up) + Vector3.UP * 4.0 * sin(PI * up)
+			if up >= 1.0 and _hands[i].t < 1.0:
+				_on_footstep(rim, 0.9, true)
+			_hands[i].t = 1.0 if up >= 1.0 or up <= 0.0 else 0.999
 		return
 	if _crawl < 0.25:
 		for i in 2:
@@ -2209,7 +2386,7 @@ func _apply_pose() -> void:
 	_rig.rotation.y = 0.10 * sin(_phase) * _pose_blend
 	_solve_legs()
 	_solve_arms()
-	if state == State.ACTIVE:
+	if _awake():
 		_point_head()
 	else:
 		_head.rotation = Vector3(_j_show[J.HEAD_PITCH], _j_show[J.HEAD_YAW], _tilt)
@@ -2274,9 +2451,6 @@ func _update_glow() -> void:
 	_eye_mat.emission_energy_multiplier = eye_energy
 	_core_mat.emission_energy_multiplier = core_energy
 	_eye_light.light_energy = light_energy
-	_gaze.light_energy = 1.5 + 9.0 * _dread.dark * clampf(_dread.eye, 0.0, 1.5)
-	if state != State.ACTIVE:
-		_gaze.light_energy = 0.0
 	_gaze.light_energy = light_energy * 7.0
 	var hf: float = clampf(_hit_flash, 0.0, 1.0) * 0.6
 	var seam_base: float = 0.62 + 0.58 * damage_heat + 0.12 * rage
@@ -2710,7 +2884,7 @@ func _release_blast() -> void:
 		fx.global_position = fx_center
 
 	# Heavy AOE damage to the player (player.gd computes falloff/knockback).
-	if _is_player_alive() and player.has_method(&"apply_blast_damage"):
+	if _is_player_alive() and player.has_method(&"apply_blast_damage") and not Vaults.blocked(ground_center + Vector3.UP * (_lift + 1.0), player.global_position + Vector3.UP):
 		player.rpc(&"apply_blast_damage", BLAST_DAMAGE, ground_center, radius, BLAST_KNOCKBACK)
 		var pd: Vector3 = player.global_position - ground_center
 		pd.y = 0.0

@@ -1,0 +1,143 @@
+extends RefCounted
+## The hardened rack walls: two cabinets thick, three high, framed in steel.
+## Nothing in the fight breaks them. They stop bullets, the laser and the blast,
+## cut the hall into lanes with blind corners, and the Warden goes over the top.
+
+const HEIGHT: float = 9.9
+const HALF: float = 1.55 # half the thickness
+## Footprints on the floor: x, z, size along x, size along z.
+const WALLS: Array[Rect2] = [
+	# Either side of the nave, broken by staggered openings.
+	Rect2(-14.55, -41.0, 3.1, 18.0), Rect2(-14.55, -11.5, 3.1, 19.5), Rect2(-14.55, 19.0, 3.1, 25.5),
+	Rect2(11.45, -34.0, 3.1, 18.0), Rect2(11.45, -4.0, 3.1, 19.5), Rect2(11.45, 27.0, 3.1, 24.0),
+	# The outer lanes.
+	Rect2(-29.05, -32.0, 3.1, 24.0), Rect2(-29.05, 5.0, 3.1, 25.5),
+	Rect2(25.95, -48.0, 3.1, 21.0), Rect2(25.95, -16.0, 3.1, 22.5), Rect2(25.95, 18.0, 3.1, 22.5),
+	# Baffles across the nave: the core cannot be seen from the door.
+	Rect2(-11.45, 33.0, 13.5, 3.1), Rect2(-2.05, 9.5, 13.5, 3.1),
+	# Dead ends out in the dark.
+	Rect2(-40.0, -9.0, 10.5, 3.1), Rect2(29.5, 8.0, 10.5, 3.1),
+]
+
+
+static func gap(r: Rect2, x: float, z: float) -> float:
+	return Vector2(maxf(maxf(r.position.x - x, x - r.end.x), 0.0), maxf(maxf(r.position.y - z, z - r.end.y), 0.0)).length()
+
+
+## Distance from a point on the floor to the nearest wall.
+static func nearest(x: float, z: float) -> float:
+	var best: float = 1000.0
+	for r in WALLS:
+		best = minf(best, gap(r, x, z))
+	return best
+
+
+## Where something put down at x, z would come to rest.
+static func top(x: float, z: float) -> float:
+	return HEIGHT * smoothstep(0.7, 0.0, nearest(x, z))
+
+
+static func _box(r: Rect2) -> AABB:
+	return AABB(Vector3(r.position.x, 0.0, r.position.y), Vector3(r.size.x, HEIGHT, r.size.y))
+
+
+static func blocked(a: Vector3, b: Vector3) -> bool:
+	for r in WALLS:
+		if _box(r).intersects_segment(a, b) != null:
+			return true
+	return false
+
+
+## How far a ray gets. Walls it starts inside do not count.
+static func reach(from: Vector3, dir: Vector3, far: float) -> float:
+	for r in WALLS:
+		var box: AABB = _box(r)
+		if box.has_point(from):
+			continue
+		var hit: Variant = box.intersects_segment(from, from + dir * far)
+		if hit != null:
+			far = minf(far, from.distance_to(hit))
+	return far
+
+
+## Somewhere out of the player's sight: behind a wall, or lying along the top of one.
+static func hiding_place(player: Vector3, near: float, far: float) -> Vector3:
+	var spots: Array[Vector3] = []
+	for r in WALLS:
+		for k in 3:
+			var on := Vector2(randf_range(r.position.x, r.end.x), randf_range(r.position.y, r.end.y))
+			var mid: Vector2 = r.get_center()
+			var p: Vector2 = on
+			if k > 0:
+				# The far side of it, hard up against the steel.
+				if r.size.x < r.size.y:
+					p.x = mid.x + (r.size.x * 0.5 + 6.0) * (1.0 if player.x < mid.x else -1.0)
+				else:
+					p.y = mid.y + (r.size.y * 0.5 + 6.0) * (1.0 if player.z < mid.y else -1.0)
+			var d: float = p.distance_to(Vector2(player.x, player.z))
+			if d > near and d < far and absf(p.x) < 35.0 and absf(p.y) < 60.0:
+				spots.append(Vector3(p.x, 0.0, p.y))
+	return spots.pick_random() if not spots.is_empty() else Vector3.INF
+
+
+## Collision, shadow and dressing. Returns the body.
+static func build(hall: Node3D, rack: Material, steel: Material, trim: Material, hazard: Material, lamp: Material) -> StaticBody3D:
+	var body := StaticBody3D.new()
+	body.name = "Vaults"
+	body.collision_layer = 1
+	body.collision_mask = 0
+	var bay := BoxMesh.new()
+	bay.size = Vector3(1.5, 3.1, 1.08)
+	bay.material = rack
+	var bays: Array = []
+	for r in WALLS:
+		var c := Vector3(r.get_center().x, HEIGHT * 0.5, r.get_center().y)
+		var size := Vector3(r.size.x, HEIGHT, r.size.y)
+		var shape := CollisionShape3D.new()
+		var box := BoxShape3D.new()
+		box.size = size
+		shape.shape = box
+		shape.position = c
+		body.add_child(shape)
+		# One solid block for the lamp to throw a shadow from.
+		var block := MeshInstance3D.new()
+		var bm := BoxMesh.new()
+		bm.size = size - Vector3(0.12, 0.05, 0.12)
+		block.mesh = bm
+		block.position = c
+		block.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+		body.add_child(block)
+		var long: bool = r.size.y > r.size.x
+		var run: float = maxf(r.size.x, r.size.y)
+		var turn := Basis.IDENTITY if long else Basis(Vector3.UP, PI * 0.5)
+		var base := Vector3(c.x, 0.0, c.z)
+		var n: int = int(run / 1.14)
+		for i in n:
+			var s: float = (float(i) + 0.5) * run / float(n) - run * 0.5
+			for tier in 3:
+				for side in [-0.76, 0.76]:
+					bays.append(Transform3D(turn, base + turn * Vector3(side, 0.2 + 1.55 + 3.17 * float(tier), s)))
+		var put := func(sz: Vector3, at: Vector3, m: Material) -> void:
+			hall.call(&"_queue_static_box", sz if long else Vector3(sz.z, sz.y, sz.x), base + turn * at, m)
+		# Frame: uprights, three belts, a plate over the top, a kick plate.
+		var posts: int = maxi(2, int(round(run / 4.6)))
+		for i in posts + 1:
+			var s: float = clampf(run * float(i) / float(posts) - run * 0.5, -run * 0.5 + 0.14, run * 0.5 - 0.14)
+			for side in [-1.0, 1.0]:
+				put.call(Vector3(0.16, HEIGHT, 0.28), Vector3(side * (HALF + 0.02), HEIGHT * 0.5, s), steel)
+				put.call(Vector3(0.20, 1.1, 0.30), Vector3(side * (HALF + 0.03), 0.75, s), hazard)
+		for side in [-1.0, 1.0]:
+			for y in [3.33, 6.50]:
+				put.call(Vector3(0.12, 0.17, run), Vector3(side * (HALF + 0.01), y, 0.0), steel)
+			put.call(Vector3(0.14, 0.2, run), Vector3(side * (HALF + 0.01), 0.10, 0.0), trim)
+			# End plates close the cabinets off.
+			put.call(Vector3(3.1, HEIGHT - 0.1, 0.10), Vector3(0.0, HEIGHT * 0.5, side * (run * 0.5 + 0.02)), steel)
+			put.call(Vector3(0.10, 5.2, 0.05), Vector3(0.0, 4.6, side * (run * 0.5 + 0.09)), lamp)
+			put.call(Vector3(3.14, 0.35, 0.05), Vector3(0.0, 1.35, side * (run * 0.5 + 0.08)), hazard)
+		put.call(Vector3(3.3, 0.14, run + 0.2), Vector3(0.0, HEIGHT - 0.07, 0.0), trim)
+		for k in 3:
+			put.call(Vector3(0.22 + 0.1 * float(k % 2), 0.22, run), Vector3(-0.8 + 0.75 * float(k), HEIGHT + 0.10, 0.0), steel)
+	hall.add_child(body)
+	var mmi: MultiMeshInstance3D = hall.call(&"_add_multimesh", bay, bays, false, AABB(), "VaultBays")
+	mmi.name = "VaultBays"
+	return body

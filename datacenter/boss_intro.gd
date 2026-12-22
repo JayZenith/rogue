@@ -1,20 +1,25 @@
 extends Node3D
-## The Warden's entrance: the hall goes black, it hauls itself out of the core,
-## its eyes open, it roars and walks out. Then the view drops to the player, who
-## backs away as it walks up to them. Owns the cinematic camera and drives
-## `dark` (0 = normal alarm lighting, 1 = blackout), which the datacenter reads.
-## Jump, shoot or Escape skips the camera; the boss carries on regardless.
+## The Warden's entrance. The last lamps drop out one bank at a time. The
+## player's own lamp catches, on the open shaft. Hands come over the rim. It
+## hauls itself out, stops, and its head comes round into the light; the lamp
+## fails. When it is back the floor is empty, and the player has to look for it.
+## It is on the wall. Then it is not on the wall.
+## Drives `dark` (hall lights), `lamp` (the player's lamp) and the bank of lamps
+## still burning (`HallScares.cut`), all read by the datacenter.
+## Jump or Escape skips the camera; the boss carries on regardless.
 
 const BossScript = preload("res://datacenter/datacenter_boss.gd")
-const BACK_AWAY: float = BossScript.RISE_TIME + BossScript.RISE_HOLD
-const HANDBACK: float = BACK_AWAY + BossScript.STEP_OUT_TIME - 0.15
+const HANDBACK: float = BossScript.ACTIVE_TIME - 0.1
+const LAMP_ON: float = 2.5
+const LAMP_BACK: float = BossScript.GONE_TIME + 1.1
 ## Where the fight opens: this far from where it stops, looking up at it.
 const FACE_OFF: float = 18.5
 const BACK_UP: float = 7.5
-const SKIP_AFTER: float = 1.0
+const SKIP_AFTER: float = 1.5
 
 var dark: float = 0.0
 var flare: float = 0.0
+var lamp: float = 0.0
 var active: bool = false
 
 var _boss: Node3D
@@ -25,7 +30,9 @@ var _prev_cam: Camera3D
 var _bars: Array[ColorRect] = []
 var _bar_layer: CanvasLayer
 var _hidden: Array[CanvasLayer] = []
-var _player_mode: ProcessMode = PROCESS_MODE_INHERIT
+var _hole: MeshInstance3D
+var _look := Vector3.INF
+var _own_view: bool = false
 var _watching: bool = false
 var _t: float = 0.0
 var _shake: float = 0.0
@@ -33,8 +40,6 @@ var _beats: Array = []
 var _pit: OmniLight3D
 var _steam: GPUParticles3D
 var _debris: Node
-var _backing: bool = false
-var _placed: bool = false
 
 
 func start(boss: Node3D, player: Node3D, origin: Vector3, debris: Node) -> void:
@@ -51,12 +56,29 @@ func start(boss: Node3D, player: Node3D, origin: Vector3, debris: Node) -> void:
 	_pit.position = origin + Vector3(0, 2.0, 0)
 	add_child(_pit)
 	_build_steam()
+	_build_hole()
 	_beats = [
 		[0.0, func() -> void: _sound("sfx/core_destroy.wav", -9.0, 0.7)],
-		[BossScript.BLACKOUT_TIME, func() -> void: _heave(0.5)],
-		[BossScript.BLACKOUT_TIME + 1.4, func() -> void: _heave(0.6)],
-		[BossScript.BLACKOUT_TIME + 2.8, func() -> void: _heave(0.75)],
-		[BossScript.EYES_TIME, func() -> void: _sound("sfx/warden_croak2.wav", 6.0, 0.8)],
+		[0.35, _drop_bank.bind(-14.0)],
+		[0.85, _drop_bank.bind(-30.0)],
+		[1.35, _drop_bank.bind(-46.0)],
+		[1.95, _drop_bank.bind(-90.0)],
+		[LAMP_ON, func() -> void: _sound("sfx/lamp_on.wav", 0.0, 1.0)],
+		[2.9, func() -> void: _sound("sfx/warden_breath.wav", -4.0, 0.7)],
+		[BossScript.CLAW_TIME + 0.2, func() -> void: _heave(0.35, false)],
+		[BossScript.CLAW_TIME + 1.3, func() -> void: _heave(0.45, false)],
+		[BossScript.HAUL_TIME + 0.3, func() -> void: _heave(0.5)],
+		[BossScript.HAUL_TIME + 1.2, func() -> void: _heave(0.5)],
+		[BossScript.HAUL_TIME + 2.1, func() -> void: _heave(0.6)],
+		[BossScript.LOOK_TIME, func() -> void: _sound("sfx/dread_neck.wav", 4.0, 0.8)],
+		[BossScript.GONE_TIME - 0.7, func() -> void: _sound("sfx/lamp_buzz.wav", 0.0, 1.0)],
+		[BossScript.GONE_TIME - 0.05, func() -> void: _sound("sfx/warden_croak3.wav", 4.0, 0.8)],
+		[BossScript.GONE_TIME + 0.25, _scuttle],
+		[LAMP_BACK, func() -> void: _sound("sfx/lamp_on.wav", 0.0, 1.0)],
+		[LAMP_BACK + 1.5, func() -> void: _sound("sfx/dread_click.wav", -2.0, 0.8)],
+		[LAMP_BACK + 2.3, func() -> void: _sound("sfx/whisper_up.wav", 3.0, 0.9)],
+		[BossScript.EYES_TIME, func() -> void: _sound("sfx/warden_croak2.wav", 7.0, 0.8)],
+		[BossScript.DROP_TIME - 0.05, func() -> void: _sound("sfx/scare_hit.wav", 3.0, 0.95)],
 		[BossScript.ROAR_TIME, _roar],
 	]
 	if DisplayServer.get_name() != "headless" and player != null and get_viewport().get_camera_3d() != null:
@@ -70,8 +92,7 @@ func _begin_camera() -> void:
 	_cam.far = 400.0
 	add_child(_cam)
 	_cam.make_current()
-	_player_mode = _player.process_mode
-	_player.process_mode = Node.PROCESS_MODE_DISABLED
+	_place_player(FACE_OFF - BACK_UP)
 	for n in get_tree().root.find_children("*", "CanvasLayer", true, false):
 		var layer := n as CanvasLayer
 		if layer.visible and layer.name != &"OverclockFX":
@@ -96,11 +117,11 @@ func _end_camera() -> void:
 	if not _watching:
 		return
 	_watching = false
-	if not _backing:
-		_place_player(FACE_OFF)
+	if not _own_view:
 		_to_player_view()
-	_backing = false
 	if is_instance_valid(_player):
+		if _t < HANDBACK:
+			_place_player(FACE_OFF)
 		_pad().set(&"scripted", false)
 	for layer in _hidden:
 		if is_instance_valid(layer):
@@ -122,34 +143,46 @@ func _place_player(gap: float) -> void:
 	var pi: Node = _pad()
 	pi.call(&"clear_lock_on")
 	pi.set(&"scripted", true)
-	pi.set(&"lock_point", _look_at())
+	pi.set(&"scripted_motion", Vector2.ZERO)
+	pi.set(&"lock_point", _origin + Vector3(-3.0, 3.0, 0.0))
 	# Settle the damped camera before it is on screen.
 	for i in 90:
 		pi.call(&"_track_lock_camera", 1.0 / 60.0)
 
 
-## High enough to have to look up at it, low enough to keep its feet in the frame.
+## Where the player, and so the lamp, is looking.
 func _look_at() -> Vector3:
 	var head: Vector3 = (_boss.get(&"_head") as Node3D).global_position
-	# Framed off to one side so the player does not stand in front of it.
-	var aside: float = -6.0 * (1.0 - smoothstep(HANDBACK - 1.0, HANDBACK - 0.1, _t))
-	return Vector3(head.x * 0.4 + aside, clampf(head.y * 0.56, 4.0, 17.0), head.z)
+	var o: Vector3 = _origin
+	var to: Vector3
+	if _t < BossScript.GONE_TIME:
+		to = Vector3(-3.0, clampf(head.y * 0.55, 1.5, 8.0), o.z + 4.0)
+	elif _t < LAMP_BACK + 0.5:
+		to = o + Vector3(-2.0, 2.5, 0.0)
+	elif _t < LAMP_BACK + 1.45:
+		# Right, along the racks. Left. Nothing. Then up.
+		to = o + Vector3(19.0, 3.0, 11.0)
+	elif _t < LAMP_BACK + 2.35:
+		to = o + Vector3(-9.0, 2.0, 12.0)
+	elif _t < BossScript.DROP_TIME:
+		to = head + Vector3(-3.0, -3.0, 6.8)
+	else:
+		var aside: float = -6.0 * (1.0 - smoothstep(HANDBACK - 1.0, HANDBACK - 0.1, _t))
+		to = Vector3(head.x * 0.4 + aside, clampf(head.y * 0.56, 4.0, 17.0), head.z)
+	return to
 
 
 func _to_player_view() -> void:
-	if is_instance_valid(_player):
-		_player.process_mode = _player_mode
+	_own_view = true
 	if is_instance_valid(_prev_cam) and _prev_cam.is_inside_tree():
 		_prev_cam.make_current()
-	_cam.queue_free()
 
 
 ## Your eyes again, but your feet are already moving.
 func _back_away() -> void:
 	var pi: Node = _pad()
 	var gap: float = _player.global_position.z - _origin.z - BossScript.STEP_OUT_DISTANCE
-	pi.set(&"scripted_motion", Vector2(0.0, 0.62) if gap < FACE_OFF else Vector2.ZERO)
-	pi.set(&"lock_point", _look_at())
+	pi.set(&"scripted_motion", Vector2(0.0, 0.8) if gap < FACE_OFF else Vector2.ZERO)
 
 
 func _exit_tree() -> void:
@@ -157,7 +190,7 @@ func _exit_tree() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if _watching and _t > SKIP_AFTER and (event.is_action_pressed(&"jump") or event.is_action_pressed(&"shoot") or event.is_action_pressed(&"ui_cancel")):
+	if _watching and _t > SKIP_AFTER and (event.is_action_pressed(&"jump") or event.is_action_pressed(&"ui_cancel")):
 		get_viewport().set_input_as_handled()
 		_end_camera()
 
@@ -172,25 +205,53 @@ func _process(delta: float) -> void:
 	while not _beats.is_empty() and _t >= _beats[0][0]:
 		(_beats.pop_front()[1] as Callable).call()
 	# Black until the roar, which slams every alarm on at once.
-	dark = smoothstep(0.25, 1.1, _t) if _t < BossScript.ROAR_TIME else 0.0
+	dark = smoothstep(1.9, 2.1, _t) if _t < BossScript.ROAR_TIME else 0.0
+	lamp = _lamp_now()
 	flare *= exp(-1.6 * delta)
-	var climb: float = smoothstep(BossScript.BLACKOUT_TIME - 0.3, BossScript.BLACKOUT_TIME + 0.8, _t)
-	_pit.light_energy = climb * (9.0 + 2.5 * sin(_t * 9.0) + 30.0 * flare) * (1.0 - smoothstep(10.0, 12.0, _t))
+	var climb: float = smoothstep(BossScript.CLAW_TIME - 1.0, BossScript.HAUL_TIME, _t)
+	_pit.light_energy = climb * (2.6 + 0.8 * sin(_t * 9.0) + 9.0 * flare) * (1.0 - smoothstep(BossScript.LOOK_TIME, BossScript.GONE_TIME, _t))
 	var ga: Node = get_node_or_null(^"/root/GameAudio")
 	if ga != null:
 		ga.call(&"set_dread", 0.6 if _t > BossScript.ROAR_TIME else 0.0, 1.0 if _t < BossScript.ROAR_TIME else 0.0)
-	if _watching and _t >= BACK_AWAY and is_instance_valid(_player):
-		if not _backing:
-			_backing = true
-			_place_player(FACE_OFF - BACK_UP)
-			_to_player_view()
-		_back_away()
+	if _watching:
+		_shoot(delta)
+		_pad().set(&"lock_point", _look_at())
+		if _t >= BossScript.ROAR_TIME:
+			_back_away()
 		if _t >= HANDBACK:
 			_end_camera()
-	elif _watching:
-		_shoot(delta)
-	if _t > 13.5 or _boss.get(&"state") != BossScript.State.EMERGING:
+	if _t > BossScript.ACTIVE_TIME + 1.0 or _boss.get(&"state") != BossScript.State.EMERGING:
 		_finish()
+
+
+func _lamp_now() -> float:
+	if _t < LAMP_ON:
+		return 0.0
+	if _t < BossScript.GONE_TIME - 0.7:
+		return 0.6 if _t < LAMP_ON + 0.25 and sin(_t * 90.0) > 0.0 else 1.0
+	if _t < BossScript.GONE_TIME:
+		return 1.0 if sin(_t * 41.0) + sin(_t * 67.0) > 0.1 else 0.06
+	if _t < LAMP_BACK:
+		return 0.0
+	if _t > BossScript.DROP_TIME and _t < BossScript.ROAR_TIME:
+		# It comes down through a strobe.
+		return 1.6 if fmod(_t, 0.13) < 0.06 else 0.0
+	return 1.0
+
+
+## The next bank of roof lamps goes, with everything behind it already gone.
+func _drop_bank(z: float) -> void:
+	get_parent().call(&"drop_lamps", z)
+	_shake = maxf(_shake, 0.35)
+
+
+## Claws, off to the left, going up.
+func _scuttle() -> void:
+	for i in 8:
+		if not is_inside_tree():
+			return
+		_sound("sfx/warden_claw%d.wav" % randi_range(1, 3), -3.0 - 1.2 * float(i), randf_range(0.85, 1.1))
+		await get_tree().create_timer(randf_range(0.05, 0.10), false).timeout
 
 
 func _finish() -> void:
@@ -198,6 +259,8 @@ func _finish() -> void:
 	dark = 0.0
 	_end_camera()
 	_pit.visible = false
+	_hole.visible = false
+	get_parent().call(&"drop_lamps", 1000.0)
 	_steam.emitting = false
 
 
@@ -205,24 +268,30 @@ func _shoot(delta: float) -> void:
 	var h: float = get_viewport().get_visible_rect().size.y * 0.105 * smoothstep(0.0, 0.5, _t)
 	_bars[0].offset_bottom = h
 	_bars[1].offset_top = -h
-	var head: Vector3 = (_boss.get(&"_head") as Node3D).global_position
 	var o: Vector3 = _origin
-	if _t < 2.5:
-		# The hall dying, from the nave.
-		var k: float = _t / 2.5
-		_frame(o + Vector3(1.5, 2.2, 34.0 - 5.0 * k), o + Vector3(0, 9, 0), 62.0)
-	elif _t < BossScript.RISE_TIME + 0.1:
-		# At its feet, craning up as it climbs past.
-		var k: float = (_t - 2.5) / (BossScript.RISE_TIME - 2.4)
-		_frame(o + Vector3(3.6 - 1.4 * k, 1.1, 21.5), Vector3(o.x, clampf(head.y, 4.0, 36.0) * 0.82, o.z), 60.0)
-	elif _t < BossScript.ROAR_TIME - 0.05:
-		# Face. Eyes open in the dark.
-		var k: float = (_t - BossScript.RISE_TIME) / 1.5
-		_frame(head + Vector3(-2.6, -5.4, 11.5 - 2.5 * k), head + Vector3(0, 0.7, 0), 40.0)
+	# Two film shots, and the rest is the player's own eyes.
+	var film: bool = _t < LAMP_ON - 0.1 or (_t > BossScript.CLAW_TIME - 0.15 and _t < BossScript.HAUL_TIME + 0.35)
+	if film == _own_view:
+		_own_view = not film
+		if film:
+			_cam.make_current()
+		else:
+			_to_player_view()
+	if not film:
+		if _t > BossScript.HAUL_TIME and _shake > 0.4:
+			_player.call(&"add_camera_shake_trauma", _shake * 0.3)
+			_shake = 0.0
+		return
+	if _t < LAMP_ON:
+		# The hall dying, bank by bank, towards the core.
+		var k: float = _t / LAMP_ON
+		_frame(o + Vector3(2.5, 2.4, 44.0 - 5.0 * k), o + Vector3(0, 12, 0), 66.0)
 	else:
-		# The roar, wide and low.
-		var k: float = (_t - BossScript.ROAR_TIME) / 1.6
-		_frame(o + Vector3(-2.5, 1.3, 25.0 + 5.0 * k), o + Vector3(0, 18.0, 0), 76.0)
+		# At the rim, on the floor.
+		var k: float = (_t - BossScript.CLAW_TIME) / (BossScript.HAUL_TIME - BossScript.CLAW_TIME)
+		# One hand, close. Then the other.
+		var s: float = -1.0 if _t < BossScript.CLAW_TIME + 1.0 else 1.0
+		_frame(o + Vector3(s * (1.6 + 0.8 * k), 1.5, 17.5 - 1.0 * k), o + Vector3(s * 4.9, 2.3, 9.4), 52.0)
 	_shake = maxf(_shake - delta * 0.9, 0.0)
 	var a: float = _shake * _shake
 	_cam.rotation += Vector3(sin(_t * 61.0), sin(_t * 53.0 + 1.0), sin(_t * 47.0 + 2.0)) * 0.05 * a
@@ -233,13 +302,14 @@ func _frame(at: Vector3, target: Vector3, fov: float) -> void:
 	_cam.look_at_from_position(at, target, Vector3.UP)
 
 
-func _heave(strength: float) -> void:
+func _heave(strength: float, voice: bool = true) -> void:
 	_shake = maxf(_shake, strength)
 	_steam.emitting = true
 	flare = maxf(flare, 0.5)
-	_sound("sfx/warden_step.wav", 2.0, 0.6)
+	if voice:
+		_sound("sfx/warden_step.wav", 0.0, 0.6)
+		_sound("sfx/warden_growl%d.wav" % randi_range(1, 2), -5.0 + strength * 5.0, 0.8)
 	_sound("sfx/warden_claw%d.wav" % randi_range(1, 3), 3.0, 0.7)
-	_sound("sfx/warden_growl%d.wav" % randi_range(1, 2), -5.0 + strength * 5.0, 0.85)
 	_dust(3.6)
 
 
@@ -248,8 +318,6 @@ func _roar() -> void:
 	_shake = 1.15
 	_sound("sfx/warden_roar.wav", 7.0, 0.9)
 	_dust(4.8)
-	if get_parent().has_method(&"_play_core_activation_fx"):
-		get_parent().call(&"_play_core_activation_fx")
 
 
 func _on_stomped(at: Vector3, strength: float) -> void:
@@ -275,6 +343,24 @@ func _sound(path: String, db: float, pitch: float) -> void:
 	add_child(p)
 	p.finished.connect(p.queue_free)
 	p.play()
+
+
+## The mouth of the shaft: no light comes back out of it.
+func _build_hole() -> void:
+	_hole = MeshInstance3D.new()
+	var disc := CylinderMesh.new()
+	disc.top_radius = 8.7
+	disc.bottom_radius = 8.7
+	disc.height = 0.02
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.albedo_color = Color.BLACK
+	m.disable_fog = true
+	disc.material = m
+	_hole.mesh = disc
+	_hole.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_hole.position = _origin + Vector3(0.0, 0.42, 0.0)
+	add_child(_hole)
 
 
 ## Pressure venting out of the shaft around it, lit red from below.

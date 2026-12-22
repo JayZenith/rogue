@@ -17,11 +17,14 @@ extends Node
 ##  HUSH      every light and every sound goes, its eyes last. You hear it, barely,
 ##            moving about. Then it is in your face, or behind you, or the lights
 ##            come back on an empty hall and it is up on the wall.
+##  HUNT      no light but the player's own lamp. It hides and clicks. Catch it in
+##            the beam and it bolts; never find it and it comes from behind.
+##  FLASHES   the lamp strobes, and every time it is lit the thing is nearer
 ##
 ## The laser and the blast wait while any of the fast or still modes play out, so
 ## apart from the landing off the wall the scares cost nerve rather than health.
 
-enum Mode { NONE, STARE, LUNGE, STALK, SPASM, BLACKOUT, LOOM, DASH, CIRCLE, SLUMP, WALL, LURK, HUSH }
+enum Mode { NONE, STARE, LUNGE, STALK, SPASM, BLACKOUT, LOOM, DASH, CIRCLE, SLUMP, WALL, LURK, HUSH, HUNT, FLASHES }
 
 const LUNGE_SPEED: float = 13.0
 const DARK_SPEED: float = 26.0
@@ -31,7 +34,7 @@ const CLOSE: float = 11.0
 ## How far the hall lights drop in each mode; the fast crawls happen in near dark.
 const DIM: Dictionary = {
 	Mode.NONE: 0.15, Mode.STARE: 0.45, Mode.LUNGE: 0.7, Mode.STALK: 0.6, Mode.SPASM: 0.3,
-	Mode.LOOM: 0.0, Mode.DASH: 0.78, Mode.CIRCLE: 0.72, Mode.SLUMP: 0.5, Mode.WALL: 0.8, Mode.LURK: 0.55, Mode.HUSH: 1.0,
+	Mode.LOOM: 0.0, Mode.DASH: 0.78, Mode.CIRCLE: 0.72, Mode.SLUMP: 0.5, Mode.WALL: 0.8, Mode.LURK: 0.55, Mode.HUSH: 1.0, Mode.HUNT: 1.0, Mode.FLASHES: 1.0,
 }
 
 const CROAKS: Array = [preload("res://audio/sfx/warden_croak1.wav"), preload("res://audio/sfx/warden_croak2.wav"), preload("res://audio/sfx/warden_croak3.wav")]
@@ -67,7 +70,24 @@ var scare: bool = false # one-frame request: jolt the player, and make them look
 var gloom: float = 0.0 # set by the boss: how hurt it is; the hall dies with it
 var still: float = 0.0 # 0..1: how completely everything has gone dead
 var closing: bool = false # HUSH: it is coming now
-var _hush_cd: float = 20.0
+var in_beam: bool = false # set by the boss: the player's lamp is on it
+var lamp: float = 1.0 # what the player's lamp may do, in HUNT and FLASHES
+var blink: float = 0.0 # one-frame request: be this far in front of the player
+var big: bool = false # this scare gets everything
+var _hush_cd: float = 34.0
+var _hunt_cd: float = 14.0
+var _cut: float = 0.0
+var _there: bool = false
+var _leg: float = 0.0
+var _seen: float = 0.0
+var _wait: float = 0.0
+var _found: int = 0
+var _need: int = 2
+var _step: int = 0
+var _lit: bool = false
+var _hit: AudioStreamPlayer
+const GAPS: Array[float] = [34.0, 25.0, 18.0, 12.5]
+const GAP_DARK: Array[float] = [0.75, 0.48, 0.34, 0.24]
 var _peek: float = 0.0
 var _tick_cd: float = 0.0
 var _bus_db: Dictionary = {}
@@ -115,6 +135,10 @@ func _ready() -> void:
 	_near.bus = &"Dread"
 	_near.max_polyphony = 3
 	add_child(_near)
+	_hit = AudioStreamPlayer.new()
+	_hit.stream = preload("res://audio/sfx/scare_hit.wav")
+	_hit.bus = &"Dread"
+	add_child(_hit)
 	_heart = AudioStreamPlayer.new()
 	_heart.stream = preload("res://audio/sfx/dread_heart.wav")
 	_heart.bus = &"Dread"
@@ -142,7 +166,8 @@ func reset() -> void:
 	dark = 0.0
 	_dim = 0.0
 	_dark_cd = 7.0
-	_hush_cd = 20.0
+	_hush_cd = 34.0
+	_hunt_cd = 14.0
 	still = 0.0
 	_quieten()
 
@@ -162,13 +187,14 @@ func tick(delta: float, boss: Node3D, player: Node3D, busy: bool, seen: bool, en
 	_t += delta
 	_dark_cd -= delta
 	_hush_cd -= delta
+	_hunt_cd -= delta
 	var was: float = still
-	still = move_toward(still, 1.0 if mode == Mode.HUSH and _t > 0.5 else 0.0, delta * (1.6 if mode == Mode.HUSH else 8.0))
+	still = move_toward(still, _quiet_now(), delta * (1.6 if mode in ALONE else 8.0))
 	if still != was:
 		_quieten()
 	_crack_cd -= delta
 	_spin_cd -= delta
-	if _spin_cd <= 0.0 and not busy and mode not in [Mode.SLUMP, Mode.LOOM, Mode.LURK, Mode.HUSH]:
+	if _spin_cd <= 0.0 and not busy and mode not in [Mode.SLUMP, Mode.LOOM, Mode.LURK, Mode.HUSH, Mode.HUNT, Mode.FLASHES]:
 		_spin_cd = randf_range(3.0, 8.0)
 		spin = true
 		_say(preload("res://audio/sfx/dread_neck.wav"), 4.0, 1.5)
@@ -245,6 +271,10 @@ func tick(delta: float, boss: Node3D, player: Node3D, busy: bool, seen: bool, en
 				_enter(Mode.LURK if behind else Mode.LOOM)
 		Mode.HUSH:
 			_hush(delta, boss)
+		Mode.HUNT:
+			_hunt(delta, boss)
+		Mode.FLASHES:
+			_flashes()
 		Mode.LURK:
 			# It waits to be found.
 			if (_t > 0.8 and seen) or _t >= _dur:
@@ -262,7 +292,7 @@ func tick(delta: float, boss: Node3D, player: Node3D, busy: bool, seen: bool, en
 		_flick_cd = 0.05 if randf() < 0.6 else randf_range(1.2, 4.0)
 		_flick = 0.0 if _flick > 0.0 else randf_range(0.5, 0.95)
 	_dim = move_toward(_dim, want, delta * (3.5 if want > _dim else 0.9))
-	if mode != Mode.BLACKOUT and mode != Mode.HUSH:
+	if mode != Mode.BLACKOUT and mode not in ALONE:
 		dark = move_toward(dark, maxf(_dim, _flick if _flick_cd < 0.06 else 0.0), delta * 12.0)
 
 
@@ -273,10 +303,15 @@ func on_hit() -> void:
 	# Shooting into the dark tells it where you are.
 	elif mode == Mode.HUSH and not closing and _t > 2.0:
 		_t = _dur
+	elif mode == Mode.HUNT and _there:
+		_seen = 1.0
 
 
 func _pick(dist: float) -> void:
 	var options: Array = [Mode.WALL, Mode.WALL, Mode.WALL, Mode.WALL, Mode.STALK, Mode.STALK, Mode.DASH, Mode.DASH, Mode.CIRCLE, Mode.CIRCLE, Mode.STARE, Mode.SPASM, Mode.SLUMP]
+	if _hunt_cd <= 0.0:
+		_enter(Mode.HUNT)
+		return
 	if _hush_cd <= 0.0:
 		_enter(Mode.HUSH)
 		return
@@ -290,7 +325,10 @@ func _pick(dist: float) -> void:
 func _enter(m: Mode) -> void:
 	if mode != Mode.NONE:
 		_last = mode
+	big = m == Mode.LOOM and mode in [Mode.HUSH, Mode.FLASHES, Mode.LURK]
 	mode = m
+	lamp = 1.0
+	blink = 0.0
 	_t = 0.0
 	frozen = false
 	stutter = false
@@ -377,9 +415,15 @@ func _enter(m: Mode) -> void:
 			holds_fire = true
 			eye = 2.4
 			scare = true
-			_play(preload("res://audio/sfx/dread_sting.wav"), 2.0)
+			if big:
+				_dur = 1.25
+				_hit.volume_db = 5.0
+				_hit.pitch_scale = randf_range(0.92, 1.04)
+				_hit.play()
+			else:
+				_play(preload("res://audio/sfx/dread_sting.wav"), 3.0)
 			_cry_cd = 0.0
-			_cry(SHRIEKS, 6.0, 0.9)
+			_cry(SHRIEKS, 8.0, 0.9)
 		Mode.HUSH:
 			_dur = randf_range(6.5, 10.0)
 			closing = false
@@ -389,9 +433,37 @@ func _enter(m: Mode) -> void:
 			crawl = true
 			_peek = randf_range(3.6, 4.8)
 			_tick_cd = 2.6
-			_hush_cd = randf_range(30.0, 46.0)
+			_hush_cd = randf_range(36.0, 52.0)
+			_hunt_cd = maxf(_hunt_cd, 16.0)
 			_dark_cd = randf_range(12.0, 18.0)
 			_play(preload("res://audio/sfx/dread_dark.wav"), 0.0)
+		Mode.HUNT:
+			_dur = randf_range(17.0, 21.0)
+			_need = randi_range(2, 3)
+			_found = 0
+			_seen = 0.0
+			_leg = 0.0
+			_there = false
+			_cut = 0.0
+			_tick_cd = 2.4
+			holds_fire = true
+			crawl = true
+			wants_goal = true
+			_hunt_cd = randf_range(34.0, 48.0)
+			_hush_cd = maxf(_hush_cd, 18.0)
+			_dark_cd = randf_range(12.0, 18.0)
+			_play(preload("res://audio/sfx/breaker.wav"), 3.0)
+		Mode.FLASHES:
+			_step = 0
+			_lit = false
+			lamp = 0.0
+			dark = 1.0
+			eye = 0.0
+			crawl = true
+			hold = true
+			holds_fire = true
+			blink = GAPS[0]
+			_play(preload("res://audio/sfx/breaker.wav"), 2.0)
 		Mode.LURK:
 			_dur = 3.2
 			crawl = true
@@ -407,6 +479,115 @@ func _enter(m: Mode) -> void:
 			perch_time = randf_range(0.9, 1.9)
 			_cry(GROWLS, 4.0, 1.1)
 			_say(preload("res://audio/sfx/warden_scrape.wav"), 4.0)
+
+
+const ALONE: Array = [Mode.HUSH, Mode.HUNT, Mode.FLASHES]
+
+
+## How far everything else sinks away.
+func _quiet_now() -> float:
+	match mode:
+		Mode.HUSH:
+			return 1.0 if _t > 0.5 else 0.0
+		Mode.HUNT, Mode.FLASHES:
+			return 0.75
+	return 0.0
+
+
+func _hunt(delta: float, boss: Node3D) -> void:
+	dark = 1.0 if _t > 0.5 or _t < 0.12 or (_t > 0.28 and _t < 0.4) else 0.1
+	_cut = maxf(_cut - delta, 0.0)
+	eye = 0.0
+	if _t < 1.6:
+		# Eyes in the black, going. Then the lamp catches.
+		lamp = 1.0 if _t < 0.5 else 0.0
+		eye = 1.7 if _t < 1.1 else 0.0
+	elif _t - delta < 1.6:
+		_play(preload("res://audio/sfx/lamp_on.wav"), 0.0)
+	else:
+		lamp = 1.0 if _cut <= 0.0 else (0.7 if randf() < 0.18 else 0.0)
+	if not _there:
+		_leg += delta
+		frozen = false
+		speed = 30.0
+		if goal == Vector3.INF:
+			wants_goal = true
+		elif boss.global_position.distance_to(goal) < 2.5 or _leg > 1.9:
+			_there = true
+			_seen = 0.0
+			_wait = 0.0
+		return
+	# Folded up and still, except that it cannot help clicking.
+	frozen = true
+	_tick_cd -= delta
+	if _tick_cd <= 0.0:
+		_tick_cd = randf_range(0.7, 1.7)
+		_say([preload("res://audio/sfx/dread_click.wav"), preload("res://audio/sfx/dread_click.wav"), preload("res://audio/sfx/warden_breath.wav")].pick_random(), -2.0, 0.85)
+	if in_beam and lamp > 0.5:
+		# The light comes back out of its eyes.
+		eye = 0.7 if _seen < 0.3 else 2.6
+		if _seen == 0.0:
+			_say(preload("res://audio/sfx/dread_neck.wav"), 5.0, 1.1)
+		_seen += delta
+	# Unfound, it lets its eyes show over the racks for a moment, then moves in.
+	_wait += delta
+	if _seen == 0.0 and _wait > 2.6 and _wait < 3.1:
+		eye = 1.5
+	if _wait > 5.2 and _seen == 0.0:
+		_there = false
+		_leg = 0.0
+		goal = Vector3.INF
+		_say(preload("res://audio/sfx/warden_scrape.wav"), 0.0, 1.1)
+		return
+	if _seen > 0.55:
+		_found += 1
+		_cry_cd = 0.0
+		_cry(SHRIEKS, 5.0, 1.15)
+		_play(preload("res://audio/sfx/lamp_buzz.wav"), 2.0)
+		if _found >= _need:
+			_enter(Mode.FLASHES)
+			return
+		_cut = randf_range(0.5, 0.9)
+		_there = false
+		_leg = 0.0
+		goal = Vector3.INF
+		wants_goal = true
+	elif _t > _dur:
+		if _found > 0:
+			_enter(Mode.FLASHES)
+		else:
+			# You never looked in the right place.
+			_enter(Mode.BLACKOUT)
+			behind = true
+
+
+func _flashes() -> void:
+	dark = 1.0
+	if _lit:
+		lamp = 1.6 if _t < 0.05 or _t > 0.08 else 0.2
+		eye = 2.2
+		if _t > 0.19:
+			_t = 0.0
+			_lit = false
+			frozen = false
+			lamp = 0.0
+			eye = 0.0
+			_step += 1
+			if _step < GAPS.size():
+				blink = GAPS[_step]
+				_say([preload("res://audio/sfx/warden_claw1.wav"), preload("res://audio/sfx/warden_claw2.wav"), preload("res://audio/sfx/warden_claw3.wav")].pick_random(), 3.0 + 1.5 * float(_step), 1.0)
+		return
+	lamp = 0.0
+	eye = 0.0
+	if _step >= GAPS.size():
+		# One breath too long. Then its face.
+		if _t > 0.62:
+			_enter(Mode.LOOM)
+	elif _t > GAP_DARK[_step]:
+		_t = 0.0
+		_lit = true
+		frozen = true
+		_play(preload("res://audio/sfx/lamp_buzz.wav"), 4.0)
 
 
 func _hush(delta: float, boss: Node3D) -> void:
@@ -491,15 +672,15 @@ func crack() -> void:
 func _ambient(delta: float, dist: float, enraged: bool) -> void:
 	for v in _throats:
 		v.global_position = mouth
-	if mode == Mode.HUSH:
+	if mode in ALONE:
 		var quiet: Node = get_node_or_null(^"/root/GameAudio")
 		if quiet != null:
 			quiet.call(&"set_dread", 0.0, 1.0)
 		# Your own heart, a long way down.
 		_heart_cd -= delta
 		if _heart_cd <= 0.0:
-			_heart_cd = 1.15
-			_heart.volume_db = -20.0
+			_heart_cd = 1.15 if mode == Mode.HUSH else 0.75
+			_heart.volume_db = -20.0 if mode == Mode.HUSH else -11.0
 			_heart.pitch_scale = 0.9
 			_heart.play()
 		return
