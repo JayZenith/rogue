@@ -2,13 +2,13 @@
 
 importer="wav"
 type="AudioStreamWAV"
-uid="uid://d1bag0cupw2y4"
-path="res://.godot/imported/fin_here.wav-e95f8fe3f6e0f5d2027c32f286c77168.sample"
+uid="uid://c6b3p6dm342ai"
+path="res://.godot/imported/maya_next.wav-719d32186691804d15e47980c1997ad0.sample"
 
 [deps]
 
-source_file="res://audio/sfx/fin_here.wav"
-dest_files=["res://.godot/imported/fin_here.wav-e95f8fe3f6e0f5d2027c32f286c77168.sample"]
+source_file="res://audio/voice/maya_next.wav"
+dest_files=["res://.godot/imported/maya_next.wav-719d32186691804d15e47980c1997ad0.sample"]
 
 [params]
 

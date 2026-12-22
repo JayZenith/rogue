@@ -16,7 +16,7 @@ void fragment() {
 	float pane = step(0.18, f.x) * step(f.x, 0.82) * step(0.25, f.y) * step(f.y, 0.75) * (1.0 - step(0.5, abs(ln.y)));
 	vec3 e = 0.5 * size - abs(lp);
 	float edge = smoothstep(0.07, 0.02, min(min(e.x + step(0.5, abs(ln.x)), e.y + step(0.5, abs(ln.y))), e.z + step(0.5, abs(ln.z))));
-	EMISSION = mix(vec3(0.75, 0.86, 1.0), vec3(1.0, 0.09, 0.04), step(0.8, fract(r * 7.0)) ) * pane * step(0.6, r) * 0.7 + vec3(1.0, 0.07, 0.03) * edge * (0.35 + heat * 2.0);
+	EMISSION = mix(vec3(0.75, 0.86, 1.0), vec3(1.0, 0.09, 0.04), step(0.8, fract(r * 7.0)) ) * pane * step(0.6, r) * (0.10 + 0.25 * heat) + vec3(1.0, 0.07, 0.03) * edge * (0.35 + heat * 2.0);
 }
 """
 const MARK: String = """

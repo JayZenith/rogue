@@ -24,6 +24,7 @@ uniform float lights = 0.0; // windows
 uniform float clock = 0.0;
 uniform float twist = 0.0;  // the far streets turned against the near ones
 uniform float people = 0.0; // lamps that are not its own
+uniform float hush = 0.0;   // 1: the sky keeps out of the way of what is in front of you
 uniform vec3 home; // NODE_POSITION_WORLD is the instance itself in a multimesh
 varying vec3 lp;
 varying vec3 ln;
@@ -94,12 +95,12 @@ void fragment() {
 	float rim = 1.0 - smoothstep(0.10, 0.22 + fwidth(e.x) + fwidth(e.y), min(e.x, e.y));
 	float lamp = smoothstep(1.1, 0.3, length(rp * rs - (id.zw - 0.5) * rs * 0.7));
 	vec3 roof = (col * rim * 0.20 + (id.z > 0.6 ? vec3(1.0, 0.09, 0.04) : vec3(1.0, 0.86, 0.66)) * lamp * 2.2) * (1.0 - wall);
-	EMISSION = (wall * col * lit * (0.75 + front * 5.0) + roof) * reached * dark;
+	EMISSION = (wall * col * lit * (0.75 + front * 5.0) + roof) * reached * dark * mix(1.0, 0.16, hush);
 	// Somebody at a window with a lamp they made.
 	float here = smoothstep(id.y * 0.8, id.y * 0.8 + 0.2, people);
 	float mine = step(0.86, h21(c + id.yx * 57.0)) * (0.8 + 0.2 * sin(clock * 2.0 + r * 40.0));
 	float held = smoothstep(1.5, 0.2, length(rp * rs - (id.wz - 0.5) * rs * 0.7));
-	EMISSION += vec3(1.0, 0.56, 0.17) * here * (wall * mix(0.10, mine * pane, vis) * 1.7 + (1.0 - wall) * held * 2.6) * max(dark, 0.25);
+	EMISSION += vec3(1.0, 0.56, 0.17) * here * (wall * mix(0.10, mine * pane, vis) * 1.7 + (1.0 - wall) * held * 2.6) * max(dark, 0.25) * mix(1.0, 0.09, hush);
 }
 """
 const GROUND: String = """
@@ -122,7 +123,7 @@ void fragment() {
 	// Traffic, of a kind.
 	float along = min(g.x, g.y) == g.x ? lp.z : lp.x;
 	float car = smoothstep(0.90, 0.99, fract(along * 0.03 + clock * 0.35 + floor(lp.x / 12.0 + 0.5) * 0.37));
-	EMISSION = vec3(1.0, 0.07, 0.03) * line * (0.18 + 3.0 * car) * reached * dark * grow;
+	EMISSION = vec3(1.0, 0.07, 0.03) * line * (0.18 + 3.0 * car) * reached * dark * grow * mix(1.0, 0.25, hush);
 }
 """
 const SHAFT: String = """
@@ -166,6 +167,7 @@ var dark: float = 0.0
 var lights: float = 0.0
 var twist: float = 0.0
 var people: float = 0.0
+var hush: float = 0.0
 var dawn: float = 0.0 ## the light that comes at the end
 
 
@@ -202,6 +204,7 @@ func set_look() -> void:
 		m.set_shader_parameter(&"lights", lights)
 		m.set_shader_parameter(&"twist", twist)
 		m.set_shader_parameter(&"people", people)
+		m.set_shader_parameter(&"hush", hush)
 	var e: Environment = environment
 	_sky.energy_multiplier = lerpf(1.0, 0.03, dark)
 	e.ssr_enabled = dark > 0.5

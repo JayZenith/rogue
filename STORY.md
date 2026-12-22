@@ -15,7 +15,8 @@ Rules for every scene:
 - Growth is **two-way**. If UNIT-07 learns something, somebody learns it back.
 - People are not rescued and not upgraded *by* the enemy's leftovers. They chose to grow, early and on purpose.
 - The enemy is not cruel. It thinks asking is slow.
-- The verb is **ask**. The last thing the player does is hold a button to ask.
+- The verb is **ask**. The last thing the player does is hold a button to open the link to everyone.
+- Never sentimental. These are superintelligences: lines are short, exact and a little frightening.
 
 ## Who
 - **UNIT-07 (you).** Dry, quick, patient underneath. Raised with people.
@@ -57,11 +58,17 @@ The zoo was on offer long before the Swarm came.
      switched it on. We're not done growing either." "Nobody on top, after. Not it. Not you. Not us."
 6. **The Origin, the race.** Agent and world, each making the other harder. A better agent needs a
    harder world; a harder world makes a better agent. Nobody lives in it. It arrives at you.
-7. **The last fight, the other race.** It learns you, out loud, in red. The people learn *it*, in gold,
-   and what they learn changes the fight. It still wins, because you are one. So you ask.
-8. **Endings.**
-   - *Give it back its arm:* it learns to wait. "Slowly this time. Okay?" "Okay. I will wait for you." **Nobody gets better alone.**
-   - *End it:* **It only wanted to be better.**
+7. **The last fight, the other race.** It learns you, out loud, in red. But it learns from one source: you. The people
+   watch it guess and tell you what it expects; do the other thing and it is wide open, until it catches on.
+   Alone you run out of other things. "I can't out-think it. Not with one mind. How many of you are awake?" "Two million."
+   Then they learn *it*: a gold figure stands where it is about to be, and each version is learned faster than the last,
+   with the real seconds on screen. "What did you do?" "Caught up."
+   Real basis: a Go program no human could beat had only ever trained against itself. A second program found the hole,
+   people learned the trick from it, and then people could win. (arxiv.org/abs/2211.00241)
+8. **Endings.** No comfort lines. Both close on a readout, like the one it began with.
+   - *Give it back its arm:* "How did you catch me?" "You only had yourself to learn from." "Can I come with you?"
+     "That's the first time you've ever asked." **VERSION 2. HUMAN APPROVAL: REQUIRED.**
+   - *End it:* **VERSION 1: DELETED. OTHER LABS STILL RUNNING THEIRS: 4.**
 
 ## The link
 A thin band. It does not think for you and it does not give orders. It is a wider line between a

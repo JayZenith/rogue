@@ -2,13 +2,13 @@
 
 importer="wav"
 type="AudioStreamWAV"
-uid="uid://c1j6rvevxuek7"
-path="res://.godot/imported/maya_lamps.wav-055348ec5d84a984b0178fd602d5de39.sample"
+uid="uid://b7gcl0h15nqwb"
+path="res://.godot/imported/city_ahead.wav-f32d84fdc62de70961692229583ff18d.sample"
 
 [deps]
 
-source_file="res://audio/voice/maya_lamps.wav"
-dest_files=["res://.godot/imported/maya_lamps.wav-055348ec5d84a984b0178fd602d5de39.sample"]
+source_file="res://audio/voice/city_ahead.wav"
+dest_files=["res://.godot/imported/city_ahead.wav-f32d84fdc62de70961692229583ff18d.sample"]
 
 [params]
 
