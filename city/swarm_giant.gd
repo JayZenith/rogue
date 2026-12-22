@@ -122,22 +122,33 @@ func rise(at: Vector3, face: float) -> void:
 	_solve(0.0)
 
 
-## Lets go of everyone. They are whatever `drop` says they are now.
-func fall(kill: bool) -> void:
+## Lets go of everyone: dead, or `up` of them into the air, `out` of them onto
+## the ground round it, and the rest are spent.
+func fall(kill: bool, up: int = 0, out: int = 0) -> void:
 	active = false
 	visible = false
 	set_process(false)
-	for s: Array in slots:
-		if s[3] >= 0:
-			var i: int = s[3]
-			if crowd.state[i] == crowd.CLING:
-				if kill:
-					crowd.drop(i, Vector3(randf_range(-3, 3), randf_range(-1, 2), randf_range(-3, 3)))
-				else:
-					crowd.pos[i] = crowd.pose[i].origin
-					var a: float = randf() * TAU
-					crowd.leap(i, _ground(root + Vector3(cos(a), 0, sin(a)) * randf_range(3.0, 11.0)), randf_range(0.7, 1.2), 1.0)
+	var order: Array = slots.duplicate()
+	order.shuffle()
+	for s: Array in order:
+		var i: int = s[3]
 		s[3] = -1
+		if i < 0 or crowd.state[i] != crowd.CLING:
+			continue
+		var away: Vector3 = crowd.pose[i].origin - (root + Vector3.UP * 5.0)
+		away = away.normalized()
+		if kill:
+			crowd.drop(i, Vector3(randf_range(-3, 3), randf_range(-1, 2), randf_range(-3, 3)))
+		elif up > 0:
+			up -= 1
+			crowd.launch(i, away * 26.0 + Vector3.UP * 12.0)
+		elif out > 0:
+			out -= 1
+			crowd.pos[i] = crowd.pose[i].origin
+			var a: float = randf() * TAU
+			crowd.leap(i, _ground(root + Vector3(cos(a), 0, sin(a)) * randf_range(5.0, 11.0)), randf_range(0.7, 1.2), 1.0)
+		else:
+			crowd.drop(i, away * 9.0)
 
 
 func _ground(p: Vector3) -> Vector3:
@@ -201,9 +212,9 @@ func take(i: int) -> bool:
 			open.append(s)
 	if open.is_empty():
 		return false
-	# The ribs last; the mind makes you earn that.
-	var s: Array = open.pick_random()
-	if s[0] in RIBS and up_time > 4.0:
+	# From the feet up while it is being made; the ribs last after that.
+	var s: Array = open[randi() % mini(open.size(), 12)] if up_time < 5.0 else open.pick_random()
+	if s[0] in RIBS and up_time > 5.0:
 		s = open.pick_random()
 	s[3] = i
 	crowd.leap(i, seat(s).origin, randf_range(0.6, 1.1), randf_range(0.4, 1.3))

@@ -26,8 +26,9 @@ const RUN_SPEED: float = 6.6
 const HIT_R: float = 0.62
 
 ## PERCH on a roof, WALL running down it, HUNT the player, HOLD a place given to
-## it, LEAP through the air, CLING to a shape someone else moves, DOWN for good.
-enum {OFF, PERCH, WALL, HUNT, HOLD, LEAP, CLING, DOWN}
+## it, LEAP through the air, CLING to a shape someone else moves, DOWN for good, FLY
+## to wherever its place in the pattern is.
+enum {OFF, PERCH, WALL, HUNT, HOLD, LEAP, CLING, DOWN, FLY}
 
 var state := PackedInt32Array()
 var pos := PackedVector3Array()
@@ -39,6 +40,7 @@ var goal := PackedVector3Array()
 var goal_yaw := PackedFloat32Array()
 var goal_speed := PackedFloat32Array()
 var pose: Array[Transform3D] = [] ## WALL, CLING and DOWN: the whole of where it is
+var slot := PackedVector3Array() ## HUNT: its place in the pattern on the ground
 var tag := PackedInt32Array() ## whatever the fight wants to remember about it
 
 var _from := PackedVector3Array()
@@ -84,7 +86,7 @@ var _time: float = 0.0
 
 func _ready() -> void:
 	Flesh.bake()
-	for a: Variant in [state, pos, vel, yaw, t, glow, goal, goal_yaw, goal_speed, tag, _from, _dur, _arc, _phase, _rate, _frame, _old_frame, _blend, _next, _lane, _spin]:
+	for a: Variant in [state, pos, vel, yaw, t, glow, goal, goal_yaw, goal_speed, tag, slot, _from, _dur, _arc, _phase, _rate, _frame, _old_frame, _blend, _next, _lane, _spin]:
 		a.resize(MAX)
 	pose.resize(MAX)
 	_clip.resize(MAX)
@@ -104,6 +106,7 @@ func _ready() -> void:
 	_feet.bus = &"SFX"
 	_feet.volume_db = -80.0
 	add_child(_feet)
+	_build_trails()
 	get_tree().node_added.connect(_on_node_added)
 
 
@@ -243,6 +246,7 @@ func spawn(at: Vector3, how: int, face: float = 0.0) -> int:
 			glow[i] = 1.0
 			tag[i] = 0
 			goal[i] = at
+			slot[i] = at
 			goal_yaw[i] = face
 			goal_speed[i] = RUN_SPEED
 			_phase[i] = randf() * 3.0
@@ -298,6 +302,23 @@ func leap(i: int, to: Vector3, secs: float, high: float) -> void:
 	t[i] = 0.0
 
 
+## Off the ground, or off the shape, and into the air.
+func launch(i: int, push: Vector3 = Vector3.UP * 9.0) -> void:
+	if state[i] == OFF or state[i] == DOWN or state[i] == FLY:
+		return
+	if state[i] != CLING and state[i] != WALL:
+		pose[i] = Transform3D(Basis(Vector3.UP, yaw[i]), pos[i])
+	_striking.erase(i)
+	pose[i].basis = pose[i].basis.orthonormalized()
+	pos[i] = pose[i].origin
+	state[i] = FLY
+	goal[i] = pos[i] + Vector3.UP * 6.0
+	vel[i] = push
+	t[i] = 0.0
+	for s in TRAIL:
+		_trail[i * TRAIL + s] = pos[i]
+
+
 func cling(i: int, at: Transform3D) -> void:
 	state[i] = CLING
 	pose[i] = at
@@ -307,8 +328,8 @@ func cling(i: int, at: Transform3D) -> void:
 func drop(i: int, push: Vector3, dark: bool = true) -> void:
 	if state[i] == OFF or state[i] == DOWN:
 		return
-	var up: Vector3 = pose[i].basis.y if state[i] == CLING or state[i] == WALL else Vector3.UP
-	if state[i] != CLING and state[i] != WALL:
+	var up: Vector3 = pose[i].basis.y if state[i] == CLING or state[i] == WALL or state[i] == FLY else Vector3.UP
+	if state[i] != CLING and state[i] != WALL and state[i] != FLY:
 		pose[i] = Transform3D(Basis(Vector3.UP, yaw[i]), pos[i])
 	_striking.erase(i)
 	state[i] = DOWN
@@ -334,7 +355,7 @@ func count(which: int) -> int:
 
 
 func chest(i: int) -> Vector3:
-	if state[i] == CLING or state[i] == WALL:
+	if state[i] == CLING or state[i] == WALL or state[i] == FLY:
 		return pose[i] * Vector3(0.0, 1.15, 0.0)
 	return pos[i] + Vector3.UP * (0.0 if state[i] == DOWN else 1.15)
 
@@ -369,11 +390,13 @@ func _process(delta: float) -> void:
 			LEAP: _leap(i, delta)
 			CLING: _set_clip(i, &"run" if i % 3 else &"air", 0.55)
 			DOWN: _down(i, delta)
+			FLY: _fly(i, delta, p)
 		var c: Vector2 = Flesh.clips[_clip[i]]
 		_phase[i] = fmod(_phase[i] + delta * _rate[i] * _speed_of(i), c.y)
 		_frame[i] = c.x + _phase[i] * Flesh.FPS
 		_blend[i] = maxf(_blend[i] - delta * 6.0, 0.0)
 	_draw_all()
+	_draw_trails(delta)
 	var want: float = linear_to_db(clampf(close * 0.32, 0.0001, 0.8)) - 4.0
 	if want > -50.0 and not _feet.playing:
 		_feet.play()
@@ -447,16 +470,16 @@ func _hunt(i: int, delta: float, p: Vector3) -> void:
 		var ring: float = 13.0
 		want = _downhill(pos[i]) * 5.5 if d > ring + 2.0 else (-to / maxf(d, 0.1)) * 6.0 if d < ring - 3.0 else Vector3(-to.z, 0, to.x) / maxf(d, 0.1) * 2.4
 	else:
-		var ring: float = 3.6 + float(i * 37 % 17) * 0.42
-		if d > ring + 1.0:
-			want = (_downhill(pos[i]) if d > 5.0 else to / d) * RUN_SPEED * (0.9 + 0.25 * _rate[i])
+		# Its place and nowhere else; round the houses first if it has to.
+		var there: Vector3 = slot[i] - pos[i]
+		there.y = 0.0
+		var steps: float = float(_flow[cell(pos[i])]) * CELL
+		if d > 9.0 and there.length() > 6.0 and steps > d * 1.7 + 4.0:
+			want = _downhill(pos[i]) * RUN_SPEED * 1.35
 		else:
-			# Circling. All of a sudden still, all of a sudden not.
-			var go: float = 1.0 if sin(_time * 1.7 + float(i) * 2.1) > -0.35 else 0.0
-			var dir: float = 1.0 if i % 2 else -1.0
-			want = Vector3(-to.z, 0, to.x) / maxf(d, 0.1) * dir * 2.6 * go - to / maxf(d, 0.1) * maxf(ring - d, 0.0) * 1.6
+			want = (there * 4.0).limit_length(11.0)
 	if i % 2 == _odd or s >= 0.0:
-		want += _apart(i) * (2.2 if s < 0.0 else 0.0)
+		want += _apart(i) * (0.9 if s < 0.0 else 0.0)
 		_steer(i, want, delta * (2.0 if s < 0.0 else 1.0), 9.0 if s < 0.0 else 30.0)
 	_travel(i, delta)
 	var v := Vector3(vel[i].x, 0, vel[i].z)
@@ -471,6 +494,25 @@ func _hunt(i: int, delta: float, p: Vector3) -> void:
 			_set_clip(i, &"ready", 1.0)
 	if face.length_squared() > 0.01:
 		yaw[i] = lerp_angle(yaw[i], atan2(face.x, face.z), 1.0 - exp(-10.0 * delta))
+
+
+## Head first, belly to the ground, and upright when it has arrived.
+func _fly(i: int, delta: float, p: Vector3) -> void:
+	t[i] += delta
+	var want: Vector3 = ((goal[i] - pos[i]) * 4.5).limit_length(30.0)
+	vel[i] = vel[i].lerp(want, 1.0 - exp(-7.0 * delta))
+	pos[i] += vel[i] * delta
+	var y: Vector3 = (vel[i] + Vector3.UP * 3.0).normalized()
+	var to: Vector3 = p - pos[i]
+	to.y = 0.0
+	var z: Vector3 = Vector3.DOWN * 0.8 + to.normalized() * 0.7
+	z -= y * z.dot(y)
+	if z.length_squared() > 0.01:
+		z = z.normalized()
+		var b := Basis(y.cross(z), y, z)
+		pose[i].basis = pose[i].basis.orthonormalized().slerp(b, 1.0 - exp(-9.0 * delta))
+	pose[i].origin = pos[i]
+	_set_clip(i, &"air", 0.6)
 
 
 func _steer(i: int, want: Vector3, delta: float, grip: float) -> void:
@@ -600,17 +642,23 @@ func _strikes(delta: float, p: Vector3) -> void:
 	_strike_wait -= delta
 	if not hunting or _strike_wait > 0.0 or _striking.size() >= strikers:
 		return
-	var best: int = -1
-	var near: float = 5.2
-	for i in MAX:
-		if state[i] == HUNT and i != mind and not _striking.has(i):
-			var d: float = pos[i].distance_to(p) + randf() * 1.5
-			if d < near:
-				near = d
-				best = i
-	if best >= 0:
-		_striking[best] = 0.0
-		_strike_wait = randf_range(0.55, 1.1)
+	# All at once, from all sides.
+	var from: float = randf() * TAU
+	for k in strikers:
+		var way := Vector3(sin(from), 0, cos(from)).rotated(Vector3.UP, TAU * float(k) / float(strikers))
+		var best: int = -1
+		var near: float = 6.6
+		for i in MAX:
+			if state[i] == HUNT and i != mind and not _striking.has(i):
+				var off: Vector3 = pos[i] - p
+				var d: float = off.length()
+				d += (1.0 - off.dot(way) / maxf(d, 0.1)) * 2.5
+				if d < near:
+					near = d
+					best = i
+		if best >= 0:
+			_striking[best] = 0.0
+			_strike_wait = randf_range(1.2, 2.0)
 
 
 func _hurt(amount: float, push: Vector3) -> void:
@@ -669,7 +717,7 @@ func _first_on(a: Vector3, b: Vector3, r: float) -> int:
 	for i in MAX:
 		if state[i] == OFF or state[i] == DOWN:
 			continue
-		var up: Vector3 = pose[i].basis.y if state[i] == CLING or state[i] == WALL else Vector3.UP
+		var up: Vector3 = pose[i].basis.y if state[i] == CLING or state[i] == WALL or state[i] == FLY else Vector3.UP
 		var mid: Vector3 = pos[i] + up * 0.95
 		var f: float = clampf((mid - a).dot(seg) / len2, 0.0, 1.0)
 		var off: Vector3 = a + seg * f - mid
@@ -680,6 +728,89 @@ func _first_on(a: Vector3, b: Vector3, r: float) -> int:
 			first = f
 			best = i
 	return best
+
+
+# ---------------------------------------------------------------- red smoke
+const TRAIL: int = 12
+const TRAIL_STEP: float = 0.045
+const HEX: Array[Vector2] = [Vector2(1, 0), Vector2(0.5, 0.866), Vector2(-0.5, 0.866), Vector2(-1, 0), Vector2(-0.5, -0.866), Vector2(0.5, -0.866), Vector2(1, 0)]
+var _trail := PackedVector3Array()
+var _trail_t: float = 0.0
+var _trail_mesh := ArrayMesh.new()
+var _trail_v := PackedVector3Array()
+var _trail_c := PackedColorArray()
+
+
+func _build_trails() -> void:
+	_trail.resize(MAX * TRAIL)
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	m.vertex_color_use_as_albedo = true
+	var mi := MeshInstance3D.new()
+	mi.mesh = _trail_mesh
+	mi.material_override = m
+	mi.custom_aabb = AABB(Vector3(-70, -4, -70), Vector3(140, 80, 150))
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+	add_child(mi)
+
+
+func _draw_trails(delta: float) -> void:
+	_trail_t += delta
+	var push: bool = _trail_t >= TRAIL_STEP
+	if push:
+		_trail_t = fmod(_trail_t, TRAIL_STEP)
+	_trail_mesh.clear_surfaces()
+	var cam: Camera3D = get_viewport().get_camera_3d()
+	if cam == null:
+		return
+	var eye: Vector3 = to_local(cam.global_position)
+	_trail_v.clear()
+	_trail_c.clear()
+	for i in range(0, MAX):
+		if state[i] != FLY:
+			continue
+		var o: int = i * TRAIL
+		if push:
+			for s in range(TRAIL - 1, 0, -1):
+				_trail[o + s] = _trail[o + s - 1]
+		_trail[o] = pos[i]
+		# A lamp on each, so the shape reads from the street.
+		var mid: Vector3 = pos[i] + pose[i].basis.y * 1.1
+		var toward: Vector3 = (eye - mid).normalized()
+		var rx: Vector3 = Vector3.UP.cross(toward).normalized()
+		var ry: Vector3 = toward.cross(rx)
+		var far: float = eye.distance_to(mid)
+		if far > 7.0:
+			var size: float = (0.18 + far * 0.010) * (0.6 + 0.5 * glow[i])
+			var hot := Color(3.4, 0.30, 0.13, 0.85)
+			mid += toward * 0.5
+			for s in 6:
+				_trail_v.append_array([mid, mid + (rx * HEX[s].x + ry * HEX[s].y) * size, mid + (rx * HEX[s + 1].x + ry * HEX[s + 1].y) * size])
+				_trail_c.append_array([hot, Color(3.0, 0.1, 0.03, 0.0), Color(3.0, 0.1, 0.03, 0.0)])
+		var fast: float = clampf((vel[i].length() - 3.0) / 9.0, 0.0, 1.0)
+		if fast <= 0.0:
+			continue
+		var side: Vector3 = (_trail[o] - _trail[o + 3]).cross(eye - pos[i]).normalized() * 0.11
+		for s in range(0, TRAIL - 1):
+			var f: float = 1.0 - float(s) / float(TRAIL - 1)
+			var g: float = 1.0 - float(s + 1) / float(TRAIL - 1)
+			var c := Color(2.2, 0.16, 0.06, 0.55 * fast * f * f)
+			var d := Color(2.2, 0.16, 0.06, 0.55 * fast * g * g)
+			var a: Vector3 = _trail[o + s]
+			var b: Vector3 = _trail[o + s + 1]
+			_trail_v.append_array([a - side, a + side, b + side, a - side, b + side, b - side])
+			_trail_c.append_array([c, c, d, c, d, d])
+	if _trail_v.is_empty():
+		return
+	var arrays: Array = []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = _trail_v
+	arrays[Mesh.ARRAY_COLOR] = _trail_c
+	_trail_mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 
 
 # ---------------------------------------------------------------- drawing
@@ -694,7 +825,7 @@ func _draw_all() -> void:
 		var st: int = state[i]
 		if st == OFF:
 			continue
-		var whole: bool = st == WALL or st == CLING or st == DOWN
+		var whole: bool = st == WALL or st == CLING or st == DOWN or st == FLY
 		var at: Vector3 = pose[i].origin if whole else pos[i]
 		var d: Vector3 = at - eye
 		var dist: float = d.length_squared()

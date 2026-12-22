@@ -2,7 +2,7 @@ extends Node3D
 ## What is actually being fought: one mind, wherever it happens to be. The name
 ## and the line of health belong to it, and so does the lock-on.
 
-const HITS_TO_KILL: int = 80
+const HITS_TO_KILL: int = 160
 
 var health: int = HITS_TO_KILL
 var state: int = 1 ## 1 arriving, 2 in the fight, 3 gone
