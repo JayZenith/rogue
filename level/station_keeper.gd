@@ -6,6 +6,8 @@ extends Node3D
 ## Coordinates are the station's own; the node sits at the station's offset.
 
 const Trail = preload("res://effects_shared/weight_trail.gd")
+const ThinBar = preload("res://player/thin_bar.gd")
+const Column = preload("res://level/copy_column.gd")
 
 ## Everything outside the reactor pit lives above this. Lower is a fall.
 const DECK: float = -7.4
@@ -26,6 +28,14 @@ var _lines: Array[MeshInstance3D] = []
 var _front: float = 0.0
 var _path := PackedVector3Array()
 var _fade: ColorRect
+var _road := PackedFloat32Array() ## metres walked at each point of _path
+var _along: float = 0.0 ## how far down the road the player has got, in metres
+var _daylight: float = 0.0
+var _since: float = 0.0
+var _said: Dictionary = {}
+var _column: Column
+var _core_lamp: OmniLight3D
+var _signs: Array[Label3D] = []
 
 
 func setup(env: Environment) -> void:
@@ -47,7 +57,9 @@ func start(player: Node3D) -> void:
 	_safe = START + Vector3.UP * 0.4
 	_front = 0.0
 	_rescuing = false
+	_since = 0.0
 	if _player != null:
+		_player.call(&"revive", 3.0)
 		# Arrive looking down the road, not wherever you happened to be looking.
 		var pad: Node = _player.get(&"player_input")
 		var was: Variant = pad.get(&"lock_point")
@@ -69,6 +81,10 @@ func start(player: Node3D) -> void:
 		await get_tree().physics_frame
 		await get_tree().physics_frame
 		_build_trail()
+		_build_signs()
+		_column = Column.new()
+		add_child(_column)
+		_column.start(_path, _road)
 
 
 func stop() -> void:
@@ -83,8 +99,12 @@ func _physics_process(delta: float) -> void:
 	if _front < 260.0:
 		for line in _lines:
 			Trail.light(line, _front, 0.7)
-	if _rescuing or not is_instance_valid(_player) or _player.get(&"_dead") == true:
+	if _rescuing or not is_instance_valid(_player):
 		return
+	if _player.get(&"_dead") == true:
+		_fallen()
+		return
+	_story(delta)
 	var p: Vector3 = to_local(_player.global_position)
 	if _is_fall(p):
 		_rescue()
@@ -141,6 +161,128 @@ func _put_back() -> void:
 	_player.reset_physics_interpolation()
 
 
+## Killed here, you get up here. The hall is behind you.
+func _fallen() -> void:
+	_rescuing = true
+	var label: Label = _player.get(&"_death_label")
+	if label != null:
+		label.text = "UNIT-07 OFFLINE\nREBOOTING"
+	var tw := create_tween()
+	tw.tween_interval(1.1)
+	tw.tween_property(_fade, ^"color:a", 1.0, 0.45)
+	tw.tween_callback(func() -> void:
+		_put_back()
+		if is_instance_valid(_player):
+			_player.call(&"revive", 3.0)
+		get_tree().call_group(&"rogue_patrol", &"hold_fire", 4.0))
+	tw.tween_interval(0.25)
+	tw.tween_property(_fade, ^"color:a", 0.0, 0.6)
+
+
+# ---------------------------------------------------------------- the story
+## Between the hall and the city: whose place this was, whose it is now, and
+## who is still on the other side of the light.
+func _story(delta: float) -> void:
+	_since += delta
+	if _path.is_empty():
+		return
+	var p: Vector3 = to_local(_player.global_position)
+	var best: float = INF
+	for i in _path.size():
+		var d: float = p.distance_squared_to(_path[i])
+		if d < best:
+			best = d
+			_along = _road[i]
+	if _column != null:
+		_column.keep_ahead(_along)
+	var k: float = _along / _road[-1]
+	if _since > 1.2:
+		_say(&"play_boss_voice", &"city_boss_station")
+	if _since > 7.2:
+		_say(&"play_player_response", &"station_in")
+	if k > 0.45 and _since > 15.0:
+		_say(&"play_player_response", &"station_spread")
+	if k > 0.68 and _said.has(&"station_spread") and not _said.has(&"radio"):
+		_said[&"radio"] = true
+		_radio()
+	# Out of the red and into the day.
+	_daylight = move_toward(_daylight, smoothstep(0.42, 0.95, k), delta * 0.35)
+	if _env != null:
+		_env.ambient_light_color = Color(0.46, 0.25, 0.21).lerp(Color(0.58, 0.63, 0.70), _daylight)
+		_env.ambient_light_energy = lerpf(1.1, 1.5, _daylight)
+	_core_lamp.light_color = Color(1.0, 0.52, 0.20).lerp(Color(1.0, 0.95, 0.86), _daylight)
+	_core_lamp.light_energy = lerpf(6.0, 10.0, _daylight)
+	var blink: float = 0.68 + 0.32 * signf(sin(_since * 5.0))
+	for s in _signs:
+		s.modulate.a = blink
+
+
+## Every line once.
+func _say(how: StringName, line: StringName) -> void:
+	if _said.has(line):
+		return
+	_said[line] = true
+	var ga: Node = get_node_or_null(^"/root/GameAudio")
+	if ga != null:
+		ga.call(how, line)
+
+
+func on_spotted() -> void:
+	if _since > 0.5:
+		_say(&"play_player_response", &"station_seen")
+
+
+## Somebody in the city, on whatever they could find, heard through the core.
+func _radio() -> void:
+	var r := AudioStreamPlayer3D.new()
+	r.stream = load("res://audio/voice/radio_city.wav")
+	r.position = Vector3(0.0, 2.0, 0.0)
+	r.unit_size = 45.0
+	r.max_db = 4.0
+	r.volume_db = 3.0
+	r.attenuation_filter_cutoff_hz = 20500.0
+	add_child(r)
+	r.finished.connect(r.queue_free)
+	r.play()
+
+
+## What they have, and what they want next. Hung over the road.
+func _build_signs() -> void:
+	_sign(Vector3(53.5, 1.9, 65.0), START, 1.5)
+	_sign(Vector3(60.0, 0.6, 18.4), Vector3(84.0, -4.0, 25.7), 1.15)
+
+
+func _sign(at: Vector3, seen_from: Vector3, size: float) -> void:
+	var board := Node3D.new()
+	board.position = at
+	board.rotation.y = atan2(seen_from.x - at.x, seen_from.z - at.z)
+	board.scale = Vector3.ONE * size
+	add_child(board)
+	var red := Color(1.0, 0.12, 0.07)
+	var rows: Array = [["DATA HALL", "TAKEN", red], ["STATION", "TAKEN", red], ["CITY / 2.1M PEOPLE", "NEXT", Color(1.0, 0.93, 0.86)]]
+	for i in rows.size():
+		var y: float = 0.8 - 0.8 * float(i)
+		_text(board, rows[i][0], Vector3(-3.6, y, 0.0), HORIZONTAL_ALIGNMENT_LEFT, rows[i][2])
+		var state := _text(board, rows[i][1], Vector3(3.6, y, 0.0), HORIZONTAL_ALIGNMENT_RIGHT, rows[i][2])
+		if i == 2:
+			_signs.append(state)
+
+
+func _text(on: Node3D, words: String, at: Vector3, side: HorizontalAlignment, color: Color) -> Label3D:
+	var l := Label3D.new()
+	l.text = words
+	l.font = ThinBar.lettering()
+	l.font_size = 72
+	l.pixel_size = 0.0066
+	l.outline_size = 0
+	l.horizontal_alignment = side
+	l.modulate = color
+	l.position = at
+	l.double_sided = false
+	on.add_child(l)
+	return l
+
+
 # ---------------------------------------------------------------- the road
 func _build_trail() -> void:
 	var way: Array[Vector3] = []
@@ -166,6 +308,9 @@ func _build_trail() -> void:
 			path.append(Vector3(at.x, path[-1].y, at.z))
 		path.append(at)
 	_path = path
+	_road = PackedFloat32Array([0.0])
+	for i in range(1, path.size()):
+		_road.append(_road[-1] + path[i].distance_to(path[i - 1]))
 	for i in 3:
 		var line := Trail.build(path, 0.5, (float(i) - 1.0) * 0.42, float(i) * 0.41)
 		add_child(line)
@@ -184,7 +329,7 @@ func _build_lights() -> void:
 	_lamp(Vector3(50.0, -2.4, 13.4), Color(1.0, 0.30, 0.18), 2.6, 16.0)
 	_lamp(Vector3(33.0, -1.5, 8.8), Color(0.56, 0.86, 1.0), 2.2, 17.0)
 	# The reactor hall: the core's own glow, and cold light up from the trench.
-	_lamp(Vector3(0.0, 2.6, 0.0), Color(1.0, 0.52, 0.20), 7.0, 40.0)
+	_core_lamp = _lamp(Vector3(0.0, 2.6, 0.0), Color(1.0, 0.52, 0.20), 7.0, 40.0)
 	for i in 3:
 		var a: float = deg_to_rad(77.0 + 120.0 * float(i))
 		_lamp(Vector3(cos(a) * 24.0, -9.0, sin(a) * 24.0), Color(0.30, 0.86, 0.84), 3.6, 22.0)
@@ -193,7 +338,7 @@ func _build_lights() -> void:
 	_lamp(Vector3(-4.0, -1.5, -90.0), Color(1.0, 0.24, 0.14), 3.0, 20.0)
 
 
-func _lamp(at: Vector3, color: Color, energy: float, reach: float) -> void:
+func _lamp(at: Vector3, color: Color, energy: float, reach: float) -> OmniLight3D:
 	var l := OmniLight3D.new()
 	l.position = at
 	l.light_color = color
@@ -205,6 +350,7 @@ func _lamp(at: Vector3, color: Color, energy: float, reach: float) -> void:
 	l.distance_fade_begin = 60.0
 	l.distance_fade_length = 25.0
 	add_child(l)
+	return l
 
 
 # ---------------------------------------------------------------- closed off

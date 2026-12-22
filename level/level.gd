@@ -1020,6 +1020,8 @@ func spawn_robot(spawn_point, legacy_offset: Vector3 = Vector3.ZERO) -> void:
 	if legacy_offset != Vector3.ZERO:
 		spawn_xf.origin += legacy_offset
 		robot.name = "LegacyRedRobot"
+		robot.rogue = true
+		robot.spotted.connect(func() -> void: if _station != null: _station.on_spotted())
 		_add_legacy_robot_beacon(robot)
 		_legacy_robots.append(robot as Node3D)
 	robot.transform = spawn_xf

@@ -17,8 +17,8 @@ const BLACK: float = 2.7
 const FACE: float = 3.3
 const WAVE: float = 8.6
 const LINE3: float = 14.6
-const TURN: float = 20.0
-const OUT: float = 23.6
+const TURN: float = 21.4
+const OUT: float = 25.0
 const RED := Color(1.0, 0.07, 0.03)
 
 var active: bool = true

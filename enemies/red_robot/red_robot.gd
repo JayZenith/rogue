@@ -2,6 +2,7 @@ extends CharacterBody3D
 
 
 signal exploded()
+signal spotted() ## a rogue has just picked you out
 
 enum State {
 	IDLE = 0,
@@ -17,6 +18,14 @@ const AIM_TIME: float = 1.0
 
 const AIM_PREPARE_TIME: float = 0.5
 const BLEND_AIM_SPEED: float = 0.05
+
+## Gone rogue: sees further, never loses interest, moves and fires faster, and
+## its beam does real harm. Off, it is the slow patrol robot it was built as.
+@export var rogue: bool = false
+const ROGUE_SIGHT: float = 28.0
+const ROGUE_CALL: float = 32.0 ## others this near come too
+const ROGUE_SPEED: float = 1.55
+const ROGUE_DAMAGE: float = 15.0
 
 @export var test_shoot: bool = false
 
@@ -58,6 +67,14 @@ func _ready() -> void:
 	orientation = global_transform
 	orientation.origin = Vector3()
 	$AnimationTree.active = true
+	if rogue:
+		add_to_group(&"rogue_patrol")
+		var sight := SphereShape3D.new()
+		sight.radius = ROGUE_SIGHT
+		($PlayerDetectionArea/CollisionShape3D as CollisionShape3D).shape = sight
+		# Stepped by hand, so its stride and its turns quicken together.
+		animation_tree.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
+		shoot_animation.speed_scale = 1.3
 	if test_shoot:
 		shoot_countdown = 0.0
 
@@ -72,7 +89,31 @@ func _ready() -> void:
 func resume_approach() -> void:
 	state = State.APPROACH
 	aim_preparing = AIM_PREPARE_TIME
-	shoot_countdown = SHOOT_WAIT
+	shoot_countdown = _wait()
+
+
+func _wait() -> float:
+	return randf_range(1.4, 2.4) if rogue else SHOOT_WAIT
+
+
+## Start on `body`, and bring the ones nearby.
+func hunt(body: Node3D, call_others: bool = true) -> void:
+	if dead or player != null or body == null:
+		return
+	player = body
+	state = State.APPROACH
+	shoot_countdown = randf_range(0.9, 1.8)
+	spotted.emit()
+	if call_others:
+		for other in get_tree().get_nodes_in_group(&"rogue_patrol"):
+			if other != self and global_position.distance_to(other.global_position) < ROGUE_CALL:
+				other.hunt(body, false)
+
+
+## Forget the player for a moment (they have just been put back on their feet).
+func hold_fire(seconds: float) -> void:
+	if state == State.APPROACH:
+		shoot_countdown = maxf(shoot_countdown, seconds)
 
 
 @rpc("call_local")
@@ -83,6 +124,8 @@ func hit() -> void:
 	animation_tree[param] = 1
 	hit_sound.play()
 	health -= 1
+	if rogue and player == null:
+		hunt(get_tree().get_first_node_in_group(&"local_player") as Node3D)
 	if health == 0:
 		dead = true
 		animation_tree.active = false
@@ -130,7 +173,10 @@ func shoot() -> void:
 		blast.global_transform.origin = col.position
 		if col.collider == player and player is Player:
 			await get_tree().create_timer(0.1).timeout
-			player.add_camera_shake_trauma(13.0)
+			if not rogue:
+				player.add_camera_shake_trauma(13.0)
+			elif is_instance_valid(player):
+				player.apply_laser_damage(ROGUE_DAMAGE, ray_origin)
 
 
 func animate(delta: float) -> void:
@@ -157,11 +203,11 @@ func animate(delta: float) -> void:
 		var h_angle: float = rad_to_deg(atan2( to_cannon_local.x, -to_cannon_local.z))
 		var v_angle: float = rad_to_deg(atan2( to_cannon_local.y, -to_cannon_local.z))
 		var blend_pos: Vector2 = animation_tree.get("parameters/aim/blend_position")
-		var h_motion: float = BLEND_AIM_SPEED * delta * -h_angle
+		var h_motion: float = BLEND_AIM_SPEED * (1.7 if rogue else 1.0) * delta * -h_angle
 		blend_pos.x += h_motion
 		blend_pos.x = clampf(blend_pos.x, -1.0, 1.0)
 
-		var v_motion: float = BLEND_AIM_SPEED * delta * v_angle
+		var v_motion: float = BLEND_AIM_SPEED * (1.7 if rogue else 1.0) * delta * v_angle
 		blend_pos.y += v_motion
 		blend_pos.y = clampf(blend_pos.y, -1.0, 1.0)
 
@@ -210,11 +256,11 @@ func _physics_process(delta: float) -> void:
 
 				if not col.is_empty() and col.collider == player:
 					state = State.AIM
-					aim_countdown = AIM_TIME
+					aim_countdown = 0.45 if rogue else AIM_TIME
 					aim_preparing = 0.0
 				else:
 					# Player not in sight, do nothing.
-					shoot_countdown = SHOOT_WAIT
+					shoot_countdown = 0.4 if rogue else SHOOT_WAIT
 
 	elif state == State.AIM or state == State.SHOOTING:
 		var max_dist: float = 1000.0
@@ -233,16 +279,20 @@ func _physics_process(delta: float) -> void:
 			var col: Dictionary = get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(ray_origin, ray_to, 0xFFFFFFFF, [self]))
 			if not col.is_empty() and col.collider == player:
 				state = State.SHOOTING
-				shoot_countdown = SHOOT_WAIT
+				shoot_countdown = _wait()
 				play_shoot.rpc()
 			else:
 				resume_approach()
 
 	animate(delta)
+	if rogue:
+		animation_tree.advance(delta * ROGUE_SPEED)
 	# Apply root motion to orientation.
 	orientation *= Transform3D(animation_tree.get_root_motion_rotation(), animation_tree.get_root_motion_position())
 
 	var h_velocity: Vector3 = orientation.origin / delta
+	if rogue and h_velocity.length() > 0.2 and not _ground_ahead(h_velocity.normalized()):
+		h_velocity = Vector3.ZERO
 	velocity.x = h_velocity.x
 	velocity.z = h_velocity.z
 	velocity += get_gravity() * delta
@@ -254,6 +304,13 @@ func _physics_process(delta: float) -> void:
 	orientation = orientation.orthonormalized() # orthonormalize orientation.
 
 	global_transform.basis = orientation.basis
+
+
+## Eager, not stupid: it will not follow you off an edge.
+func _ground_ahead(dir: Vector3) -> bool:
+	var from: Vector3 = global_position + dir * 1.7 + Vector3.UP
+	var q := PhysicsRayQueryParameters3D.create(from, from + Vector3.DOWN * 3.2, 1, [get_rid()])
+	return not get_world_3d().direct_space_state.intersect_ray(q).is_empty()
 
 
 @rpc("call_local")
@@ -272,12 +329,16 @@ func _clip_ray(length: float) -> void:
 
 
 func _on_area_body_entered(body: Node3D) -> void:
+	if rogue:
+		if body is Player:
+			hunt(body)
+		return
 	if body is Player or body.name == "Target":
 		player = body
 		state = State.APPROACH
 
 
 func _on_area_body_exited(body: Node3D) -> void:
-	if body is Player:
+	if body is Player and not rogue:
 		player = null
 		state = State.IDLE

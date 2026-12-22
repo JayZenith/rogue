@@ -2549,6 +2549,19 @@ func _update_jump_flight_fx(_delta: float) -> void:
 
 ## Updates the fall-respawn point (e.g. after entering the original-world map)
 ## so falling out never teleports the player back to a previous world.
+## Up again where you stand, without going back to the menu.
+func revive(grace: float = 2.5) -> void:
+	_dead = false
+	_death_timer = 0.0
+	_damage_flash = 0.0
+	health = max_health
+	_invulnerability = maxf(_invulnerability, grace)
+	if _death_root != null:
+		_death_root.visible = false
+		_death_label.text = "UNIT-07 OFFLINE\nRETURNING TO MENU"
+	_update_health_hud()
+
+
 func set_respawn_position(pos: Vector3) -> void:
 	initial_position = pos
 	_last_safe_position = pos
