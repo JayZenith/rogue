@@ -178,6 +178,22 @@ func start() -> void:
 	_go(Act.OPEN)
 	film.begin(player)
 	_opening()
+	if OS.get_cmdline_user_args().has("--swarm-end"):
+		_near_the_end()
+
+
+## Dev shortcut (`-- --city --swarm-end`): one last form, a few shots from down.
+func _near_the_end() -> void:
+	await get_tree().process_frame
+	_skip()
+	while act != Act.MIND:
+		await get_tree().process_frame
+	_round = 2
+	_wear(150.0)
+	while act != Act.SHAPE:
+		await get_tree().process_frame
+	mind.health = 12
+	print("swarm: last form, ", mind.health)
 
 
 func is_squad_active() -> bool:
