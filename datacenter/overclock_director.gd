@@ -220,7 +220,6 @@ func enter_phase2() -> void:
 
 
 func perfect_dodge(kind: String) -> void:
-	slowmo(0.22, 0.85)
 	_overclock_t = OVERCLOCK_TIME
 	_flash = maxf(_flash, 0.2)
 	_ab = 1.0

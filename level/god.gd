@@ -6,6 +6,9 @@ extends Node3D
 const BAR: float = 240.0 / 126.0
 const LONG: float = 24.0 * BAR
 const HITS: Array[float] = [8, 12, 16, 18, 20, 21, 22, 22.5, 23, 23.5] ## in bars
+## Him, in the cafe, looking at it: [bar, until], each nearer. The same faces, the same order.
+const HIM: Array = [[18.0, 18.30], [20.0, 20.25], [21.0, 21.20], [21.5, 21.68], [22.0, 22.16], [22.5, 22.64], [22.75, 22.87], [23.0, 23.12], [23.25, 23.36], [23.5, 23.60]]
+const FACES: Array[int] = [0, 1, 2, 3, 4, 4, 5, 5, 6, 7]
 const HIGH: float = 900.0 ## where the first of the rings is
 const STEP: float = 210.0
 const RINGS: int = 11
@@ -94,6 +97,8 @@ var _wire: ShaderMaterial
 var _waves: Array = [] ## [node, material, when]
 var _song: AudioStreamPlayer
 var _hit: int = 0
+var _face: TextureRect
+var _faces: Array[Texture2D] = []
 
 
 func _mat(code: String) -> ShaderMaterial:
@@ -153,6 +158,18 @@ func _ready() -> void:
 		var w := _flat(2600.0, 0.0, m)
 		w.visible = false
 		_waves.append([w, m, -10.0])
+	var over := CanvasLayer.new()
+	over.layer = 0
+	add_child(over)
+	_face = TextureRect.new()
+	_face.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_face.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_face.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	_face.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_face.visible = false
+	over.add_child(_face)
+	for k in 8:
+		_faces.append(load("res://level/him/%d.webp" % k))
 	_song = AudioStreamPlayer.new()
 	_song.stream = load("res://audio/music_god.ogg")
 	_song.bus = &"Music"
@@ -181,6 +198,7 @@ func begin() -> void:
 
 
 func hush() -> void:
+	_face.visible = false
 	_song.stop()
 
 
@@ -231,6 +249,15 @@ func _process(delta: float) -> void:
 			t = heard
 	var b: float = t / BAR
 	visible = b >= 4.0
+	var who: int = -1
+	for k in HIM.size():
+		if b >= float(HIM[k][0]) and b < float(HIM[k][1]):
+			who = k
+	_face.visible = who >= 0
+	if who >= 0:
+		_face.texture = _faces[FACES[who]]
+		_face.pivot_offset = _face.size * 0.5
+		_face.scale = Vector2.ONE * (1.0 + 0.16 * (b - float(HIM[who][0])))
 	if not visible:
 		return
 	_see(b)

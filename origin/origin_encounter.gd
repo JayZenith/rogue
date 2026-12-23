@@ -167,6 +167,7 @@ const SAT: Dictionary = {&"thigh.L": Vector3(-1.42, 0.0, 0.16), &"thigh.R": Vect
 const SAT_Y: float = -0.62
 
 func _sit(g: Gen) -> void:
+	g.wake() # it may have been knocked flat since
 	g.rotation.y = 0.35
 	g.position.y = SAT_Y
 	g.play(&"Idle", 0.0, 0.0)

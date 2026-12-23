@@ -48,6 +48,9 @@ var keys: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO] ## where each hand lives
 var _k: float = 0.0
 
 
+var _eyes: Array[BoneAttachment3D] = []
+
+
 func _paint(tex: String, part: String) -> StandardMaterial3D:
 	var m := StandardMaterial3D.new()
 	m.albedo_texture = load(tex)
@@ -185,6 +188,11 @@ func _build_body() -> void:
 	_face = Face.new()
 	skel.add_child(_face)
 	_face.mood = &"alert"
+	for b: String in ["Bip01 LEye", "Bip01 REye"]:
+		var e := BoneAttachment3D.new()
+		e.bone_name = b
+		skel.add_child(e)
+		_eyes.append(e)
 	_dress(skel)
 	_pace = walk_speed
 
@@ -330,6 +338,10 @@ class Fingers extends SkeletonModifier3D:
 
 
 ## Closer to the desk, or back from it.
+func eyes_at() -> Vector3:
+	return (_eyes[0].global_position + _eyes[1].global_position) * 0.5
+
+
 func scoot(z: float) -> void:
 	if _sat != Vector3.INF:
 		position = _sat + global_basis.z.normalized() * z

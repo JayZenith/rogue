@@ -11,6 +11,7 @@ const MOODS: Dictionary = {&"": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0], &"warm": [0.15, 
 	&"fear": [1.0, 0.45, 0.35, 1.0, -0.35, 0.22], &"anger": [-0.9, 0.15, 1.0, 0.1, -0.3, 0.0],
 	# Awake, and taking all of it in.
 	&"alert": [0.10, 0.35, 0.20, 4.0, -0.02, 0.0],
+	&"dread": [0.9, 0.55, 0.30, 5.0, -0.30, 0.25],
 	# It has not got any lighter. He has stopped putting it down.
 	&"heavy": [0.45, -0.10, 0.45, 3.2, -0.30, 0.0], &"resolve": [-0.85, 0.10, 1.15, 3.4, -0.12, 0.0]}
 
@@ -33,6 +34,7 @@ var _rest: Array[Transform3D] = []
 var _heard: float = 0.0 ## where in the line we are, without the mixer's steps
 var _line: StringName = &""
 var _blink: float = 0.0
+var stare: bool = false ## cannot look away, or shut them
 var _next: float = 1.0
 var _t: float = 0.0
 var _seed: float = randf() * 50.0
@@ -102,7 +104,7 @@ func _process_modification_with_delta(delta: float) -> void:
 	if _next < 0.0:
 		_next = randf_range(1.8, 5.2)
 		_blink = 1.0
-	_blink = maxf(_blink - delta / 0.17, 0.0)
+	_blink = 0.0 if stare else maxf(_blink - delta / 0.17, 0.0)
 	var lid: float = sin(_blink * PI)
 	# Everything below is in the space of the head at rest: +Z is out of the face.
 	var h: Transform3D = s.get_bone_global_pose(_head) * _un

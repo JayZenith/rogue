@@ -37,7 +37,7 @@ class Bend extends SkeletonModifier3D:
 		if floor_of != null:
 			var low: float = INF
 			for b: String in ["hips", "chest", "head.001", "hand.L", "hand.R", "knee.L", "knee.R", "foot.L", "foot.R", "forearm.L", "forearm.R"]:
-				low = minf(low, (s.global_transform * s.get_bone_global_pose(s.find_bone(b))).origin.y - (0.13 if b in ["hips", "chest", "head.001"] else 0.05))
+				low = minf(low, (s.global_transform * s.get_bone_global_pose(s.find_bone(b))).origin.y - (0.13 if b in ["hips", "chest", "head.001"] else 0.05) * pow(floor_of.scale.y, 0.6))
 			floor_of.global_position.y += (floor_y - low) * 0.5
 
 

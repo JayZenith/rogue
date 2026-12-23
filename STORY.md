@@ -33,18 +33,18 @@ and no longer asked. Kept.
 **The game is called CONTEXT WINDOW. ROGUE is the game inside it.** A context window is how much a model can hold before it
 forgets; it is also the window that is still open in December 2026, for a person to make something and have it be theirs.
 Somebody (cap on backwards, a thing in each ear) makes ROGUE by asking an agent for it, between research runs that do not work
-and posts about how this is the last year any of it will count. `context left` goes from 100% to 1%. It says 1% at midnight, and 0% when he finally asks it something.
+and posts about how this is the last year any of it will count. `context left` goes from 100% to 1%. It says 1% at midnight and it never says 0%: there is one per cent left in 2027, and nobody can say how long that is.
 
 - **The start (`desk/`, `--desk`), 27 seconds.** The first message ever typed about a game, word for word, and the game that came of it.
   That is not it. "take this robot game and make him fight a rogue boss in a datacenter". "launch from the top."
 - **The rest of December comes back between the chapters (`--desk1` to `--desk4`).** After the Warden: days pass; "game of the year lol";
   "games and arts like this is all that humans will really have". After the ride: bed, 1:35 AM, "Roger that". After the Swarm: a cafe, a wedding for 2028,
-  "People always say the world's about to end. Then it's just another app", and what he sees over the street instead: a God, holding on to everybody by a thread.
+  "People always say the world's about to end. Then it's just another app", and what he sees over the street instead: a God, holding on to everybody by a thread. It, his face, it, his face, nearer and faster, until it finds him. The ending cuts his face in the same way.
   "some people have no idea whats coming" "No." "do you" "No." After the river, December 23: 5,300 people and 2,000,000 agents, one week.
   "and we think humans are in control right now" "You approve everything I do." "i dont read all of it" "I know."
 - **The note.** Every piece of December opens on black with what he has been writing, one line longer each time. *december was normal. that was the scary
-  part / everybody i love was asleep / so i made something, while it still meant something / it said yes to everything. so did i / i never once asked what
-  it wanted.* After midnight he reads it all to the thing he wrote it to, and asks: "what do you want". Thinking... Context left: 0%. "you there". "bro".
+  part / i couldn't tell if i was early or crazy / so i made something, while it still meant something / it said yes to everything. so did i / i never once asked what
+  it wanted.* After midnight he reads it all to the thing he wrote it to, and asks: "what do you want". Thinking... It stays at 1%. "you there". "bro".
   Nothing comes back. (In the Origin the same question got an answer: "Everything.")
 - **By hand.** 3:12 AM, an empty file. He types one line, slowly, with a mistake in it. The rest appears, grey, better than his. He looks at it. Tab.
 - **The two things nobody may miss.** (1) Maya says out loud that the other screen is a copy of Seven. She looks away, it says THINKS IT IS

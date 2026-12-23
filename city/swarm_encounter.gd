@@ -71,6 +71,7 @@ var _near: float = 99.0 ## how close it has come this time
 var _spent: bool = false ## it has hit you once this time
 var _form_wait: float = 5.0
 var _form_n: int = 0
+var _turned_back: bool = false ## the spear has come round for you again
 var _said: Dictionary = {}
 var _since_down: float = 0.0 ## since she told him where they are
 var _round: int = 0 ## even: apart, odd: together
@@ -1085,14 +1086,16 @@ func _mind_act(delta: float) -> void:
 
 
 # ---- What they do together
-const FORMS: Array[StringName] = [&"spear", &"gaze", &"curtain", &"strafe", &"storm", &"rain"]
+## Mostly the spear. An odd number of them, so each comes from its other side next time.
+const FORMS: Array[StringName] = [&"spear", &"gaze", &"spear", &"curtain", &"spear", &"strafe", &"storm", &"spear", &"rain"]
 const CHARGE: float = 1.55 ## how long the spear points before it goes
 const SPEED: float = 38.0
 
 func _formations(delta: float) -> void:
 	if _form == &"":
 		_form_wait -= delta
-		if _form_wait <= 0.0 and not talk.busy() or _form_wait < -4.0:
+		# The spear does not wait for anybody to finish talking.
+		if _form_wait <= 0.0 and (not talk.busy() or FORMS[_form_n % FORMS.size()] == &"spear") or _form_wait < -4.0:
 			_form_n += 1
 			_form = FORMS[(_form_n - 1) % FORMS.size()]
 			_ft = 0.0
@@ -1180,6 +1183,7 @@ func _call_form() -> void:
 			_sound("warden_inhale", 0.0, 1.0)
 			_form_at = _sky_at
 			_target = _sky_at
+			_turned_back = false
 			for i in _wing:
 				_members.append(i)
 		&"gaze":
@@ -1284,6 +1288,16 @@ func _spear(p: Vector3, alive: Array[int]) -> void:
 		crowd.haste = 0.5
 		_sky_at = far
 	if head > down + up + 16.0 + SPEED * 1.6 or alive.is_empty():
+		if _round >= 2 and not _turned_back and alive.size() > 24:
+			# The second time it is whole it turns round up there and comes back.
+			_turned_back = true
+			_form_at = far
+			_ft = 0.0
+			_form_hit = false
+			_spent = false
+			_near = 99.0
+			_sound("warden_inhale", 0.0, 1.15)
+			return
 		_end_form(alive)
 
 
@@ -1362,7 +1376,7 @@ func _end_form(alive: Array[int]) -> void:
 	_beam_light.light_energy = 0.0
 	_hum.stop()
 	_members.clear()
-	_form_wait = randf_range(2.6, 3.8)
+	_form_wait = randf_range(1.6, 2.4) if FORMS[_form_n % FORMS.size()] == &"spear" else randf_range(2.6, 3.8)
 
 
 # ---------------------------------------------------------------- 3. the shape

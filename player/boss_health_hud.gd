@@ -13,6 +13,7 @@ const BAR_WIDTH: float = 760.0
 const BAR_HEIGHT: float = 4.0
 const BOTTOM_OFFSET: float = 116.0
 const LINGER: float = 4.0
+const EMPTY_TIME: float = 1.6
 const SHOW_STATE_EMERGING: int = 1
 const SHOW_STATE_ACTIVE: int = 2
 
@@ -32,6 +33,7 @@ var quiet: bool = false # nothing on screen at all
 var _find_cd: float = 0.0
 var _last_health: float = -1.0
 var _font: Font = null
+var _dying: float = 0.0 # real seconds left of the empty bar, after the last hit
 
 
 func _ready() -> void:
@@ -151,6 +153,9 @@ func _process(delta: float) -> void:
 			_find_cd = FIND_INTERVAL
 			_find_boss()
 		return
+	if _killed() and visible:
+		_run_out(delta / maxf(Engine.time_scale, 0.01))
+		return
 	if not _boss_is_showable(_boss):
 		# Boss died / went dormant / left the tree: hide immediately and look
 		# again (throttled) so a live GiantRobot or city CityBoss can take over.
@@ -202,7 +207,32 @@ func _process(delta: float) -> void:
 	queue_redraw()
 
 
+func _killed() -> bool:
+	var h: Variant = _boss.get("health")
+	return (h is int or h is float) and float(h) <= 0.0
+
+
+## The last hit takes the line all the way down where it can be seen, however
+## much was left. By the real clock: the world is slowed just then.
+func _run_out(real: float) -> void:
+	if _target_ratio > 0.0:
+		_target_ratio = 0.0
+		_dying = EMPTY_TIME
+		_hit_flash = 1.0
+	_dying -= real
+	_shown_ratio = move_toward(_shown_ratio, 0.0, real * 2.5)
+	_ghost = maxf(_shown_ratio, move_toward(_ghost, 0.0, real * 0.9))
+	_hit_flash = maxf(0.0, _hit_flash - real * 4.0)
+	_alpha = 0.0 if quiet else clampf(_dying / 0.4, 0.0, 1.0)
+	modulate.a = _alpha
+	queue_redraw()
+	if _dying <= 0.0:
+		_boss = null
+		_hide_now()
+
+
 func _hide_now() -> void:
+	_dying = 0.0
 	_alpha = 0.0
 	_hit_flash = 0.0
 	_shown_ratio = 1.0

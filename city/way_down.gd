@@ -62,12 +62,31 @@ static func _at(skel: Skeleton3D, bone: String) -> Vector3:
 	return skel.get_bone_global_rest(skel.find_bone("Bip01 " + bone)).origin
 
 
+## Part of the body, the way the hair is. Hung on the bone instead, one or two of them were drawn yards from their heads.
 static func _fix(skel: Skeleton3D, bone: String, mesh: Mesh, mat: int, xf: Transform3D) -> void:
-	var b := BoneAttachment3D.new()
-	b.bone_name = "Bip01 " + bone
-	skel.add_child(b)
+	var a: Array = mesh.surface_get_arrays(0)
+	var v: PackedVector3Array = xf * (a[Mesh.ARRAY_VERTEX] as PackedVector3Array)
+	var n: PackedVector3Array = a[Mesh.ARRAY_NORMAL]
+	var turn: Basis = xf.basis.inverse().transposed()
+	var bones := PackedInt32Array()
+	var weights := PackedFloat32Array()
+	var id: int = skel.find_bone("Bip01 " + bone)
+	for k in v.size():
+		n[k] = (turn * n[k]).normalized()
+		bones.append_array([id, 0, 0, 0])
+		weights.append_array([1.0, 0.0, 0.0, 0.0])
+	var out: Array = []
+	out.resize(Mesh.ARRAY_MAX)
+	out[Mesh.ARRAY_VERTEX] = v
+	out[Mesh.ARRAY_NORMAL] = n
+	out[Mesh.ARRAY_INDEX] = a[Mesh.ARRAY_INDEX]
+	out[Mesh.ARRAY_BONES] = bones
+	out[Mesh.ARRAY_WEIGHTS] = weights
+	var am := ArrayMesh.new()
+	am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, out)
 	var mi := MeshInstance3D.new()
-	mi.mesh = mesh
+	mi.mesh = am
 	mi.material_override = _gear_mats[mat]
-	mi.transform = skel.get_bone_global_rest(skel.find_bone(b.bone_name)).affine_inverse() * xf
-	b.add_child(mi)
+	skel.add_child(mi)
+	mi.skin = skel.create_skin_from_rest_transforms()
+	mi.skeleton = ^".."
