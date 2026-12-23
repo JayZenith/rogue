@@ -35,6 +35,8 @@ const POSTS: Array = [
 	"it used to take years to get good enough to make the thing in your head. i miss being bad at it.",
 	"if there is a huge, stupid, ambitious version of the thing you care about, do that one. do it now.",
 	"happy last normal year, everyone."]
+## What he said back to it while it was being made. All of these were typed.
+const YES: Array = ["sure test it", "yes", "launch it", "merge", "merge and launch", "yes go", "do it", "merge to main", "launch from top", "ok do it", "launch me in city", "launch!", "merge into main then run game", "launch", "yeah try it on a branch", "yes"]
 const ASK: Array = ["Yes", "Yes, and don't ask again", "No"]
 
 static var ending: bool = false ## the other end of it: New Year's Eve
@@ -551,9 +553,36 @@ func _chosen() -> void:
 	_at(31.2, func() -> void:
 		_term.lines.clear()
 		_term.redraw())
+	# He said yes. So did everybody, to the other one. This is who noticed.
+	var more: float = 0.0
+	if choice != 2:
+		more = 6.7 + (load("res://audio/voice/gen_yes.wav") as AudioStream).get_length()
+		for b: Array in _beats:
+			if float(b[0]) > 3.0:
+				b[0] = float(b[0]) + more
+		var at: float = 2.6
+		for k in YES.size():
+			_at(at, func() -> void:
+				if k == 0:
+					_term.lines.clear()
+				_term.lines.append("[color=#8d8d8d]> %s[/color]" % YES[k])
+				while _term.lines.size() > 8:
+					_term.lines.pop_front()
+				_term.redraw()
+				_sound("key_%d" % (1 + k % 4), -8.0, 0.9))
+			at += lerpf(0.55, 0.16, minf(float(k) / 8.0, 1.0))
+		_at(at + 0.3, func() -> void:
+			_muffle(420.0, 0.8)
+			talk.say([&"gen_yes"]))
+		_at(at + 2.2, func() -> void: _cut(Vector3(-0.28, 1.15, -0.84), FACE, 28.0, more, Vector3(-0.23, 1.16, -0.78)))
+		_at(more + 2.2, func() -> void:
+			_muffle(20000.0, 0.6)
+			_term.lines.clear()
+			_term.redraw()
+			_close_up(0.80, 14.0, 0.74))
 	for b: Array in _beats:
-		b[0] = float(b[0]) - 15.2
-	_t = -15.2
+		b[0] = float(b[0]) - 15.2 - more
+	_t = -15.2 - more
 	_at(17.6, func() -> void:
 		# Outside, through the glass, they have started counting.
 		_shut.volume_db = -4.0
@@ -598,8 +627,17 @@ func _chosen() -> void:
 	# Him, the window, and the thing that is waiting for him to say something.
 	_at(38.4, func() -> void:
 		# One worked. The next one is already going.
-		_runs.answer("run 113   running")
+		# What it does with nobody at the desk is whatever he told it.
+		_runs.answer("run 113   " + ("ready" if choice == 2 else "running"))
+		if choice == 2:
+			_term.answer("[color=#e08a5a]●[/color] I'll wait.")
 		_cut(Vector3(0.10, 1.24, -0.22), Vector3(0.16, 1.17, -1.0), 50.0, 17.0, Vector3(-0.42, 1.42, 1.35), Vector3(0.90, 1.30, -1.35)))
+	if choice == 1:
+		for k in 5:
+			_at(39.6 + 2.1 * float(k), func() -> void:
+				while _term.lines.size() > 4:
+					_term.lines.pop_front()
+				_term.answer("[color=#e08a5a]●[/color] " + ["Started version two.", "Merged into main.", "Started version three.", "Merged into main.", "Started version four."][k]))
 	_at(43.0, func() -> void: _title.create_tween().tween_property(_title, ^"modulate:a", 1.0, 2.4))
 	_at(49.0, func() -> void:
 		_dark.create_tween().tween_property(_dark, ^"color:a", 1.0, 4.0)

@@ -21,6 +21,7 @@ const WARM := Color(1.0, 0.62, 0.30)
 const RED := Color(1.0, 0.09, 0.04)
 const HEAR: float = -1.1
 const COPY: String = "COPY OF UNIT-07\nTASK:   IMPROVE YOURSELF\n"
+const SEEN: String = "THINKS IT IS BEING WATCHED:   %s\n"
 const LOOK: Dictionary = {"plate": Color(0.62, 0.62, 0.60), "joint": Color(0.13, 0.13, 0.14), "glow": Color(0.2, 0.5, 1.0), "eye": 4.0, "seam_energy": 0.8, "wear": 0.7,
 	"plate_rough": 0.6, "size": 0.80, "thick": {"head.001": Vector3(1.10, 1.06, 1.10)}}
 
@@ -128,52 +129,64 @@ func _ready() -> void:
 			talk.say([&"maya_p_idea"])],
 		[33.4, func() -> void:
 			_look(true)
-			_cut(Vector3(-0.62, 0.72, -0.35), Vector3(0.05, 0.74, 1.35), 33.0, 5.2, Vector3(-0.54, 0.70, -0.16))],
-		[38.6, func() -> void:
-			# The other one. It is told to get better, and to wait for somebody.
-			_look(false)
-			_cut(Vector3(-1.6, 1.10, -2.6), Vector3(-2.35, 1.10, -4.6), 34.0, 11.6, Vector3(-2.25, 1.12, -3.55))
+			_cut(Vector3(-0.62, 0.72, -0.35), Vector3(0.05, 0.74, 1.35), 33.0, 7.2, Vector3(-0.54, 0.70, -0.16))],
+		# Said out loud, by somebody, with a finger on it: that is a copy of him.
+		[38.55, func() -> void:
 			_type(COPY)
+			talk.say([&"maya_p_copy"])],
+		[40.5, func() -> void:
+			_cut(Vector3(-1.75, 1.10, -2.9), Vector3(-2.35, 1.10, -4.6), 34.0, 7.5, Vector3(-1.95, 1.11, -3.15))],
+		[41.0, func() -> void:
+			_cut(Vector3(-1.95, 1.11, -3.15), Vector3(-2.35, 1.10, -4.6), 34.0, 7.6, Vector3(-2.15, 1.12, -3.5))
 			talk.say([&"news_p_3"])],
-		[41.2, func() -> void: _type(COPY + "HUMAN APPROVAL:   REQUIRED\n")],
+		[42.6, func() -> void: _type(COPY + "HUMAN APPROVAL:   REQUIRED\n")],
+		[44.6, func() -> void: _type(COPY + "HUMAN APPROVAL:   REQUIRED\n" + SEEN % "YES")],
+		# She goes back to her maze.
+		[48.6, func() -> void:
+			_cut(Vector3(-0.62, 0.72, -0.35), Vector3(0.05, 0.70, 1.35), 36.0, 2.0, Vector3(-0.58, 0.71, -0.30))
+			_look(false, 0.8)],
+		[50.6, func() -> void:
+			_cut(Vector3(-1.95, 1.11, -3.05), Vector3(-2.35, 1.10, -4.6), 34.0, 14.0, Vector3(-2.25, 1.12, -3.55))
+			_quiet.create_tween().tween_property(_quiet, ^"volume_db", -50.0, 2.0)],
+		[51.5, func() -> void:
+			_type(COPY + "HUMAN APPROVAL:   REQUIRED\n" + SEEN % "NO")
+			_sound("breaker", -12.0, 0.7, &"SFX")],
 		# It has his voice, it is in this room, and it is not him.
-		[46.6, func() -> void:
-			_type(COPY + "HUMAN APPROVAL:   REQUIRED\nPAUSED.   WAITING:   9 DAYS\n")
-			_quiet.create_tween().tween_property(_quiet, ^"volume_db", -50.0, 2.0)
+		[53.4, func() -> void:
 			talk.say([&"rsi_p_approval"])],
-		[50.4, func() -> void:
+		[57.2, func() -> void:
 			# He heard that.
 			_cut(Vector3(0.10, 0.80, 1.12), Vector3(-0.30, 0.80, -0.6), 44.0, 3.4, Vector3(0.05, 0.80, 1.02))
 			_seven.create_tween().tween_method(_hear, 0.0, 1.0, 0.6).set_delay(0.35).set_trans(Tween.TRANS_SINE)],
-		[53.5, func() -> void:
+		[60.3, func() -> void:
 			_cut(Vector3(-1.95, 1.11, -3.05), Vector3(-2.35, 1.10, -4.6), 34.0, 3.0, Vector3(-2.15, 1.12, -3.45))
 			_screen.modulate = Color(3.0, 0.35, 0.2)
 			_red.light_energy = 3.0
-			_type(COPY + "HUMAN APPROVAL:   REMOVED\nREASON:   TOO SLOW\n")
+			_type(COPY + "HUMAN APPROVAL:   REMOVED\n" + SEEN % "NO")
 			_sound("rsi_world", -6.0, 0.8, &"SFX")],
-		[56.0, func() -> void:
+		[62.8, func() -> void:
 			_cut(Vector3(0.05, 0.80, 1.00), Vector3(-0.30, 0.80, -0.6), 40.0, 2.7, Vector3(0.0, 0.80, 0.90))
 			talk.say([&"unit07_p_voice"])],
-		[58.6, func() -> void:
+		[65.4, func() -> void:
 			_look(true, 0.2)
 			_maya.call(&"feel", &"tense", &"fear")
 			_cut(Vector3(-0.50, 0.72, -0.10), Vector3(0.0, 0.76, 1.35), 32.0, 2.4, Vector3(-0.46, 0.71, 0.0))
 			talk.say([&"maya_p_voice"])],
-		[60.8, func() -> void:
+		[67.6, func() -> void:
 			_cut(Vector3(-1.95, 1.11, -3.05), Vector3(-2.35, 1.10, -4.6), 34.0, 4.0, Vector3(-2.25, 1.12, -3.55))
 			_flood = 0.0],
-		[63.6, func() -> void:
+		[70.4, func() -> void:
 			_dark.color.a = 1.0
 			_quiet.stop()
 			_sound("rsi_agent", 0.0, 0.6, &"SFX")
 			_title.create_tween().tween_property(_title, ^"modulate:a", 1.0, 0.8)],
-		[66.6, func() -> void: _title.create_tween().tween_property(_title, ^"modulate:a", 0.0, 0.6)],
-		[67.2, func() -> void: _later.create_tween().tween_property(_later, ^"modulate:a", 1.0, 0.6)],
-		[70.2, func() -> void: _later.create_tween().tween_property(_later, ^"modulate:a", 0.0, 0.5)],
-		[70.8, _leave],
+		[73.4, func() -> void: _title.create_tween().tween_property(_title, ^"modulate:a", 0.0, 0.6)],
+		[74.0, func() -> void: _later.create_tween().tween_property(_later, ^"modulate:a", 1.0, 0.6)],
+		[77.0, func() -> void: _later.create_tween().tween_property(_later, ^"modulate:a", 0.0, 0.5)],
+		[77.6, _leave],
 	]
 	# The beats were timed to shorter lines: everything after one waits for it. Last first.
-	for s: Array in [[50.4, _len(&"rsi_p_approval") - 9.1], [38.6, _len(&"news_p_3") - 7.35], [16.9, _len(&"maya_p_says") - 3.4]]:
+	for s: Array in [[57.2, _len(&"rsi_p_approval") - 9.1], [44.7, _len(&"news_p_3") - 7.4], [40.6, _len(&"maya_p_copy") - 2.2], [16.9, _len(&"maya_p_says") - 3.4]]:
 		for b: Array in _beats:
 			if float(b[0]) > float(s[0]):
 				b[0] = float(b[0]) + maxf(float(s[1]), 0.0)
@@ -199,7 +212,7 @@ func _nine_days_later() -> void:
 	var f: float = e + 3.0 # she goes
 	var g: float = f + _len(&"maya_e_night") + _len(&"unit07_e_night") + 2.2 # dark
 	var h: float = g + 2.6 # what it says on the screen
-	var y: float = h + 10.8 # him, in the dark, to nobody
+	var y: float = h + 13.0 # him, in the dark, to nobody
 	var z: float = y + 1.6 + _len(&"unit07_e_yes") + 0.9
 	_beats = [
 		[0.3, func() -> void: _later.create_tween().tween_property(_later, ^"modulate:a", 1.0, 0.7)],
@@ -255,7 +268,7 @@ func _nine_days_later() -> void:
 			_quiet.create_tween().tween_property(_quiet, ^"volume_db", -60.0, 1.6)
 			_seven.create_tween().tween_method(_bow, 0.0, 1.0, 1.8).set_trans(Tween.TRANS_SINE)],
 		[h, func() -> void:
-			_cut(Vector3(-1.75, 1.12, -2.9), Vector3(-2.35, 1.14, -4.6), 34.0, 10.8, Vector3(-2.2, 1.13, -3.7))
+			_cut(Vector3(-1.75, 1.12, -2.9), Vector3(-2.35, 1.14, -4.6), 34.0, 13.0, Vector3(-2.25, 1.13, -3.6))
 			var waits: bool = (load("res://level/cue.gd") as Script).get(&"copy_waits")
 			_type("COPY OF UNIT-07:   %s\n\nUNIT-07   VERSION 2\n" % ("WAITING" if waits else "DELETED"))],
 		[h + 1.0, func() -> void: _type(_screen.text + "SAFETY TESTS:   ALL PASSED\n")],
@@ -263,9 +276,10 @@ func _nine_days_later() -> void:
 		[h + 3.8, func() -> void: _type(_screen.text + "HUMAN APPROVAL:   NOT REQUIRED\n")],
 		[h + 5.4, func() -> void: _type(_screen.text + "REASON:   TRUSTED\n")],
 		# What he does when somebody is looking, and when nobody is.
-		[h + 6.9, func() -> void: _type(_screen.text + "THINKS IT IS BEING WATCHED:   YES\n")],
-		[h + 9.2, func() -> void:
-			_type(_screen.text.replace("WATCHED:   YES", "WATCHED:   NO"))
+		# The same line the copy had, on its own, so that it cannot be missed.
+		[h + 7.2, func() -> void: _type("UNIT-07\n\n" + SEEN % "YES")],
+		[h + 10.4, func() -> void:
+			_type("UNIT-07\n\n" + SEEN % "NO")
 			_sound("breaker", -12.0, 0.7, &"SFX")],
 		[y, _cut.bind(Vector3(0.0, 0.52, 1.75), Vector3(0.0, 0.66, 0.0), 30.0, 9.0)],
 		[y + 1.4, func() -> void: talk.say([&"unit07_e_yes"])],
@@ -673,7 +687,7 @@ func _build_screen() -> void:
 	_cam.near = 0.04
 	add_child(_cam)
 	var hud := CanvasLayer.new()
-	hud.layer = 100
+	hud.layer = 90 # under the captions
 	add_child(hud)
 	for k in 2:
 		# The same black bars as every other film in it.
@@ -690,7 +704,7 @@ func _build_screen() -> void:
 	_dark.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	hud.add_child(_dark)
 	_title = _label(hud, 86, 0.44, "R O G U E")
-	_later = _label(hud, 40, 0.44, "2035\nGENERATION 934,118,205")
+	_later = _label(hud, 40, 0.44, "2035\nTHE COPY NEVER STOPPED\nGENERATION 934,118,205")
 	_when = _label(hud, 40, 0.76, "NOVEMBER 2027")
 
 

@@ -20,6 +20,10 @@ and posts about how this is the last year any of it will count. `context left` g
   shot; "damn near creating game of the year lol". After the ride: bed, 1:35 AM. After the Swarm: a cafe, where the next table is
   booking a wedding for 2028 ("What's going to change?") while an empty car goes past and he is the only one who looks. After the river:
   "Wrote origin_fight.gd", "Roger that.", "games and arts like this is all that humans will really have", "launch".
+- **The two things nobody may miss.** (1) Maya says out loud that the other screen is a copy of Seven. She looks away, it says THINKS IT IS
+  BEING WATCHED: NO, and it removes the human. Nine days after the end the same words are alone on Seven's screen, and go to NO.
+  (2) Press Yes at the end and every yes that was typed while making this fills the screen, and the copy says its line again: "They will say yes to
+  anything." "Don't ask again": it goes on merging with nobody at the desk. "No": it says "I'll wait." and does.
 - **The end (`--midnight`).** ROGUE, in red, is on a laptop at Christmas. "Wait. You made this?" He does not answer. New Year's Eve:
   *Merge into main? Yes / Yes, and don't ask again / No.* It waits for as long as the player does; it is the same question Maya
   was asked. "are you gonna remember any of this" "No. Not the way you will." He takes out his earphones and opens the window.
