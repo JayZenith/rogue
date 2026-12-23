@@ -14,10 +14,12 @@ forgets; it is also the window that is still open in December 2026, for a person
 Somebody (cap on backwards, a thing in each ear) makes ROGUE by asking an agent for it, between research runs that do not work
 and posts about how this is the last year any of it will count. `context left` goes from 100% to 1%. It never reaches 0: the 1% is what is left for 2027.
 
-- **The start (`desk/`, `--desk`).** The first message ever typed about this game, word for word. The first version on the
-  screen. Four days in one shot. Bed, 1:35 AM. A cafe: the next table is booking a wedding for 2028 ("What's going to change?")
-  while an empty car goes past and he is the only one who looks. "Roger that." "games and arts like this is all that humans will
-  really have." "launch from the top."
+- **The start (`desk/`, `--desk`), 27 seconds.** The first message ever typed about a game, word for word, and the game that came of it.
+  That is not it. "take this robot game and make him fight a rogue boss in a datacenter". "launch from the top."
+- **The rest of December comes back between the chapters (`--desk1` to `--desk4`).** After the Warden: it is on his screen; days pass in one
+  shot; "damn near creating game of the year lol". After the ride: bed, 1:35 AM. After the Swarm: a cafe, where the next table is
+  booking a wedding for 2028 ("What's going to change?") while an empty car goes past and he is the only one who looks. After the river:
+  "Wrote origin_fight.gd", "Roger that.", "games and arts like this is all that humans will really have", "launch".
 - **The end (`--midnight`).** ROGUE, in red, is on a laptop at Christmas. "Wait. You made this?" He does not answer. New Year's Eve:
   *Merge into main? Yes / Yes, and don't ask again / No.* It waits for as long as the player does; it is the same question Maya
   was asked. "are you gonna remember any of this" "No. Not the way you will." He takes out his earphones and opens the window.

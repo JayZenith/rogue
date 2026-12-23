@@ -70,6 +70,11 @@ func _ready() -> void:
 	var user_args: PackedStringArray = OS.get_cmdline_user_args()
 	if user_args.has("--coda"):
 		(load("res://prologue/prologue.gd") as Script).set(&"coda", true)
+	for k in range(1, 5):
+		if user_args.has("--desk%d" % k):
+			(load("res://desk/desk.gd") as Script).set(&"part", k)
+			call_deferred(&"change_scene_to_packed", load("res://desk/desk.tscn"))
+			return
 	if user_args.has("--desk") or user_args.has("--midnight"):
 		(load("res://desk/desk.gd") as Script).set(&"ending", user_args.has("--midnight"))
 		call_deferred(&"change_scene_to_packed", load("res://desk/desk.tscn"))

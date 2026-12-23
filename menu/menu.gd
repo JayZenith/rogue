@@ -508,6 +508,7 @@ func _on_loading_done_timer_timeout() -> void:
 		if _pick.is_empty() or _pick[2] == "desk":
 			const Desk = preload("res://desk/desk.gd")
 			Desk.next = level
+			Desk.part = 0
 			Desk.ending = not _pick.is_empty() and _pick[3] == "midnight"
 			emit_signal("replace_main_scene", load("res://desk/desk.tscn"))
 			return

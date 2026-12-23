@@ -38,6 +38,7 @@ const POSTS: Array = [
 const ASK: Array = ["Yes", "Yes, and don't ask again", "No"]
 
 static var ending: bool = false ## the other end of it: New Year's Eve
+static var part: int = 0 ## which piece of the month: 0 how it starts, then one after each chapter
 static var menu: bool = false ## nothing happens: he is at it, and the menu is on top
 static var next: PackedScene ## the level, once it is loaded
 
@@ -86,6 +87,7 @@ var _party: float = -1.0
 var _done: bool = false
 var _diving: bool = false
 var _is_end: bool = false
+var _part: int = 0
 var _watch_car: bool = false
 var _key_n: int = 0
 var _ask: Pane
@@ -106,12 +108,14 @@ func _ready() -> void:
 		return
 	_is_end = ending
 	ending = false
+	_part = part
+	part = 0
 	_build_panes()
 	_build_room()
 	_build_me()
 	if _is_end:
 		_build_xmas()
-	else:
+	elif _part == 3:
 		_build_cafe()
 	_build_screen()
 	talk = Talk.new()
@@ -120,7 +124,7 @@ func _ready() -> void:
 	if _is_end:
 		_last_night()
 	else:
-		_december()
+		[_december, _days, _awake, _tuesday, _two_screens][_part].call()
 
 
 # ---------------------------------------------------------------- behind the menu
@@ -202,8 +206,8 @@ func rise() -> void:
 
 
 # ---------------------------------------------------------------- how it was made
+## How it starts. The rest of December comes back between the chapters.
 func _december() -> void:
-	var c: float = 0.0
 	_stage("room")
 	_daylight(1.0)
 	_term.status("deepseek v4.1 flash", 100)
@@ -230,8 +234,41 @@ func _december() -> void:
 	_at(15.0, func() -> void: _write("take this robot game and make him fight a rogue boss in a datacenter", 3.6))
 	_at(19.0, _enter)
 	_at(19.8, func() -> void: _term.show_game(load("res://desk/screens/old.jpg"), 0.12))
+	_at(21.8, func() -> void:
+		_term.hide_game(0.1)
+		_write("launch from the top", 1.3))
+	_at(23.4, _enter)
+	_at(23.9, func() -> void: _term.answer("[color=#8fb8d8]●[/color] Launching."))
+	_in(24.9)
+
+
+## Into the screen, and gone.
+func _in(when: float) -> void:
+	_at(when, func() -> void:
+		_term.card("", RED)
+		_glow.light_energy = 0.0
+		_bed_music.create_tween().tween_property(_bed_music, ^"volume_db", -50.0, 2.2)
+		_cut(PANE + Vector3(0, 0, 0.56), PANE, 32.0, 2.4, PANE + Vector3(0, 0, 0.12))
+		_sound("rsi_world", -14.0, 0.6))
+	_at(when + 2.4, _leave)
+
+
+func _light_up(secs: float) -> void:
+	_dark.create_tween().tween_property(_dark, ^"color:a", 0.0, secs)
+
+
+## The Warden is down, and it was on his screen.
+func _days() -> void:
+	_stage("room")
+	_daylight(1.0)
+	_term.status("deepseek v4.1 flash", 78)
+	_term.show_game(load("res://desk/screens/warden.jpg"))
+	_at(0.1, func() -> void:
+		_light_up(0.5)
+		_cut(PANE + Vector3(0, 0, 0.20), PANE, 35.0, 2.7, PANE + Vector3(0, 0, 0.92)))
+	var c: float = 0.0
 	# Days, and he does not get up.
-	c = 22.4
+	c = 2.8
 	_at(c, func() -> void:
 		_date("")
 		_me.typing = 1.0
@@ -239,9 +276,9 @@ func _december() -> void:
 	for k in 6:
 		_at(c + 0.7 + 0.95 * float(k), func() -> void:
 			create_tween().tween_method(_daylight, 1.0 if k % 2 == 0 else 0.0, 0.0 if k % 2 == 0 else 1.0, 0.8).set_trans(Tween.TRANS_SINE)
-			_term.show_game(load("res://desk/screens/%s.jpg" % ["old", "warden", "city", "warden", "copy", "warden"][k]), 0.05))
+			_term.show_game(load("res://desk/screens/%s.jpg" % ["warden", "old", "warden", "old", "warden", "warden"][k]), 0.05))
 	_at(c + 6.6, func() -> void: _daylight(0.0))
-	c = 29.4
+	c = 9.8
 	_at(c, func() -> void:
 		_me.typing = 0.0
 		_term.hide_game()
@@ -252,10 +289,18 @@ func _december() -> void:
 	_at(c + 0.7, func() -> void: _write("bro we are damn near creating game of the year lol", 2.8))
 	_at(c + 3.9, _enter)
 	_at(c + 4.5, func() -> void: _term.answer("[color=#e08a5a]●[/color] Merged into main. Launching."))
+	_in(c + 6.0)
+
+
+func _awake() -> void:
+	_stage("room")
+	_daylight(0.0)
+	var c: float = 0.0
 	# On his back, with it over his face.
-	c = 35.2
+	c = 0.1
 	_at(c, func() -> void:
 		_stage("bed")
+		_light_up(0.9)
 		_date("DECEMBER 22     1:35 AM")
 		_feed.scroll_to(0, 0.0)
 		_cut(BED + Vector3(-0.62, 1.02, 0.62), BED + Vector3(0.02, 0.66, 0.92), 34.0, 3.6, BED + Vector3(-0.55, 0.98, 0.66)))
@@ -273,10 +318,18 @@ func _december() -> void:
 	_at(c + 12.2, func() -> void:
 		_date("")
 		_cut(BED + Vector3(-0.40, 0.94, 0.80), BED + Vector3(0.0, 0.70, 0.985), 32.0, 3.4, BED + Vector3(-0.36, 0.92, 0.82)))
+	_at(c + 15.6, func() -> void: _bed_music.create_tween().tween_property(_bed_music, ^"volume_db", -50.0, 0.9))
+	_at(c + 16.4, _leave)
+
+
+func _tuesday() -> void:
+	_stage("room")
+	var c: float = 0.0
 	# Everybody else's Tuesday.
-	c = 57.4
+	c = 0.1
 	_at(c, func() -> void:
 		_stage("cafe")
+		_light_up(0.6)
 		_date("DECEMBER 22")
 		_air.play()
 		_cut(CAFE + Vector3(-1.9, 1.45, -1.25), CAFE + Vector3(0.55, 1.05, 0.25), 44.0, 4.0, CAFE + Vector3(-1.7, 1.43, -1.2)))
@@ -311,13 +364,19 @@ func _december() -> void:
 	c += 5.4
 	# He is the only one who looks.
 	_at(c + 19.2, func() -> void: _cut(CAFE + Vector3(-0.62, 1.36, -1.95), CAFE + Vector3(0.62, 1.10, 0.1), 42.0, 3.2, CAFE + Vector3(-0.56, 1.35, -1.88)))
+	_at(c + 22.4, _leave)
+
+
+func _two_screens() -> void:
+	_stage("room")
+	var c: float = 0.0
 	# Two screens.
-	c = 85.4
+	c = 0.1
 	_at(c, func() -> void:
 		_stage("room")
+		_light_up(0.6)
 		_muffle(20000.0, 0.0)
 		_daylight(0.0)
-		_air.stop()
 		_date("DECEMBER 22, LATER")
 		_term.wipe()
 		_term.status("claude opus 5.6", 12)
@@ -350,19 +409,12 @@ func _december() -> void:
 	_at(c + 24.0, func() -> void: _cut(Vector3(-0.28, 1.17, -0.84), FACE, 29.0, 2.6, Vector3(-0.25, 1.18, -0.80)))
 	_at(c + 26.4, func() -> void:
 		_close_up(0.78, 2.8, 0.74)
-		_write("launch from the top", 1.3))
-	_at(c + 28.2, _enter)
-	_at(c + 28.8, func() -> void:
+		_write("launch", 0.7))
+	_at(c + 27.6, _enter)
+	_at(c + 28.2, func() -> void:
 		_term.lines.remove_at(1)
 		_term.answer("[color=#e08a5a]●[/color] Launching."))
-	# In.
-	_at(c + 29.8, func() -> void:
-		_term.card("", RED)
-		_glow.light_energy = 0.0
-		_bed_music.create_tween().tween_property(_bed_music, ^"volume_db", -50.0, 2.2)
-		_cut(PANE + Vector3(0, 0, 0.56), PANE, 32.0, 2.4, PANE + Vector3(0, 0, 0.12))
-		_sound("rsi_world", -14.0, 0.6))
-	_at(c + 32.2, _leave)
+	_in(c + 29.2)
 
 
 # ---------------------------------------------------------------- the last night of it
@@ -1559,7 +1611,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 			_chosen()
 			return
-	if _age > 0.8 and not _done and (event.is_action_pressed(&"ui_cancel") or (not _is_end and (event.is_action_pressed(&"jump") or event.is_action_pressed(&"ui_accept")))):
+	# Whoever was still jumping when the chapter ended did not mean this.
+	if _age > (0.8 if _part == 0 else 2.0) and not _done and (event.is_action_pressed(&"ui_cancel") or (not _is_end and (event.is_action_pressed(&"jump") or event.is_action_pressed(&"ui_accept")))):
 		get_viewport().set_input_as_handled()
 		_leave()
 
@@ -1577,6 +1630,10 @@ func _leave() -> void:
 	await get_tree().process_frame
 	if _is_end:
 		quit.emit()
+		return
+	if _part > 0:
+		(load("res://level/level.gd") as Script).set(&"start_at", ["", "--orb", "--city", "--under", "--origin"][_part])
+		replace_main_scene.emit(next if next != null else load("res://level/level.tscn"))
 		return
 	const Prologue = preload("res://prologue/prologue.gd")
 	Prologue.next = next

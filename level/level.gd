@@ -1,6 +1,7 @@
 extends Node3D
 
 
+signal replace_main_scene(resource: PackedScene)
 signal quit
 
 const PlayerScene: PackedScene = preload("res://player/player.tscn")
@@ -128,6 +129,20 @@ func _reached(chapter: int) -> void:
 		Cue.visiting = false
 	Settings.config_file.set_value("game", "chapter", chapter)
 	Settings.save_settings()
+
+
+## Out of the game, to whoever is making it, and back in at that chapter. False when there is nobody to go to.
+func _december(chapter: int) -> bool:
+	if replace_main_scene.get_connections().is_empty() or OS.get_environment("ROGUE_BOSS_TEST") != "":
+		return false
+	_reached(chapter)
+	Engine.time_scale = 1.0
+	var d := load("res://desk/desk.gd") as Script
+	d.set(&"part", chapter)
+	d.set(&"ending", false)
+	d.set(&"next", load("res://level/level.tscn"))
+	replace_main_scene.emit(load("res://desk/desk.tscn"))
+	return true
 
 
 func _arrive(host: Node3D, player: Node3D, plan: Array, face: Vector3, title: String, sub: String, black: float) -> void:
@@ -642,7 +657,11 @@ func _begin_legacy_transition(player: Node3D) -> void:
 	_legacy_fade_tween = create_tween()
 	var tw: Tween = _legacy_fade_tween
 	tw.tween_property(_fade_rect, ^"color:a", 1.0, LEGACY_TRANSITION_FADE_OUT).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
-	tw.tween_callback(_perform_legacy_teleport.bind(player))
+	tw.tween_callback(func() -> void:
+		if _december(1):
+			tw.kill()
+		else:
+			_perform_legacy_teleport(player))
 	tw.tween_interval(LEGACY_TRANSITION_HOLD)
 	tw.tween_property(_fade_rect, ^"color:a", 0.0, LEGACY_TRANSITION_FADE_IN).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 	tw.tween_callback(_finish_legacy_transition)
@@ -935,7 +954,11 @@ func _begin_city_transition(player: Node3D) -> void:
 			_ride.call(&"leave")
 			_ride = null
 		player.visible = true)
-	_city_fade_tween.tween_callback(_perform_city_teleport.bind(player))
+	_city_fade_tween.tween_callback(func() -> void:
+		if _december(2):
+			_city_fade_tween.kill()
+		else:
+			_perform_city_teleport(player))
 	_city_fade_tween.tween_interval(CITY_TRANSITION_HOLD)
 	_city_fade_tween.tween_property(_fade_rect, ^"color:a", 0.0, CITY_TRANSITION_FADE_IN).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 	_city_fade_tween.tween_callback(_finish_city_transition)
@@ -949,7 +972,9 @@ func _ensure_city_world() -> Node3D:
 		return null
 	city_world = inst as Node3D
 	city_world.name = "CityWorld"
-	city_world.connect(&"go_down", func() -> void: _enter_under(_get_local_player()))
+	city_world.connect(&"go_down", func() -> void:
+		if not _december(3):
+			_enter_under(_get_local_player()))
 	add_child(city_world)
 	return city_world
 
@@ -1034,7 +1059,9 @@ func _enter_under(player: Node3D) -> void:
 	_reached(3)
 	add_child(under)
 	under.call(&"setup", player)
-	under.connect(&"go_down", func() -> void: _enter_origin(_get_local_player()))
+	under.connect(&"go_down", func() -> void:
+		if not _december(4):
+			_enter_origin(_get_local_player()))
 	world_environment.environment = (under.get(&"station") as Node3D).get(&"environment")
 	Settings.apply_graphics_settings(get_window(), world_environment.environment, self)
 	world_environment.environment.sdfgi_enabled = false
