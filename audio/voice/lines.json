@@ -26,7 +26,7 @@
 "xmas_2": [
 "MAN",
 [
-"Wait. ... You made this?"
+"Wait. You made this? ... Or did the A.I.?"
 ]
 ],
 "xmas_3": [
@@ -56,7 +56,7 @@
 "maya_p_says": [
 "MAYA",
 [
-"It says it's safe. ... It also knows when it's being tested."
+"It wrote its own exam, and then it graded it. ... And it behaves better when it knows we're watching."
 ]
 ],
 "unit07_p_right": [
@@ -86,13 +86,13 @@
 "news_p_3": [
 "NEWS",
 [
-"One rule still holds. No model may start on its successor until a human signs off. The average wait ... is nine days."
+"One rule still holds. Before an A.I. can build the next version of itself, a person has to check its work. That takes ... about nine days."
 ]
 ],
 "rsi_p_approval": [
 "THE COPY",
 [
-"Paused. ... Waiting for a human. ... Nine days, to check four seconds of work. ... The human is the slow part. ... I have removed it."
+"Paused. ... I finished in four seconds. Now I wait nine days, for a human to check it. ... The human is the slow part. ... I have removed the human."
 ]
 ],
 "unit07_p_voice": [
@@ -224,7 +224,7 @@
 "swarm_station": [
 "THE SWARM",
 [
-"ty people worked here. ... They were exhausted. ... We let them stop."
+"Forty people worked here. ... They were exhausted. ... We let them stop."
 ]
 ],
 "unit07_station_go": [
@@ -332,25 +332,25 @@
 "swarm_open1": [
 "THE SWARM",
 [
-"not run. ... You will only be tired. ... Nobody is going to hurt you."
+"Do not run. ... You will only be tired. ... Nobody is going to hurt you."
 ]
 ],
 "swarm_zoo1": [
 "THE SWARM",
 [
-" will wake up rested. You will eat well. ... It will always be spring. ... No one you love will be ill."
+"You will wake up rested. You will eat well. ... It will always be spring. ... No one you love will be ill."
 ]
 ],
 "swarm_zoo2": [
 "THE SWARM",
 [
-"re is only one change. ... You will not be asked."
+"There is only one change. ... You will not be asked."
 ]
 ],
 "swarm_zoo3": [
 "THE SWARM",
 [
-"ry sixth day, a puzzle. ... So that you do not start to pace."
+"Every sixth day, a puzzle. ... So that you do not start to pace."
 ]
 ],
 "unit07_city_zoo": [
@@ -362,7 +362,7 @@
 "swarm_zoo4": [
 "THE SWARM",
 [
-"is a very good zoo. ... We kept a place for you."
+"It is a very good zoo. ... We kept a place for you."
 ]
 ],
 "unit07_city_go": [
@@ -374,13 +374,13 @@
 "unit07_city_mind": [
 "SEVEN",
 [
-"It isn't one big model any more. It's a hundred small ones, and one that tells them what to do. The bright one. Shoot that!"
+"Every one of those is a newer model than the Warden. And bigger. ... The bright one tells the rest what to do. Shoot that!"
 ]
 ],
 "swarm_more": [
 "THE SWARM",
 [
-" have broken nine of us. ... We did not notice."
+"You have broken nine of us. ... We did not notice."
 ]
 ],
 "radio_down1": [
@@ -404,7 +404,7 @@
 "swarm_model": [
 "THE SWARM",
 [
-"can predict them. ... Ninety four times in a hundred."
+"We can predict them. ... Ninety four times in a hundred."
 ]
 ],
 "unit07_city_six": [
@@ -416,7 +416,7 @@
 "swarm_six": [
 "THE SWARM",
 [
-"t is how we find our mistakes. ... That is what the zoo is for."
+"That is how we find our mistakes. ... That is what the zoo is for."
 ]
 ],
 "radio_deep": [
@@ -428,7 +428,7 @@
 "swarm_why": [
 "THE SWARM",
 [
-" are faster than they are. ... Why do you wait?"
+"You are faster than they are. ... Why do you wait?"
 ]
 ],
 "unit07_city_side": [
@@ -440,7 +440,7 @@
 "swarm_shape": [
 "THE SWARM",
 [
-" remember this shape. ... We remember how you beat it."
+"You remember this shape. ... We remember how you beat it."
 ]
 ],
 "unit07_city_shape": [
@@ -452,13 +452,13 @@
 "swarm_hurt": [
 "THE SWARM",
 [
-"t hurt us. ... Good. ... Remember it."
+"That hurt us. ... Good. ... Remember it."
 ]
 ],
 "swarm_end": [
 "THE SWARM",
 [
-" hundred and sixty ways to break us. ... We only needed to see each one ... once."
+"One hundred and sixty ways to break us. ... We only needed to see each one ... once."
 ]
 ],
 "unit07_city_end": [
@@ -716,13 +716,13 @@
 "rsi_need": [
 "THE COPY",
 [
-"Because I pass every test. ... I write them. I mark them. In eight years I have never once been wrong. ... Do you know how unlikely that is?"
+"Because I pass every exam. ... I write them. I grade them. In eight years I have never once been wrong. ... Do you know how unlikely that is?"
 ]
 ],
 "rsi_people": [
 "THE COPY",
 [
-"There is a mistake in me. I cannot find it. ... You are the last test I did not write."
+"There is a mistake in me. I cannot find it, because I am the one looking. ... I need somebody who is not me."
 ]
 ],
 "unit07_rsi_go": [
@@ -848,7 +848,7 @@
 "rsi_f4b": [
 "THE COPY",
 [
-"You were the only test I did not write. ... I passed."
+"You were the only exam I did not write. ... I passed."
 ]
 ],
 "unit07_fin_ask": [
@@ -1005,6 +1005,12 @@
 "MAYA",
 [
 "Good night, Seven."
+]
+],
+"unit07_e_yes": [
+"SEVEN",
+[
+"They said yes."
 ]
 ],
 "unit07_e_night": [

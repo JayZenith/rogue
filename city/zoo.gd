@@ -3,9 +3,14 @@ extends Node3D
 ## of them there are. Built off to one side of the city and only ever seen in a film.
 ## Nobody in it is hurt. That is the point.
 
+const Room = preload("res://effects_shared/room.gd")
 const Human = preload("res://city/city_human.gd")
 const Gen = preload("res://origin/gen_body.gd")
 const ThinBar = preload("res://player/thin_bar.gd")
+const Real = preload("res://city/city_real.gd")
+## Scanned furniture. The same few pieces in every room, because it is the same room.
+const FURNITURE_DIR: String = "res://city/real/furniture/"
+const FURNITURE: Array[String] = ["sofa_03", "round_wooden_table_01", "side_table_01", "fancy_picture_frame_01", "wooden_bowl_01", "food_apple_01", "potted_plant_02", "ceramic_vase_01"]
 const W: float = 5.4 ## one enclosure, glass to glass
 const TALL: float = 3.3
 const DEEP: float = 4.4
@@ -75,6 +80,19 @@ void fragment() {
 }
 """
 
+static var _asked: Array[String] = [] ## on their way in from the disk
+
+## Long before it is needed, so nothing stops when it is.
+static func warm() -> void:
+	if not _asked.is_empty():
+		return
+	for n in FURNITURE:
+		var path: String = FURNITURE_DIR + "%s/%s.gltf" % [n, n]
+		if ResourceLoader.load_threaded_request(path) == OK:
+			_asked.append(path)
+
+
+var _kept: Array[Resource] = []
 var her: Node3D
 var him: Node3D
 var env: Environment
@@ -94,6 +112,8 @@ func _mat(c: Color, rough: float = 0.8, glow: float = 0.0) -> StandardMaterial3D
 		m.emission_enabled = true
 		m.emission = c
 		m.emission_energy_multiplier = glow
+	elif rough < 0.9:
+		Room.wear(m, 0.7)
 	return m
 
 
@@ -138,22 +158,28 @@ func _write(s: String, at: Vector3, size: int, c: Color) -> void:
 
 
 func build() -> void:
+	for path in _asked:
+		_kept.append(ResourceLoader.load_threaded_get(path))
+	_asked.clear()
 	env = Environment.new()
 	env.background_mode = Environment.BG_COLOR
 	env.background_color = Color(0.010, 0.007, 0.008)
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	env.ambient_light_color = Color(0.85, 0.72, 0.62)
-	env.ambient_light_energy = 0.42
+	env.ambient_light_energy = 0.30
 	env.tonemap_mode = Environment.TONE_MAPPER_AGX
 	env.tonemap_exposure = 1.15
 	env.glow_enabled = true
 	env.glow_intensity = 0.55
 	env.glow_hdr_threshold = 1.1
 	env.ssao_enabled = true
+	env.ssao_radius = 0.7
+	env.ssao_intensity = 2.4
+	Room.light(env, [[Vector3(0, 1, 0.3), Vector2(2.2, 0.10), Color(1.0, 0.80, 0.58), 2.2], [Vector3(0, 0.1, -1), Vector2(1.4, 0.35), Color(1.0, 0.78, 0.55), 1.0],
+		[Vector3(0, -0.25, 1), Vector2(2.5, 0.03), Color(1.0, 0.14, 0.06), 2.8]], 0.5)
 	for k in 2:
 		var m := ShaderMaterial.new()
-		m.shader = Shader.new()
-		m.shader.code = WALL
+		m.shader = Real.shader(WALL)
 		m.set_shader_parameter(&"hole", k == 0)
 		var mi := MeshInstance3D.new()
 		var q := QuadMesh.new()
@@ -175,7 +201,7 @@ func build() -> void:
 		_box(Vector3(0.05, 1.05, 0.05), Vector3(float(x) * 2.7, 0.5, 2.92), steel)
 	for cx in [-1, 0, 1]:
 		_room(W * float(cx), cx)
-	her = _person(1, Vector3(1.05, 0, -2.75))
+	her = _person(9, Vector3(1.05, 0, -2.75))
 	her.call(&"clip", &"sit", 0.0)
 	her.call(&"feel", &"calm", &"worry")
 	him = _person(4, Vector3(W - 1.4, 0, -1.35))
@@ -199,8 +225,8 @@ func build() -> void:
 func _room(x: float, which: int) -> void:
 	var kept: bool = which != -1
 	var warm := Color(1.0, 0.83, 0.62)
-	var wall: Material = _mat(Color(0.62, 0.54, 0.44) if kept else Color(0.30, 0.33, 0.38), 0.95)
-	var wood: Material = _mat(Color(0.30, 0.19, 0.115) if kept else Color(0.16, 0.17, 0.19), 0.35)
+	var wall: Material = Real.solid("painted_plaster_wall", Color(0.98, 0.83, 0.66), 2.4, false) if kept else Real.solid("concrete_wall_008", Color(0.40, 0.45, 0.54), 2.2)
+	var wood: Material = Real.solid("herringbone_parquet", Color(0.62, 0.50, 0.42), 1.5, false) if kept else Real.solid("concrete_wall_008", Color(0.20, 0.22, 0.26), 1.7)
 	_box(Vector3(W, 0.1, DEEP), Vector3(x, -0.05, -DEEP * 0.5), wood)
 	_box(Vector3(W, 0.1, DEEP), Vector3(x, TALL, -DEEP * 0.5), wall)
 	_box(Vector3(W, TALL, 0.1), Vector3(x, TALL * 0.5, -DEEP), wall)
@@ -223,7 +249,7 @@ func _room(x: float, which: int) -> void:
 	_write(["UNIT-07\\nTHE LAST ONE THAT ASKED\\nRESERVED", "HUMAN   1,204,511\\nCALM.   FED.   SAFE.\\nLAST ASKED:   2,914 DAYS AGO", "HUMAN   1,204,512\\nPACING\\nPUZZLE DUE:   TODAY"][which + 1].c_unescape(), Vector3(x + 1.17, 0.52, 0.09), 25, Color(0.93, 0.94, 0.96))
 	var lamp := OmniLight3D.new()
 	lamp.light_color = warm if kept else Color(0.45, 0.62, 1.0)
-	lamp.light_energy = 8.0 if kept else 7.0
+	lamp.light_energy = 4.6 if kept else 7.0
 	lamp.omni_range = 6.0
 	lamp.shadow_enabled = which == 0
 	lamp.position = Vector3(x + (0.2 if kept else 0.0), 2.7, -1.7)
@@ -238,47 +264,161 @@ func _room(x: float, which: int) -> void:
 		return
 	# A window with a spring in it, and a wall behind that.
 	var sky := ShaderMaterial.new()
-	sky.shader = Shader.new()
-	sky.shader.code = """shader_type spatial; render_mode unshaded;
+	sky.shader = Real.shader("""shader_type spatial; render_mode unshaded;
 float h(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5); }
 float n(vec2 p) { vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(h(i), h(i + vec2(1, 0)), f.x), mix(h(i + vec2(0, 1)), h(i + vec2(1, 1)), f.x), f.y); }
 void fragment() { float y = 1.0 - UV.y; vec3 c = mix(vec3(0.80, 0.90, 1.0), vec3(0.30, 0.58, 0.95), y); c = mix(c, vec3(1.0), smoothstep(0.52, 0.8, n(UV * vec2(5.0, 9.0) + TIME * 0.02)) * 0.6 * y);
-	float hill = 0.34 + 0.10 * sin(UV.x * 5.0 + 1.0); float leaf = n(UV * 60.0); c = mix(c, mix(vec3(0.12, 0.30, 0.07), vec3(0.40, 0.62, 0.18), leaf), step(y, hill)); c = mix(c, vec3(1.0, 0.72, 0.78) * (0.7 + 0.5 * leaf), step(0.62, n(UV * vec2(11.0, 7.0) + 4.0)) * step(0.55, y) * step(0.62, UV.x)); ALBEDO = c * 1.5; }"""
-	_box(Vector3(1.60, 1.30, 0.02), Vector3(x - 1.1, 1.75, -DEEP + 0.07), sky)
+	float hill = 0.34 + 0.10 * sin(UV.x * 5.0 + 1.0); float leaf = n(UV * 60.0); c = mix(c, mix(vec3(0.12, 0.30, 0.07), vec3(0.40, 0.62, 0.18), leaf), step(y, hill)); c = mix(c, vec3(1.0, 0.72, 0.78) * (0.7 + 0.5 * leaf), step(0.62, n(UV * vec2(11.0, 7.0) + 4.0)) * step(0.55, y) * step(0.62, UV.x)); ALBEDO = c * 1.5; }""")
+	_pane(Vector2(1.60, 1.30), Vector3(x - 1.1, 1.75, -DEEP + 0.08), sky)
 	var trim: Material = _mat(Color(0.80, 0.76, 0.68), 0.6)
 	for s: float in [-1.0, 1.0]:
 		_box(Vector3(0.08, 1.46, 0.07), Vector3(x - 1.1 + s * 0.84, 1.75, -DEEP + 0.09), trim)
 		_box(Vector3(1.76, 0.08, 0.07), Vector3(x - 1.1, 1.75 + s * 0.69, -DEEP + 0.09), trim)
+	_box(Vector3(1.86, 0.045, 0.20), Vector3(x - 1.1, 1.04, -DEEP + 0.14), trim)
 	_box(Vector3(0.04, 1.3, 0.04), Vector3(x - 1.1, 1.75, -DEEP + 0.10), trim)
-	var cloth: Material = _mat(Color(0.12, 0.21, 0.25) if which == 0 else Color(0.27, 0.13, 0.09), 1.0)
-	_box(Vector3(2.0, 0.42, 0.85), Vector3(x + 1.15, 0.25, -2.95), cloth)
-	_box(Vector3(2.0, 0.62, 0.24), Vector3(x + 1.15, 0.62, -3.36), cloth, Vector3(-0.12, 0, 0))
+	# Board along the bottom, and a line along the top.
+	_box(Vector3(W - 0.2, 0.14, 0.03), Vector3(x, 0.07, -DEEP + 0.065), trim)
+	_box(Vector3(W - 0.2, 0.07, 0.06), Vector3(x, TALL - 0.09, -DEEP + 0.08), trim)
 	for s: float in [-1.0, 1.0]:
-		_box(Vector3(0.22, 0.62, 0.9), Vector3(x + 1.15 + s * 1.05, 0.32, -2.95), cloth)
-	_box(Vector3(2.9, 0.02, 1.9), Vector3(x + 0.2, 0.012, -1.9), _mat(Color(0.42, 0.13, 0.08) if which == 0 else Color(0.20, 0.22, 0.20), 1.0))
-	_round(0.40, 0.40, 0.04, Vector3(x - 0.45, 0.46, -2.3), wood)
-	_round(0.03, 0.05, 0.45, Vector3(x - 0.45, 0.23, -2.3), wood)
-	_round(0.15, 0.08, 0.07, Vector3(x - 0.45, 0.515, -2.3), trim)
+		_box(Vector3(0.03, 0.14, DEEP - 0.2), Vector3(x + s * (W * 0.5 - 0.095), 0.07, -DEEP * 0.5), trim)
+	for s: float in [-1.0, 1.0]:
+		_curtain(Vector3(x - 1.1 + s * 1.02, 1.62, -DEEP + 0.21), Color(0.30, 0.42, 0.40) if which == 0 else Color(0.50, 0.30, 0.20))
+	_box(Vector3(2.7, 0.03, 0.03), Vector3(x - 1.1, 2.68, -DEEP + 0.21), steel)
+	# The spring gets as far as the floor.
+	var day := SpotLight3D.new()
+	day.light_color = Color(0.80, 0.90, 1.0)
+	day.light_energy = 5.0
+	day.spot_range = 5.5
+	day.spot_angle = 38.0
+	day.spot_angle_attenuation = 1.6
+	add_child(day)
+	day.position = Vector3(x - 1.1, 2.1, -DEEP + 0.22)
+	day.rotation = Vector3(-0.72, PI + 0.12, 0)
+	_furnish("sofa_03", Vector3(x + 1.15, 0, -2.93), 0.0, Vector3(0.80, 0.86, 0.95))
+	_rug(Vector3(x + 0.2, 0.012, -1.9), Color(0.40, 0.10, 0.07) if which == 0 else Color(0.13, 0.20, 0.19))
+	_furnish("round_wooden_table_01", Vector3(x - 0.45, 0, -2.3), 0.4, Vector3(0.60, 0.48, 0.60))
+	_furnish("wooden_bowl_01", Vector3(x - 0.45, 0.48, -2.3), 0.0)
 	for a in 4:
-		var f := MeshInstance3D.new()
-		var sp := SphereMesh.new()
-		sp.radius = 0.052
-		sp.height = 0.098
-		f.mesh = sp
-		f.material_override = _mat(Color(0.72, 0.10, 0.05) if a % 2 else Color(0.80, 0.42, 0.07), 0.35)
-		f.position = Vector3(x - 0.45 + 0.055 * cos(float(a) * 1.6), 0.575, -2.3 + 0.055 * sin(float(a) * 1.6))
-		add_child(f)
+		_furnish("food_apple_01", Vector3(x - 0.45 + 0.058 * cos(float(a) * 1.6), 0.505 + 0.016 * float(a % 2), -2.3 + 0.058 * sin(float(a) * 1.6)), 1.3 * float(a), Vector3.ONE * 0.86)
+	_furnish("potted_plant_02", Vector3(x - 2.25, 0, -3.95), 0.8, Vector3.ONE * 1.25)
+	# A lamp at her elbow. It never goes off.
+	_furnish("side_table_01", Vector3(x + 2.42, 0, -3.15) if which == 0 else Vector3(x - 0.05, 0, -4.0), 0.0, Vector3(0.70, 1.0, 0.75))
+	var by: Vector3 = Vector3(x + 2.42, 0.55, -3.15) if which == 0 else Vector3(x - 0.05, 0.55, -4.0)
+	_furnish("ceramic_vase_01", by, 0.0, Vector3(0.75, 0.62, 0.75))
+	var hood := _mat(Color(1.0, 0.78, 0.50), 0.9, 1.5)
+	hood.cull_mode = BaseMaterial3D.CULL_DISABLED
+	_round(0.12, 0.18, 0.22, by + Vector3(0, 0.38, 0), hood)
+	var glow := OmniLight3D.new()
+	glow.light_color = Color(1.0, 0.66, 0.34)
+	glow.light_energy = 2.4
+	glow.omni_range = 3.2
+	glow.position = by + Vector3(0, 0.42, 0.24)
+	add_child(glow)
+	for k in 3:
+		_picture(Vector3(x + 0.55 + 0.62 * float(k), 1.86 + 0.05 * float(k % 2), -DEEP + 0.06), k)
 	# Where the food comes from. A door that has no handle on this side.
 	_box(Vector3(0.05, 0.32, 0.55), Vector3(x - W * 0.5 + 0.06, 0.95, -2.3), steel)
 	_box(Vector3(0.055, 0.02, 0.55), Vector3(x - W * 0.5 + 0.065, 1.13, -2.3), _mat(Color(0.3, 1.0, 0.5), 0.5, 3.0))
 	_box(Vector3(0.05, 2.15, 0.95), Vector3(x + W * 0.5 - 0.06, 1.08, -1.6), trim)
-	for k in 3:
-		_box(Vector3(0.30, 0.38, 0.02), Vector3(x + 0.55 + 0.45 * float(k), 1.72 + 0.05 * float(k % 2), -DEEP + 0.07), _mat([Color(0.36, 0.42, 0.30), Color(0.55, 0.36, 0.22), Color(0.24, 0.30, 0.42)][k], 0.8))
+
+
+func _pane(size: Vector2, at: Vector3, m: Material) -> void:
+	var q := QuadMesh.new()
+	q.size = size
+	var mi := MeshInstance3D.new()
+	mi.mesh = q
+	mi.material_override = m
+	mi.position = at
+	add_child(mi)
+
+
+func _furnish(what: String, at: Vector3, yaw: float = 0.0, size: Vector3 = Vector3.ONE) -> void:
+	var n := (load(FURNITURE_DIR + "%s/%s.gltf" % [what, what]) as PackedScene).instantiate() as Node3D
+	n.position = at
+	n.rotation.y = yaw
+	n.scale = size
+	add_child(n)
+
+
+## Cloth hung from a rail: the folds are in the shape of it.
+func _curtain(at: Vector3, c: Color) -> void:
+	var m := ShaderMaterial.new()
+	m.shader = Real.shader("""shader_type spatial;
+render_mode cull_disabled;
+uniform vec3 tone : source_color;
+void vertex() {
+	float a = VERTEX.x * 62.0 + 0.5 * sin(VERTEX.y * 2.0);
+	float loose = mix(0.6, 1.0, UV.y);
+	VERTEX.z += 0.030 * loose * sin(a);
+	NORMAL = normalize(vec3(-0.030 * loose * 62.0 * cos(a) * 0.5, 0.0, 1.0));
+}
+void fragment() { ALBEDO = tone * (0.94 + 0.06 * sin(UV.y * 900.0)); ROUGHNESS = 0.95; BACKLIGHT = tone * 0.35; }""")
+	m.set_shader_parameter(&"tone", c)
+	var q := QuadMesh.new()
+	q.size = Vector2(0.46, 2.12)
+	q.subdivide_width = 60
+	q.subdivide_depth = 6
+	var mi := MeshInstance3D.new()
+	mi.mesh = q
+	mi.material_override = m
+	mi.position = at
+	add_child(mi)
+
+
+func _rug(at: Vector3, c: Color) -> void:
+	var m := ShaderMaterial.new()
+	m.shader = Real.shader("""shader_type spatial;
+uniform vec3 tone : source_color;
+float h(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5); }
+void fragment() {
+	vec2 p = UV * vec2(2.9, 1.9);
+	float e = min(min(p.x, 2.9 - p.x), min(p.y, 1.9 - p.y));
+	vec3 pale = vec3(0.50, 0.40, 0.27);
+	vec2 d = abs(fract(p / vec2(0.29, 0.38)) - 0.5);
+	float lozenge = smoothstep(0.03, 0.0, abs(d.x + d.y - 0.36) - 0.035) * step(0.27, e);
+	float band = step(0.10, e) * step(e, 0.13) + step(0.19, e) * step(e, 0.21);
+	vec3 c = mix(tone, pale, clamp(lozenge * 0.55 + band * 0.8, 0.0, 1.0));
+	c = mix(c, tone * 0.35, step(0.13, e) * step(e, 0.19));
+	c *= 0.80 + 0.30 * h(floor(p * vec2(160.0, 110.0)));
+	ALBEDO = c; ROUGHNESS = 1.0; SPECULAR = 0.1;
+}""")
+	m.set_shader_parameter(&"tone", c)
+	var q := PlaneMesh.new()
+	q.size = Vector2(2.9, 1.9)
+	var mi := MeshInstance3D.new()
+	mi.mesh = q
+	mi.material_override = m
+	mi.position = at
+	add_child(mi)
+
+
+## A hill, a sea, a field: somewhere she could go.
+func _picture(at: Vector3, k: int) -> void:
+	_furnish("fancy_picture_frame_01", at, 0.0, Vector3(0.86, 1.0, 1.0))
+	var m := ShaderMaterial.new()
+	m.shader = Real.shader("""shader_type spatial;
+uniform float k = 0.0;
+float h(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5); }
+float n(vec2 p) { vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(h(i), h(i + vec2(1, 0)), f.x), mix(h(i + vec2(0, 1)), h(i + vec2(1, 1)), f.x), f.y); }
+void fragment() {
+	vec2 p = UV + (vec2(n(UV * 26.0 + k), n(UV * 26.0 + 7.0)) - 0.5) * 0.045;
+	float y = 1.0 - p.y;
+	vec3 c = mix(vec3(0.62, 0.50, 0.36), vec3(0.20, 0.32, 0.44), smoothstep(0.4, 1.0, y));
+	c = mix(c, vec3(0.75, 0.66, 0.52), smoothstep(0.5, 0.8, n(p * vec2(4.0, 11.0) + k * 9.0)) * 0.7);
+	float far = 0.46 + 0.10 * n(vec2(p.x * 4.0 + k * 5.0, 1.0));
+	c = mix(c, vec3(0.16, 0.22, 0.25), step(y, far));
+	vec3 land = k < 0.5 ? vec3(0.20, 0.24, 0.09) : (k < 1.5 ? vec3(0.07, 0.17, 0.22) : vec3(0.42, 0.28, 0.08));
+	c = mix(c, land * (0.6 + 0.8 * n(p * vec2(9.0, 40.0))), step(y, 0.40 + (k > 0.5 && k < 1.5 ? 0.0 : 0.05 * sin(p.x * 5.0 + k))));
+	ALBEDO = c * (0.85 + 0.3 * n(UV * vec2(90.0, 30.0))); ROUGHNESS = 0.55;
+}""")
+	m.set_shader_parameter(&"k", float(k))
+	_pane(Vector2(0.45, 0.385), at + Vector3(0, 0, 0.0165), m)
 
 
 func _person(who: int, at: Vector3) -> Node3D:
 	var h: Node3D = Human.new()
 	add_child(h)
+	h.set(&"fine", true)
 	h.call(&"build", who, PackedVector2Array([Vector2(at.x, at.z)]), 1.1, 0)
 	h.set(&"stop_at_end", true)
 	h.position.y = at.y

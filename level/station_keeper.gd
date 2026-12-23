@@ -286,6 +286,10 @@ func _text(on: Node3D, words: String, at: Vector3, side: HorizontalAlignment, co
 	l.modulate = color
 	l.position = at
 	l.double_sided = false
+	# Nobody wants to look at the back of a letter from inside it.
+	l.visibility_range_begin = 9.0 * on.scale.x
+	l.visibility_range_begin_margin = 3.0
+	l.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
 	on.add_child(l)
 	return l
 

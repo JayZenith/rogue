@@ -25,6 +25,9 @@ var metalfx_supported: bool = RenderingServer.get_current_rendering_driver_name(
 
 # Defaults tuned for smooth 1080p frame pacing on modest GPUs (e.g. Intel Iris Xe)
 # with the Forward+ renderer. Every value can be changed in the Settings menu.
+const Comfort = preload("res://effects_shared/comfort.gd")
+const ViewQuality = preload("res://effects_shared/view_quality.gd")
+
 var DEFAULTS := {
 	video = {
 		display_mode = Window.MODE_FULLSCREEN,
@@ -100,10 +103,70 @@ func load_settings() -> void:
 		save_settings()
 	_last_window_mode = int(config_file.get_value("video", "display_mode"))
 	Difficulty.easy = config_file.get_value("game", "easy", false) == true
+	Comfort.shake = clampf(float(config_file.get_value("game", "shake", 1.0)), 0.0, 1.0)
+	Comfort.look = clampf(float(config_file.get_value("game", "look", 1.0)), 0.25, 3.0)
+	Comfort.invert_y = config_file.get_value("game", "invert_y", false) == true
+	_volume = clampf(float(config_file.get_value("game", "volume", 1.0)), 0.0, 1.0)
+	_base_db = AudioServer.get_bus_volume_db(0)
+	_set_volume(_volume)
 	# `-- --easy` or `-- --medium` picks one, and it stays picked.
 	var args: PackedStringArray = OS.get_cmdline_user_args()
 	if args.has("--easy") or args.has("--medium"):
 		set_easy(args.has("--easy"))
+
+
+## Full, half, off, and round again.
+func next_shake() -> void:
+	Comfort.shake = 0.5 if Comfort.shake > 0.75 else (0.0 if Comfort.shake > 0.25 else 1.0)
+	config_file.set_value("game", "shake", Comfort.shake)
+	save_settings()
+
+
+func shake_label() -> String:
+	return "CAMERA SHAKE:   " + ("FULL" if Comfort.shake > 0.75 else ("HALF" if Comfort.shake > 0.25 else "OFF"))
+
+
+const LOOKS: Array[float] = [0.5, 0.75, 1.0, 1.25, 1.5, 2.0]
+var _volume: float = 1.0
+var _base_db: float = 0.0 ## what it was mixed at
+
+
+func _set_volume(v: float) -> void:
+	_volume = v
+	AudioServer.set_bus_volume_db(0, _base_db + linear_to_db(maxf(v, 0.0001)))
+
+
+## [what it says, what pressing it does], for the front page and for PAUSED.
+func comforts() -> Array:
+	return [
+		[func() -> String: return "VOLUME:         %d%%" % roundi(_volume * 100.0),
+			func() -> void:
+				_set_volume(1.0 if _volume < 0.1 else maxf(snappedf(_volume - 0.2, 0.1), 0.0))
+				_keep("volume", _volume)],
+		[func() -> String: return "LOOK SPEED:     %d%%" % roundi(Comfort.look * 100.0),
+			func() -> void:
+				var next: float = LOOKS[0]
+				for l: float in LOOKS:
+					if l > Comfort.look + 0.01:
+						next = l
+						break
+				Comfort.look = next
+				_keep("look", next)],
+		[func() -> String: return "GRAPHICS:       " + ("HIGH" if ViewQuality.high else "LAPTOP"),
+			func() -> void:
+				_keep("graphics_high", not ViewQuality.high)
+				_apply_high(get_window(), not ViewQuality.high)],
+		[func() -> String: return "INVERT LOOK:    " + ("ON" if Comfort.invert_y else "OFF"),
+			func() -> void:
+				Comfort.invert_y = not Comfort.invert_y
+				_keep("invert_y", Comfort.invert_y)],
+		[shake_label, next_shake],
+	]
+
+
+func _keep(key: String, value: Variant) -> void:
+	config_file.set_value("game", key, value)
+	save_settings()
 
 
 func set_easy(on: bool) -> void:
@@ -217,6 +280,16 @@ func _fit_windowed(window: Window) -> void:
 		window.position = usable.position + (usable.size - target) / 2
 
 
+## A real graphics card gets all of it unless somebody says otherwise.
+func wants_high() -> bool:
+	return config_file.get_value("game", "graphics_high", RenderingServer.get_video_adapter_type() == RenderingDevice.DEVICE_TYPE_DISCRETE_GPU) == true
+
+
+func _apply_high(window: Window, on: bool) -> void:
+	if RenderingServer.get_current_rendering_method() == "forward_plus":
+		ViewQuality.set_high(window, on, clampf(float(config_file.get_value("video", "resolution_scale")), 0.25, 2.0), int(config_file.get_value("video", "scale_filter")))
+
+
 func apply_graphics_settings(window: Window, environment: Environment, scene_root: Node) -> void:
 	var headless: bool = DisplayServer.get_name() == "headless"
 	var rendering_method: String = RenderingServer.get_current_rendering_method()
@@ -234,6 +307,7 @@ func apply_graphics_settings(window: Window, environment: Environment, scene_roo
 		# FSR2/MetalFX are Forward+ only; fall back gracefully on other backends.
 		scale_filter = Viewport.SCALING_3D_MODE_BILINEAR if resolution_scale < 0.999 else Viewport.SCALING_3D_MODE_NEAREST
 	window.scaling_3d_mode = scale_filter
+	_apply_high(window, wants_high())
 
 	window.use_taa = bool(config_file.get_value("rendering", "taa")) and forward_plus
 	window.msaa_3d = int(config_file.get_value("rendering", "msaa"))

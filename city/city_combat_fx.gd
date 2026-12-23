@@ -26,6 +26,80 @@ static func spawn_pulse(host: Node, pos: Vector3, color: Color, radius: float = 
 	fx.global_position = pos
 
 
+class Kit:
+	## Hot in the middle and gone at the edge. Every flash is this, tinted.
+	const ORB: String = """
+	shader_type spatial;
+	render_mode unshaded, blend_add, depth_draw_never, shadows_disabled, fog_disabled;
+	uniform vec3 tint = vec3(1.0, 0.3, 0.1);
+	uniform float a = 1.0;
+	void fragment() {
+		float f = clamp(dot(normalize(NORMAL), VIEW), 0.0, 1.0);
+		ALBEDO = (tint * pow(f, 2.6) + vec3(1.0, 0.86, 0.70) * 2.2 * pow(f, 9.0) * min(max(tint.r, tint.b) * 0.4, 1.0)) * a;
+	}
+	"""
+	static var _orb: Shader
+	static var _streak: Mesh
+
+	static func orb(tint: Color, bright: float) -> ShaderMaterial:
+		if _orb == null:
+			_orb = Shader.new()
+			_orb.code = ORB
+		var m := ShaderMaterial.new()
+		m.shader = _orb
+		m.set_shader_parameter(&"tint", Vector3(tint.r, tint.g, tint.b) * bright)
+		return m
+
+
+	## Sparks: drawn out along the way they are going, and they fall.
+	static func sparks(count: int, fast: float, secs: float, color: Color) -> CPUParticles3D:
+		if _streak == null:
+			var b := BoxMesh.new()
+			b.size = Vector3(0.022, 0.42, 0.022)
+			var m := StandardMaterial3D.new()
+			m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+			m.vertex_color_use_as_albedo = true
+			m.disable_receive_shadows = true
+			b.material = m
+			_streak = b
+		var p := CPUParticles3D.new()
+		p.emitting = false
+		p.one_shot = true
+		p.explosiveness = 0.97
+		p.amount = count
+		p.lifetime = secs
+		p.randomness = 0.5
+		p.direction = Vector3.UP
+		p.spread = 180.0
+		p.initial_velocity_min = fast * 0.35
+		p.initial_velocity_max = fast
+		p.gravity = Vector3(0, -17, 0)
+		p.damping_min = 2.0
+		p.damping_max = 7.0
+		p.particle_flag_align_y = true
+		p.scale_amount_min = 0.4
+		p.scale_amount_max = 1.0
+		var thin := Curve.new()
+		thin.add_point(Vector2(0, 1))
+		thin.add_point(Vector2(0.55, 0.7))
+		thin.add_point(Vector2(1, 0))
+		p.scale_amount_curve = thin
+		p.color = Color(color.r * 3.4 + 0.9, color.g * 3.4 + 0.5, color.b * 3.4 + 0.2)
+		p.mesh = _streak
+		p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		return p
+
+
+static func spawn_sparks(host: Node, pos: Vector3, color: Color, count: int = 8, fast: float = 9.0) -> void:
+	if host == null or not is_instance_valid(host) or not host.is_inside_tree():
+		return
+	var p := Kit.sparks(count, fast, 0.45, color)
+	host.add_child(p)
+	p.global_position = pos
+	p.restart()
+	p.finished.connect(p.queue_free)
+
+
 class Burst extends Node3D:
 	var _color: Color = Color(1.0, 0.4, 0.15)
 	var _power: float = 0.5
@@ -33,7 +107,7 @@ class Burst extends Node3D:
 	var _t: float = 0.0
 	var _dur: float = 0.62
 	var _flash: MeshInstance3D
-	var _flash_mat: StandardMaterial3D
+	var _flash_mat: ShaderMaterial
 	var _ring: MeshInstance3D
 	var _ring_mat: StandardMaterial3D
 	var _light: OmniLight3D
@@ -52,7 +126,7 @@ class Burst extends Node3D:
 		sphere.height = 1.0
 		sphere.radial_segments = 16
 		sphere.rings = 8
-		_flash_mat = _mat(_color.lerp(Color(1.0, 0.95, 0.82), 0.45), 4.2)
+		_flash_mat = Kit.orb(_color.lerp(Color(1.0, 0.75, 0.45), 0.25), 4.2)
 		sphere.material = _flash_mat
 		_flash = MeshInstance3D.new()
 		_flash.name = "Flash"
@@ -75,35 +149,8 @@ class Burst extends Node3D:
 		add_child(_ring)
 
 		# Debris chunks.
-		_debris = CPUParticles3D.new()
+		_debris = Kit.sparks(34 if _boss else 20, 11.0 + 9.0 * _power, 0.5 + 0.2 * _power, _color)
 		_debris.name = "Debris"
-		_debris.emitting = false
-		_debris.one_shot = true
-		_debris.explosiveness = 0.96
-		_debris.amount = 30 if _boss else 14
-		_debris.lifetime = 0.5 + 0.2 * _power
-		_debris.randomness = 0.4
-		_debris.direction = Vector3.UP
-		_debris.spread = 180.0
-		_debris.initial_velocity_min = 4.0 + 3.0 * _power
-		_debris.initial_velocity_max = 8.5 + 6.5 * _power
-		_debris.gravity = Vector3(0.0, -15.0, 0.0)
-		_debris.scale_amount_min = 0.6
-		_debris.scale_amount_max = 1.4 if _boss else 1.1
-		_debris.angular_velocity_min = -360.0
-		_debris.angular_velocity_max = 360.0
-		var chunk := BoxMesh.new()
-		chunk.size = Vector3(0.085, 0.065, 0.11)
-		var chunk_mat := StandardMaterial3D.new()
-		chunk_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		chunk_mat.albedo_color = Color(0.09, 0.07, 0.07)
-		chunk_mat.emission_enabled = true
-		chunk_mat.emission = _color
-		chunk_mat.emission_energy_multiplier = 1.4
-		chunk_mat.disable_receive_shadows = true
-		chunk.material = chunk_mat
-		_debris.mesh = chunk
-		_debris.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(_debris)
 
 		# Light pop.
@@ -150,7 +197,7 @@ class Burst extends Node3D:
 			_flash.scale = Vector3.ONE * base_r * (0.45 + 0.75 * grow)
 		if _flash_mat != null:
 			var a: float = 0.85 * fade
-			_flash_mat.albedo_color.a = a
+			_flash_mat.set_shader_parameter(&"a", a)
 		if _ring != null:
 			_ring.scale = Vector3.ONE * (0.5 + (2.0 + 1.1 * _power + (0.9 if _boss else 0.0)) * grow)
 		if _ring_mat != null:
@@ -165,7 +212,7 @@ class Pulse extends Node3D:
 	var _dur: float = 0.28
 	var _t: float = 0.0
 	var _mesh: MeshInstance3D
-	var _mat: StandardMaterial3D
+	var _mat: ShaderMaterial
 
 	func configure(color: Color, radius: float, duration: float) -> void:
 		_color = color
@@ -176,14 +223,7 @@ class Pulse extends Node3D:
 		sphere.height = 1.0
 		sphere.radial_segments = 12
 		sphere.rings = 6
-		_mat = StandardMaterial3D.new()
-		_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-		_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-		_mat.disable_receive_shadows = true
-		_mat.disable_ambient_light = true
-		_mat.albedo_color = Color(_color.r * 2.6, _color.g * 2.6, _color.b * 2.6, 0.8)
+		_mat = Kit.orb(_color, 3.4)
 		sphere.material = _mat
 		_mesh = MeshInstance3D.new()
 		_mesh.mesh = sphere
@@ -205,4 +245,4 @@ class Pulse extends Node3D:
 		if _mesh != null:
 			_mesh.scale = Vector3.ONE * _radius * (0.35 + 0.9 * (1.0 - pow(1.0 - k, 2.2)))
 		if _mat != null:
-			_mat.albedo_color.a = 0.8 * pow(maxf(1.0 - k, 0.0), 1.6)
+			_mat.set_shader_parameter(&"a", pow(maxf(1.0 - k, 0.0), 1.6))

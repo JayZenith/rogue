@@ -173,6 +173,55 @@ void fragment() {
 }
 """
 
+## A hard star of light that always faces you: muzzles and impacts.
+const FLARE_SHADER: String = """
+shader_type spatial;
+render_mode blend_add, unshaded, cull_disabled, depth_draw_never, shadows_disabled;
+
+uniform vec3 color : source_color = vec3(0.3, 0.62, 1.0);
+uniform float intensity = 3.0;
+uniform float fade = 1.0;
+uniform float seed = 0.0;
+
+void vertex() {
+	float s = length(MODEL_MATRIX[0].xyz);
+	MODELVIEW_MATRIX = VIEW_MATRIX * mat4(INV_VIEW_MATRIX[0] * s, INV_VIEW_MATRIX[1] * s, INV_VIEW_MATRIX[2] * s, MODEL_MATRIX[3]);
+}
+
+void fragment() {
+	vec2 p = UV * 2.0 - 1.0;
+	float r = length(p);
+	float a = atan(p.y, p.x + 0.00001) + seed;
+	// Uneven points, never the same twice.
+	float spike = pow(abs(cos(a * 2.5 + sin(a * 2.0 + seed))), 14.0) * (0.55 + 0.45 * sin(a * 3.0 + seed * 7.0));
+	float edge = clamp(1.0 - r, 0.0, 1.0);
+	float core = exp(-r * r * 34.0);
+	float rays = exp(-r * 6.0) * spike * edge * 1.6;
+	float glow = exp(-r * 5.0) * edge * edge * 0.30;
+	ALBEDO = (color * (rays + glow + core) + vec3(1.0) * core * 0.9) * intensity * fade;
+}
+"""
+
+## A tongue of light along +V.
+const JET_SHADER: String = """
+shader_type spatial;
+render_mode blend_add, unshaded, cull_disabled, depth_draw_never, shadows_disabled;
+
+uniform vec3 color : source_color = vec3(0.3, 0.62, 1.0);
+uniform float intensity = 3.0;
+uniform float fade = 1.0;
+uniform float seed = 0.0;
+
+void fragment() {
+	float along = clamp(UV.y, 0.0, 1.0);
+	float across = abs(UV.x * 2.0 - 1.0);
+	float wide = mix(0.75, 0.10, along) * (0.85 + 0.15 * sin(along * 23.0 + seed));
+	float body = clamp(1.0 - across / wide, 0.0, 1.0);
+	float a = body * body * (1.0 - along) * smoothstep(0.0, 0.06, along);
+	ALBEDO = (color + vec3(1.0) * body * body * (1.0 - along) * 0.7) * a * intensity * fade;
+}
+"""
+
 static var _cache: Dictionary = {}
 
 
@@ -186,6 +235,8 @@ static func material(code_name: StringName, params: Dictionary = {}) -> ShaderMa
 			&"ground_ring": sh.code = GROUND_RING_SHADER
 			&"beam": sh.code = BEAM_SHADER
 			&"orb": sh.code = ORB_SHADER
+			&"flare": sh.code = FLARE_SHADER
+			&"jet": sh.code = JET_SHADER
 		_cache[code_name] = sh
 	var mat := ShaderMaterial.new()
 	mat.shader = sh

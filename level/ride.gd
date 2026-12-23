@@ -6,6 +6,7 @@ extends Node3D
 
 signal arrived()
 
+const Room = preload("res://effects_shared/room.gd")
 const Film = preload("res://city/swarm_film.gd")
 const Talk = preload("res://audio/talk.gd")
 const Gen = preload("res://origin/gen_body.gd")
@@ -21,6 +22,7 @@ const TUNNEL: String = """
 shader_type spatial;
 render_mode cull_front, shadows_disabled;
 uniform float along = 0.0;
+uniform float blur = 0.0; // how far things smear at this speed
 varying vec3 lp;
 float h(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5); }
 void vertex() { lp = VERTEX; }
@@ -29,19 +31,66 @@ void fragment() {
 	float a = atan(lp.x, lp.z) / 6.2832 + 0.5;
 	vec2 cell = floor(vec2(a * 18.0, z / 3.25));
 	vec2 f = fract(vec2(a * 18.0, z / 3.25));
-	float seam = 1.0 - smoothstep(0.0, 0.05, min(min(f.x, 1.0 - f.x), min(f.y, 1.0 - f.y) * 1.6));
+	float sx = 1.0 - smoothstep(0.0, 0.05, min(f.x, 1.0 - f.x));
+	float sz = 1.0 - smoothstep(0.0, 0.05 + 0.12 * blur, min(f.y, 1.0 - f.y) * 1.6);
+	float seam = max(sx, sz * (1.0 - 0.65 * blur));
 	float rib = 1.0 - smoothstep(0.30, 0.36, abs(mod(z, 13.0) - 6.5));
 	float t = h(cell);
 	ALBEDO = vec3(0.070, 0.076, 0.088) * (0.55 + 0.7 * t) * (1.0 - 0.75 * seam) + rib * 0.02;
-	ROUGHNESS = 0.32 + 0.4 * t;
+	// Damp running down from the crown, and soot along the way.
+	float damp = h(vec2(floor(a * 90.0), floor(z / 13.0)));
+	ALBEDO *= 0.72 + 0.5 * damp;
+	ROUGHNESS = 0.32 + 0.4 * t - 0.12 * damp;
 	METALLIC = 0.55;
+	// Cable and pipe along both walls at shoulder height, clipped up every few metres.
+	float cb = 0.0; float ch = 0.0;
+	for (int i = 0; i < 4; i++) {
+		float q = (abs(a - 0.5) - 0.215 - 0.0125 * float(i)) / (i == 1 ? 0.0055 : 0.0035);
+		float on = step(abs(q), 1.0);
+		cb = max(cb, on);
+		ch = max(ch, on * smoothstep(1.0, -0.2, abs(q + 0.35)));
+	}
+	ALBEDO = mix(ALBEDO, vec3(0.03, 0.031, 0.035) + vec3(0.10, 0.095, 0.09) * ch, cb);
+	float clip = step(abs(abs(a - 0.5) - 0.234), 0.030) * (1.0 - smoothstep(0.03, 0.05 + 0.2 * blur, abs(fract(z / 3.25 + 0.5) - 0.5) * 3.25 - 0.05));
+	ALBEDO = mix(ALBEDO, vec3(0.16, 0.155, 0.15), clip * (1.0 - 0.6 * blur));
 	// A ring of lamps on every rib, most of them out, and three red lines.
 	float n = floor(z / 13.0);
 	float lit = step(0.30, h(vec2(n, floor(a * 18.0))));
-	float lamp = rib * lit * step(0.32, f.x) * step(f.x, 0.68) * step(0.18, abs(a - 0.5));
+	float wide = 0.33 + 0.75 * blur;
+	float lamp = (1.0 - smoothstep(wide * 0.55, wide, abs(mod(z, 13.0) - 6.5))) * mix(1.0, 0.62, blur) * lit * step(0.32, f.x) * step(f.x, 0.68) * step(0.18, abs(a - 0.5));
 	float road = exp(-pow((abs(fract(a * 3.0 + 0.5) - 0.5)) * 90.0, 2.0)) * (0.55 + 0.45 * sin(z * 0.35 + TIME * 3.0));
 	float near = exp(-pow(abs(mod(z, 13.0) - 6.5) / 2.4, 1.4)) * step(0.18, abs(a - 0.5));
-	EMISSION = vec3(1.0, 0.60, 0.28) * near * (0.035 + 0.055 * t) * (1.0 - 0.8 * seam) + vec3(1.0, 0.66, 0.34) * lamp * 5.0 + vec3(1.0, 0.07, 0.03) * road * 2.2;
+	EMISSION = vec3(1.0, 0.60, 0.28) * near * (0.055 + 0.070 * t + 0.10 * ch) * (1.0 - 0.8 * seam) + vec3(1.0, 0.66, 0.34) * lamp * 5.0 + vec3(1.0, 0.07, 0.03) * road * 2.2;
+}
+"""
+
+## What the rails are bolted to.
+const BED: String = """
+shader_type spatial;
+render_mode shadows_disabled;
+uniform float along = 0.0;
+uniform float blur = 0.0;
+varying vec3 lp;
+float h(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5); }
+void vertex() { lp = VERTEX; }
+void fragment() {
+	float z = lp.z - along;
+	float px = fwidth(lp.z);
+	float s = abs(fract(z / 0.72) - 0.5) * 0.72;
+	float tie = (1.0 - smoothstep(0.13, 0.15 + px, s)) * step(abs(lp.x), 1.65);
+	tie = mix(tie, 0.38 * step(abs(lp.x), 1.65), max(smoothstep(0.1, 0.5, px), 0.75 * blur));
+	float grit = mix(h(floor(vec2(lp.x, z) * 16.0)), 0.5, max(smoothstep(0.01, 0.06, px), blur));
+	vec3 c = vec3(0.050, 0.050, 0.053) * (0.6 + 0.8 * grit);
+	c = mix(c, vec3(0.17, 0.165, 0.16), tie);
+	// A wet drain down either side.
+	float wet = smoothstep(0.35, 0.15, abs(abs(lp.x) - 2.7));
+	c = mix(c, vec3(0.015), wet);
+	ALBEDO = c;
+	ROUGHNESS = mix(0.75, 0.08, wet);
+	METALLIC = 0.1;
+	float near = exp(-pow(abs(mod(z, 13.0) - 6.5) / (2.4 + 2.0 * blur), 1.4));
+	EMISSION = vec3(1.0, 0.60, 0.28) * near * (c * 0.55 + 0.05 * wet) 
+		+ vec3(1.0, 0.07, 0.03) * (exp(-pow((abs(lp.x) - 3.2) * 16.0, 2.0)) * 2.4 + 0.10 * exp(-abs(abs(lp.x) - 3.2) * 2.2)) * (0.6 + 0.4 * sin(z * 0.35 + TIME * 3.0));
 }
 """
 
@@ -50,6 +99,7 @@ var _talk: Talk
 var _seven: Gen
 var _sled: Node3D
 var _mat: ShaderMaterial
+var _bed: ShaderMaterial
 var _lamp: OmniLight3D
 var _sparks: GPUParticles3D
 var _end: MeshInstance3D
@@ -75,6 +125,8 @@ static func _steel(c: Color, rough: float, glow: float = 0.0) -> StandardMateria
 		m.emission_enabled = true
 		m.emission = c
 		m.emission_energy_multiplier = glow
+	elif rough < 0.9:
+		Room.wear(m, 0.8)
 	return m
 
 
@@ -148,6 +200,8 @@ func go(player: Node3D, we: WorldEnvironment) -> void:
 		# Alongside: the wall going by behind him, right to left the whole time.
 		[5.6, func() -> void: _film.cut(Vector3(2.5, 1.55, -0.2), Vector3(-0.2, 1.62, -1.5), 40.0, 4.4, Vector3(2.35, 1.62, -0.9), Vector3(-0.2, 1.66, -1.7))],
 		[6.4, func() -> void: _talk.say([&"unit07_orb_city"])],
+		# From out over the nose, looking back at his face and the way he came. Same side.
+		[8.1, func() -> void: _film.cut(Vector3(1.55, 1.42, -4.0), Vector3(-0.05, 1.62, -0.8), 44.0, 2.0, Vector3(1.35, 1.46, -3.5), Vector3(-0.05, 1.66, -0.8))],
 		[10.0, func() -> void:
 			_film.cut(Vector3(-0.62, 1.95, 0.75), Vector3(0.15, 1.80, -12.0), 46.0, 4.6, Vector3(-0.5, 1.92, 0.35))
 			_talk.say([&"radio_city2"])],
@@ -165,7 +219,7 @@ func _air() -> Environment:
 	e.background_color = Color(0.004, 0.005, 0.008)
 	e.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	e.ambient_light_color = Color(0.45, 0.55, 0.75)
-	e.ambient_light_energy = 0.75
+	e.ambient_light_energy = 1.05
 	e.tonemap_mode = Environment.TONE_MAPPER_AGX
 	e.tonemap_exposure = 1.2
 	e.glow_enabled = true
@@ -175,6 +229,9 @@ func _air() -> Environment:
 	e.fog_light_color = Color(0.030, 0.022, 0.020)
 	e.fog_density = 0.012
 	Look.dress(e, &"station")
+	# The sled's own lamp ahead, the tunnel's strip lights going over.
+	Room.light(e, [[Vector3(0, 1, -0.2), Vector2(0.14, 1.8), Color(1.0, 0.72, 0.48), 4.5], [Vector3(-1, 0.25, 0), Vector2(1.8, 0.09), Color(1.0, 0.62, 0.36), 3.2],
+		[Vector3(1, 0.25, 0), Vector2(1.8, 0.09), Color(1.0, 0.62, 0.36), 3.2], [Vector3(0, -0.8, -0.6), Vector2(0.9, 0.05), Color(1.0, 0.16, 0.08), 3.0]], 0.8)
 	return e
 
 
@@ -196,6 +253,16 @@ func _build_tunnel() -> void:
 	tube.rotation.x = PI * 0.5
 	tube.position = Vector3(0, 2.0, 0)
 	add_child(tube)
+	var bed := MeshInstance3D.new()
+	var flat := PlaneMesh.new()
+	flat.size = Vector2(8.0, LONG)
+	bed.mesh = flat
+	_bed = ShaderMaterial.new()
+	_bed.shader = Shader.new()
+	_bed.shader.code = BED
+	bed.material_override = _bed
+	bed.position.y = -0.12
+	add_child(bed)
 	for x: float in [-1.22, 1.22]:
 		_box(self, Vector3(0.16, 0.10, LONG), Vector3(x, -0.05, 0), _steel(Color(0.3, 0.3, 0.31), 0.3))
 	_sled = sled()
@@ -262,14 +329,16 @@ func _process(delta: float) -> void:
 		return
 	_speed = lerpf(26.0, 74.0, smoothstep(0.0, 9.0, _t))
 	_along += _speed * delta
-	_mat.set_shader_parameter(&"along", _along)
+	var smear: float = clampf((_speed - 20.0) / 54.0, 0.0, 1.0)
+	for m: ShaderMaterial in [_mat, _bed]:
+		m.set_shader_parameter(&"along", _along)
+		m.set_shader_parameter(&"blur", smear)
 	# The real lamp keeps up with whichever ring is going over him.
 	var phase: float = fposmod(_along, GAP)
 	_lamp.position = Vector3(0.6, 4.6, phase - GAP * 0.5)
-	_lamp.light_energy = 1.2 + 15.0 * exp(-pow(_lamp.position.z / 3.2, 2.0))
+	_lamp.light_energy = 3.2 + 14.0 * exp(-pow(_lamp.position.z / 3.2, 2.0))
 	_sled.position = Vector3(sin(_t * 1.7) * 0.03, 0.012 * sin(_t * 37.0) + 0.02 * sin(_t * 5.3), 0)
 	_sled.rotation = Vector3(0, 0, 0.012 * sin(_t * 1.3))
-	_film.shake = maxf(_film.shake, 0.22)
 	# Daylight, a long way off and then all at once.
 	var left: float = maxf(DAY - _t, 0.0) * 62.0
 	_end.position = Vector3(0, 2.0, -maxf(left, 4.0))
@@ -277,7 +346,7 @@ func _process(delta: float) -> void:
 	if left > 122.0:
 		_end.position.z = -122.0
 	if _end.visible:
-		_we.environment.ambient_light_energy = lerpf(0.75, 2.8, smoothstep(150.0, 0.0, left))
+		_we.environment.ambient_light_energy = lerpf(1.05, 2.8, smoothstep(150.0, 0.0, left))
 
 
 func _out() -> void:

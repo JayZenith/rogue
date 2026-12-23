@@ -3,20 +3,42 @@ extends Node3D
 ## it, down out of nothing, in from the sides. Every one is a question the last
 ## agent could not answer.
 
+const GRAIN = preload("res://city/real/tex/concrete_wall_008_diff.jpg")
 const CODE: String = """
 shader_type spatial;
 uniform vec3 size = vec3(1.0);
 uniform float heat = 0.0;
 uniform float night = 0.0;
+uniform sampler2D grain : source_color, repeat_enable, filter_linear_mipmap;
 varying vec3 lp; varying vec3 ln;
+float h21(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
 void vertex() { lp = VERTEX * size; ln = abs(NORMAL); }
 void fragment() {
-	ALBEDO = mix(vec3(0.50, 0.51, 0.54), vec3(0.02), night);
-	ROUGHNESS = mix(0.6, 0.25, night);
+	vec2 uv = ln.y > 0.5 ? lp.xz : (ln.x > 0.5 ? lp.zy : lp.xy);
+	float g = texture(grain, uv / 2.6 + size.xy).g;
+	float up = lp.y + 0.5 * size.y;
+	float wall = 1.0 - step(0.5, ln.y);
 	vec3 e = 0.5 * size - abs(lp) + step(vec3(0.5), ln) * 9.0;
-	float edge = smoothstep(0.09, 0.03, min(e.x, min(e.y, e.z)));
-	float led = night * step(0.86, fract(sin(dot(floor(lp * 5.0), vec3(12.9, 78.2, 37.7))) * 43758.5)) * step(0.3, fract(lp.y * 5.0));
-	EMISSION = vec3(1.0, 0.06, 0.03) * (edge * (0.25 + 4.0 * heat) + heat * 0.25 + led * 1.4);
+	float rim = min(e.x, min(e.y, e.z));
+	float px = fwidth(uv.x) + fwidth(uv.y);
+	// Cast, not drawn: board joints, a worn corner, and the red only while it is moving.
+	vec2 j = abs(fract(uv / 1.2 + 0.5) - 0.5) * 1.2;
+	float seam = (1.0 - smoothstep(0.008, 0.012 + px, min(j.x, j.y))) * (0.02 / (0.02 + px));
+	float corner = 1.0 - smoothstep(0.02, 0.05 + px, rim);
+	vec3 day = vec3(0.40, 0.405, 0.42) * mix(0.62, 1.30, g) * (1.0 - 0.45 * seam) * mix(0.72, 1.0, smoothstep(0.0, 1.4, up)) + corner * 0.10;
+	// At night they are racks: bays, shelves, and lights that keep to their rows.
+	vec2 bay = uv / vec2(1.1, 0.34);
+	vec2 bc = floor(bay); vec2 bf = fract(bay);
+	vec2 bw = fwidth(bay);
+	float near = 1.0 - smoothstep(0.3, 0.9, bw.y);
+	float post = 1.0 - smoothstep(0.05, 0.07 + bw.x, min(bf.x, 1.0 - bf.x));
+	float shelf = 1.0 - smoothstep(0.12, 0.16 + bw.y, bf.y);
+	float led = step(0.55, h21(bc + size.zx)) * step(abs(bf.y - 0.55), 0.16) * step(0.10, bf.x) * step(bf.x, 0.10 + 0.5 * h21(bc + 3.7)) * step(0.45, fract(bf.x * 14.0));
+	vec3 dim = mix(vec3(0.035), vec3(0.012), max(post, shelf)) * mix(0.6, 1.4, g);
+	float glow = (1.0 - smoothstep(0.012, 0.026 + px, rim)) * heat;
+	ALBEDO = mix(day, dim, night) * (1.0 - 0.9 * glow);
+	ROUGHNESS = mix(mix(0.9, 0.55, g), mix(0.22, 0.5, g), night);
+	EMISSION = vec3(1.0, 0.06, 0.03) * (glow * mix(0.9, 2.2, night) + heat * mix(0.02, 0.10, night) * exp(-up * 0.5) + night * wall * (led * 0.9 * near + 0.03 * exp(-up * 0.35)));
 }
 """
 
@@ -38,6 +60,7 @@ func slab(size: Vector3, from: Vector3, to: Vector3, secs: float, wait: float = 
 	m.shader = _shader
 	m.set_shader_parameter(&"size", size)
 	m.set_shader_parameter(&"night", night)
+	m.set_shader_parameter(&"grain", GRAIN)
 	mi.material_override = m
 	mi.visible = false
 	add_child(mi)

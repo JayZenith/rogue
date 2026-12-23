@@ -81,30 +81,15 @@ func _process(delta: float) -> void:
 func _draw() -> void:
 	if _alpha <= 0.001:
 		return
+	# Four corners that close on it. Nothing over what you are looking at.
 	var c: Vector2 = _screen_pos
-	var pulse: float = 0.5 + 0.5 * sin(_pulse_t * PULSE_SPEED)
-	var radius: float = 25.0 + pulse * 3.0
-	var shadow := Color(0.02, 0.01, 0.0, 0.72)
-	var gold := Color(1.0, 0.66, 0.22, 0.96)
-	var bright := Color(1.0, 0.92, 0.72, 0.98)
-
-	# Outer diamond brackets (classic lock-on target frame).
-	var diamond := PackedVector2Array([
-		c + Vector2(0.0, -radius),
-		c + Vector2(radius, 0.0),
-		c + Vector2(0.0, radius),
-		c + Vector2(-radius, 0.0),
-		c + Vector2(0.0, -radius),
-	])
-	draw_polyline(diamond, shadow, 5.0, true)
-	draw_polyline(diamond, gold, 2.0, true)
-
-	# Four pulsing corner arcs around the diamond.
+	var r: float = 24.0 + 26.0 * (1.0 - _alpha) + 1.5 * sin(_pulse_t * PULSE_SPEED * 0.6)
+	var arm: float = 9.0
 	for i in 4:
-		var ang: float = PI * 0.25 + float(i) * PI * 0.5
-		draw_arc(c, radius + 8.0 + pulse * 2.0, ang - 0.34, ang + 0.34, 10, shadow, 5.0, true)
-		draw_arc(c, radius + 8.0 + pulse * 2.0, ang - 0.34, ang + 0.34, 10, gold, 2.2, true)
-
-	# Center pip.
-	draw_circle(c, 5.0, shadow)
-	draw_circle(c, 2.4 + pulse * 0.8, bright)
+		var d := Vector2(1.0 if i % 2 == 0 else -1.0, 1.0 if i < 2 else -1.0)
+		var at: Vector2 = c + d * r
+		var l := PackedVector2Array([at - Vector2(d.x * arm, 0.0), at, at - Vector2(0.0, d.y * arm)])
+		draw_polyline(l, Color(0.0, 0.0, 0.0, 0.55), 4.4, true)
+		draw_polyline(l, Color(1.0, 0.80, 0.46, 0.98), 2.0, true)
+	draw_circle(c, 3.0, Color(0.0, 0.0, 0.0, 0.5))
+	draw_circle(c, 1.7, Color(1.0, 0.92, 0.76, 0.98))

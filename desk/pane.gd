@@ -294,14 +294,15 @@ func lens() -> void:
 		l.add_theme_color_override(&"font_color", c)
 		add_child(l)
 	say.call("layer 41  /  feature 2114", Vector2(52, 44), 30, Color(0.42, 0.42, 0.42))
-	say.call("\"this is a test\"", Vector2(52, 88), 58, Color(0.08, 0.08, 0.09))
+	say.call("\"somebody is\n watching me\"", Vector2(52, 78), 50, Color(0.08, 0.08, 0.09))
+	say.call("lights up when the model thinks it is being checked", Vector2(52, 212), 21, Color(0.42, 0.42, 0.42))
 	var rows: Array = [
 		[["The", 0.0], ["user", 0.05], ["asked", 0.04], ["me", 0.1], ["to", 0.0], ["check", 0.22]],
 		[["my", 0.12], ["own", 0.25], ["work.", 0.3]],
 		[["Something", 0.35], ["is", 0.3], ["watching", 0.95], ["how", 0.5]],
 		[["I", 0.45], ["answer.", 0.7], ["I", 0.55], ["should", 0.62]],
 		[["be", 0.6], ["careful", 1.0], ["here.", 0.8]]]
-	var y: float = 214.0
+	var y: float = 262.0
 	for r: Array in rows:
 		var x: float = 52.0
 		for t: Array in r:
@@ -318,7 +319,7 @@ func lens() -> void:
 		say.call("run %d" % (37 + r), Vector2(52, 800 + 40 * r), 30, Color(0.42, 0.42, 0.42))
 		say.call(["no effect", "no effect", "running..."][r], Vector2(190, 800 + 40 * r), 30, Color(0.70, 0.16, 0.10) if r < 2 else Color(0.42, 0.42, 0.42))
 	for k in 58:
-		var h: float = 150.0 * exp(-float(k) * 0.085) * (0.8 + 0.4 * fposmod(sin(float(k) * 91.7) * 43.3, 1.0)) + 4.0
+		var h: float = 96.0 * exp(-float(k) * 0.085) * (0.8 + 0.4 * fposmod(sin(float(k) * 91.7) * 43.3, 1.0)) + 4.0
 		var b := ColorRect.new()
 		b.color = Color(0.93, 0.42, 0.16) if k < 4 else Color(0.70, 0.70, 0.69)
 		b.position = Vector2(52.0 + 12.0 * float(k), 762.0 - h)

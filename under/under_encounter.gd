@@ -90,6 +90,7 @@ func setup(p_player: Node3D) -> void:
 	for k in CAST.size():
 		var h: Node3D = Human.new()
 		_deck.add_child(h)
+		h.set(&"fine", true)
 		var at: Vector2 = CAST[k][1]
 		h.call(&"build", CAST[k][0], PackedVector2Array([at]), 1.4, 0)
 		h.set(&"stop_at_end", true)
@@ -110,13 +111,16 @@ func setup(p_player: Node3D) -> void:
 	_threads = ImmediateMesh.new()
 	mi.mesh = _threads
 	mi.extra_cull_margin = 200.0
-	var m := StandardMaterial3D.new()
-	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	m.vertex_color_use_as_albedo = true
-	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-	m.cull_mode = BaseMaterial3D.CULL_DISABLED
-	m.disable_fog = true
+	# A bright wire with a glow round it, not a rope.
+	var m := station._shader("""
+shader_type spatial;
+render_mode unshaded, blend_add, cull_disabled, depth_draw_never, shadows_disabled, fog_disabled;
+void fragment() {
+	float x = UV.x * 2.0 - 1.0;
+	float wire = exp(-x * x * 42.0);
+	float halo = exp(-x * x * 5.0) - 0.0067;
+	ALBEDO = COLOR.rgb * COLOR.a * (wire * 2.2 + max(halo, 0.0) * 0.14);
+}""")
 	mi.material_override = m
 	add_child(mi)
 	_near = OmniLight3D.new()
@@ -160,7 +164,7 @@ func start() -> void:
 	player.global_position = to_global(START)
 	player.set(&"velocity", Vector3.ZERO)
 	player.set(&"_knockback_velocity", Vector3.ZERO)
-	player.set(&"_invulnerability", 2.0)
+	player.call(&"revive", 3.0) # whatever the last place did to him stays there
 	player.call(&"set_respawn_position", to_global(START))
 	player.reset_physics_interpolation()
 	_turn(PI)
@@ -185,10 +189,15 @@ func _walk_the_line() -> void:
 	await _wait(2.6)
 	_cut(Vector3(-4.2, 2.5, 106.5), Vector3(-5.0, 1.5, 78.0), 50.0, 7.0, Vector3(-4.6, 2.0, 101.6))
 	await _until_quiet(0.1)
-	_cut(Vector3(-4.5, 1.72, 93.2), Vector3(-5.0, 1.50, 97.5), 30.0, 3.0, Vector3(-4.6, 1.70, 93.4))
+	# On his mark: how far he got depends on how long it talked.
 	_walk(0.0)
+	player.global_position = to_global(Vector3(-5.0, START.y, 97.5))
+	player.set(&"velocity", Vector3.ZERO)
+	player.reset_physics_interpolation()
+	_turn(PI)
+	_cut(Vector3(-4.5, 1.72, 93.2), Vector3(-5.0, 1.50, 97.5), 30.0, 3.0, Vector3(-4.6, 1.70, 93.4))
 	await _say([&"unit07_under_run"])
-	film.finish(Vector3(-5.0, 1.8, 60.0))
+	film.finish(Vector3(-5.0, 1.8, 60.0), true)
 	_say_hint("HOLD   L3  /  SHIFT     GLIDE", 4.0)
 
 
@@ -293,7 +302,7 @@ func _meet() -> void:
 	keeper.body.eye.emission_energy_multiplier = 20.0
 	keeper._flick = 2.4
 	_sound("warden_shriek1", -5.0, 1.2)
-	film.shake = 0.5
+	film.shake = 0.3
 	for i in _who.size():
 		_huddle(i, 5.2)
 	await _wait(1.1)
@@ -524,7 +533,6 @@ func _link_up() -> void:
 	_rate = 4.5
 	_sound("link_open", 2.0, 1.7)
 	_sound("warden_gaze", -14.0, 2.0)
-	film.shake = 0.35
 	maya.call(&"hold", {"Head": Vector3(0.30, 0, 0.12), "Neck": Vector3(0.16, 0, 0), "Spine1": Vector3(0.10, 0, 0), "R UpperArm": Vector3(-0.7, 0, 0.2), "R Forearm": Vector3(-1.5, 0, 0)}, 0.25)
 	await _wait(0.6)
 	_side(3.0)
@@ -559,7 +567,7 @@ func _link_up() -> void:
 	keeper.marked = 1.0
 	film.finish(keeper.at)
 	_huddle(MAYA, 5.0)
-	_say_hint("SHOOT WHAT THEY SEE", 3.5)
+	_say_hint("THE BANDS SHARE THEIR EYES.   SHOOT WHAT THEY SEE", 4.5)
 	act = Act.HUNT
 	_stage = 1
 	_st = 0.0
@@ -588,7 +596,7 @@ func _won() -> void:
 	keeper.fall(down)
 	_sound("warden_die", -6.0, 1.3)
 	await _wait(0.75)
-	film.shake = 0.7
+	film.shake = 0.45
 	_beam.light_energy = 40.0
 	_beam.basis = Basis.looking_at(down - _beam.position, Vector3.UP)
 	_shaft.visible = false
@@ -907,6 +915,14 @@ func _leave() -> void:
 	tw.tween_callback(func() -> void: go_down.emit())
 
 
+const WIDE: float = 3.2 ## the glow, to the wire
+
+func _ribbon(a: Vector3, b: Vector3, side: Vector3) -> void:
+	for v: Array in [[a - side, 0.0], [a + side, 1.0], [b + side, 1.0], [a - side, 0.0], [b + side, 1.0], [b - side, 0.0]]:
+		_threads.surface_set_uv(Vector2(v[1], 0.0))
+		_threads.surface_add_vertex(v[0])
+
+
 ## A thin line between two people, and something going along it.
 func _draw_threads() -> void:
 	_threads.clear_surfaces()
@@ -927,7 +943,7 @@ func _draw_threads() -> void:
 			any = true
 		var b: Vector3 = _deck.position + _who[i].position + Vector3(0, 1.66, 0)
 		var sag: float = minf(0.05 * a.distance_to(b), 0.35)
-		var hot: Color = GOLD.lerp(Color(0.75, 0.88, 1.0), _rush) if i == MAYA else GOLD
+		var hot: Color = GOLD.lerp(Color(0.16, 0.50, 1.0), _rush) if i == MAYA else GOLD
 		var last: Vector3 = a
 		for s in range(1, 33):
 			var f: float = float(s) / 32.0
@@ -936,12 +952,11 @@ func _draw_threads() -> void:
 				p += Vector3(sin(f * 25.0 + _t * 47.0), sin(f * 19.0 - _t * 61.0), 0) * 0.022 * _rush * sin(PI * f)
 			var run: float = exp(-pow(fposmod(f - _pulse - 0.17 * float(i), 1.0) - 0.5, 2.0) * 60.0)
 			var shy: float = 1.0 if i == MAYA and act < Act.DOOR else smoothstep(1.0, 0.80, f) * smoothstep(0.7, 2.2, eye.distance_to(p))
-			var w: float = 0.0035 + 0.006 * run + 0.006 * _rush * float(i == MAYA)
+			var w: float = 0.0035 + 0.006 * run * (1.0 - 0.6 * _rush) + 0.0015 * _rush * float(i == MAYA)
 			w = minf(w, 0.0022 * eye.distance_to(p))
 			var side: Vector3 = (p - last).cross(eye - p).normalized() * w
-			_threads.surface_set_color(Color(hot.r, hot.g, hot.b, 1.0) * (0.35 + 2.6 * run + 1.2 * _rush * float(i == MAYA)) * k * shy)
-			for v: Vector3 in [last - side, last + side, p + side, last - side, p + side, p - side]:
-				_threads.surface_add_vertex(v)
+			_threads.surface_set_color(Color(hot.r, hot.g, hot.b, 1.0) * (0.35 + 2.6 * run * (1.0 - 0.6 * _rush) + 0.4 * _rush * float(i == MAYA)) * k * shy)
+			_ribbon(last, p, side * WIDE)
 			last = p
 	# From whoever hears it, to it.
 	if _spot >= 0 and keeper.marked > 0.05:
@@ -956,8 +971,7 @@ func _draw_threads() -> void:
 				_threads.surface_begin(Mesh.PRIMITIVE_TRIANGLES)
 				any = true
 			_threads.surface_set_color(Color(GOLD.r, GOLD.g, GOLD.b, 1.0) * (0.5 + 2.6 * run) * keeper.marked)
-			for v: Vector3 in [last - side, last + side, p + side, last - side, p + side, p - side]:
-				_threads.surface_add_vertex(v)
+			_ribbon(last, p, side * WIDE)
 			last = p
 	if any:
 		_threads.surface_end()

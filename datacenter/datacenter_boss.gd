@@ -49,6 +49,8 @@ enum J {
 
 const BlastEffectScript: Script = preload("res://datacenter/boss_blast_effect.gd")
 const LaserEffectScript: Script = preload("res://datacenter/boss_laser.gd")
+const Comfort = preload("res://effects_shared/comfort.gd")
+const Difficulty = preload("res://player/difficulty.gd")
 const FxHelpers = preload("res://datacenter/fx_helpers.gd")
 const BossVisuals = preload("res://datacenter/boss_visuals.gd")
 const Kit = preload("res://effects_shared/android_kit.gd")
@@ -154,6 +156,7 @@ const JOINT_SMOOTH_TIMES: Array[float] = [
 
 var state: State = State.DORMANT
 var health: int = HITS_TO_KILL
+var _chip: float = 0.0 # the part of a hit that is less than one
 var player: Node3D = null
 var projectile_parent: Node = null
 
@@ -555,7 +558,7 @@ func _build() -> void:
 	_gaze.spot_angle = 13.0
 	_gaze.spot_attenuation = 0.5
 	_gaze.shadow_enabled = false
-	_gaze.light_volumetric_fog_energy = 7.0
+	_gaze.light_volumetric_fog_energy = 15.0
 	_head.add_child(_gaze)
 
 	# ---- Arms with cannons (shoulder -> elbow pivots) ----
@@ -1108,6 +1111,7 @@ func begin_emergence(core_origin: Vector3, target_player: Node3D) -> void:
 	_voice_pending_ttl = 0.0
 	_voice_pending_pri = 0
 	health = HITS_TO_KILL
+	_chip = 0.0
 	_dead = false
 	state = State.EMERGING
 	rotation = Vector3(0.0, 0.0, 0.0)
@@ -1461,6 +1465,22 @@ func _in_view(gap: float) -> Vector3:
 	return Vector3(clampf(best.x, -34.0, 34.0), 0.0, clampf(best.z, -60.0, 60.0))
 
 
+## The player is down and getting up again: whatever was in the air is gone.
+func stand_down() -> void:
+	if is_instance_valid(_active_laser):
+		_active_laser.queue_free()
+	_active_laser = null
+	_blast_charging = false
+	_blast_charge_t = 0.0
+	_blast_charge_audio.stop()
+	_blast_cd = maxf(_blast_cd, 4.0)
+	_laser_cd = maxf(_laser_cd, 4.0)
+	_end_face_shot()
+	if _grab_t > 0.0:
+		_grab_t = 0.0
+		_release_view(false)
+
+
 # ---------------------------------------------------------------------------
 # Scares
 # ---------------------------------------------------------------------------
@@ -1468,7 +1488,7 @@ func _in_view(gap: float) -> Vector3:
 func _scare() -> void:
 	if not _is_player_alive():
 		return
-	player.rpc(&"add_camera_shake_trauma", 1.0)
+	player.rpc(&"add_camera_shake_trauma", 0.7)
 	if player.global_position.distance_to(global_position) < 24.0:
 		_grab_t = 0.95
 		if _dread.big or randf() < 0.35:
@@ -1514,10 +1534,10 @@ func _shoot_face(delta: float) -> void:
 	var k: float = 1.0 - _face_t / FACE_SHOT
 	var out: Vector3 = _head.global_basis.z.normalized()
 	var at: Vector3 = _head.global_position + Vector3.UP * 0.8
-	var jolt := Vector3(randf_range(-1, 1), randf_range(-1, 1), randf_range(-1, 1)) * lerpf(0.10, 0.28, k)
+	var jolt := Vector3(sin(_t * 41.0), sin(_t * 33.0 + 1.0), 0.0) * lerpf(0.04, 0.10, k) * Comfort.shake
 	_face_cam.fov = lerpf(58.0, 74.0, k)
 	_face_cam.look_at_from_position(at + out * lerpf(8.5, 4.9, k * k) + Vector3.DOWN * 1.3 + jolt, at + Vector3.DOWN * 0.15 + jolt * 0.6, Vector3.UP)
-	_face_light.light_energy = 6.0 * (0.12 + randf() * randf())
+	_face_light.light_energy = 2.6
 
 
 func _end_face_shot() -> void:
@@ -2274,7 +2294,8 @@ func _on_footstep(at: Vector3, strength: float = 1.0, claw: bool = false) -> voi
 		_step_audio.pitch_scale = randf_range(0.72, 0.82)
 		_step_audio.volume_db = -26.0 * _dread.still - 3.0 + 3.0 * (1.0 - strength)
 		_step_audio.play()
-	if player != null and is_instance_valid(player) and player is Node3D and player.has_method(&"add_camera_shake_trauma"):
+	# Only when all of it lands. Every step would be a shake that never stops.
+	if strength > 1.4 and player != null and is_instance_valid(player) and player is Node3D and player.has_method(&"add_camera_shake_trauma"):
 		var dist: float = (player as Node3D).global_position.distance_to(global_position)
 		if dist < 40.0:
 			var amount: float = (1.0 - _dread.still) * lerpf(0.20, 0.025, clampf(dist / 40.0, 0.0, 1.0)) * strength
@@ -2403,7 +2424,7 @@ func _update_glow() -> void:
 	var em_k: float = 0.0
 	if _emerge_t > EYES_TIME:
 		em_k = clampf((_emerge_t - EYES_TIME) / 0.5, 0.0, 1.0) + 1.2 * _roar
-	var em_flicker: float = 0.65 + 0.35 * sin(_t * 43.0)
+	var em_flicker: float = 0.65 + 0.35 * sin(_t * 14.0)
 	var em_eye: float = 11.0 * em_k * em_flicker
 	var em_core: float = 0.4 + 4.0 * em_k
 	var em_light: float = 2.5 * em_k * em_flicker
@@ -2412,11 +2433,11 @@ func _update_glow() -> void:
 	# armor circuitry idles comparatively clean; as hits accumulate the seams,
 	# vents, optics and reactor run hotter and flicker (rage below ~25% hp).
 	var pulse: float = 0.5 + 0.5 * sin(_t * 6.0)
-	var charge_flicker: float = 0.75 + 0.25 * sin(_t * 36.0)
+	var charge_flicker: float = 0.75 + 0.25 * sin(_t * 16.0)
 	var hp_ratio: float = clampf(float(health) / float(maxi(HITS_TO_KILL, 1)), 0.0, 1.0)
 	var damage_heat: float = clampf((1.0 - hp_ratio) * 1.35, 0.0, 1.0)
 	var rage: float = clampf((1.0 - hp_ratio - 0.55) / 0.45, 0.0, 1.0)
-	var rage_flicker: float = 1.0 + 0.10 * rage * sin(_t * 23.0)
+	var rage_flicker: float = 1.0 + 0.10 * rage * sin(_t * 12.0)
 	var ac_eye: float = (6.5 + 2.0 * pulse + _hit_flash * 5.0 + 4.5 * charge * charge_flicker + 3.6 * damage_heat) * rage_flicker
 	var ac_core: float = (4.0 + 1.5 * pulse + _hit_flash * 5.0 + 7.5 * charge * charge_flicker + 5.5 * damage_heat) * rage_flicker
 	var ac_light: float = (2.6 + 0.8 * pulse + _hit_flash * 3.0 + 2.0 * charge + 1.4 * damage_heat) * rage_flicker
@@ -2451,12 +2472,16 @@ func _update_glow() -> void:
 	_eye_mat.emission_energy_multiplier = eye_energy
 	_core_mat.emission_energy_multiplier = core_energy
 	_eye_light.light_energy = light_energy
-	_gaze.light_energy = light_energy * 7.0
+	# Seen in the air more than on the walls, so it never paints the whole picture red.
+	_gaze.light_energy = light_energy * 3.2
 	var hf: float = clampf(_hit_flash, 0.0, 1.0) * 0.6
 	var seam_base: float = 0.62 + 0.58 * damage_heat + 0.12 * rage
 	var seam_k: float = lerpf(em_k, seam_base + charge * 2.2, w)
+	# A cold edge all round it, so it stands off the dark. None while it is hiding.
+	var edge: float = lerpf(0.35 if _emerge_t < GONE_TIME else 0.5 * minf(em_k, 1.0), 0.55, w) * (1.0 - _dread.dark) * (1.0 - _dread.still)
 	for m in _armor_mats:
 		m.set_shader_parameter(&"hit_flash", hf)
+		m.set_shader_parameter(&"rim_energy", edge)
 	_body_mat.set_shader_parameter(&"seam_energy", 0.95 * seam_k * (1.0 - _dread.still))
 	_joint_mat.set_shader_parameter(&"seam_energy", 0.42 * seam_k * (1.0 - _dread.still))
 	_vent_mat.emission_energy_multiplier = lerpf(0.6 + 2.0 * em_k, (1.55 + 0.7 * pulse + 4.2 * damage_heat + 5.2 * charge) * rage_flicker, w)
@@ -2472,7 +2497,7 @@ func _update_charge_fx(charge: float) -> void:
 	if _charge_orb == null or _blast_light == null:
 		return
 	if charge > 0.005:
-		var flicker: float = 0.78 + 0.22 * sin(_t * 36.0)
+		var flicker: float = 0.78 + 0.22 * sin(_t * 16.0)
 		_charge_orb.visible = true
 		# Keep the growing orb readable as a hot core instead of clipping to a
 		# white screen-filling blob on the 25 m chassis.
@@ -2503,7 +2528,9 @@ func hit() -> void:
 	if _dead or state != State.ACTIVE:
 		return
 	var d: Node = _dir()
-	health -= d.boss_damage_mult() if d != null else 1
+	_chip += float(d.boss_damage_mult() if d != null else 1) * Difficulty.bite()
+	health -= int(_chip)
+	_chip -= floorf(_chip)
 	if d != null:
 		d.register_boss_hit()
 	if _walled:
@@ -3019,7 +3046,7 @@ func _react_to_smash(off: Vector3, heavy: bool) -> void:
 	if heavy:
 		velocity.x *= 0.45
 		velocity.z *= 0.45
-	if is_instance_valid(player) and player.has_method(&"add_camera_shake_trauma"):
+	if heavy and is_instance_valid(player) and player.has_method(&"add_camera_shake_trauma"):
 		var near: float = 1.0 - clampf(player.global_position.distance_to(global_position) / 55.0, 0.0, 1.0)
 		player.rpc(&"add_camera_shake_trauma", 0.45 * k * near)
 
@@ -3099,13 +3126,6 @@ func is_alive() -> bool:
 
 ## World-space chest/torso target for lock-on systems: reactor core centre on
 ## the torso, so it follows lean, flinch, recoil and death topple.
-const PLAYER_HIT_RANGE: float = 18.0
-
-
-func get_player_hit_range() -> float:
-	return PLAYER_HIT_RANGE
-
-
 ## Returns the chest reactor core (primary lock point). On the 25 m chassis the
 ## chest sits high above the third-person camera's default downward pitch, so
 ## when the player's camera cannot see the chest yet we slide the lock point

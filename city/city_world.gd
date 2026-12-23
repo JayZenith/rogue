@@ -332,18 +332,19 @@ func set_mood(k: float) -> void:
 		_sun.directional_shadow_split_1 = 0.22 if dim else 0.06
 		_sun.directional_shadow_max_distance = 90.0 if dim else 150.0
 	_mood = k
+	_environment.ssao_enabled = dim
 	_environment.background_energy_multiplier = lerpf(1.0, 0.20, k)
-	_environment.ambient_light_energy = lerpf(2.8, 1.5, k)
+	_environment.ambient_light_energy = lerpf(2.15, 1.35, k)
 	_environment.ambient_light_sky_contribution = lerpf(1.0, 0.45, k)
 	_environment.ambient_light_color = Color(0.34, 0.38, 0.50)
 	_environment.fog_light_color = Color(0.72, 0.79, 0.9).lerp(Color(0.30, 0.13, 0.11), k)
-	_environment.fog_light_energy = lerpf(0.7, 0.42, k)
+	_environment.fog_light_energy = lerpf(0.55, 0.38, k)
 	_environment.fog_density = lerpf(0.0012, 0.0060, k)
 	_environment.fog_sky_affect = 0.62 * k
 	_environment.fog_sun_scatter = lerpf(0.1, 0.06, k)
 	_environment.glow_intensity = lerpf(0.35, 0.75, k)
 	_environment.glow_hdr_threshold = lerpf(1.3, 1.0, k)
-	_sun.light_energy = lerpf(3.0, 1.55, k)
+	_sun.light_energy = lerpf(3.7, 1.75, k)
 	_sun.light_color = Color(1.0, 0.95, 0.87).lerp(Color(1.0, 0.70, 0.52), k)
 	_dc_glow.emission = Color(0.55, 0.80, 1.0).lerp(Color(1.0, 0.045, 0.025), k)
 	_dc_glow.emission_energy_multiplier = lerpf(1.1, 2.6, k)
@@ -385,6 +386,45 @@ func open_gate() -> void:
 	_static_box_body(self, "GateBack", Vector3(8.0, BOUND_HEIGHT, 0.6), Vector3(0, h, 55.2))
 
 
+const STAIRS: String = """
+shader_type spatial;
+render_mode unshaded, shadows_disabled;
+varying vec3 lp;
+varying vec3 eye;
+float h(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5); }
+void vertex() { lp = VERTEX; eye = (inverse(MODEL_MATRIX) * vec4(CAMERA_POSITION_WORLD, 1.0)).xyz; }
+void fragment() {
+	const float RUN = 0.30;
+	const float RISE = 0.17;
+	vec3 d = normalize(lp - eye);
+	vec3 p = lp + vec3(0.0, 0.0, 2.8);
+	float down = min(d.y, -0.001);
+	float wall = (sign(d.x) * 2.6 - p.x) / (abs(d.x) < 0.0001 ? 0.0001 : d.x);
+	float end = (5.6 - p.z) / max(d.z, 0.0001);
+	float t = min(wall > 0.0 ? wall : 1e4, end > 0.0 ? end : 1e4);
+	bool step_ = false;
+	float lip = 0.0;
+	for (int k = 0; k < 19; k++) {
+		float s = -float(k) * RISE / down;
+		float z = p.z + d.z * s;
+		if (s < t && z >= float(k) * RUN && z < float(k + 1) * RUN) { t = s; step_ = true; lip = z / RUN - float(k); break; }
+	}
+	vec3 q = p + d * t;
+	float deep = max(-q.y, 0.0);
+	vec2 tile = vec2(end < wall ? q.x : q.z, q.y) * vec2(3.3, 6.6);
+	tile.x += 0.5 * mod(floor(tile.y), 2.0);
+	vec2 e = min(fract(tile), 1.0 - fract(tile));
+	vec3 c = vec3(0.36, 0.37, 0.36) * (0.85 + 0.15 * h(floor(tile))) * (0.55 + 0.45 * smoothstep(0.02, 0.07, min(e.x, e.y * 0.5)));
+	if (step_) {
+		c = mix(vec3(0.24, 0.235, 0.225), vec3(0.62, 0.43, 0.06), smoothstep(0.80, 0.83, lip)) * (0.72 + 0.28 * smoothstep(0.0, 0.35, lip));
+	}
+	// The edge of the first one, from the street.
+	if (p.z < 0.10) { c = vec3(0.62, 0.43, 0.06); deep = 0.0; }
+	// Lit from up here, then not, and then a little from whatever is down there.
+	ALBEDO = c * (vec3(1.0, 0.93, 0.80) * 0.50 * exp(-deep * 1.1) + vec3(0.40, 0.62, 0.72) * 0.30 * smoothstep(1.2, 3.2, deep));
+}
+"""
+
 var subway_light: OmniLight3D
 
 ## Outside the gate: the way down that is made for people.
@@ -402,7 +442,10 @@ func _build_subway() -> void:
 		_box(root, "Post", Vector3(0.28, 3.5, 0.28), Vector3(x, 1.75, -0.05), steel)
 	_box(root, "Roof", Vector3(6.4, 0.28, 6.8), Vector3(0, 3.42, 2.8), steel)
 	_box(root, "Back", Vector3(5.2, 3.3, 0.2), Vector3(0, 1.65, 5.9), dark)
-	_box(root, "Floor", Vector3(5.2, 0.03, 5.6), Vector3(0, 0.10, 3.1), dark, Vector3.ZERO, false)
+	# The stairs are drawn into the floor: the ray goes on down until it finds one.
+	var stairs := ShaderMaterial.new()
+	stairs.shader = Real.shader(STAIRS)
+	_box(root, "Floor", Vector3(5.2, 0.03, 5.6), Vector3(0, 0.10, 3.1), stairs, Vector3.ZERO, false)
 	# Handrails and lamps, going down and away.
 	for x: float in [-2.45, 0.0, 2.45]:
 		_box(root, "Rail", Vector3(0.05, 0.05, 4.6), Vector3(x, 0.72, 3.3), steel, Vector3(0.10, 0, 0), false)
@@ -567,15 +610,15 @@ func _create_environment() -> Environment:
 	# The photographed sky drives ambient and reflections; the sun below matches
 	# the sun in the photo (48 degrees up).
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	env.ambient_light_energy = 2.8
+	env.ambient_light_energy = 2.15
 	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
 	env.tonemap_mode = Environment.TONE_MAPPER_AGX
-	env.tonemap_exposure = 1.9
+	env.tonemap_exposure = 1.72
 	env.glow_enabled = true
 	env.glow_intensity = 0.35
 	env.glow_bloom = 0.0
 	env.glow_hdr_threshold = 1.3
-	env.ssao_enabled = true
+	env.ssao_enabled = false # only once the sun has gone: by day it is 2.5 ms of nothing
 	env.ssao_radius = 1.6
 	env.ssao_intensity = 2.0
 	env.ssao_power = 1.4
@@ -584,7 +627,7 @@ func _create_environment() -> Environment:
 	env.adjustment_saturation = 1.06
 	env.fog_enabled = true
 	env.fog_light_color = Color(0.72, 0.79, 0.9)
-	env.fog_light_energy = 0.7
+	env.fog_light_energy = 0.55
 	env.fog_density = 0.0012
 	env.fog_sky_affect = 0.0
 	env.fog_aerial_perspective = 0.5
@@ -637,20 +680,22 @@ func _create_sun() -> DirectionalLight3D:
 	# west edge.
 	sun.rotation_degrees = Vector3(-47.9, -34.2, 0.0)
 	sun.light_color = Color(1.0, 0.95, 0.87)
-	sun.light_energy = 3.0
+	sun.light_energy = 3.7
 	sun.light_specular = 1.0
-	sun.light_angular_distance = 0.6
+	# A soft edge of fixed width: a sun with a size costs more and cuts teeth in
+	# every shadow a roof throws down a wall.
+	sun.light_angular_distance = 0.0
 	sun.shadow_enabled = true
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
 	sun.directional_shadow_split_1 = 0.06
 	sun.directional_shadow_split_2 = 0.18
 	sun.directional_shadow_split_3 = 0.45
-	sun.directional_shadow_blend_splits = true
+	sun.directional_shadow_blend_splits = false # it reads the map twice for a seam nobody sees
 	sun.directional_shadow_fade_start = 0.85
 	sun.directional_shadow_max_distance = 150.0
 	sun.shadow_bias = 0.05
 	sun.shadow_normal_bias = 1.8
-	sun.shadow_blur = 0.6
+	sun.shadow_blur = 1.5
 	sun.sky_mode = DirectionalLight3D.SKY_MODE_LIGHT_ONLY
 	add_child(sun)
 	return sun
@@ -1995,7 +2040,10 @@ func _person(root: Node3D, idx: int, pts: PackedVector2Array, speed: float, from
 	var human: Node3D = HumanScript.new() as Node3D
 	human.name = "Pedestrian%02d" % idx
 	root.add_child(human)
-	human.call(&"build", idx, pts, speed, from)
+	human.set(&"fine", true)
+	# Nobody up here has Maya's face.
+	var who: int = idx + 4 if idx % 6 == 1 else idx + 6 if idx % 6 == 5 else idx
+	human.call(&"build", who, pts, speed, from)
 	human.set(&"world_origin", CITY_ORIGIN)
 	_humans.append(human)
 	return human

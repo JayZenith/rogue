@@ -28,9 +28,11 @@ const DirectorScript = preload("res://datacenter/overclock_director.gd")
 var director: Node = null
 const OBSTACLE_GROUP: StringName = &"destructible_obstacles"
 
-const HALL_LIGHT: float = 5.0
-const AMBIENT_CALM: float = 0.46
-const AMBIENT_ALERT: float = 0.075
+const PROBE_SHARE: float = 0.6 # how much of the ambient light reaches the floor
+const HALL_LIGHT: float = 8.50
+const AMBIENT_CALM: float = 0.28
+const AMBIENT_ALERT: float = 0.60 # a cold emergency level: dark, and still a room
+const FILL := Color(0.78, 0.87, 1.0) # cold on the side facing the player, against the warm key behind it
 const HALL_HALF_WIDTH: float = 42.0
 const HALL_HALF_LENGTH: float = 70.0
 const CEILING_HEIGHT: float = 46.0
@@ -217,6 +219,8 @@ var _floor_mat: ShaderMaterial
 var _lamp_mat: ShaderMaterial
 var _concrete: StandardMaterial3D
 var _yellow: StandardMaterial3D
+var _hazard: ShaderMaterial
+var _worn: Dictionary = {} # plain material -> the same thing as a worn, bevelled box
 var _galv: StandardMaterial3D
 var _alert: float = 0.0
 var _intro: Node3D = null
@@ -259,8 +263,9 @@ func _ready() -> void:
 	_build_debris_field()
 	_build_shell()
 	_build_wall_details()
+	_build_way_in()
 	_build_racks()
-	vault = Vaults.build(self, _rack_mat, _dark_metal, _trim_metal, _yellow, _cyan_soft)
+	vault = Vaults.build(self, _rack_mat, _dark_metal, _trim_metal, _hazard, _cyan_soft)
 	_build_ceiling_lights()
 	_build_floor_guides()
 	_build_pillars()
@@ -304,8 +309,8 @@ func _create_environment() -> Environment:
 	env.tonemap_mode = Environment.TONE_MAPPER_AGX
 	env.tonemap_exposure = 1.25
 	env.adjustment_enabled = true
-	env.adjustment_contrast = 1.08
-	env.adjustment_saturation = 1.08
+	env.adjustment_contrast = 1.12
+	env.adjustment_saturation = 1.12
 	# Glow: slightly tighter threshold so LEDs / core / muzzle flashes bloom cleanly.
 	env.glow_enabled = true
 	env.glow_intensity = 0.42
@@ -392,6 +397,16 @@ func _make_materials() -> void:
 	_ceiling_mat = _make_standard_mat(Color(0.14, 0.145, 0.155), 0.1, 0.8)
 	_armor_metal = _make_standard_mat(Color(0.20, 0.21, 0.225), 0.6, 0.38)
 	_crate_mat = _make_standard_mat(Color(0.34, 0.28, 0.2), 0.25, 0.55)
+	# Boxes made of these get edges, dirt and scratches.
+	_worn = {
+		_dark_metal: _box_mat(Color(0.215, 0.225, 0.245), 0.15, 0.44),
+		_trim_metal: _box_mat(Color(0.36, 0.37, 0.39), 0.25, 0.40),
+		_armor_metal: _box_mat(Color(0.29, 0.305, 0.33), 0.2, 0.42, {"bevel": 0.05}),
+		_yellow: _box_mat(Color(0.60, 0.38, 0.03), 0.1, 0.5),
+		_crate_mat: _box_mat(Color(0.36, 0.38, 0.39), 0.15, 0.55, {"kind": 1, "bevel": 0.045, "wear": 0.9}),
+		_concrete: _box_mat(Color(0.30, 0.325, 0.37), 0.0, 0.8, {"kind": 2, "bevel": 0.07, "wear": 0.35, "metres": 3.0, "mean": 0.236, "diff": Real.tex("concrete_wall_008_diff.jpg")}),
+	}
+	_hazard = _box_mat(Color(0.66, 0.40, 0.03), 0.1, 0.5, {"kind": 3, "wear": 0.8})
 	_cyan_glow = _make_glow_mat(Color(0.35, 0.8, 1.0), 2.4)
 	_cyan_soft = _make_glow_mat(Color(0.2, 0.65, 0.95), 1.2)
 	_white_glow = _make_glow_mat(Color(0.72, 0.88, 1.0), 6.0)
@@ -399,7 +414,22 @@ func _make_materials() -> void:
 	_red_glow = _make_glow_mat(Color(1.0, 0.15, 0.08), 3.2)
 
 
+func _box_mat(tint: Color, metal: float, rough: float, more: Dictionary = {}) -> ShaderMaterial:
+	var m := ShaderMaterial.new()
+	m.shader = preload("res://datacenter/box.gdshader")
+	m.set_shader_parameter(&"diff", load("res://datacenter/tex/painted_steel_diff.jpg"))
+	m.set_shader_parameter(&"tint", tint)
+	m.set_shader_parameter(&"metal", metal)
+	m.set_shader_parameter(&"rough", rough)
+	for k: String in more:
+		m.set_shader_parameter(k, more[k])
+	return m
+
+
+## A unit box is there to be scaled, which is what the worn materials need.
 func _make_box_mesh(size: Vector3, mat: Material) -> BoxMesh:
+	if size == Vector3.ONE:
+		mat = _worn.get(mat, mat)
 	var mesh := BoxMesh.new()
 	mesh.size = size
 	mesh.material = mat
@@ -408,9 +438,12 @@ func _make_box_mesh(size: Vector3, mat: Material) -> BoxMesh:
 
 func _add_box(size: Vector3, pos: Vector3, mat: Material, rot: Vector3 = Vector3.ZERO, parent: Node = null) -> MeshInstance3D:
 	var mi := MeshInstance3D.new()
-	mi.mesh = _make_box_mesh(size, mat)
+	var worn: bool = _worn.has(mat)
+	mi.mesh = _make_box_mesh(Vector3.ONE if worn else size, mat)
 	mi.position = pos
 	mi.rotation = rot
+	if worn:
+		mi.scale = size
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	if parent == null:
 		parent = self
@@ -561,12 +594,39 @@ func _build_wall_details() -> void:
 		_queue_static_box(Vector3(0.22, 0.04, 3.5), Vector3(side * 14.9, 0.03, -42.3), _amber_glow)
 
 
+## The door he came in by, shut behind him: two leaves that meet in teeth, in a
+## frame deep enough to have been meant.
+func _build_way_in() -> void:
+	var z: float = HALL_HALF_LENGTH - 0.6
+	for side: float in [-1.0, 1.0]:
+		_queue_static_box(Vector3(6.0, 10.4, 0.30), Vector3(side * 3.04, 5.2, z - 0.10), _armor_metal)
+		for k in 4:
+			# Ribs across each leaf, and the bolts that hold it.
+			_queue_static_box(Vector3(5.2, 0.55, 0.34), Vector3(side * 3.2, 1.5 + 2.4 * float(k), z - 0.36), _dark_metal)
+			_queue_static_box(Vector3(1.1, 0.9, 0.42), Vector3(side * 5.7, 1.5 + 2.4 * float(k), z - 0.42), _trim_metal)
+			_queue_static_box(Vector3(0.62, 1.15, 0.26), Vector3(side * 0.31, 2.7 + 2.4 * float(k) - (1.2 if side > 0.0 else 0.0), z - 0.34), _trim_metal)
+		_queue_static_box(Vector3(1.7, 12.4, 1.1), Vector3(side * 7.0, 6.2, z - 0.35), _dark_metal)
+		_queue_static_box(Vector3(0.62, 7.6, 0.12), Vector3(side * 7.0, 5.0, z - 0.94), _hazard)
+		_queue_static_box(Vector3(0.05, 8.4, 0.06), Vector3(side * 6.08, 5.2, z - 0.62), _amber_glow)
+		# Pipes and a cabinet, so the wall either side is somebody's workplace.
+		for k in 3:
+			_queue_static_box(Vector3(0.26, 26.0, 0.26), Vector3(side * (9.6 + 0.55 * float(k)), 13.0, z - 0.05), _trim_metal if k != 1 else _yellow)
+		_queue_static_box(Vector3(2.6, 3.4, 0.6), Vector3(side * 13.2, 2.6, z - 0.15), _armor_metal)
+		_queue_static_box(Vector3(1.1, 0.10, 0.05), Vector3(side * 13.2, 3.7, z - 0.48), _cyan_glow)
+		_queue_static_box(Vector3(24.0, 0.9, 0.5), Vector3(side * 21.0, 8.0, z - 0.1), _dark_metal)
+	_queue_static_box(Vector3(15.7, 1.7, 1.3), Vector3(0.0, 11.4, z - 0.4), _dark_metal)
+	_queue_static_box(Vector3(12.4, 0.5, 0.12), Vector3(0.0, 11.3, z - 1.08), _hazard)
+	_queue_static_box(Vector3(12.0, 0.10, 1.0), Vector3(0.0, 0.05, z - 0.7), _hazard)
+	_add_static_box(Vector3(15.7, 13.0, 1.4), Vector3(0.0, 6.5, z - 0.2))
+
+
 ## Creates a destructible structure (rack unit, pillar or crate) whose origin
 ## sits at the base center on the floor. `shape_defs` is an Array of
 ## [size: Vector3, local_center: Vector3] collision boxes on layer 1.
 func _build_debris_field() -> void:
 	debris_field = DebrisFieldScript.new()
 	debris_field.name = "DebrisField"
+	(load("res://effects_shared/warm_fx.gd") as Script).call(&"draw", self, true)
 	add_child(debris_field)
 
 
@@ -952,7 +1012,7 @@ func _build_pillars() -> void:
 	var trim_unit := _make_box_mesh(Vector3.ONE, _concrete)
 	var armor_unit := _make_box_mesh(Vector3.ONE, _armor_metal)
 	var cyan_unit := _make_box_mesh(Vector3.ONE, _cyan_glow)
-	var amber_unit := _make_box_mesh(Vector3.ONE, _yellow)
+	var amber_unit := _make_box_mesh(Vector3.ONE, _hazard)
 	var shaft_x: Array = []
 	var base_x: Array = []
 	var cap_x: Array = []
@@ -1254,7 +1314,7 @@ func _add_omni(pos: Vector3, color: Color, energy: float, light_range: float, at
 func _build_lights() -> void:
 	# Even white working light down the nave and over the rack aisles.
 	for z in [-58.0, -38.0, -18.0, 2.0, 22.0, 42.0, 60.0]:
-		_hall_lights.append(_add_omni(Vector3(0.0, 17.0, z), Color(0.93, 0.96, 1.0), HALL_LIGHT, 40.0, 0.8))
+		_hall_lights.append(_add_omni(Vector3(0.0, 14.0, z), Color(0.93, 0.96, 1.0), HALL_LIGHT, 31.0, 1.25))
 	# Cool rim light over the core bay (pulsed by the core telegraph FX in _process).
 	_core_rim_light = _add_omni(Vector3(0.0, 15.0, -44.0), Color(0.4, 0.76, 1.0), 6.5, 42.0, 0.95)
 	# Emergency beacons: dark until the breach.
@@ -1275,7 +1335,7 @@ func _build_lights() -> void:
 	_key_light.shadow_blur = 1.4
 	_key_light.visible = false
 	add_child(_key_light)
-	_boss_fill = _add_omni(Vector3.ZERO, Color(1.0, 0.62, 0.48), 0.0, 26.0, 0.8)
+	_boss_fill = _add_omni(Vector3.ZERO, FILL, 0.0, 28.0, 0.8)
 	_boss_fill.visible = false
 	# UNIT-07's shoulder lamp, once the hall is dark. Its shadows do the work.
 	_torch = SpotLight3D.new()
@@ -1312,7 +1372,10 @@ func _build_lights() -> void:
 		pr.update_mode = ReflectionProbe.UPDATE_ONCE
 		pr.box_projection = true
 		pr.interior = true
-		pr.ambient_mode = ReflectionProbe.AMBIENT_DISABLED
+		# Inside its box a probe replaces the hall's ambient light, so it has to carry it.
+		pr.ambient_mode = ReflectionProbe.AMBIENT_COLOR
+		pr.ambient_color = Color(0.86, 0.91, 1.0)
+		pr.ambient_color_energy = AMBIENT_CALM * PROBE_SHARE
 		pr.size = Vector3(HALL_HALF_WIDTH * 2.0, CEILING_HEIGHT, 50.0)
 		pr.origin_offset = Vector3(0.0, 5.0 - CEILING_HEIGHT * 0.5, 0.0)
 		pr.position = Vector3(0.0, CEILING_HEIGHT * 0.5, z)
@@ -1385,7 +1448,7 @@ func _update_alert(delta: float) -> void:
 		m.set_shader_parameter(&"cut", _scares.cut)
 	_shaft_mat.set_shader_parameter(&"power", lit * (1.0 - 0.8 * _alert))
 	_wall_mat.set_shader_parameter(&"wet", smoothstep(0.0, 1.0, _alert))
-	_rack_mat.set_shader_parameter(&"led_energy", 2.6 * lerpf(0.10, 1.0, lit))
+	_rack_mat.set_shader_parameter(&"led_energy", 2.6 * lerpf(0.18, 1.0, lit))
 	_cyan_soft.emission_energy_multiplier = 1.2 * lit * lerpf(1.0, 0.35, _alert)
 	_cyan_glow.emission_energy_multiplier = 2.4 * lit * lerpf(1.0, 0.45, _alert)
 	_amber_glow.emission_energy_multiplier = 2.6 * lerpf(0.03, 1.0, lit) * lerpf(1.0, 0.5, _alert)
@@ -1411,19 +1474,22 @@ func _update_alert(delta: float) -> void:
 			(a[0] as Label3D).modulate = Color(1.0, 0.16, 0.08) if on else a[3]
 	for i in _hall_lights.size():
 		var gone: float = smoothstep(0.0, 0.14, _alert * 1.3 - float(i) / 7.0)
-		_hall_lights[i].light_energy = lerpf(HALL_LIGHT, HALL_LIGHT * 0.045, gone) * lerpf(0.05, 1.0, lit) * (1.0 - smoothstep(_scares.cut - 2.0, _scares.cut + 2.0, _hall_lights[i].position.z))
+		_hall_lights[i].light_energy = lerpf(HALL_LIGHT, HALL_LIGHT * 0.13, gone) * lerpf(0.05, 1.0, lit) * (1.0 - smoothstep(_scares.cut - 2.0, _scares.cut + 2.0, _hall_lights[i].position.z))
 		_hall_lights[i].light_color = Color(0.93, 0.96, 1.0).lerp(Color(0.62, 0.76, 1.0), gone)
 	for i in _beacons.size():
 		# Sweeping-beacon rhythm, staggered along the hall.
 		var s: float = maxf(sin(_fx_time * 4.4 - float(i) * 1.05), 0.0)
-		_beacons[i].light_energy = _alert * lit * (0.6 + 24.0 * s * s * s + 30.0 * flare)
+		_beacons[i].light_energy = _alert * lit * (0.5 + 14.0 * s * s * s + 26.0 * flare)
 	for p in _probes:
 		p.intensity = lerpf(1.0, 0.20, _alert) * lerpf(0.12, 1.0, lit) * room
-	environment.ambient_light_energy = lerpf(AMBIENT_CALM, AMBIENT_ALERT, _alert) * lerpf(0.10, 1.0, lit) * room
+	environment.ambient_light_energy = lerpf(AMBIENT_CALM, AMBIENT_ALERT, _alert) * lerpf(0.07 if ending else 0.22, 1.0, lit) * room
+	for p in _probes:
+		p.ambient_color = Color(0.86, 0.91, 1.0).lerp(Color(0.56, 0.64, 0.82), _alert)
+		p.ambient_color_energy = environment.ambient_light_energy * PROBE_SHARE
 	# Smoke thickens until the far end of the hall is gone.
 	environment.fog_density = lerpf(0.0022, 0.0125, _alert)
-	environment.fog_light_color = Color(0.16, 0.18, 0.21).lerp(Color(0.020, 0.005, 0.007), _alert)
-	environment.ambient_light_color = Color(0.86, 0.91, 1.0).lerp(Color(0.62, 0.68, 0.86), _alert)
+	environment.fog_light_color = Color(0.16, 0.18, 0.21).lerp(Color(0.115, 0.046, 0.050) * lerpf(0.35, 1.0, lit), _alert)
+	environment.ambient_light_color = Color(0.86, 0.91, 1.0).lerp(Color(0.56, 0.64, 0.82), _alert)
 	if _key_light.visible and boss != null and is_instance_valid(boss):
 		var pl: Node3D = _find_player()
 		var away := Vector3(0, 0, -1)
@@ -1438,23 +1504,22 @@ func _update_alert(delta: float) -> void:
 			_key_light.look_at(look, Vector3.UP)
 		var key: float = lit
 		if boss._walled and not boss._airborne and boss.state == 2:
-			# On the wall a failing lamp rakes down it, so it is seen in flashes, all edges.
+			# On the wall a failing lamp rakes down it, so it is all edges.
 			var out: float = signf(boss._flat.x)
 			_key_light.global_position = Vector3(out * 24.0, minf(boss.global_position.y + 15.0, 43.0), boss.global_position.z - 12.0)
 			_key_light.look_at(boss.global_position, Vector3.UP)
-			var beat: float = sin(_fx_time * 23.0) + sin(_fx_time * 37.0 + 1.3) + sin(_fx_time * 5.1)
-			key = 7.0 if beat > 0.7 else 1.6
+			key = 3.6 + 1.6 * sin(_fx_time * 6.0)
 		_key_light.light_energy = _alert * key * (11.0 + 40.0 * flare)
 		# Low fill on the side facing the player so the armour never goes black.
 		_boss_fill.global_position = boss.global_position - away * 13.0 + Vector3.UP * 9.0
-		_boss_fill.light_energy = _alert * lit * 8.0
+		_boss_fill.light_energy = _alert * lit * 11.0
 		if boss._dread.mode == 14 and boss._dread._lit:
 			# The strobe has to show all of it, once, from below.
 			_boss_fill.global_position = boss.global_position - away * 11.0 + Vector3.UP * 5.0
 			_boss_fill.light_color = Color(0.80, 0.90, 1.0)
 			_boss_fill.light_energy = 26.0
 		else:
-			_boss_fill.light_color = Color(1.0, 0.62, 0.48)
+			_boss_fill.light_color = FILL
 		if boss._walled and not boss._airborne and boss.state == 2:
 			_boss_fill.global_position = Vector3(signf(boss._flat.x) * 27.0, boss.global_position.y + 1.0, boss.global_position.z)
 			_boss_fill.light_energy = _alert * (3.0 + 7.0 * lit)
@@ -1491,10 +1556,11 @@ func _update_torch(delta: float) -> void:
 			power *= 1.0 - 0.97 * smoothstep(0.88, 1.0, d.dark)
 	if _intro != null and is_instance_valid(_intro) and _intro.active:
 		power = _intro.lamp * 1.7
-		tight = 0.25
+		tight = 0.0
 		near = -1.0
 	_focus = lerpf(_focus, tight, 1.0 - exp(-10.0 * delta))
-	var cut: float = 1.0 if sin(_fx_time * 31.0) + sin(_fx_time * 47.3) + sin(_fx_time * 3.1) < 2.35 - 0.75 * near else 0.15
+	# A slow sag now and then, never a flicker.
+	var cut: float = 1.0 - 0.6 * maxf(near, 0.0) * smoothstep(0.5, 1.0, sin(_fx_time * 5.0) * sin(_fx_time * 1.3))
 	_torch.spot_angle = lerpf(34.0, 15.0, _focus)
 	_torch.spot_range = lerpf(54.0, 85.0, _focus)
 	_torch.light_energy = lerpf(75.0, 150.0, _focus) * power * cut
@@ -1576,7 +1642,7 @@ void fragment() {
 	ALBEDO = vec3(0.022, 0.020, 0.022);
 	ROUGHNESS = 0.32;
 	METALLIC = 0.1;
-	EMISSION = vec3(6.0, 1.6, 0.4) * hot * step(0.55, fract(sin(floor(TIME * 13.0) * 12.9) * 4375.5));
+	EMISSION = vec3(6.0, 1.6, 0.4) * hot * step(0.55, fract(sin(floor(TIME * 3.0) * 12.9) * 4375.5));
 }
 """
 	var mat := ShaderMaterial.new()
@@ -1877,7 +1943,7 @@ func _play_core_activation_fx() -> void:
 			debris_field.call(&"spawn_dust", CORE_POSITION + Vector3(0.0, 2.0, 0.0), 3.8, Color(0.3, 0.38, 0.5, 0.36))
 		if debris_field.has_method(&"spawn_scorch"):
 			debris_field.call(&"spawn_scorch", CORE_POSITION, 5.5)
-	_shake_player(0.55)
+	_shake_player(0.5)
 
 
 func _hide_activation_wave() -> void:

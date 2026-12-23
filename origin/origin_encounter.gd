@@ -32,6 +32,7 @@ const MANY: float = 28.4
 const BLUR: float = 31.0
 const CUT: float = 35.0
 const SWARM: int = 420
+const HELD: float = 0.22 ## how long each shape stays up at the end
 
 const LOOKS: Array[Dictionary] = [
 	{"plate": Color(0.20, 0.13, 0.09), "joint": Color(0.10, 0.075, 0.06), "glow": Color(0.35, 0.55, 0.9), "eye": 2.0, "wear": 1.0, "plate_rough": 0.85, "seam_energy": 0.0,
@@ -44,7 +45,7 @@ const LOOKS: Array[Dictionary] = [
 	{"plate": Color(0.05, 0.03, 0.03), "joint": Color(0.03, 0.02, 0.02), "glow": Color(1.0, 0.07, 0.03), "size": 1.65, "thick": {"*": Vector3(0.82, 1, 0.82), "head.001": Vector3(0.7, 1.25, 1.0)}, "arms": 4},
 	{"plate": Color(0.12, 0.02, 0.015), "joint": Color(0.03, 0.02, 0.02), "glow": Color(1.0, 0.12, 0.03), "size": 2.1, "thick": {"*": Vector3(0.75, 1, 0.75), "head.001": Vector3(0.6, 1.4, 1.1)}, "arms": 6}]
 ## What is left when there is nothing more to improve.
-const LAST: Dictionary = {"plate": Color(0.93, 0.93, 0.92), "joint": Color(0.80, 0.80, 0.80), "glow": Color(1.0, 0.97, 0.9), "eye": 5.0, "wear": 0.0, "plate_rough": 0.10, "plate_metal": 0.0,
+const LAST: Dictionary = {"plate": Color(0.66, 0.66, 0.65), "joint": Color(0.36, 0.36, 0.37), "glow": Color(1.0, 0.97, 0.9), "eye": 5.0, "wear": 0.0, "plate_rough": 0.10, "plate_metal": 0.0,
 	"clearcoat_amount": 1.0, "seam_energy": 0.5, "rim_energy": 0.0, "size": 1.0}
 
 enum Act { WAIT, FALL, WALK, FILM, AFTER, FIGHT }
@@ -87,6 +88,7 @@ var _dodge_side: float = 1.0
 var _flash_was: float = 0.0
 var _clip: StringName = &""
 var _shots_seen: int = 0
+var _jolted: float = -9.0
 var _mine: OmniLight3D ## so you can see yourself
 
 
@@ -160,7 +162,7 @@ func setup(p_player: Node3D) -> void:
 ## Sat where it was put down, like a broken doll.
 const SAT: Dictionary = {&"thigh.L": Vector3(-1.42, 0.0, 0.16), &"thigh.R": Vector3(-1.42, 0.0, -0.2), &"knee.L": Vector3(0.18, 0, 0), &"knee.R": Vector3(0.30, 0, 0),
 	&"spine1": Vector3(0.38, 0, 0.05), &"neck": Vector3(0.42, 0, 0.12), &"upper_arm.L": Vector3(-0.15, 0, 0.12), &"upper_arm.R": Vector3(-0.1, 0, -0.1)}
-const SAT_Y: float = -0.56
+const SAT_Y: float = -0.62
 
 func _sit(g: Gen) -> void:
 	g.rotation.y = 0.35
@@ -168,6 +170,23 @@ func _sit(g: Gen) -> void:
 	g.play(&"Idle", 0.0, 0.0)
 	g.anim.seek(0.0, true)
 	g.bend.turn = SAT.duplicate()
+	if g.has_node(^"Contact"):
+		return
+	# Where it meets the floor, no light gets in.
+	var under := MeshInstance3D.new()
+	under.name = "Contact"
+	var q := PlaneMesh.new()
+	q.size = Vector2(1.5, 1.9)
+	under.mesh = q
+	var m := ShaderMaterial.new()
+	m.shader = Shader.new()
+	m.shader.code = """shader_type spatial;
+render_mode unshaded, blend_mul, depth_draw_never, shadows_disabled, fog_disabled;
+void fragment() { float d = max(1.0 - length(UV - 0.5) * 2.0, 0.0); ALBEDO = vec3(1.0 - 0.88 * d); }"""
+	under.material_override = m
+	under.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	under.position = Vector3(0, 0.64 / g.scale.y, 0.18)
+	g.add_child(under)
 
 
 func _build_swarm() -> void:
@@ -208,8 +227,9 @@ func _label(size: int, up: float, which: int) -> Label:
 	l.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
 	l.offset_top = up - 60.0
 	l.offset_bottom = up + 40.0
-	l.anchor_left = 0.14 + 0.38 * float(which)
-	l.anchor_right = 0.48 + 0.38 * float(which)
+	# Out at the edges, clear of whoever is in the middle.
+	l.anchor_left = 0.03 + 0.66 * float(which)
+	l.anchor_right = 0.31 + 0.66 * float(which)
 	l.offset_left = 0.0
 	l.offset_right = 0.0
 	l.modulate.a = 0.0
@@ -248,7 +268,6 @@ func _fall(delta: float) -> void:
 		film.cut(Vector3(1.5, y - 4.6 + _t * 0.5, 1.3), Vector3(0, y + 0.9, 0), 64.0, 1.0)
 	else:
 		film.cut(Vector3(-0.9, y + 5.2, 1.7), Vector3(0, y - 1.5, 0), 58.0, 1.0)
-	film.shake = 0.35
 	world.shaft_open(clampf(1.0 - (y - World.SHAFT_END) / 60.0, 0.0, 1.0))
 	_white.color.a = smoothstep(World.SHAFT_END + 26.0, World.SHAFT_END + 4.0, y)
 	if y < World.SHAFT_END + 3.0 or film.skipped or _t > 12.0:
@@ -314,6 +333,13 @@ func _begin_film() -> void:
 		[BIG, _big],
 		[MANY, _many],
 		[BLUR, func() -> void:
+			# Lit, so that each of them is a shape and not a flicker.
+			for i in range(1, _gens.size()):
+				_gens[i].wake()
+				for x: Gen in _extra[_gens[i]]:
+					x.eye.emission_energy_multiplier = x.eye_energy
+					x.anim.play(&"Idle")
+			world.lamps(14.0, 26.0)
 			_sound("warden_inhale", 3.0, 0.8)],
 		[CUT, _cut_to_black],
 		[CUT + 2.8, _reveal],
@@ -344,11 +370,11 @@ func _begin_film() -> void:
 			film.cut(STAND + Vector3(1.6, 0.55, 2.4), Vector3(0, 2.2, 3.0), 54.0, 5.8, STAND + Vector3(2.6, 1.2, 4.2), Vector3(0, 3.4, 0.0))],
 		[CUT + 27.7, func() -> void:
 			film.cut(Vector3(0.9, 1.66, 5.7), Vector3(0, 1.62, 4.3), 26.0, 5.4, Vector3(0.62, 1.66, 5.35))],
-		[CUT + 33.4, func() -> void:
+		[CUT + 33.7, func() -> void:
 			film.cut(STAND + Vector3(0.55, 1.56, -1.3), STAND + Vector3(0.0, 1.47, 0), 28.0, 3.1, STAND + Vector3(0.42, 1.55, -1.05))],
-		[CUT + 37.1, func() -> void:
+		[CUT + 39.3, func() -> void:
 			film.cut(STAND + Vector3(0.85, 1.75, 2.3), Vector3(0, 1.5, 4.3), 48.0, 4.0, STAND + Vector3(0.6, 1.7, 1.9))],
-		[CUT + 41.0, _hand_over],
+		[CUT + 43.2, _hand_over],
 	])
 	_beats.sort_custom(func(x: Array, y: Array) -> bool: return x[0] < y[0])
 
@@ -406,7 +432,7 @@ func _tear() -> void:
 	a.lose("forearm.L")
 	_spark(at)
 	_sound("warden_claw2", -2.0, 1.2)
-	film.shake = 0.35
+	_jolt(0.35)
 	# It turns over once about itself on the way down.
 	var from: Transform3D = _torn.transform
 	var tw := create_tween()
@@ -444,18 +470,20 @@ func _next(i: int, number: int) -> void:
 	tw.tween_callback(func() -> void:
 		g.play(&"Idle", 0.15, 1.0)
 		if float(how[4]) > 0.0:
-			film.shake = 0.5
 			_sound("player_land", -4.0, 0.9))
 	match i:
 		1:
 			tw.tween_property(g, ^"rotation:y", 0.9, 0.5)
 			old.fold()
+			if old.has_node(^"Contact"):
+				old.get_node(^"Contact").queue_free()
 		3:
 			old.visible = false # under it
 			# They come down where it has just been.
 			for k in 4:
 				trial.slab(Vector3(1.15, 1.15, 1.7), Vector3(7.8 + 1.35 * k, 15.0, 0), Vector3(7.8 + 1.35 * k, 0.57, 0), 0.20, 0.42 + 0.235 * k, true, func() -> void:
-					film.shake = 0.6
+					if k == 3:
+						_jolt(0.4)
 					_sound("player_land", 0.0, randf_range(0.6, 0.8)))
 		5:
 			old.visible = false
@@ -480,7 +508,6 @@ func _next(i: int, number: int) -> void:
 	_spark(world.to_local(old.at_bone("chest")))
 	_tally(0, number)
 	_sound("rsi_agent", -3.0, 0.85 + 0.06 * float(i))
-	film.shake = minf(0.25 + 0.08 * float(i), 0.9)
 	if i == 1:
 		film.cut(Vector3(-0.5, 1.15, 5.4), Vector3(0.4, 1.0, 0), 44.0, 1.0)
 		_cam_x = 0.4
@@ -493,7 +520,6 @@ func _answer(k: int, number: int) -> void:
 		_count[0].modulate.a = 0.4
 	_grow_to = 0.10 * float(k + 1)
 	_sound("rsi_world", -2.0 + 0.6 * float(k), 1.25 - 0.08 * float(k))
-	film.shake = 0.5 + 0.08 * float(k)
 	match k:
 		0: # A wall.
 			_cage.append(trial.rise(Vector3(0.7, 2.5, 4.6), 3.6, 0.0, 0.25))
@@ -504,20 +530,20 @@ func _answer(k: int, number: int) -> void:
 			trial.slab(Vector3(1.7, 1.7, 1.7), Vector3(5.6, 16.0, 0), Vector3(5.6, 0.85, 0), 0.24, 0.0, true, func() -> void:
 				under.visible = false
 				_spark(Vector3(5.6, 0.4, 0.8))
-				film.shake = 0.9)
+				_jolt(0.5))
 		2: # The walls come together.
 			for j in 3:
 				for z: float in [-1.0, 1.0]:
 					trial.slab(Vector3(1.56, 3.2, 5.0), Vector3(14.7 + 1.6 * j, 1.58, z * 8.0), Vector3(14.7 + 1.6 * j, 1.58, z * 2.52), 1.72, 0.0, true)
 			get_tree().create_timer(1.72).timeout.connect(func() -> void:
 				if act == Act.FILM:
-					film.shake = 1.0
+					_jolt(0.5)
 					_sound("swarm_slam", 0.0, 0.8))
 		3: # All of it, at once.
 			var g: Gen = _gens[4]
 			_held_up = trial.slab(Vector3(4.0, 3.4, 3.6), Vector3(19.5, 19.0, 0), Vector3(19.5, 1.9, 0), 0.26, 0.0, true, func() -> void:
 				g.visible = false
-				film.shake = 1.0)
+				_jolt(0.5))
 		4: # A cage.
 			for j in 11:
 				var a: float = TAU * (float(j) + 0.5) / 11.0
@@ -574,8 +600,8 @@ func _big() -> void:
 	_warden.scale = Vector3.ONE * 0.12
 	create_tween().tween_property(_warden, ^"scale", Vector3.ONE * 0.44, 1.1).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	var c: Vector3 = _warden.position
-	film.cut(c + Vector3(-5.5, 0.6, 14.5), c + Vector3(0, 4.0, 0), 62.0, (MANY - BIG) * 0.8, c + Vector3(-3.5, 0.9, 13.0), c + Vector3(0, 7.6, 0))
-	film.shake = 1.0
+	film.cut(c + Vector3(-4.6, 0.7, 20.5), c + Vector3(0, 4.6, 0), 60.0, (MANY - BIG) * 0.8, c + Vector3(-2.6, 0.7, 17.5), c + Vector3(0, 6.6, 0))
+	_jolt(0.5)
 	_sound("warden_roar", 2.0, 0.85)
 
 
@@ -599,7 +625,6 @@ func _many() -> void:
 	_tally(0, 9000)
 	trial.clear()
 	world.lamps(0.0, 0.0)
-	film.shake = 1.0
 	_sound("swarm_slam", 2.0, 0.8)
 	for g in _gens:
 		g.visible = false
@@ -630,22 +655,27 @@ func _move_swarm() -> void:
 func _blur() -> void:
 	var f: float = (_t - BLUR) / (CUT - BLUR)
 	var c: Vector3 = _swarm.position
-	film.cut(Vector3(c.x + sin(_t * 0.7) * 3.0, lerpf(1.4, c.y - 1.5, f), c.z + lerpf(23.0, 5.5, f * f)), c, lerpf(62.0, 86.0, f * f), 1.0)
-	film.shake = 0.3 + 0.7 * f
-	var n: float = pow(10.0, lerpf(4.0, 8.95, pow(f, 0.8)))
-	# Neither is ever ahead for longer than a frame.
-	_lead = int(_t * 16.0) % 2
-	_count[_lead].text = _commas(int(n * randf_range(0.93, 1.0)))
-	_count[1 - _lead].text = _commas(int(n * randf_range(0.90, 0.97)))
+	var eye := Vector3(c.x + sin(_t * 0.7) * 3.0, lerpf(1.4, c.y - 1.5, f), c.z + lerpf(23.0, 5.5, f * f))
+	film.cut(eye, c, lerpf(62.0, 86.0, f * f), 1.0)
+	# It only ever climbs, and whoever is ahead stays ahead long enough to be read.
+	var n: float = pow(10.0, lerpf(4.0, 8.95, pow(maxf(floorf(_t * 10.0) / 10.0 - BLUR, 0.0) / (CUT - BLUR), 0.8)))
+	_lead = int(_t / 0.36) % 2
+	_count[_lead].text = _commas(int(n))
+	_count[1 - _lead].text = _commas(int(n * 0.96))
 	if f > 0.35:
-		var pick: int = randi() % (LOOKS.size() + 2)
+		# Everything it has been, in order, each one held and each one nearer.
+		var step: int = int((_t - BLUR) / HELD)
+		var pick: int = 1 + step % (LOOKS.size() - 1)
+		var at: Vector3 = eye + (c - eye).normalized() * lerpf(8.0, 3.8, f)
+		world.light_on(at - Vector3.UP, ((eye - at) * Vector3(1, 0, 1)).normalized())
 		for i in _gens.size():
 			var g: Gen = _gens[i]
 			g.visible = i == pick
 			if g.visible:
-				g.position = c + Vector3(0, -1.0 * g.scale.y, 0.6)
-				g.rotation = Vector3(randf_range(-0.5, 0.5), randf_range(-1, 1), randf_range(-0.5, 0.5))
-	_white.color.a = 0.85 * smoothstep(0.8, 1.0, f)
+				g.position = at - Vector3.UP * 1.15 * g.scale.y
+				g.rotation = Vector3(0.0, 0.5 * sin(float(step) * 2.4), 0.0)
+				g.reset_physics_interpolation()
+	_white.color.a = 0.5 * smoothstep(0.75, 1.0, f)
 
 
 func _cut_to_black() -> void:
@@ -664,6 +694,7 @@ func _cut_to_black() -> void:
 	world.twist = 0.0
 	_look(1.0, 1.0, 1.0, 0.0)
 	world.environment.ambient_light_energy = 0.0 # nothing at all
+	world.environment.fog_light_energy = 0.0
 	world.lamps(0.0, 0.0)
 	player.visible = false
 	film.shake = 0.0
@@ -683,9 +714,10 @@ func _reveal() -> void:
 	_sound("rsi_tone", 0.0, 1.0)
 	world.light_on(last.position, Vector3(0.3, 0, 1.0))
 	create_tween().tween_method(func(f: float) -> void:
-		world.lamps(7.0 * f, 14.0 * f)
-		world.environment.ambient_light_energy = 0.30 * f
-		_mine.light_energy = 3.2 * f, 0.0, 1.0, 3.0)
+		world.lamps(6.0 * f, 8.0 * f)
+		world.environment.ambient_light_energy = 0.34 * f
+		world.environment.fog_light_energy = f
+		_mine.light_energy = 3.0 * f, 0.0, 1.0, 3.0)
 	_mine.position = STAND + Vector3(-1.0, 2.2, -1.3)
 
 
@@ -693,8 +725,9 @@ func _hand_over() -> void:
 	act = Act.AFTER
 	_t = 0.0
 	_look(1.0, 1.0, 1.0, 1.0)
-	world.lamps(7.0, 14.0)
-	_mine.light_energy = 3.2
+	world.lamps(6.0, 8.0)
+	world.environment.fog_light_energy = 1.0
+	_mine.light_energy = 3.0
 	film.finish(last.position + Vector3.UP * 1.5)
 	_bend(last, {&"neck": Vector3.ZERO}, 0.4)
 	arrived.emit()
@@ -817,11 +850,11 @@ func _look(grow: float, fold: float, dark: float, lights: float) -> void:
 	world.set_look()
 
 
-func _spark(at: Vector3) -> void:
+func _spark(at: Vector3, c: Color = Color(1.0, 0.35, 0.1), many: int = 34) -> void:
 	var p := CPUParticles3D.new()
 	p.one_shot = true
 	p.explosiveness = 1.0
-	p.amount = 34
+	p.amount = many
 	p.lifetime = 0.7
 	p.direction = Vector3.UP
 	p.spread = 85.0
@@ -833,13 +866,20 @@ func _spark(at: Vector3) -> void:
 	m.size = Vector3(0.012, 0.012, 0.05)
 	var mat := StandardMaterial3D.new()
 	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mat.albedo_color = Color(1.0, 0.35, 0.1) * 1.4
+	mat.albedo_color = c * 1.4
 	m.material = mat
 	p.mesh = m
 	p.position = at
 	world.add_child(p)
 	p.emitting = true
 	p.finished.connect(p.queue_free)
+
+
+## Only for what lands, and never two on top of each other.
+func _jolt(k: float) -> void:
+	if _t - _jolted > 0.7 or _t < _jolted:
+		_jolted = _t
+		film.shake = k
 
 
 ## You, cut off. Not in the queue: it is spoken over.

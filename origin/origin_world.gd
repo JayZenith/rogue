@@ -8,6 +8,7 @@ extends Node3D
 ## vertex shader, so the whole place is two draw calls.
 
 const ViewQuality = preload("res://effects_shared/view_quality.gd")
+const GRAIN = preload("res://city/real/tex/concrete_wall_008_diff.jpg")
 const HERE := Vector3(0.0, 0.0, -3000.0)
 const RADIUS: float = 34.0
 const FLAT: float = 40.0 ## where the ground starts to bend
@@ -25,6 +26,7 @@ uniform float clock = 0.0;
 uniform float twist = 0.0;  // the far streets turned against the near ones
 uniform float people = 0.0; // lamps that are not its own
 uniform float hush = 0.0;   // 1: the sky keeps out of the way of what is in front of you
+uniform sampler2D grain : source_color, repeat_enable, filter_linear_mipmap;
 uniform vec3 home; // NODE_POSITION_WORLD is the instance itself in a multimesh
 varying vec3 lp;
 varying vec3 ln;
@@ -71,31 +73,48 @@ void vertex() {
 }
 void fragment() {
 	float foot = smoothstep(0.0, 9.0, lp.y);
-	vec3 white = vec3(mix(0.62, 0.84, foot)) * (0.86 + 0.14 * id.y);
-	ALBEDO = mix(white, vec3(0.016, 0.017, 0.020), dark);
-	ROUGHNESS = mix(0.8, 0.24, dark);
-	METALLIC = 0.0;
-	SPECULAR = mix(0.2, 0.6, dark);
-	vec2 w = vec2(abs(ln.x) > 0.5 ? lp.z : lp.x, lp.y) / vec2(1.5, 2.3);
+	float wall = 1.0 - step(0.5, abs(ln.y));
+	float across = abs(ln.x) > 0.5 ? lp.z : lp.x;
+	// No two of them are built the same: how wide a window is, how high a floor.
+	vec2 cell = vec2(mix(1.0, 2.6, id.w), mix(2.1, 3.3, fract(id.y * 7.3)));
+	float ribbon = step(0.70, id.z);
+	vec2 w = vec2(across, lp.y) / cell;
 	vec2 c = floor(w);
 	vec2 f = fract(w);
 	vec2 fw = fwidth(w);
 	float vis = 1.0 - smoothstep(0.35, 1.0, max(fw.x, fw.y));
-	float pane = smoothstep(0.14, 0.14 + fw.x + 0.02, f.x) * smoothstep(0.86, 0.86 - fw.x - 0.02, f.x) * smoothstep(0.24, 0.24 + fw.y + 0.02, f.y) * smoothstep(0.78, 0.78 - fw.y - 0.02, f.y);
-	float r = h21(c + id.zw * 91.0);
-	float on = step(0.70, r);
-	float wall = 1.0 - step(0.5, abs(ln.y));
+	float jamb = mix(0.16, 0.03, ribbon);
+	float pane = smoothstep(jamb, jamb + fw.x + 0.02, f.x) * smoothstep(1.0 - jamb, 1.0 - jamb - fw.x - 0.02, f.x) * smoothstep(0.26, 0.26 + fw.y + 0.02, f.y) * smoothstep(0.82, 0.82 - fw.y - 0.02, f.y);
+	float slab = 1.0 - smoothstep(0.05, 0.06 + fw.y, f.y);
+	float g = texture(grain, vec2(across, lp.y) / 9.0 + id.zw).g;
+	vec3 white = vec3(mix(0.42, 0.74, foot)) * (0.84 + 0.16 * id.y) * mix(0.82, 1.14, g);
+	white *= 1.0 - wall * vis * (0.42 * pane + 0.16 * slab);
+	ALBEDO = mix(white, vec3(0.020, 0.021, 0.025) * mix(0.6, 1.4, g), dark);
+	ROUGHNESS = mix(mix(0.85, 0.30, wall * pane * vis), mix(0.20, 0.42, g), dark);
+	METALLIC = 0.0;
+	SPECULAR = mix(0.3, 0.6, dark);
+	// Some work late, some have gone, and here and there a whole floor is up.
+	float r = h21(mix(c, vec2(floor(c.x / 5.0), c.y), ribbon) + id.zw * 91.0);
+	float busy = mix(0.05, 0.42, id.w * id.w);
+	float whole = step(0.90, h21(vec2(c.y, id.z * 57.0))) * step(0.2, r);
+	float on = max(step(1.0 - busy, r), whole);
+	float how = h21(c + 13.7);
+	how = 0.16 + 1.7 * how * how * how * how;
+	float glass = on * pane * how * (0.35 + 0.35 * f.y + 0.9 * smoothstep(0.70, 0.76, f.y)) * mix(0.55, 1.0, step(0.34 + 0.22 * h21(c * 3.0 + floor(f.x * 5.0)), f.y));
 	// A front of light, walking outwards and up over your head.
 	float reached = smoothstep(0.0, 18.0, lights * 330.0 - far);
-	vec3 col = r > 0.965 ? vec3(1.0, 0.09, 0.04) * 1.6 : mix(vec3(0.75, 0.86, 1.0), vec3(1.0, 0.86, 0.66), id.y);
-	float lit = mix(0.17, on * pane, vis);
+	float alarm = step(0.86, fract(id.y * 13.0)) * step(0.80, h21(c + 5.1));
+	vec3 col = mix(mix(vec3(0.62, 0.78, 1.0), vec3(1.0, 0.76, 0.50), smoothstep(0.35, 0.65, id.y)), vec3(1.6, 0.13, 0.05), alarm);
+	float lit = mix(busy * 0.16, glass, vis);
 	float front = exp(-abs(lights * 330.0 - far) * 0.09) * step(0.01, lights) * step(lights, 0.99);
 	// From the ground you see the roofs of what hangs over you: edges, and a lamp or two.
 	vec2 e = (0.5 - abs(rp)) * rs;
 	float rim = 1.0 - smoothstep(0.10, 0.22 + fwidth(e.x) + fwidth(e.y), min(e.x, e.y));
 	float lamp = smoothstep(1.1, 0.3, length(rp * rs - (id.zw - 0.5) * rs * 0.7));
-	vec3 roof = (col * rim * 0.20 + (id.z > 0.6 ? vec3(1.0, 0.09, 0.04) : vec3(1.0, 0.86, 0.66)) * lamp * 2.2) * (1.0 - wall);
+	vec3 roof = (col * rim * 0.07 + (id.z > 0.6 ? vec3(1.0, 0.09, 0.04) : vec3(1.0, 0.86, 0.66)) * lamp * 2.2) * (1.0 - wall);
 	EMISSION = (wall * col * lit * (0.75 + front * 5.0) + roof) * reached * dark * mix(1.0, 0.16, hush);
+	// The street throws a little of itself up the walls.
+	EMISSION += vec3(0.60, 0.085, 0.035) * wall * exp(-lp.y * 0.24) * 0.10 * mix(0.6, 1.3, g) * reached * dark * mix(1.0, 0.4, hush);
 	// Somebody at a window with a lamp they made.
 	float here = smoothstep(id.y * 0.8, id.y * 0.8 + 0.2, people);
 	float mine = step(0.86, h21(c + id.yx * 57.0)) * (0.8 + 0.2 * sin(clock * 2.0 + r * 40.0));
@@ -115,8 +134,18 @@ void fragment() {
 	vec2 g = abs(fract(lp.xz / 12.0 + 0.5) - 0.5) * 12.0;
 	float road = smoothstep(3.0, 2.6, min(g.x, g.y)) * smoothstep(38.0, 44.0, far);
 	float line = (1.0 - smoothstep(0.05, 0.05 + fwidth(g.x) * 1.5, g.x) + 1.0 - smoothstep(0.05, 0.05 + fwidth(g.y) * 1.5, g.y)) * smoothstep(38.0, 44.0, far);
-	ALBEDO = mix(vec3(0.44), vec3(0.30, 0.31, 0.34), dark);
-	ROUGHNESS = mix(0.22, 0.07, dark);
+	// Poured in slabs, and walked on. It is only white because of the light.
+	float g1 = texture(grain, lp.xz / 5.0).g;
+	float g2 = texture(grain, lp.zx / 23.0 + 0.37).g;
+	vec2 q = abs(fract(lp.xz / 3.0) - 0.5) * 3.0;
+	vec2 fq = fwidth(lp.xz);
+	vec2 jo = (1.0 - smoothstep(vec2(0.008), vec2(0.012) + fq, 1.5 - q)) * (0.02 / (0.02 + fq));
+	float joint = max(jo.x, jo.y);
+	// Darker where something stands on it.
+	vec2 b = abs(fract(lp.xz / 12.0) - 0.5) * 12.0;
+	float under = smoothstep(6.0, 2.8, max(b.x, b.y)) * smoothstep(44.0, 50.0, far) * smoothstep(0.0, 0.3, grow);
+	ALBEDO = mix(vec3(0.40, 0.405, 0.415), vec3(0.30, 0.31, 0.34), dark) * mix(0.80, 1.18, g1 * 0.5 + g2 * 0.5) * (1.0 - joint * 0.45) * (1.0 - under * 0.45);
+	ROUGHNESS = mix(mix(0.12, 0.30, g2), mix(0.05, 0.24, smoothstep(0.35, 0.75, g1 * 0.4 + g2 * 0.6)), dark) + joint * 0.3;
 	SPECULAR = 0.5;
 	METALLIC = dark; // black glass
 	float reached = smoothstep(0.0, 18.0, lights * 330.0 - far);
@@ -125,6 +154,12 @@ void fragment() {
 	float car = smoothstep(0.90, 0.99, fract(along * 0.03 + clock * 0.35 + floor(lp.x / 12.0 + 0.5) * 0.37));
 	EMISSION = vec3(1.0, 0.07, 0.03) * line * (0.18 + 3.0 * car) * reached * dark * grow * mix(1.0, 0.25, hush);
 }
+"""
+const SKY: String = """
+shader_type sky;
+uniform vec3 haze = vec3(0.8);
+uniform vec3 high = vec3(1.0);
+void sky() { COLOR = mix(haze, high, smoothstep(0.0, 0.55, EYEDIR.y)); }
 """
 const SHAFT: String = """
 shader_type spatial;
@@ -146,7 +181,7 @@ void fragment() {
 	float down = smoothstep(130.0, 0.0, lp.y + 64.0);
 	vec3 c = vec3(0.012, 0.012, 0.015) * (1.0 - frame) + vec3(0.03) * frame;
 	c += vec3(1.0, 0.06, 0.025) * dot_ * 1.5 * (1.0 - frame);
-	c += mix(vec3(1.0, 0.06, 0.03), vec3(1.0), pow(down, 3.0)) * ring * 2.4;
+	c += mix(vec3(1.0, 0.06, 0.03), vec3(1.0), pow(down, 3.0)) * ring * 1.6;
 	c += vec3(0.9, 0.95, 1.0) * pow(down, 5.0) * (0.25 + open * 2.0);
 	ALBEDO = c;
 }
@@ -160,7 +195,7 @@ var _sun: DirectionalLight3D
 var _key: SpotLight3D
 var _back: SpotLight3D
 var _clock: float = 0.0
-var _sky: ProceduralSkyMaterial
+var _sky: ShaderMaterial
 var grow: float = 0.0
 var fold: float = 0.0
 var dark: float = 0.0
@@ -206,18 +241,23 @@ func set_look() -> void:
 		m.set_shader_parameter(&"people", people)
 		m.set_shader_parameter(&"hush", hush)
 	var e: Environment = environment
-	_sky.energy_multiplier = lerpf(1.0, 0.03, dark)
-	e.ssr_enabled = dark > 0.5
-	var air := Color(1.0, 1.0, 1.0).lerp(Color(1.0, 0.80, 0.60), dawn)
+	var air := Color(0.80, 0.83, 0.88).lerp(Color(0.66, 0.49, 0.42), dawn)
+	var top := Color(1.06, 1.07, 1.10).lerp(Color(0.74, 0.66, 0.68), dawn)
+	# At night the distance is a colour, not a hole: every street further is paler.
+	var night := Color(0.030, 0.037, 0.058)
+	var low: Color = air.lerp(night, dark)
+	var up: Color = top.lerp(Color(0.010, 0.012, 0.020), dark)
+	# The sun is behind the towers, so the sky is brighter than the air in front of them.
+	var edge: Color = low.lerp(Color(1.25, 0.84, 0.54), dawn * (1.0 - dark))
+	_sky.set_shader_parameter(&"haze", Vector3(edge.r, edge.g, edge.b))
+	_sky.set_shader_parameter(&"high", Vector3(up.r, up.g, up.b))
 	_sun.light_color = Color(1, 1, 1).lerp(Color(1.0, 0.72, 0.46), dawn)
-	e.background_color = air.lerp(Color(0.0015, 0.0015, 0.002), dark)
-	e.ambient_light_energy = lerpf(0.70, 0.30, dark)
-	e.background_energy_multiplier = lerpf(1.35, 1.0, dark)
-	e.fog_light_energy = lerpf(1.35, 1.0, dark)
-	e.fog_light_color = air.lerp(Color(0.004, 0.004, 0.006), dark)
-	e.fog_density = lerpf(0.013, 0.0018, dark)
-	e.glow_intensity = lerpf(0.25, 0.9, dark)
-	_sun.light_energy = lerpf(1.9, 0.0, dark)
+	e.ambient_light_energy = lerpf(0.40, 0.34, dark)
+	e.fog_light_color = low
+	e.fog_density = lerpf(0.011, 0.0085, dark)
+	e.glow_intensity = lerpf(0.25, 0.7, dark)
+	e.tonemap_white = lerpf(1.6, 3.0, dark)
+	_sun.light_energy = lerpf(1.7, 0.0, dark)
 	_sun.visible = dark < 0.98
 
 
@@ -228,24 +268,22 @@ func lamps(key: float, back: float) -> void:
 	_back.visible = back > 0.01
 
 
-## A cold light over somebody, and one behind for the edge.
+## A cold light over one shoulder, so there is a lit side and a dark one, and one behind for the edge.
 func light_on(at: Vector3, from: Vector3) -> void:
-	_key.look_at_from_position(HERE + at + Vector3(0.9, 6.5, 0.0) + from * 1.6, HERE + at + Vector3.UP * 0.9)
-	_back.look_at_from_position(HERE + at + Vector3(-2.4, 4.2, 0.0) - from * 4.5, HERE + at + Vector3.UP * 1.1)
+	var side: Vector3 = Vector3.UP.cross(from)
+	_key.look_at_from_position(HERE + at + side * 2.7 + Vector3.UP * 4.7 + from * 2.1, HERE + at + Vector3.UP * 0.95)
+	_back.look_at_from_position(HERE + at - side * 2.6 + Vector3.UP * 4.0 - from * 4.3, HERE + at + Vector3.UP * 1.1)
 
 
 func _make_environment() -> void:
 	var e := Environment.new()
-	e.background_mode = Environment.BG_COLOR
+	e.background_mode = Environment.BG_SKY
 	e.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	e.ambient_light_color = Color(0.94, 0.96, 1.0)
-	# Something for polished plate to mirror; never seen itself.
-	_sky = ProceduralSkyMaterial.new()
-	_sky.sky_top_color = Color(1, 1, 1)
-	_sky.sky_horizon_color = Color(0.62, 0.66, 0.72)
-	_sky.ground_horizon_color = Color(0.55, 0.57, 0.6)
-	_sky.ground_bottom_color = Color(0.75, 0.75, 0.75)
-	_sky.sun_angle_max = 0.0
+	# Bright above, and a paler grey where the floor runs out: somewhere, not nowhere.
+	_sky = ShaderMaterial.new()
+	_sky.shader = Shader.new()
+	_sky.shader.code = SKY
 	e.sky = Sky.new()
 	e.sky.sky_material = _sky
 	e.sky.radiance_size = Sky.RADIANCE_SIZE_64
@@ -255,6 +293,7 @@ func _make_environment() -> void:
 	e.fog_enabled = true
 	e.fog_light_energy = 1.0
 	e.fog_sky_affect = 0.0
+	e.ssr_enabled = true # the floor holds on to whoever is standing on it
 	e.ssao_enabled = true
 	e.ssao_radius = 1.2
 	e.ssao_intensity = 2.6
@@ -270,10 +309,10 @@ func _make_environment() -> void:
 	_sun.rotation_degrees = Vector3(-62, 28, 0)
 	_sun.light_angular_distance = 0.6
 	_sun.shadow_enabled = true
-	_sun.shadow_blur = 1.4
+	_sun.shadow_blur = 1.0
 	_sun.shadow_opacity = 0.9
 	_sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
-	_sun.directional_shadow_max_distance = 55.0
+	_sun.directional_shadow_max_distance = 34.0
 	add_child(_sun)
 	_key = SpotLight3D.new()
 	_key.light_color = Color(0.92, 0.96, 1.0)
@@ -281,6 +320,7 @@ func _make_environment() -> void:
 	_key.spot_angle = 24.0
 	_key.spot_angle_attenuation = 1.6
 	_key.shadow_enabled = true
+	_key.light_cull_mask = 1 # black glass would only show the lamp itself
 	add_child(_key)
 	_back = SpotLight3D.new()
 	_back.light_color = Color(0.62, 0.78, 1.0)
@@ -297,6 +337,7 @@ func _shader(cull: String, body: String) -> ShaderMaterial:
 	var m := ShaderMaterial.new()
 	m.shader = sh
 	m.set_shader_parameter(&"home", HERE)
+	m.set_shader_parameter(&"grain", GRAIN)
 	_mats.append(m)
 	return m
 

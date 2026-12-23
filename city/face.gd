@@ -8,7 +8,9 @@ const BONES: Array[StringName] = [&"MJaw", &"MBottomLip", &"LMouthBottom", &"RMo
 	&"LInnerEyebrow", &"RInnerEyebrow", &"LOuterEyebrow", &"ROuterEyebrow", &"MMiddleEyebrow", &"LCheek", &"RCheek", &"LEye", &"REye"]
 ## brow up (inner), brow up (outer), brows together, lids wide, corners of the mouth up, mouth a little open
 const MOODS: Dictionary = {&"": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0], &"warm": [0.15, 0.25, 0.0, 0.0, 0.75, 0.0], &"worry": [0.85, -0.25, 0.5, 0.15, -0.35, 0.0],
-	&"fear": [1.0, 0.45, 0.35, 1.0, -0.35, 0.22], &"anger": [-0.9, 0.15, 1.0, 0.1, -0.3, 0.0]}
+	&"fear": [1.0, 0.45, 0.35, 1.0, -0.35, 0.22], &"anger": [-0.9, 0.15, 1.0, 0.1, -0.3, 0.0],
+	# It has not got any lighter. He has stopped putting it down.
+	&"heavy": [0.45, -0.25, 0.45, -0.15, -0.30, 0.0], &"resolve": [-0.85, 0.05, 1.15, 0.10, -0.12, 0.0]}
 
 static var _lines: Dictionary = {}
 static var _fps: float = 40.0
@@ -17,6 +19,8 @@ var part: StringName = &"" ## whose lines these are
 var shouting: bool = false
 var chatter: bool = false ## talking, but nobody here can hear what about
 var mood: StringName = &""
+var sets: float = 5.0 ## how fast a feeling gets to the face
+var press: float = 0.0 ## lips, shut on purpose
 var eyes := Vector2.ZERO ## where they are, off the middle: yaw, pitch
 var _feel := PackedFloat32Array([0, 0, 0, 0, 0, 0])
 var shape := Vector4.ZERO ## open, wide or round, pressed, tucked
@@ -84,10 +88,12 @@ func _process_modification_with_delta(delta: float) -> void:
 	if _head < 0:
 		_find(s)
 	_t += delta
-	shape = shape.lerp(_listen(delta), 1.0 - exp(-delta * 45.0))
+	var said: Vector4 = _listen(delta)
+	said.z = maxf(said.z, press * (1.0 - clampf(said.x * 4.0, 0.0, 1.0)))
+	shape = shape.lerp(said, 1.0 - exp(-delta * 45.0))
 	var m: Array = MOODS.get(mood, MOODS[&""])
 	for k in 6:
-		_feel[k] = lerpf(_feel[k], m[k], 1.0 - exp(-delta * 5.0))
+		_feel[k] = lerpf(_feel[k], m[k], 1.0 - exp(-delta * sets))
 	# The brow goes with the words.
 	var lift: float = 0.35 * shape.x
 	_next -= delta

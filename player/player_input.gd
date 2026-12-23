@@ -1,6 +1,8 @@
 class_name PlayerInputSynchronizer
 extends MultiplayerSynchronizer
 
+const Comfort = preload("res://effects_shared/comfort.gd")
+
 const CAMERA_CONTROLLER_ROTATION_SPEED: float = 3.0
 const CAMERA_MOUSE_ROTATION_SPEED: float = 0.001
 # A minimum angle lower than or equal to -90 breaks movement if the player is looking upward.
@@ -8,7 +10,7 @@ const CAMERA_X_ROT_MIN: float = deg_to_rad(-89.9)
 const CAMERA_X_ROT_MAX: float = deg_to_rad(70.0)
 
 const CAMERA_BOB_SPEED: float = 9.0
-const CAMERA_BOB_HEIGHT: float = 0.032
+const CAMERA_BOB_HEIGHT: float = 0.010
 
 # Lock-on tuning.
 const LOCK_MAX_RANGE: float = 70.0
@@ -18,7 +20,7 @@ const LOCK_CAMERA_SMOOTH_TIME: float = 0.16
 const LOCK_MANUAL_YAW_LIMIT: float = 0.22
 const LOCK_MANUAL_PITCH_LIMIT: float = 0.16
 const LOCK_MANUAL_DECAY: float = 2.4
-const SPRINT_FOV_KICK: float = -1.4
+const SPRINT_FOV_KICK: float = 3.0 ## wider when he runs
 const SPRINT_FOV_MIN_SPEED: float = 3.2
 const SPRINT_FOV_REF_SPEED: float = 6.6
 
@@ -40,6 +42,9 @@ var _charge_dip: float = 0.0
 var _charge_dip_target: float = 0.0
 var _fov_kick: float = 0.0
 var _sprint_fov: float = 0.0
+const LAG_MAX: float = 0.20 ## metres; the ray he is held on starts inside him, so no wall can be that near
+var _lag := Vector3.ZERO ## the camera has weight as well: it is late, and then it is there
+var _lag_vel := Vector3.ZERO
 var nova_held: bool = false ## R, or L1 and L2 held together
 var left_shooting: bool = false ## L1: the other arm
 var glide_held: bool = false ## the left stick, pressed in
@@ -71,6 +76,7 @@ var _cam_zero_forward: Vector3 = Vector3(0.0, 0.0, -1.0)
 # Cinematic control: walk by `scripted_motion` while the view tracks `lock_point`.
 var scripted: bool = false
 var scripted_motion := Vector2.ZERO
+var free_look: bool = false ## scripted, but you may still glance about
 var at_ease: bool = false ## nobody to point a gun at: he just stands there
 
 # Camera and effects
@@ -118,6 +124,8 @@ func _process(delta: float) -> void:
 		nova_held = false
 		left_shooting = false
 		glide_held = false
+		if free_look:
+			_glance(_asked(_pending_scroll) + _asked(Input.get_vector(&"view_left", &"view_right", &"view_up", &"view_down")) * delta * CAMERA_CONTROLLER_ROTATION_SPEED, delta)
 		_pending_scroll = Vector2.ZERO
 		shoot_target = lock_point
 		_track_lock_camera(delta)
@@ -139,23 +147,21 @@ func _process(delta: float) -> void:
 	var camera_move := Vector2(
 			Input.get_action_strength(&"view_right") - Input.get_action_strength(&"view_left"),
 			Input.get_action_strength(&"view_down") - Input.get_action_strength(&"view_up"))
+	camera_move = _asked(camera_move)
 	var camera_speed_this_frame: float = delta * CAMERA_CONTROLLER_ROTATION_SPEED
 	if aiming:
 		camera_speed_this_frame *= 0.5
 	if locked_now:
 		# Lock-on: critically-damped tracking keeps target centered; manual
 		# scroll/arrow/mouse look adds a small bounded offset that eases back.
-		var manual_look: Vector2 = _pending_scroll + camera_move * camera_speed_this_frame
+		var manual_look: Vector2 = _asked(_pending_scroll) + camera_move * camera_speed_this_frame
 		_pending_scroll = Vector2.ZERO
-		_lock_manual_offset += manual_look
-		_lock_manual_offset.x = clampf(_lock_manual_offset.x, -LOCK_MANUAL_YAW_LIMIT, LOCK_MANUAL_YAW_LIMIT)
-		_lock_manual_offset.y = clampf(_lock_manual_offset.y, -LOCK_MANUAL_PITCH_LIMIT, LOCK_MANUAL_PITCH_LIMIT)
-		_lock_manual_offset *= exp(-LOCK_MANUAL_DECAY * delta)
+		_glance(manual_look, delta)
 		_track_lock_camera(delta)
 	else:
 		_lock_manual_offset = Vector2.ZERO
 		if _pending_scroll != Vector2.ZERO:
-			rotate_camera(_pending_scroll)
+			rotate_camera(_asked(_pending_scroll))
 			_pending_scroll = Vector2.ZERO
 		rotate_camera(camera_move * camera_speed_this_frame)
 
@@ -219,6 +225,14 @@ func is_locked_on() -> bool:
 
 func _is_lock_active() -> bool:
 	return lock_target != null and is_instance_valid(lock_target) and locked_on
+
+
+## A small look away from what the view is held on. It eases back.
+func _glance(by: Vector2, delta: float) -> void:
+	_lock_manual_offset += by
+	_lock_manual_offset.x = clampf(_lock_manual_offset.x, -LOCK_MANUAL_YAW_LIMIT, LOCK_MANUAL_YAW_LIMIT)
+	_lock_manual_offset.y = clampf(_lock_manual_offset.y, -LOCK_MANUAL_PITCH_LIMIT, LOCK_MANUAL_PITCH_LIMIT)
+	_lock_manual_offset *= exp(-LOCK_MANUAL_DECAY * delta)
 
 
 func clear_lock_on() -> void:
@@ -553,6 +567,8 @@ func _update_camera_feel(delta: float) -> void:
 			sprint_target = SPRINT_FOV_KICK * clampf((horizontal_speed - SPRINT_FOV_MIN_SPEED) / maxf(SPRINT_FOV_REF_SPEED - SPRINT_FOV_MIN_SPEED, 0.1), 0.0, 1.0)
 			if aiming:
 				sprint_target *= 0.3
+	_follow(p as CharacterBody3D, delta)
+	target_bob *= Comfort.shake
 	_bob_offset = lerpf(_bob_offset, target_bob, 1.0 - exp(-14.0 * delta))
 	_land_dip = lerpf(_land_dip, 0.0, 1.0 - exp(-8.5 * delta))
 	_charge_dip = lerpf(_charge_dip, _charge_dip_target, 1.0 - exp(-11.0 * delta))
@@ -571,10 +587,24 @@ func _update_camera_feel(delta: float) -> void:
 			if not wall.is_empty():
 				offset = signf(offset) * maxf(0.0, origin.distance_to(wall.position) - 0.15)
 		camera_rot.position.x = offset
+		var late: Vector3 = camera_base.global_basis.inverse() * _lag
+		camera_rot.position.z = late.z
+		camera_rot.position.y += late.y
 	_fov_kick = lerpf(_fov_kick, 0.0, 1.0 - exp(-13.0 * delta))
 	_sprint_fov = lerpf(_sprint_fov, sprint_target, 1.0 - exp(-5.5 * delta))
 	if camera_camera != null:
 		camera_camera.fov = _base_fov + _fov_kick + _sprint_fov + 9.0 * nova_pull + 7.0 * glide_pull
+
+## Behind him when he goes, past him when he stops. Along the view and up and
+## down only: sideways it would move what the reticle is on.
+func _follow(body: CharacterBody3D, delta: float) -> void:
+	var v: Vector3 = body.velocity if body != null and not scripted else Vector3.ZERO
+	v = v.limit_length(14.0)
+	v.y *= 0.6
+	_lag_vel = _lag_vel.lerp(v, 1.0 - exp(-6.0 * delta))
+	var want: Vector3 = ((_lag_vel - v) * 0.045).limit_length(LAG_MAX) * Comfort.shake * (0.35 if aiming or locked_on else 1.0)
+	_lag = _lag.lerp(want, 1.0 - exp(-14.0 * delta))
+
 
 ## Called on landing/jump feedback (player.gd).
 func add_landing_dip(amount: float) -> void:
@@ -596,7 +626,7 @@ func _input(input_event: InputEvent) -> void:
 		var camera_speed_this_frame = CAMERA_MOUSE_ROTATION_SPEED
 		if aiming:
 			camera_speed_this_frame *= 0.75
-		var mouse_look: Vector2 = input_event.screen_relative * camera_speed_this_frame
+		var mouse_look: Vector2 = _asked(input_event.screen_relative * camera_speed_this_frame)
 		if locked_on and _is_lock_active():
 			_lock_manual_offset += mouse_look
 		else:
@@ -632,6 +662,11 @@ func _input(input_event: InputEvent) -> void:
 		_pending_scroll += Vector2(input_event.delta.x, input_event.delta.y) * 0.2
 	elif input_event is InputEventScreenDrag:
 		_pending_scroll += Vector2(input_event.relative.x, input_event.relative.y) * 0.15
+
+
+## As fast as they asked for, and up is whichever way they like it.
+func _asked(move: Vector2) -> Vector2:
+	return Vector2(move.x, -move.y if Comfort.invert_y else move.y) * Comfort.look
 
 
 func rotate_camera(move: Vector2) -> void:

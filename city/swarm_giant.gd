@@ -9,6 +9,7 @@ signal slammed(at: Vector3, radius: float)
 
 const Kit = preload("res://effects_shared/android_kit.gd")
 const Fx = preload("res://city/city_swarm_fx.gd")
+const Burst = preload("res://city/city_combat_fx.gd")
 const RED := Color(1.0, 0.10, 0.05)
 const HIP: float = 6.6
 const LEG: float = 3.75
@@ -56,6 +57,10 @@ var _nth: int = 0
 var _fill: float = 0.0
 var _swing_a: float = 0.0
 var stagger: float = 0.0
+var _was: float = 0.0
+var _hurt: float = 0.0 ## just been hit where it matters
+var _hide: StandardMaterial3D
+var _hot: StandardMaterial3D
 
 
 func _ready() -> void:
@@ -71,6 +76,7 @@ func _ready() -> void:
 	hide.emission_enabled = true
 	hide.emission = Color(0.30, 0.010, 0.004)
 	hide.emission_energy_multiplier = 0.06
+	_hide = hide
 	for d: Array in LIMBS:
 		var c := CapsuleMesh.new()
 		c.radius = 0.5
@@ -89,6 +95,7 @@ func _ready() -> void:
 	hot.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	hot.albedo_color = Color(5.0, 1.3, 0.8)
 	s.material = hot
+	_hot = hot
 	_core = MeshInstance3D.new()
 	_core.mesh = s
 	add_child(_core)
@@ -231,7 +238,12 @@ func lose(i: int) -> void:
 func _process(delta: float) -> void:
 	delta = minf(delta, 0.05)
 	up_time += delta
+	# It only goes up when somebody has put one in the middle of it.
+	if stagger > _was:
+		_hurt = 1.0
+		Burst.spawn_sparks(get_parent(), to_global(core_at), Color(1.0, 0.55, 0.30), 26, 17.0)
 	stagger = maxf(stagger - delta, 0.0)
+	_was = stagger
 	var p: Vector3 = to_local(player.global_position) if is_instance_valid(player) else Vector3(0, 0, 30)
 	var to: Vector3 = p - root
 	to.y = 0.0
@@ -263,7 +275,12 @@ func _process(delta: float) -> void:
 		else:
 			s[3] = -1
 	var open: float = 1.0 - smoothstep(0.45, 0.75, cover())
-	_core.scale = Vector3.ONE * (lerpf(0.4, 0.95, open) + 0.1 * sin(up_time * 9.0)) * smoothstep(0.5, 2.5, up_time)
+	_hurt = move_toward(_hurt, 0.0, delta * 3.4)
+	# Dull while it is covered: shots there do nothing. When they do it is
+	# punched in and gutters: no glare, it is hit thirty times.
+	_hot.albedo_color = Color(1.3, 0.10, 0.05).lerp(Color(5.0, 1.3, 0.8), open).lerp(Color(1.6, 0.35, 0.15), _hurt)
+	_hide.emission_energy_multiplier = 0.06 + 0.9 * _hurt # it goes all the way down the limbs
+	_core.scale = Vector3.ONE * (lerpf(0.4, 0.95, open) + 0.1 * sin(up_time * 9.0)) * (1.0 - 0.45 * _hurt) * smoothstep(0.5, 2.5, up_time)
 	_core_light.light_energy = (1.5 + 9.0 * open) * (0.8 + 0.2 * sin(up_time * 9.0))
 
 
@@ -308,8 +325,9 @@ func _solve(delta: float) -> void:
 	var hips: Vector3 = mid.lerp(root, 0.5) + Vector3.UP * (HIP * lerpf(0.25, 1.0, grow) - sink + breath * 0.5) + side * lean
 	_j["pelvis"] = hips
 	_j["belly"] = hips + Vector3.UP * 1.7 * grow + fwd * 0.5
-	_j["chest"] = hips + Vector3.UP * (4.2 * grow + breath) + fwd * 1.5
-	_j["neck"] = hips + Vector3.UP * (5.7 * grow + breath) + fwd * 2.3
+	var back: Vector3 = fwd * -1.5 * _hurt * _hurt # folded back round the hole
+	_j["chest"] = hips + Vector3.UP * (4.2 * grow + breath) + fwd * 1.5 + back
+	_j["neck"] = hips + Vector3.UP * (5.7 * grow + breath) + fwd * 2.3 + back * 1.5
 	var nod: Vector3 = fwd.rotated(Vector3.UP, sin(up_time * 0.9) * 0.25)
 	_j["head"] = _j["neck"] + Vector3.UP * 0.9 * grow + nod * 1.5
 	core_at = _j["chest"] + fwd * 1.0 + Vector3.DOWN * 0.3

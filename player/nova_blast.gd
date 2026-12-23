@@ -21,11 +21,11 @@ func _ready() -> void:
 	s.height = 2.0
 	s.radial_segments = 32
 	s.rings = 16
-	_ball = _mesh(s, EnergyFx.material(&"fireball", {"hot": Color(0.95, 0.99, 1.0), "mid": Color(0.25, 0.6, 1.0), "cool": Color(0.02, 0.08, 0.5), "intensity": 4.5, "turbulence": 3.0}))
-	_shell = _mesh(s, EnergyFx.material(&"shock", {"color": BLUE, "intensity": 3.0, "edge_power": 3.4}))
+	_ball = _mesh(s, EnergyFx.material(&"fireball", {"hot": Color(0.95, 0.99, 1.0), "mid": Color(0.25, 0.6, 1.0), "cool": Color(0.02, 0.08, 0.5), "intensity": 2.4, "turbulence": 3.0}))
+	_shell = _mesh(s, EnergyFx.material(&"shock", {"color": BLUE, "intensity": 1.7, "edge_power": 4.2}))
 	var p := PlaneMesh.new()
 	p.size = Vector2.ONE * 2.0
-	_floor = _mesh(p, EnergyFx.material(&"ground_ring", {"color": BLUE, "intensity": 3.5, "ring_width": 0.07, "fill": 0.3}))
+	_floor = _mesh(p, EnergyFx.material(&"ground_ring", {"color": BLUE, "intensity": 1.8, "ring_width": 0.020, "fill": 0.16}))
 	_floor.scale = Vector3.ONE * BLAST_R * 1.3 * size
 	_l = OmniLight3D.new()
 	_l.light_color = Color(0.5, 0.78, 1.0)
@@ -60,13 +60,13 @@ func _process(delta: float) -> void:
 	_t += delta
 	var f: float = clampf(_t / LIFE, 0.0, 1.0)
 	var o: float = 1.0 - pow(1.0 - f, 4.0)
-	_ball.scale = Vector3.ONE * size * lerpf(0.6, 2.7, 1.0 - pow(1.0 - clampf(_t / 0.4, 0.0, 1.0), 3.0))
+	_ball.scale = Vector3.ONE * size * lerpf(0.6, 2.3, 1.0 - pow(1.0 - clampf(_t / 0.4, 0.0, 1.0), 3.0))
 	_ball.material_override.set_shader_parameter(&"fade", pow(1.0 - clampf(_t / 0.4, 0.0, 1.0), 1.4))
 	_shell.scale = Vector3.ONE * size * lerpf(0.5, BLAST_R, o)
 	_shell.material_override.set_shader_parameter(&"fade", pow(1.0 - f, 2.0))
 	_floor.material_override.set_shader_parameter(&"ring_pos", 0.1 + 0.85 * o)
 	_floor.material_override.set_shader_parameter(&"fade", pow(1.0 - f, 1.5))
-	_l.light_energy = 14.0 * pow(1.0 - f, 2.5)
+	_l.light_energy = 10.0 * pow(1.0 - f, 2.5)
 	if _t > 1.6:
 		queue_free()
 

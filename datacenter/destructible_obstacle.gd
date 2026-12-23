@@ -951,7 +951,7 @@ static func _ensure_shared() -> void:
 		&"pillar_armor": _make_std_mat(Color(0.27, 0.31, 0.4), 0.35, 0.4),
 		&"pillar_shaft": _make_std_mat(Color(0.2, 0.24, 0.32), 0.35, 0.42),
 		&"pillar_dark": _make_std_mat(Color(0.12, 0.145, 0.19), 0.3, 0.5),
-		&"crate_body": _make_std_mat(Color(0.36, 0.29, 0.21), 0.25, 0.55),
+		&"crate_body": _make_std_mat(Color(0.36, 0.38, 0.39), 0.15, 0.55),
 		&"crate_trim": _make_std_mat(Color(0.1, 0.12, 0.16), 0.3, 0.5),
 		&"crate_core": _make_std_mat(Color(0.16, 0.17, 0.2), 0.4, 0.45),
 	}

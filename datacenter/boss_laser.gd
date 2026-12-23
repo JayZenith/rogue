@@ -489,8 +489,8 @@ func _physics_process(delta: float) -> void:
 
 
 func _update_emitter_visuals(k: float, firing: bool = false) -> void:
-	var pulse: float = 0.5 + 0.5 * sin(elapsed * 26.0)
-	var flicker: float = 0.82 + 0.18 * sin(elapsed * 41.0)
+	var pulse: float = 0.5 + 0.5 * sin(elapsed * 14.0)
+	var flicker: float = 0.82 + 0.18 * sin(elapsed * 16.0)
 	var charge_scale: float = (0.42 + 1.1 * k) * (0.92 + 0.08 * flicker)
 	if firing:
 		charge_scale = 1.16 + 0.10 * flicker
@@ -514,8 +514,8 @@ func _update_emitter_visuals(k: float, firing: bool = false) -> void:
 
 
 func _update_preview_visuals(k: float) -> void:
-	var pulse: float = 0.5 + 0.5 * sin(elapsed * 26.0)
-	var flicker: float = 0.82 + 0.18 * sin(elapsed * 41.0)
+	var pulse: float = 0.5 + 0.5 * sin(elapsed * 14.0)
+	var flicker: float = 0.82 + 0.18 * sin(elapsed * 16.0)
 	var thick: float = 0.09 + 0.15 * k + 0.04 * pulse * k
 	_preview_mi.scale = Vector3(thick, 1.0, thick)
 	_preview_mat.albedo_color = Color(1.0, 0.32, 0.08, 0.38 + 0.52 * k)
@@ -571,7 +571,7 @@ func _enter_fire() -> void:
 
 
 func _update_fire_visuals(_k: float) -> void:
-	var flicker: float = 0.86 + 0.14 * sin(elapsed * 47.0)
+	var flicker: float = 0.86 + 0.14 * sin(elapsed * 16.0)
 	# Short eased ignition: the beam blooms from a thin core to full thickness
 	# and its tip flash swells in, so firing never pops on abruptly.
 	var ik: float = clampf(elapsed / 0.16, 0.0, 1.0)

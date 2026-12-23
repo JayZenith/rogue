@@ -107,7 +107,7 @@ void fragment() {
 		float plinth = 1.0 - step(0.12, m.y);
 		float crown = step(3.0, m.y);
 		if (post > 0.5 || plinth > 0.5 || crown > 0.5) {
-			col = vec3(0.045, 0.05, 0.065);
+			col = vec3(0.105, 0.112, 0.13);
 			// Square mounting holes on the posts.
 			float hole = rect(vec2(fract(m.y / 0.024) * 0.024, m.x < 0.54 ? m.x : 1.08 - m.x), vec2(0.012, 0.025), vec2(0.004, 0.006), fw);
 			col *= 1.0 - 0.7 * hole * post;
@@ -136,10 +136,10 @@ void fragment() {
 			vec2 q = vec2(m.x - 0.05, m.y - y0); // slot-local metres, 0.98 x hh
 			float sid = h31(vec3(seed.xz, blk * 5.0 + s));
 			float seam = 1.0 - smoothstep(0.0, 0.0025 + px, min(q.y, hh - q.y));
-			col = vec3(0.105, 0.108, 0.115) * (0.7 + 0.6 * sid);
+			col = vec3(0.155, 0.160, 0.172) * (0.7 + 0.6 * sid);
 			// Ears + handles.
 			float ear = step(q.x, 0.03) + step(0.95, q.x);
-			col = mix(col, vec3(0.11, 0.12, 0.14), ear);
+			col = mix(col, vec3(0.17, 0.18, 0.20), ear);
 			float handle = rect(q, vec2(0.015, hh * 0.5), vec2(0.004, hh * 0.32), fw) + rect(q, vec2(0.965, hh * 0.5), vec2(0.004, hh * 0.32), fw);
 			col += vec3(0.12) * handle;
 
@@ -228,6 +228,8 @@ void fragment() {
 			// Wave washes the whole server face, like a power surge.
 			emit += rk_wave_col.rgb * band * 0.18 * (1.0 - seam);
 		}
+		// Close to, the aisle's own light: brightest under each belt, so nothing is black.
+		emit += col * vec3(0.80, 0.92, 1.10) * (0.10 + 0.22 * smoothstep(0.4, 3.0, m.y)) * power * 0.38 * (1.0 - over);
 		ALBEDO = col; METALLIC = metal; ROUGHNESS = rough; EMISSION = emit;
 		}
 	} else if (an.z > 0.5) {

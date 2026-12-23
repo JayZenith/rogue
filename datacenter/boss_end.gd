@@ -11,6 +11,8 @@ signal door_wanted()
 const Trail = preload("res://effects_shared/weight_trail.gd")
 const ThinBar = preload("res://player/thin_bar.gd")
 const Body = preload("res://player/android_body.gd")
+const Comfort = preload("res://effects_shared/comfort.gd")
+const Vaults = preload("res://datacenter/vaults.gd")
 const DOOR_Z: float = -70.0
 
 const BLACK: float = 2.7
@@ -49,6 +51,7 @@ var _eye_mat: StandardMaterial3D
 var _door_done: bool = false
 var _watching: bool = false
 var _spots: Array[Transform3D] = []
+var _clear := Vector3.ZERO ## the way from its face with nothing of its own across it
 
 
 func start(boss: Node3D, player: Node3D) -> void:
@@ -81,7 +84,7 @@ func start(boss: Node3D, player: Node3D) -> void:
 	add_child(_rim)
 	_rim.look_at_from_position(Vector3(0, 13.0, DOOR_Z + 2.0), Vector3(0, 0.5, -40.0))
 	_face_light = OmniLight3D.new()
-	_face_light.light_color = Color(1.0, 0.16, 0.08)
+	_face_light.light_color = Color(1.0, 0.30, 0.20)
 	_face_light.omni_range = 16.0
 	_face_light.light_energy = 0.0
 	add_child(_face_light)
@@ -91,7 +94,7 @@ func start(boss: Node3D, player: Node3D) -> void:
 render_mode unshaded, blend_add, depth_draw_never, shadows_disabled, fog_disabled;
 uniform float power = 0.0;
 void fragment() {
-	vec2 p = (UV - vec2(0.5, 0.92)) * vec2(1.7, 1.15);
+	vec2 p = (UV - vec2(0.5, 0.92)) * vec2(1.25, 1.15);
 	float g = smoothstep(0.85, 0.0, length(p));
 	ALBEDO = vec3(0.85, 0.05, 0.02) * g * g * power;
 }"""
@@ -293,7 +296,7 @@ func _process(delta: float) -> void:
 	if ga != null:
 		ga.call(&"set_dread", 0.0, 1.0)
 	_flash = move_toward(_flash, 0.0, delta * 1.5)
-	var glow: float = _eye * (0.75 + 0.25 * sin(_t * 31.0) * sin(_t * 12.7))
+	var glow: float = _eye * (0.75 + 0.25 * sin(_t * 7.0) * sin(_t * 2.7))
 	_eye_mat.emission_energy_multiplier = 7.0 * glow
 	_face_light.light_energy = 5.0 * glow
 	turned = lerpf(0.0, DOOR_Z - 4.0, smoothstep(WAVE, WAVE + 2.6, _t)) if _t > WAVE else 1000.0
@@ -319,7 +322,9 @@ func _shoot() -> void:
 		# On the floor, beside its face.
 		var head: Node3D = _boss.get(&"_head")
 		var c: Vector3 = head.to_global(Vector3(0.0, 0.85, 0.6))
-		var out: Vector3 = (head.global_basis.z.normalized() + 0.35 * head.global_basis.x.normalized())
+		if _clear == Vector3.ZERO:
+			_clear = _way_to_see(head, c)
+		var out: Vector3 = _clear
 		var at: Vector3 = c + out.normalized() * (6.4 - 0.45 * (_t - FACE))
 		at.y = maxf(at.y, 1.1)
 		_cam.fov = 48.0
@@ -328,10 +333,53 @@ func _shoot() -> void:
 		return
 	if is_instance_valid(_boss):
 		_boss.visible = false
+	if _t > LINE3 and _t < TURN - 1.6:
+		# In among them, at the height of their eyes, going slowly past the nearest.
+		var s: float = (_t - LINE3) / (TURN - 1.6 - LINE3)
+		_cam.fov = 38.0
+		_look(Vector3(lerpf(-3.4, -1.0, s), 1.45, lerpf(-29.6, -31.0, s)), Vector3(lerpf(1.4, 0.4, s), 2.0, -52.0))
+		return
 	var k: float = (_t - WAVE) / (OUT - WAVE)
 	_cam.fov = 42.0
 	_look(Vector3(0.0, 1.5, lerpf(-21.0, -25.5, k)), Vector3(0.0, 4.6, DOOR_Z))
-	_cam.rotation += Vector3(sin(_t * 61.0), sin(_t * 53.0 + 1.0), 0.0) * 0.004 * _flash
+	_cam.rotation += Vector3(sin(_t * 41.0), sin(_t * 33.0 + 1.0), 0.0) * 0.002 * _flash * Comfort.shake
+
+
+## It can come down any way up, with an arm over its face. Of the ways to look
+## at it, the most face-on that no limb and no rack wall is in.
+func _way_to_see(head: Node3D, c: Vector3) -> Vector3:
+	var b: Basis = head.global_basis.orthonormalized()
+	var bones: Array = []
+	for names: Array in [[&"_arm_l", &"_elbow_l"], [&"_arm_r", &"_elbow_r"], [&"_leg_l", &"_knee_l", &"_ankle_l"], [&"_leg_r", &"_knee_r", &"_ankle_r"]]:
+		for i in names.size():
+			var from: Node3D = _boss.get(names[i])
+			if i + 1 < names.size():
+				bones.append([from.global_position, (_boss.get(names[i + 1]) as Node3D).global_position])
+			elif names.size() == 2:
+				# Forearm and claws.
+				bones.append([from.global_position, from.global_position - from.global_basis.y.normalized() * 13.0])
+	var chest: Vector3 = (_boss.get(&"_chest") as Node3D).global_position
+	var best: float = -INF
+	var way: Vector3 = b.z
+	for side in 11:
+		for up in 5:
+			var out: Vector3 = b * (Basis(Vector3.UP, (float(side) - 5.0) * 0.27 + 0.13) * Basis(Vector3.RIGHT, (float(up) - 2.0) * -0.34) * Vector3.BACK)
+			var at: Vector3 = c + out * 6.4
+			var score: float = 1.6 * out.dot(b.z)
+			# Low is good. Under the floor is not.
+			score -= maxf(1.1 - at.y, 0.0) * 0.7 + maxf(at.y - 6.0, 0.0) * 0.10
+			# Judge it from where the camera will really be.
+			at.y = maxf(at.y, 1.1)
+			if Vaults.blocked(at, c) or Vaults.nearest(at.x, at.z) < 0.4:
+				score -= 6.0
+			for s: Array in bones:
+				var near: PackedVector3Array = Geometry3D.get_closest_points_between_segments(at, c + out * 1.5, s[0], s[1])
+				score -= 2.0 * maxf(3.0 - near[0].distance_to(near[1]), 0.0)
+			score -= maxf(5.0 - Geometry3D.get_closest_point_to_segment(chest, at, c + out * 1.5).distance_to(chest), 0.0) * 0.6
+			if score > best:
+				best = score
+				way = out
+	return way
 
 
 func _look(at: Vector3, to: Vector3) -> void:

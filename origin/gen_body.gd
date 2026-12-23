@@ -50,6 +50,7 @@ var joint: ShaderMaterial
 var eye: StandardMaterial3D
 var eye_energy: float = 9.0
 var _model: Node3D
+var _seams := Vector2(3.0, 3.0)
 
 
 func build(look: Dictionary) -> void:
@@ -71,6 +72,7 @@ func build(look: Dictionary) -> void:
 		for p: String in ["wear", "plate_rough", "plate_metal", "clearcoat_amount", "seam_energy", "rim_energy"]:
 			if look.has(p):
 				m.set_shader_parameter(p, look[p])
+	_seams = Vector2.ONE * float(look.get("seam_energy", 3.0))
 	bend = Bend.new()
 	skel.add_child(bend)
 	for part: String in look.get("thick", {}):
@@ -178,3 +180,17 @@ func drop(dir: float, secs: float = 0.9) -> void:
 ## Already sitting: over on its back.
 func fold() -> void:
 	drop(-1.0, 0.8)
+	bend.floor_y -= position.y # it was sat lower than it stood
+
+
+## On its feet again, as it was before anything happened to it.
+func wake() -> void:
+	bend.turn = {}
+	bend.limp = 0.0
+	bend.floor_of = null
+	rotation.x = 0.0
+	rotation.z = 0.0
+	eye.emission_energy_multiplier = eye_energy
+	plate.set_shader_parameter(&"seam_energy", _seams.x)
+	joint.set_shader_parameter(&"seam_energy", _seams.y)
+	play(&"Idle", 0.0)

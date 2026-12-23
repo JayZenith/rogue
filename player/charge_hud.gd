@@ -1,6 +1,6 @@
 extends Control
 ## Sci-fi charge ring drawn around the screen-center reticle while the player
-## holds the shooting button. Fills cyan -> amber -> white around the hip-fire
+## holds the shooting button. Fills blue -> white around the hip-fire
 ## reticle / aimed crosshair / lock-on view, pulses when fully charged, and
 ## briefly shatters (fizzle) when taking damage cancels the charge. Hidden
 ## whenever the player is not charging or is dead.
@@ -12,9 +12,9 @@ const STATE_CHARGING: int = 2  # matches Player.ChargeState.CHARGING
 const STATE_FULL: int = 3      # matches Player.ChargeState.FULL
 const RING_RADIUS: float = 38.0
 const CANCEL_TIME: float = 0.42
-const COL_CYAN := Color(0.35, 0.9, 1.0)
-const COL_AMBER := Color(1.0, 0.7, 0.2)
-const COL_WHITE := Color(1.0, 0.98, 0.9)
+const COL_BLUE := Color(0.30, 0.62, 1.0)
+const COL_ICE := Color(0.58, 0.84, 1.0)
+const COL_WHITE := Color(0.96, 0.99, 1.0)
 const COL_CANCEL := Color(1.0, 0.36, 0.24)
 
 # Public state (readable for tests/debugging).
@@ -199,63 +199,38 @@ func _apply_label_style(style: int) -> void:
 
 
 func _charge_color(p: float) -> Color:
-	if p < 0.62:
-		return COL_CYAN.lerp(COL_AMBER, clampf(p / 0.62, 0.0, 1.0))
-	return COL_AMBER.lerp(COL_WHITE, clampf((p - 0.62) / 0.38, 0.0, 1.0))
+	if p < 0.75:
+		return COL_BLUE.lerp(COL_ICE, p / 0.75)
+	return COL_ICE.lerp(COL_WHITE, clampf((p - 0.75) / 0.25, 0.0, 1.0))
 
 
 func _draw() -> void:
 	var c: Vector2 = size * 0.5
 	if canceling:
-		# Dark backing plate keeps the interrupt callout legible over the robot.
-		draw_rect(Rect2(15.0, 162.0, 190.0, 28.0), Color(0.07, 0.025, 0.02, 0.86), true)
-		draw_rect(Rect2(15.0, 162.0, 3.0, 28.0), Color(COL_CANCEL.r, COL_CANCEL.g, COL_CANCEL.b, 0.95), true)
-		draw_rect(Rect2(202.0, 162.0, 3.0, 28.0), Color(COL_CANCEL.r, COL_CANCEL.g, COL_CANCEL.b, 0.95), true)
 		_draw_cancel(c)
 		return
 	if not _active:
 		return
 	var p: float = clampf(charge_progress, 0.0, 1.0)
-	var full: bool = is_full
-	var pulse: float = 0.0
-	if full:
-		pulse = 0.5 + 0.5 * sin(_t * 10.0)
 	var col: Color = _charge_color(p)
-	var r: float = RING_RADIUS + p * 2.0 + (2.0 + 2.5 * pulse if full else 0.0)
-	# Dark backing plate under the percentage / MAX CHARGE label.
-	draw_rect(Rect2(15.0, 162.0, 190.0, 28.0), Color(0.025, 0.045, 0.075, 0.84), true)
-	draw_rect(Rect2(15.0, 162.0, 3.0, 28.0), Color(col.r, col.g, col.b, 0.9), true)
-	draw_rect(Rect2(202.0, 162.0, 3.0, 28.0), Color(col.r, col.g, col.b, 0.9), true)
-	# Dim base track.
-	draw_arc(c, r, 0.0, TAU, 56, Color(0.0, 0.02, 0.05, 0.62), 6.5, true)
-	draw_arc(c, r, 0.0, TAU, 56, Color(0.55, 0.72, 0.85, 0.20 + 0.10 * p), 2.2, true)
-	# Filled progress arc, clockwise from the top.
+	# It closes in as it fills. Full, it is one clean ring and a quiet breath.
+	var breath: float = 0.5 + 0.5 * sin(_t * 5.0) if is_full else 0.0
+	var r: float = lerpf(RING_RADIUS + 9.0, RING_RADIUS - 6.0, 1.0 - pow(1.0 - p, 2.0))
+	draw_arc(c, r, 0.0, TAU, 64, Color(0.0, 0.01, 0.03, 0.42), 5.0, true)
+	draw_arc(c, r, 0.0, TAU, 64, Color(0.7, 0.85, 1.0, 0.20), 1.2, true)
 	if p > 0.001:
 		var start_a: float = -PI * 0.5
 		var end_a: float = start_a + TAU * p
-		draw_arc(c, r, start_a, end_a, 64, Color(col.r, col.g, col.b, 0.24 + 0.22 * pulse), 11.0 + 3.0 * pulse + 2.0 * p, true)
-		draw_arc(c, r, start_a, end_a, 64, Color(col.r, col.g, col.b, 0.96), 4.2 + 1.2 * p, true)
-		draw_arc(c, r, start_a, end_a, 64, Color(1.0, 1.0, 1.0, 0.72), 1.4, true)
-		# Bright leading-edge bead.
-		var lead: Vector2 = Vector2(cos(end_a), sin(end_a)) * r
-		draw_circle(c + lead, 3.4 + 1.6 * pulse, Color(col.r, col.g, col.b, 0.32))
-		draw_circle(c + lead, 1.9, Color(1.0, 0.98, 0.92, 0.95))
-	# Twelve outer tick segments: lit ones grow with charge.
-	for i in 12:
-		var a: float = -PI * 0.5 + TAU * float(i) / 12.0
-		var dir := Vector2(cos(a), sin(a))
-		var lit: bool = full or (float(i) + 0.5) / 12.0 <= p
-		var r0: float = r + 6.0
-		if lit:
-			var r1: float = r0 + 6.0
-			draw_line(c + dir * r0, c + dir * r1, Color(col.r, col.g, col.b, 0.24), 5.0, true)
-			draw_line(c + dir * r0, c + dir * r1, Color(col.r, col.g, col.b, 0.9), 2.0, true)
-		else:
-			draw_line(c + dir * r0, c + dir * (r0 + 3.5), Color(0.55, 0.7, 0.82, 0.3), 1.5, true)
-	if full:
-		# Expanding ready pulse ring.
-		var pr: float = RING_RADIUS + 12.0 + 5.0 * pulse
-		draw_arc(c, pr, 0.0, TAU, 56, Color(1.0, 0.95, 0.82, 0.14 + 0.24 * pulse), 2.4, true)
+		draw_arc(c, r, start_a, end_a, 72, Color(col, 0.20 + 0.10 * breath), 7.0, true)
+		draw_arc(c, r, start_a, end_a, 72, Color(col, 0.98), 2.4, true)
+	# One notch for each extra hit it will land.
+	for i in 4:
+		var a: float = -PI * 0.5 + TAU * float(i) / 4.0
+		var on: bool = p >= float(i) / 4.0 + 0.001
+		var d := Vector2.from_angle(a)
+		draw_line(c + d * (r + 5.0), c + d * (r + (10.0 if on else 7.5)), Color(col, 0.95) if on else Color(0.7, 0.85, 1.0, 0.25), 1.8, true)
+	if is_full:
+		draw_arc(c, r + 5.0 + 2.0 * breath, 0.0, TAU, 64, Color(1.0, 1.0, 1.0, 0.16 + 0.12 * breath), 1.2, true)
 
 
 func _draw_cancel(c: Vector2) -> void:

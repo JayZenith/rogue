@@ -101,12 +101,13 @@ func _process_modification() -> void:
 				_skeleton.set_bone_global_pose(bi, Transform3D(new_basis, gpose.origin))
 				_skeleton.force_update_all_bone_transforms()
 
-	_point(_upper_arm, _forearm, _hand, target_local, right, false)
-	_point(_left[0], _left[1], _left[2], target_local, left, true)
+	var gun: Variant = _player.get(&"left_gun")
+	_point(_upper_arm, _forearm, _hand, target_local, right, false, float(_player.get(&"arm_recoil")))
+	_point(_left[0], _left[1], _left[2], target_local, left, true, float((gun as Node).get(&"recoil")) if gun != null else 0.0)
 
 
 ## Two bones, straight at it.
-func _point(upper: int, fore: int, hand: int, target_local: Vector3, weight: float, flip: bool) -> void:
+func _point(upper: int, fore: int, hand: int, target_local: Vector3, weight: float, flip: bool, recoil: float = 0.0) -> void:
 	if weight <= 0.003 or hand < 0:
 		return
 	_skeleton.force_update_all_bone_transforms()
@@ -129,7 +130,10 @@ func _point(upper: int, fore: int, hand: int, target_local: Vector3, weight: flo
 	# closer than arm's reach, stop the hand at the actual target distance.
 	var min_reach: float = absf(l1 - l2) + 0.01
 	var max_reach: float = (l1 + l2) * ARM_EXTENSION
-	var reach: float = clampf(aim_dist, min_reach, max_reach)
+	# The shot drives the hand back and up, and the elbow takes it.
+	aim_dir = (aim_dir + Vector3.UP * 0.16 * recoil).normalized()
+	var reach: float = clampf(aim_dist, min_reach, max_reach) * (1.0 - 0.20 * recoil)
+	reach = maxf(reach, min_reach)
 	var end_target: Vector3 = s_pos + aim_dir * reach
 
 	# Solve desired elbow using a stable down/out/back pole so the elbow

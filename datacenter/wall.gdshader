@@ -27,6 +27,16 @@ void fragment() {
 	vec2 th = (abs(pf - 0.5) - vec2(0.3)) * vec2(2.4, 2.66);
 	float tie = 1.0 - smoothstep(0.025, 0.03 + px, length(th));
 	c *= 1.0 - 0.45 * max(joint, tie);
+	// No two pours the same grey; rust under the ties, damp down from the joints.
+	c *= 0.80 + 0.34 * h21(floor(m / vec2(2.4, 2.66)) + 3.0);
+	float weep = smoothstep(0.55, 0.85, vn(vec2(m.x * 2.6, m.y * 0.10))) * smoothstep(0.0, 1.8, fract(m.y / 2.66) * 2.66);
+	c *= mix(vec3(1.0), vec3(0.62, 0.58, 0.54), weep * 0.7);
+	r = mix(r, 0.55, weep * 0.5);
+	// Paint up to shoulder height and a bit, worn off where trolleys have been.
+	float paint = step(m.y, 2.66) * smoothstep(0.30, 0.42, vn(m * vec2(1.1, 3.0)) * 0.6 + vn(m * 9.0) * 0.4 + 0.25 * step(1.0, m.y));
+	c = mix(c, vec3(0.055, 0.105, 0.150) * (0.7 + 1.2 * t.r), paint * 0.88);
+	c = mix(c, vec3(0.55, 0.36, 0.04), paint * step(2.50, m.y));
+	r = mix(r, 0.48, paint);
 	if (m.y > 8.0) {
 		float k = m.x / 0.3;
 		float w = sin(k * TAU);

@@ -1,17 +1,21 @@
 extends Camera3D
 
+const Comfort = preload("res://effects_shared/comfort.gd")
+
 # Constant values of the effect.
 const SPEED: float = 1.0
 const DECAY_RATE: float = 1.5
-const MAX_YAW: float = 0.05
-const MAX_PITCH: float = 0.05
-const MAX_ROLL: float = 0.1
-const MAX_TRAUMA: float = 1.2
+const MAX_YAW: float = 0.030
+const MAX_PITCH: float = 0.034
+const MAX_ROLL: float = 0.022
+const MAX_TRAUMA: float = 1.0
 
 # Default values.
 var start_rotation: Vector3 = rotation
 var trauma: float = 0.0
 var time: float = 0.0
+var recoil: float = 0.0 ## pitch, on a spring
+var recoil_v: float = 0.0
 var noise := FastNoiseLite.new()
 var noise_seed: int = randi()
 
@@ -28,9 +32,19 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
-	if trauma > 0.0:
+	var moving: bool = absf(recoil) > 0.00002 or absf(recoil_v) > 0.0002
+	if moving:
+		var d: float = minf(delta, 0.033)
+		recoil_v += (-520.0 * recoil - 34.0 * recoil_v) * d
+		recoil += recoil_v * d
+	if trauma > 0.0 or moving:
 		decay_trauma(delta)
 		apply_shake(delta)
+
+
+## The gun pushes back: up fast, down slower, past the middle a hair.
+func kick(amount: float) -> void:
+	recoil_v = minf(recoil_v + amount * 42.0, 2.2)
 
 
 # Add trauma to start/continue the shake.
@@ -46,13 +60,13 @@ func decay_trauma(delta: float) -> void:
 
 # Apply the random shake accoring to delta time.
 func apply_shake(delta: float) -> void:
-	# Using a magic number here to get a pleasing effect at SPEED 1.0.
-	time += delta * SPEED * 5000.0
-	var shake: float = trauma * trauma
+	# About seven swings a second. Any faster and it is only noise in the eyes.
+	time += delta * SPEED * 700.0
+	var shake: float = trauma * trauma * Comfort.shake
 	var yaw: float = MAX_YAW * shake * get_noise_value(noise_seed, time)
 	var pitch: float = MAX_PITCH * shake * get_noise_value(noise_seed + 1, time)
 	var roll: float = MAX_ROLL * shake * get_noise_value(noise_seed + 2, time)
-	rotation = start_rotation + Vector3(pitch, yaw, roll)
+	rotation = start_rotation + Vector3(pitch + recoil * lerpf(0.4, 1.0, Comfort.shake), yaw, roll)
 
 
 # Return a random float in range(-1, 1) using OpenSimplex noise.

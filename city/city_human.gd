@@ -24,6 +24,7 @@ const STANDS: Dictionary = {&"calm": [&"idle", &"idle3", &"wait", &"idle2"], &"t
 const TALKS: Dictionary = {&"calm": [&"talk", &"talk2", &"excited"], &"tense": [&"worried", &"low", &"worried"], &"hot": [&"angry", &"excited", &"angry"]}
 const HEARS: Dictionary = {&"calm": [&"listen", &"listen2"], &"tense": [&"tense", &"nervous"]}
 const EYES: float = 1.55
+const RESTS: Array[StringName] = [&"idle", &"idle2", &"idle3", &"listen", &"listen2", &"tense"]
 
 static var _libs: Dictionary = {}
 static var _mats: Dictionary = {}
@@ -43,6 +44,7 @@ var stop_at_end: bool = false ## walk the route once and stand there
 var face_at := Vector2.INF ## stood still, this is where they face
 var gaze: Variant = null ## a person, or a place in the world: what their eyes are on
 var mood: StringName = &"calm"
+var fine: bool = false ## better skin and cloth, and arms that hang like arms. Before build().
 
 var _rng: RandomNumberGenerator = RandomNumberGenerator.new()
 var _yaw: float = 0.0
@@ -55,6 +57,7 @@ var _face: Face
 var _held: Dictionary = {} ## bone -> turn, over and above the clip
 var _hold_tw: Tween
 var _tip: float = 0.0 ## chin
+var _ease: float = 0.0 ## how loose the arms are
 var _head := Vector2.ZERO ## yaw, pitch of the look
 var _glance := Vector2.ZERO
 var _glance_t: float = 0.0
@@ -115,7 +118,7 @@ func _build_body() -> void:
 	for n in _rig.find_children("*", "MeshInstance3D", true, false):
 		var mi := n as MeshInstance3D
 		for i in mi.mesh.get_surface_count():
-			mi.set_surface_override_material(i, _material(who, mi.mesh.surface_get_material(i).resource_name.get_slice("_", 1), shade))
+			mi.set_surface_override_material(i, _material(who, mi.mesh.surface_get_material(i).resource_name.get_slice("_", 1), shade, fine))
 	_anim = _rig.get_node(^"AnimationPlayer") as AnimationPlayer
 	if not _libs.has(female):
 		_libs[female] = load(PEOPLE + "moves/%s.res" % ("f" if female else "m"))
@@ -196,6 +199,12 @@ func _pose() -> void:
 	var v := Vector3(0, _head.x, 0) + Vector3(cos(_head.x), 0, -sin(_head.x)) * -p
 	for b: Array in [[&"Bip01 Spine1", 0.16], [&"Bip01 Neck", 0.34], [&"Bip01 Head", 0.50]]:
 		now[b[0]] = (now.get(b[0], Vector3.ZERO) as Vector3) + v * float(b[1])
+	if _ease > 0.01:
+		# Nobody at rest has two straight arms, and never the same two.
+		var l: float = _ease * (0.6 + 0.8 * fposmod(float(human_index) * 0.618, 1.0))
+		var q: float = _ease * (0.6 + 0.8 * fposmod(float(human_index) * 0.382 + 0.5, 1.0))
+		for b: Array in [[&"Bip01 L Forearm", -0.24 * l], [&"Bip01 R Forearm", -0.24 * q], [&"Bip01 L UpperArm", 0.07 * l], [&"Bip01 R UpperArm", 0.07 * q]]:
+			now[b[0]] = (now.get(b[0], Vector3.ZERO) as Vector3) + Vector3(b[1], 0, 0)
 	_bend.turn = now
 
 
@@ -228,6 +237,8 @@ func _look(delta: float) -> void:
 				_back = _rng.randf_range(2.0, 5.0)
 	else:
 		want += _glance
+	if fine:
+		_ease = move_toward(_ease, 1.0 if _still and _held.is_empty() and not _low() and _base in RESTS else 0.0, delta * 2.0)
 	# The head goes with the words.
 	want.y -= 0.15 * _face.shape.x
 	_face.eyes = _face.eyes.lerp((want - _head).clamp(Vector2(-0.42, -0.25), Vector2(0.42, 0.25)), 1.0 - exp(-22.0 * delta))
@@ -498,10 +509,37 @@ static func say_to(them: Array, who: int, nods: bool = false) -> void:
 			them[k].once([&"nod", &"nod2", &"laugh"][k % 3] if them[k].mood == &"calm" else &"nod")
 
 
-static func _material(who: Array, part: String, shade: float) -> StandardMaterial3D:
-	var key: String = "%s|%s|%.2f" % [who[1], part, shade]
+static var _grain: Texture2D
+
+## Pores, or threads: the same fine bumps at two sizes.
+static func _bumps() -> Texture2D:
+	if _grain == null:
+		var no := FastNoiseLite.new()
+		no.noise_type = FastNoiseLite.TYPE_CELLULAR
+		no.frequency = 0.11
+		no.seed = 3
+		var im: Image = no.get_seamless_image(256, 256)
+		im.convert(Image.FORMAT_RGBA8)
+		im.bump_map_to_normal_map(3.0)
+		im.generate_mipmaps(true)
+		_grain = ImageTexture.create_from_image(im)
+	return _grain
+
+
+static func _material(who: Array, part: String, shade: float, better: bool = false) -> Material:
+	var key: String = "%s|%s|%.2f|%s" % [who[1], part, shade, better]
 	if _mats.has(key):
 		return _mats[key]
+	if better and part != "opacity":
+		var f := ShaderMaterial.new()
+		f.shader = load("res://city/real/person.gdshader")
+		f.set_shader_parameter(&"tex", load(PEOPLE + "%s/%s_%s_color.jpg" % [who[0], who[1], part]))
+		f.set_shader_parameter(&"grain", _bumps())
+		f.set_shader_parameter(&"mottle", preload("res://city/city_real.gd").macro_noise())
+		f.set_shader_parameter(&"cloth", 0.0 if part == "head" else 1.0)
+		f.set_shader_parameter(&"shade", shade)
+		_mats[key] = f
+		return f
 	var m := StandardMaterial3D.new()
 	m.albedo_texture = load(PEOPLE + "%s/%s_%s_color.%s" % [who[0], who[1], part, "png" if part == "opacity" else "jpg"])
 	m.roughness = 0.58 if part == "head" else 0.85

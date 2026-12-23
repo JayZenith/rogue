@@ -1,7 +1,6 @@
 extends Control
 ## Sci-fi bottom-center HIGH JUMP charge meter shown while the player holds the
-## jump button on the ground. Segments fill cyan -> amber -> white, the label
-## reads "HIGH JUMP n%" and pulses as "MAX HIGH JUMP" at full charge. Hidden
+## jump button on the ground: one thin line, blue and then white. Hidden
 ## whenever idle, dead, returning to menu, or on remote peers.
 ##
 ## Purely local feedback: reads the Player's server-side jump charge state each
@@ -9,10 +8,7 @@ extends Control
 
 const STATE_CHARGING: int = 2  # matches Player.JumpChargeState.CHARGING
 const STATE_FULL: int = 3      # matches Player.JumpChargeState.FULL
-const BAR_SEGMENTS: int = 10
-const COL_CYAN := Color(0.35, 0.9, 1.0)
-const COL_AMBER := Color(1.0, 0.7, 0.2)
-const COL_WHITE := Color(1.0, 0.98, 0.9)
+const ThinBar = preload("res://player/thin_bar.gd")
 
 # Public state (readable for tests/debugging).
 var charge_progress: float = 0.0
@@ -146,50 +142,11 @@ func _apply_label_style(style: int) -> void:
 		_label.add_theme_color_override(&"font_color", Color(0.8, 0.94, 1.0, 1.0))
 
 
-func _charge_color(p: float) -> Color:
-	if p < 0.62:
-		return COL_CYAN.lerp(COL_AMBER, clampf(p / 0.62, 0.0, 1.0))
-	return COL_AMBER.lerp(COL_WHITE, clampf((p - 0.62) / 0.38, 0.0, 1.0))
-
-
 func _draw() -> void:
 	if not _active:
 		return
-	var w: float = size.x
+	# One thin line that opens from the middle, like the others.
 	var p: float = clampf(charge_progress, 0.0, 1.0)
-	var full: bool = is_full
-	var pulse: float = 0.5 + 0.5 * sin(_t * 11.0) if full else 0.0
-	var col: Color = _charge_color(p)
-	var h: float = size.y
-	# Full dark backing plate so the label + bar stay readable over bright
-	# world FX (the feet charge ring sits behind this spot on screen).
-	draw_rect(Rect2(0.0, 0.0, w, h), Color(0.025, 0.045, 0.075, 0.88), true)
-	draw_rect(Rect2(0.0, 0.0, 3.0, h), Color(col.r, col.g, col.b, 0.9), true)
-	draw_rect(Rect2(w - 3.0, 0.0, 3.0, h), Color(col.r, col.g, col.b, 0.9), true)
-	draw_rect(Rect2(0.0, 0.0, w, 2.0), Color(col.r, col.g, col.b, 0.65 + 0.35 * pulse), true)
-	draw_rect(Rect2(0.0, h - 2.0, w, 2.0), Color(col.r, col.g, col.b, 0.35 + 0.3 * pulse), true)
-	var bar_x: float = 12.0
-	var bar_y: float = 33.0
-	var bar_h: float = 20.0
-	var bar_w: float = w - 24.0
-	draw_rect(Rect2(bar_x - 3.0, bar_y - 3.0, bar_w + 6.0, bar_h + 6.0), Color(0.02, 0.035, 0.055, 0.96), true)
-	# Segmented fill.
-	var gap: float = 3.0
-	var seg_w: float = (bar_w - gap * float(BAR_SEGMENTS - 1)) / float(BAR_SEGMENTS)
-	var hot: Color = col.lerp(Color(1.0, 1.0, 1.0), 0.3 * pulse if full else 0.0)
-	for i in BAR_SEGMENTS:
-		var x0: float = bar_x + float(i) * (seg_w + gap)
-		var rect := Rect2(x0, bar_y, seg_w, bar_h)
-		draw_rect(rect, Color(0.075, 0.125, 0.185, 0.95), true)
-		var fill: float = clampf(p * float(BAR_SEGMENTS) - float(i), 0.0, 1.0)
-		if fill > 0.001:
-			draw_rect(Rect2(rect.position, Vector2(rect.size.x * fill, rect.size.y)), Color(hot.r, hot.g, hot.b, 0.26 + 0.26 * pulse), true)
-			draw_rect(Rect2(rect.position + Vector2(0.0, 3.0), Vector2(rect.size.x * fill, rect.size.y - 6.0)), hot, true)
-	# Bright leading-edge bead while filling.
-	if p > 0.001 and not full:
-		var lx: float = bar_x + bar_w * p
-		draw_line(Vector2(lx, bar_y - 2.0), Vector2(lx, bar_y + bar_h + 2.0), Color(1.0, 1.0, 1.0, 0.92), 2.0, true)
-		draw_circle(Vector2(lx, bar_y - 2.0), 3.0, Color(1.0, 0.98, 0.92, 0.95))
-	# Ready pulse frame at full charge.
-	if full:
-		draw_rect(Rect2(5.0, 3.0, w - 10.0, h - 6.0), Color(1.0, 0.95, 0.82, 0.2 + 0.4 * pulse), false, 2.0)
+	var col: Color = Color(0.34, 0.66, 1.0).lerp(Color(0.96, 0.99, 1.0), smoothstep(0.5, 1.0, p))
+	var bar := Rect2(size.x * 0.5 - 90.0, size.y * 0.5 - 1.5, 180.0, 3.0)
+	ThinBar.draw(self, bar, p, 0.0, col, 0.35 + 0.25 * sin(_t * 5.0) if is_full else 0.0, true)

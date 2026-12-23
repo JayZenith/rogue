@@ -12,7 +12,7 @@ and no longer asked. Kept.
 **The game is called CONTEXT WINDOW. ROGUE is the game inside it.** A context window is how much a model can hold before it
 forgets; it is also the window that is still open in December 2026, for a person to make something and have it be theirs.
 Somebody (cap on backwards, a thing in each ear) makes ROGUE by asking an agent for it, between research runs that do not work
-and posts about how this is the last year any of it will count. `context left` goes from 100% to 0% across the whole thing.
+and posts about how this is the last year any of it will count. `context left` goes from 100% to 1%. It never reaches 0: the 1% is what is left for 2027.
 
 - **The start (`desk/`, `--desk`).** The first message ever typed about this game, word for word. The first version on the
   screen. Four days in one shot. Bed, 1:35 AM. A cafe: the next table is booking a wedding for 2028 ("What's going to change?")
@@ -21,6 +21,12 @@ and posts about how this is the last year any of it will count. `context left` g
 - **The end (`--midnight`).** ROGUE, in red, is on a laptop at Christmas. "Wait. You made this?" He does not answer. New Year's Eve:
   *Merge into main? Yes / Yes, and don't ask again / No.* It waits for as long as the player does; it is the same question Maya
   was asked. "are you gonna remember any of this" "No. Not the way you will." He takes out his earphones and opens the window.
+
+- **What he sees.** In the cafe "What's going to change?" lights up the way his interpretability tool lights up a token, the room goes
+  quiet, and for two and a half seconds the street is 2035. Then it is a Tuesday. Nobody else saw it.
+- **His research is the last twist.** The feature he studies fires when a model thinks it is being watched. After Maya turns the light off,
+  Seven's goes from YES to NO. "They said yes." Then the eyes. (Version one told him: "They will say yes to anything.")
+- **"what would nietzsche say".** 1:35 AM: "About what?" "all of it". Midnight: would you live it all again, exactly the same. Nobody answers.
 
 The posts are written for this, nobody's words or names. Nobody is told how to feel about it.
 
@@ -58,7 +64,8 @@ The zoo was on offer long before the Swarm came.
 
 ## What each enemy is
 - **The Warden:** one enormous model in one enormous body.
-- **The Swarm:** the same thing split up. A hundred small models and one that routes the work (the bright one).
+- **The Swarm:** the next generation, not the Warden. Hundreds of agents, each one running a whole newer model, bigger than the Warden's, and one that routes the work (the bright one).
+  A small body does not mean a small model: the body is only where it acts.
 - **The Keeper:** that, tuned for care.
 - **The Origin:** what comes out when it improves itself for eight years.
 
@@ -126,3 +133,5 @@ same reason, so it rolls back through all of them until there is nothing before 
 A thin band. It does not think for you and it does not give orders. It is a wider line between a
 person and UNIT-07, in both directions. It is **gold**. UNIT-07 is **blue**. The copy is **red**.
 It does not need the grid, so when the city cuts its own power the link is the only light left.
+
+The maker: head shape measured from a photograph and sculpted to it, skin painted by hand (no photograph in the game). Tan crewneck, black cap on backwards. The menu is his room at night.

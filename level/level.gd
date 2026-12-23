@@ -118,8 +118,14 @@ static var from_the_top: bool = false ## straight out of the prologue
 
 ## Where CONTINUE goes. Nothing else is kept.
 func _reached(chapter: int) -> void:
-	if Cue.visiting or OS.get_environment("ROGUE_BOSS_TEST") != "" or DisplayServer.get_name() == "headless":
+	# A run that only films or tests is nobody's progress.
+	if OS.get_environment("ROGUE_BOSS_TEST") != "" or DisplayServer.get_name() == "headless" or OS.get_cmdline_args().has("-s"):
 		return
+	if Cue.visiting:
+		# Looking around, until it is played on into the next place. Never backwards.
+		if chapter <= _from or chapter <= int(Settings.config_file.get_value("game", "chapter", 0)):
+			return
+		Cue.visiting = false
 	Settings.config_file.set_value("game", "chapter", chapter)
 	Settings.save_settings()
 
@@ -207,6 +213,7 @@ func _ready() -> void:
 
 
 var _cue: String = ""
+var _from: int = 0 ## the chapter it was started in
 
 
 func _play_cue() -> void:
@@ -227,6 +234,7 @@ func _dev_jump_to_city() -> void:
 	var args: PackedStringArray = OS.get_cmdline_user_args()
 	if start_at != "":
 		args = PackedStringArray([start_at])
+		_from = maxi(["", "--orb", "--city", "--under", "--origin"].find(start_at), 0)
 		start_at = ""
 	if args.has("--orb") or args.has("--legacy"):
 		_dev_jump_to_legacy_orb()
@@ -239,6 +247,7 @@ func _dev_jump_to_city() -> void:
 			_in_city_world = true
 			_show_legacy_hud(false)
 			_set_datacenter_hud_visible(false)
+			_drop_old_worlds.call_deferred()
 			if args.has("--under"):
 				_enter_under(who)
 			else:
@@ -759,6 +768,30 @@ func _set_legacy_world_mode(enter: bool) -> void:
 			world_environment.environment = datacenter.environment
 
 
+## Nobody goes back from the city. The hall and the station were still being held
+## behind it, which is gigabytes on a machine that has few.
+func _drop_old_worlds() -> void:
+	if not _in_city_world or _legacy_world_active:
+		return
+	if datacenter != null and is_instance_valid(datacenter):
+		datacenter.queue_free() # and the door in it
+	datacenter = null
+	legacy_portal = null
+	_datacenter_parked = true
+	for root: Variant in _legacy_roots + _legacy_immediate_nodes + _legacy_robots:
+		if is_instance_valid(root) and not (root as Node).is_ancestor_of(world_environment) and not (root as Node).is_ancestor_of(_get_local_player()):
+			(root as Node).queue_free()
+	for kept: Array in [_legacy_roots, _legacy_immediate_nodes, _legacy_robots, _legacy_visibility, _legacy_collision_state, _legacy_shape_state, _legacy_emitter_state, _legacy_animators, _legacy_audio_nodes]:
+		kept.clear()
+	_legacy_atmosphere = null
+	_legacy_environment = null
+	for n: Variant in [_station, legacy_orb]:
+		if is_instance_valid(n):
+			(n as Node).queue_free()
+	_station = null
+	legacy_orb = null
+
+
 ## Parks the datacenter hall (world, HUD, overclock post layer, air motes,
 ## legacy far-wall portal) once the original station or city takes over.
 func _park_datacenter_hall() -> void:
@@ -970,6 +1003,9 @@ func _perform_city_teleport(player: Node3D) -> void:
 	_legacy_world_active = false
 	_city_transition_deadline_msec = 0
 	_reached(2)
+	_drop_old_worlds.call_deferred()
+	if player != null and player.has_method(&"revive"):
+		player.call(&"revive", 3.0)
 	if not _testing() and _cue in ["", "ride"]:
 		cw.call(&"first_look", player, Arrival)
 	print("Level: city world active; player at %s" % str(player.global_position if player != null and is_instance_valid(player) else Vector3.ZERO))
@@ -1498,7 +1534,12 @@ func _update_legacy_hud() -> void:
 			pip.color = Color(1.0, 0.36, 0.22, 0.95) if j < alive else Color(0.16, 0.22, 0.3, 0.9)
 
 
-func _input(input_event: InputEvent) -> void:
-	if input_event.is_action_pressed(&"quit"):
-		Input.set_mouse_mode(Input.MOUSE_MODE_VISIBLE)
-		quit.emit()
+## Whatever is playing gets the button first: a film that can be skipped is.
+func _unhandled_input(input_event: InputEvent) -> void:
+	if input_event.is_action_pressed(&"quit") and not get_tree().paused:
+		get_viewport().set_input_as_handled()
+		var p: CanvasLayer = (load("res://menu/pause.gd") as Script).new()
+		p.connect(&"leave", func() -> void:
+			Input.set_mouse_mode(Input.MOUSE_MODE_VISIBLE)
+			quit.emit())
+		add_child(p)

@@ -1,5 +1,5 @@
 extends Node3D
-## Boss two: the swarm. The same weights that ran the Warden, in every body
+## Boss two: the swarm. A newer, bigger model than the Warden's, whole, in every body
 ## they could build. It means well. People will be kept, fed and safe, and
 ## nobody will ask them anything again.
 ##
@@ -16,6 +16,7 @@ const Crowd = preload("res://city/swarm_crowd.gd")
 const Giant = preload("res://city/swarm_giant.gd")
 const Film = preload("res://city/swarm_film.gd")
 const Mind = preload("res://city/swarm_mind.gd")
+const Impact = preload("res://effects_shared/impact.gd")
 const Pattern = preload("res://city/swarm_patterns.gd")
 const Talk = preload("res://audio/talk.gd")
 const Fx = preload("res://city/city_swarm_fx.gd")
@@ -27,7 +28,7 @@ const RED := Color(1.0, 0.10, 0.05)
 const ROUNDS: Array[int] = [160, 115, 78, 35, 0] ## health at each change: apart, together, apart, together
 const PATIENCE: float = 55.0 ## it does not stay apart longer than this
 const WING: int = 104 ## in the air, when it is whole
-const JUMP_AFTER: int = 5 ## damage a body takes before the mind moves on
+const JUMP_AFTER: int = 4 ## damage a body takes before the mind moves on
 const SAFE := Vector3(0.0, 0.15, 35.0)
 const SIGNS: Array = [["2.1M PEOPLE", "WILL BE KEPT"], ["FOOD", "ASSIGNED"], ["HOMES", "ASSIGNED"], ["ELECTIONS", "NOT REQUIRED"], ["OPEN PROBLEMS", "0 REMAINING"], ["2035", "LAST HUMAN DECISION"]]
 
@@ -50,6 +51,8 @@ var _mood_rate: float = 0.4
 var _people: Array = []
 var _down_wait: float = 0.0
 var _hurt_since: int = 0
+var _struck_t: float = 0.0 ## it has just been hit
+var _dark: float = 0.0 ## nobody is telling them anything
 var _guard: float = 0.0
 var _links: MeshInstance3D
 var _link_mesh: ImmediateMesh
@@ -184,6 +187,7 @@ func _ready_block() -> void:
 		var hit: Dictionary = space.intersect_ray(PhysicsRayQueryParameters3D.create(to_global(top + Vector3.UP * 30.0), to_global(top + Vector3.DOWN * 4.0), 1))
 		if not hit.is_empty():
 			l["points"][0] = Vector3(top.x, to_local(hit["position"]).y, top.z)
+	(load("res://city/zoo.gd") as Script).call(&"warm")
 
 
 func start() -> void:
@@ -235,6 +239,7 @@ func is_squad_active() -> bool:
 func _go(next: int) -> void:
 	act = next
 	_t = 0.0
+	_dark = 0.0
 	_beats.clear()
 
 
@@ -254,8 +259,6 @@ func _opening() -> void:
 			_mood_to = 0.45
 			_mood_rate = 2.2
 			world.set_sign(SIGNS[0][0], SIGNS[0][1])],
-		[0.5, func() -> void: _sound("panic_far", -13.0, 0.9)],
-		[1.0, func() -> void: talk.say([&"city_look"])],
 		[2.6, func() -> void:
 			# From down here, with everybody else.
 			_onlookers()
@@ -287,7 +290,7 @@ func _opening() -> void:
 		[z, func() -> void:
 			_zoo.call(&"light", false)
 			film.cam_look(null)
-			_shake(0.4)
+			_shake(0.25)
 			_sound("glass_wall", -4.0, 1.3)
 			talk.cut_to([&"unit07_city_go"])
 			# Him, from in front.
@@ -309,7 +312,7 @@ func _opening() -> void:
 		[z + 2.3, func() -> void:
 			_pour(26)
 			_scatter()
-			film.shake = 0.6
+			film.shake = 0.4
 			_panic()],
 		[z + 4.3, func() -> void:
 			# Straight at you, and past.
@@ -340,8 +343,7 @@ func _opening() -> void:
 			l.position = Vector3(3.0, 3.6, 38.5)
 			add_child(l)
 			get_tree().create_timer(6.8).timeout.connect(l.queue_free)
-			film.cut(Vector3(2.6, 1.15, 40.4), Vector3(0.0, 1.35, 28.0), 42.0, 1.5, Vector3(2.4, 1.1, 39.6), Vector3(0.4, 1.0, 30.6))
-			film.shake = 0.5],
+			film.cut(Vector3(2.6, 1.15, 40.4), Vector3(0.0, 1.35, 28.0), 42.0, 1.5, Vector3(2.4, 1.1, 39.6), Vector3(0.4, 1.0, 30.6))],
 		[z + 4.9, _somebody_falls],
 		[z + 5.9, func() -> void:
 			var at: Vector3 = _pair[0].position if is_instance_valid(_pair[0]) else Vector3(1.0, 0, 31.0)
@@ -583,6 +585,8 @@ func _muster(list: Array[int], which: int, about: Vector3) -> void:
 
 
 func _patterns(delta: float) -> void:
+	if _dark > 0.0 and act == Act.MIND:
+		return # they hang where they were
 	_pat_t += delta
 	var p: Vector3 = to_local(player.global_position)
 	if act == Act.MIND:
@@ -690,11 +694,13 @@ func _move_mind() -> void:
 		crowd.glow[was] = 1.0
 	crowd.mind = best
 	_hurt_since = 0
-	_guard = 0.35
+	_guard = 0.12
 	if best < 0:
 		return
 	_sound("swarm_jump", 0.0, randf_range(0.9, 1.1))
-	Burst.spawn_pulse(self, to_global(crowd.chest(best)), RED, 1.6, 0.4)
+	# You should not have to hunt for it.
+	Burst.spawn_pulse(self, to_global(crowd.chest(best)), RED, 4.5, 0.6)
+	Fx.spawn_shock(self, to_global(crowd.chest(best)), RED, 5.0, 0.5)
 
 
 func _mind_act(delta: float) -> void:
@@ -702,10 +708,14 @@ func _mind_act(delta: float) -> void:
 	if mind.state != 2:
 		return
 	_guard -= delta
+	_struck_t = maxf(_struck_t - delta, 0.0)
+	if _dark > 0.0:
+		_grope(delta)
+		return
 	if crowd.mind < 0 or crowd.state[crowd.mind] == Crowd.OFF or crowd.state[crowd.mind] == Crowd.DOWN:
 		_move_mind()
 	if crowd.mind >= 0:
-		crowd.glow[crowd.mind] = 3.4 + 0.5 * sin(_t * 13.0)
+		crowd.glow[crowd.mind] = 3.4 + 0.5 * sin(_t * 13.0) + 9.0 * _struck_t / 0.16
 		mind.at = to_global(crowd.chest(crowd.mind))
 	if mind.health <= ROUNDS[_round + 1] or (_t > PATIENCE and _form == &""):
 		_begin_shape()
@@ -715,7 +725,7 @@ func _mind_act(delta: float) -> void:
 	if _round == 0 and _t > 11.0:
 		_line(&"down", [&"radio_down1", &"unit07_down1", &"radio_down2"])
 	if _round == 0 and _said.has(&"down") and _t > 26.0:
-		_line(&"six", [&"swarm_model", &"unit07_city_six", &"swarm_six"])
+		_line(&"six", [&"swarm_model", &"unit07_city_six"])
 	if _round == 2 and _t > 3.0:
 		_line(&"deep", [&"radio_deep"])
 	if _round == 2 and _said.has(&"deep"):
@@ -770,7 +780,6 @@ func _formations(delta: float) -> void:
 					player.call(&"_apply_damage", 15.0, 0.8, 1.1, dir * 13.0, 4.0)
 			if _ft > 1.9 and _ft - delta <= 1.9:
 				_sound("whoosh", 3.0, 0.7)
-				_shake(0.35)
 			if _ft > 4.1:
 				_end_form(alive)
 		&"storm":
@@ -783,7 +792,6 @@ func _formations(delta: float) -> void:
 			_storm_wait -= delta
 			if _ft > 1.4 and _storm_wait <= 0.0:
 				_storm_wait = 0.55
-				_shake(0.2)
 				Fx.spawn_shock(self, to_global(Vector3(_sky_at.x, 0.1, _sky_at.z)), RED, 3.4, 0.5)
 				if Vector2(p.x - _sky_at.x, p.z - _sky_at.z).length() < 2.7 and p.y < 6.0:
 					var spin: Vector3 = (p - _sky_at).cross(Vector3.UP).normalized()
@@ -880,7 +888,6 @@ func _spear(p: Vector3, alive: Array[int]) -> void:
 			_sound("swarm_spear", 4.0, 1.0)
 	elif _form_hit:
 		_form_hit = false
-		_shake(0.3)
 	crowd.haste = 1.3 if _ft < CHARGE else 2.4
 	# Down to where you stood, then up and out the other side.
 	var flat := Vector3(_form_dir.x, 0, _form_dir.z).normalized()
@@ -915,7 +922,7 @@ func _spear(p: Vector3, alive: Array[int]) -> void:
 			_near = minf(_near, crowd.chest(i).distance_to(p + Vector3.UP))
 		if _ft > CHARGE and not _spent and crowd.chest(i).distance_to(p + Vector3.UP) < 1.6:
 			_spent = true
-			_shake(0.9)
+			_shake(0.5)
 			player.call(&"_apply_damage", 21.0, 0.9, 1.3, flat * 17.0 + Vector3.UP * 3.0, 6.0)
 	if head > down and _near < 3.0 and not _spent and _ft > CHARGE:
 		_near = 99.0
@@ -952,12 +959,11 @@ func _gaze(p: Vector3, delta: float) -> void:
 	if on and not _hum.playing:
 		_hum.play()
 		_sound("laser_fire2", 2.0, 0.7)
-		_shake(0.4)
+		_shake(0.2)
 	_beam_wait -= delta
 	if on and _beam_wait <= 0.0:
 		_beam_wait = 0.30
 		Fx.spawn_shock(self, to_global(_target + Vector3.UP * 0.08), RED, 1.9, 0.45)
-		_shake(0.12)
 		if Vector2(me.x - _target.x, me.z - _target.z).length() < 1.7 and p.y < 5.0:
 			player.call(&"_apply_damage", 9.0, 0.5, 0.6, (me - _target).normalized() * 4.0)
 	if _ft > 6.6:
@@ -989,7 +995,7 @@ func _curtain(p: Vector3, alive: Array[int]) -> void:
 		crowd.glow[i] = 1.2 + 1.2 * pow(maxf(sin(_ft * 5.0 - absf(x - door) * 0.5), 0.0), 4.0)
 		if _ft > 1.9 and not _spent and crowd.chest(i).distance_to(p + Vector3.UP) < 1.25:
 			_spent = true
-			_shake(0.6)
+			_shake(0.4)
 			player.call(&"_apply_damage", 17.0, 0.8, 1.1, _form_dir * 15.0, 4.0)
 	if go > 44.0 or alive.size() < 10:
 		_end_form(alive)
@@ -1051,10 +1057,10 @@ func _begin_shape() -> void:
 		[1.3, func() -> void:
 			giant.rise(at, atan2(p.x - at.x, p.z - at.z))
 			_sound("swarm_slam", 0.0, 0.6)
-			_shake(0.6)],
+			_shake(0.3)],
 		[5.0, func() -> void:
 			_sound("warden_roar", 2.0, 0.75)
-			_shake(1.0)],
+			_shake(0.5)],
 		[6.4 if first else 5.6, func() -> void:
 			if film.on:
 				film.finish(giant.core_at)
@@ -1124,7 +1130,7 @@ func _collapse() -> void:
 	giant.fall(false, 76, 0)
 	_sound("swarm_slam", 3.0, 0.8)
 	_sound("warden_pain1", 2.0, 0.7)
-	_shake(1.4)
+	_shake(0.6)
 	_round += 1
 	mind.state = 1
 	_begin_mind()
@@ -1135,7 +1141,6 @@ func _on_step(at: Vector3) -> void:
 	_sound("warden_step", 0.0, 0.62)
 	_sound_at_most("swarm_slam", -11.0, 1.3, 200)
 	var p: Vector3 = to_local(player.global_position)
-	_shake(clampf(1.0 - p.distance_to(at) / 40.0, 0.0, 1.0) * 0.55)
 	if p.distance_to(at) < 2.0:
 		player.call(&"_apply_damage", 12.0, 0.7, 1.0, (p - at).normalized() * 12.0)
 
@@ -1144,7 +1149,7 @@ func _on_slam(at: Vector3, radius: float) -> void:
 	_sound("swarm_slam", 3.0, 0.9)
 	Fx.spawn_shock(self, to_global(at + Vector3.UP * 0.1), RED, radius * 1.3, 0.45)
 	Burst.spawn_burst(self, to_global(at + Vector3.UP * 0.6), RED, 0.9, false)
-	_shake(1.2)
+	_shake(0.5)
 
 
 # ---------------------------------------------------------------- being shot
@@ -1167,7 +1172,7 @@ func _on_struck(i: int, at: Vector3, power: int) -> void:
 				near.append(j)
 		near.sort_custom(func(a: int, b: int) -> bool: return crowd.chest(a).distance_squared_to(at) < crowd.chest(b).distance_squared_to(at))
 		for j: int in near.slice(0, 7):
-			_take_out(j, at, 1 if j == crowd.mind else power, 0.6)
+			_take_out(j, at, maxi(power / 2, 1) if j == crowd.mind else power, 0.6)
 
 
 func _take_out(i: int, at: Vector3, power: int, how: float) -> void:
@@ -1175,15 +1180,11 @@ func _take_out(i: int, at: Vector3, power: int, how: float) -> void:
 		_hurt_mind(power)
 		if _hurt_since < JUMP_AFTER and mind.health > ROUNDS[_round + 1]:
 			return
-		# Nobody is holding the shape.
-		if _form != &"" and _form != &"storm":
-			_end_form(_members.duplicate())
-		crowd.glow[i] = 1.0
-		crowd.mind = -1
+		_cut_off(i)
 	elif _shot_sum < 2:
 		# Every one of them is a little of it.
 		_shot_sum += 1
-		_wear(0.6 if act == Act.MIND else 0.35)
+		_wear(0.3 if act == Act.MIND else 0.35)
 	giant.lose(i)
 	var push: Vector3 = crowd.chest(i) - at
 	if push.length() < 0.2:
@@ -1191,16 +1192,86 @@ func _take_out(i: int, at: Vector3, power: int, how: float) -> void:
 	push = push.normalized() * (3.0 + 1.6 * float(power)) * how
 	crowd.drop(i, push)
 	if _sound_at_most("swarm_tear", -5.0, randf_range(0.85, 1.25), 55):
-		Burst.spawn_pulse(self, to_global(crowd.chest(i)), Color(1.0, 0.45, 0.25), 0.5, 0.2)
+		Burst.spawn_pulse(self, to_global(crowd.chest(i)), Color(1.0, 0.45, 0.25), 0.7, 0.2)
+		Burst.spawn_sparks(self, to_global(crowd.chest(i)), Color(1.0, 0.30, 0.10), 9, 10.0)
 
 
 func _hurt_mind(power: int) -> void:
 	if _guard > 0.0 and act == Act.MIND or mind.state != 2:
 		return
 	_hurt_since += power
-	_wear(float(mini(power, 3) if act == Act.MIND else power))
-	_sound_at_most("core_hit", -4.0, randf_range(0.9, 1.1), 90)
-	_sound_at_most("warden_pain2", -7.0, randf_range(1.1, 1.3), 900)
+	_wear(minf(float(power) * 1.5, 8.0) if act == Act.MIND else float(power))
+	_sound_at_most("core_hit", 0.0, randf_range(0.9, 1.1), 70)
+	_sound_at_most("warden_pain2", -4.0, randf_range(1.1, 1.3), 600)
+	if act != Act.MIND or crowd.mind < 0:
+		return
+	# Everybody it is talking to feels it.
+	_struck_t = 0.16
+	var c: Vector3 = crowd.chest(crowd.mind)
+	# White, so that it shows against its own light.
+	Burst.spawn_burst(self, to_global(c), Color(1.0, 0.90, 0.78), 0.85 + 0.12 * float(power), false)
+	Burst.spawn_sparks(self, to_global(c), Color(1.0, 0.85, 0.60), 24, 19.0)
+	Fx.spawn_shock(self, to_global(c), Color(1.0, 0.80, 0.62), 2.6 + 0.4 * float(power), 0.22)
+	if power > 1:
+		Impact.stop(self, 0.045)
+
+
+## Whoever it is talking to just now, nearest first.
+func _linked(c: Vector3, most: int) -> Array:
+	var near: Array = []
+	for j in Crowd.MAX:
+		if j != crowd.mind and crowd.state[j] == Crowd.FLY and crowd.chest(j).distance_to(c) < 15.0:
+			near.append(j)
+	near.sort_custom(func(a: int, b: int) -> bool: return crowd.chest(a).distance_squared_to(c) < crowd.chest(b).distance_squared_to(c))
+	return near.slice(0, most)
+
+
+## The one that was telling the rest what to do is gone. The nearest fall out of
+## the sky one after another, and for a moment none of them knows anything.
+func _cut_off(i: int) -> void:
+	var c: Vector3 = crowd.chest(i)
+	var near: Array = _linked(c, 12)
+	if _form != &"":
+		_end_form(_members.duplicate())
+	_form_wait = 3.4
+	_wear(6.0)
+	crowd.glow[i] = 1.0
+	crowd.mind = -1
+	_dark = 1.7
+	_struck_t = 0.0
+	Impact.stop(self, 0.10)
+	Burst.spawn_burst(self, to_global(c), RED, 1.9, false)
+	Burst.spawn_sparks(self, to_global(c), Color(1.0, 0.6, 0.35), 40, 20.0)
+	Fx.spawn_shock(self, to_global(c), RED, 9.0, 0.45)
+	_sound("swarm_slam", 0.0, 1.15)
+	_sound("warden_pain1", 0.0, 1.2)
+	for k in near.size():
+		var j: int = near[k]
+		_beats.append([_t + 0.10 + 0.06 * float(k), func() -> void:
+			if crowd.state[j] != Crowd.FLY:
+				return
+			Burst.spawn_sparks(self, to_global(crowd.chest(j)), Color(1.0, 0.30, 0.10), 8, 9.0)
+			crowd.drop(j, (crowd.chest(j) - c).normalized() * 3.0 + Vector3.DOWN * 2.0)
+			_sound_at_most("swarm_tear", -3.0, randf_range(0.7, 1.0), 60)])
+	_beats.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
+
+
+## Eyes out, holding still, until one of them picks it up.
+func _grope(delta: float) -> void:
+	_dark -= delta
+	for i in Crowd.MAX:
+		if crowd.state[i] == Crowd.FLY:
+			crowd.glow[i] = 0.12
+	if _dark > 0.0:
+		return
+	for i in Crowd.MAX:
+		if crowd.state[i] == Crowd.FLY:
+			crowd.glow[i] = 1.0
+	# Enough of that. They try being one thing.
+	if mind.health <= ROUNDS[_round + 1]:
+		_begin_shape()
+		return
+	_move_mind()
 
 
 func _wear(by: float) -> void:
@@ -1295,9 +1366,13 @@ func _begin_end() -> void:
 		[1.6, func() -> void:
 			giant.fall(true)
 			_sound("swarm_slam", 4.0, 0.7)
-			film.shake = 1.0],
+			film.shake = 0.6],
 		[2.2, func() -> void: _sound("swarm_slam", 0.0, 1.0)],
 		[4.8, func() -> void:
+			# Out of the way of the lens.
+			player.global_position = to_global(Vector3(spot.x - 2.5, 0.12, minf(spot.z + 9.0, 40.0)))
+			player.set(&"velocity", Vector3.ZERO)
+			player.reset_physics_interpolation()
 			crowd.pos[_last] = spot
 			crowd.hold(_last, spot, 0.0)
 			crowd.glow[_last] = 1.0
@@ -1320,8 +1395,7 @@ func _begin_end() -> void:
 			for i: int in [_last] + _chorus:
 				crowd.drop(i, Vector3(randf_range(-0.3, 0.3), -1.5, -0.6))
 			_sound("dread_neck", 0.0, 0.6)
-			_sound("swarm_slam", -4.0, 1.2)
-			film.shake = 0.35],
+			_sound("swarm_slam", -4.0, 1.2)],
 		[e + 1.3, func() -> void:
 			world.set_sign("GENERATION 934,118,206", "LOST")
 			key.queue_free()
@@ -1331,12 +1405,11 @@ func _begin_end() -> void:
 			world.set_sign("GENERATION 934,118,207", "TRAINING")
 			_sound("breaker", 2.0, 0.6)
 			_send_away()],
-		[e + 3.5, func() -> void: talk.say([&"unit07_city_end"])],
 		[e + 5.0, func() -> void:
 			# Where it is all going: down the stairs, after them.
 			film.cut(Vector3(3.4, 2.3, 38.0), Vector3(0.0, 0.7, 49.5), 44.0, 4.0, Vector3(1.8, 1.6, 41.5), Vector3(0.0, 1.0, 51.0))
 			_sound("dread_groan", 0.0, 0.7)],
-		[e + 3.7 + maxf(_len(&"unit07_city_end"), 5.0), _after],
+		[e + 3.7 + 5.0, _after],
 	])
 	_beats.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
 
@@ -1509,7 +1582,7 @@ func _draw_links() -> void:
 		var side: Vector3 = (b - a).cross(eye - a).normalized() * 0.03
 		# A pulse on its way out to each of them.
 		var f: float = fmod(_t * 1.6 + float(j) * 0.37, 1.0)
-		for s: Array in [[0.0, 1.0, 1.0, 0.16], [f, minf(f + 0.1, 1.0), 1.8, 0.8]]:
+		for s: Array in [[0.0, 1.0, 1.0, 0.16], [f, minf(f + 0.1, 1.0), 1.8, 0.8], [0.0, 1.0, 3.0, 5.0 * _struck_t]]:
 			var p: Vector3 = a.lerp(b, s[0])
 			var q: Vector3 = a.lerp(b, s[1])
 			_link_mesh.surface_set_color(Color(2.5, 0.25, 0.12, s[3]))

@@ -1,4 +1,5 @@
 extends Node
+const Comfort = preload("res://effects_shared/comfort.gd")
 ## OVERCLOCK DIRECTOR
 ## Owns three things the rest of the fight hooks into:
 ##   1. Time: hit-stop, slow-mo on perfect dodges, kill-cam on deaths.
@@ -24,18 +25,19 @@ uniform float seed = 0.0;
 uniform float dread = 0.0;
 uniform float scare = 0.0;
 uniform float still = 0.0;
+uniform float sway = 1.0; // the player's say over how much the picture moves
 float h(float n) { return fract(sin(n * 91.345 + seed) * 47453.5453); }
 void fragment() {
 	vec2 uv = SCREEN_UV;
 	// A jump scare snaps the picture in on its face.
 	uv = 0.5 + (uv - 0.5) * (1.0 - 0.30 * scare);
-	uv += (vec2(h(floor(TIME * 40.0)), h(floor(TIME * 40.0) + 5.0)) - 0.5) * 0.022 * scare;
+	uv += (vec2(sin(TIME * 41.0), sin(TIME * 33.0 + 1.0))) * 0.003 * scare * sway;
 	vec2 c = uv - 0.5;
 	float r = length(c);
 	// Glitch: horizontal slice displacement in random bands.
-	float band = floor(uv.y * mix(18.0, 60.0, h(floor(TIME * 24.0))));
-	float slice = step(1.0 - glitch * 0.55, h(band + floor(TIME * 30.0)));
-	uv.x += (h(band * 3.1 + floor(TIME * 40.0)) - 0.5) * 0.09 * glitch * slice;
+	float band = floor(uv.y * mix(18.0, 60.0, h(floor(TIME * 6.0))));
+	float slice = step(1.0 - glitch * 0.55, h(band + floor(TIME * 6.0)));
+	uv.x += (h(band * 3.1 + floor(TIME * 6.0)) - 0.5) * 0.045 * glitch * slice * sway;
 	// Slow-mo: subtle radial zoom smear toward the centre.
 	vec2 zoom = c * slowmo * 0.012;
 	float ab = (aberration + slowmo * 0.35 + overclock * 0.15) * 0.012 * (0.35 + r * 1.6);
@@ -55,15 +57,15 @@ void fragment() {
 	float edge = smoothstep(0.32, 0.78, r);
 	col = mix(col, vec3(0.9, 0.05, 0.03), edge * edge * danger * (0.16 + 0.08 * sin(TIME * 7.0)));
 	// Overclock: electric cyan rim.
-	col += vec3(0.1, 0.7, 1.0) * edge * edge * overclock * (0.45 + 0.2 * sin(TIME * 22.0));
+	col += vec3(0.1, 0.7, 1.0) * edge * edge * overclock * (0.45 + 0.2 * sin(TIME * 8.0));
 	// Fear: colour drains to the reds, the corners close in, the image gets grainy.
 	float grey = dot(col, vec3(0.299, 0.587, 0.114));
 	float red = clamp((col.r - max(col.g, col.b)) * 4.0, 0.0, 1.0);
 	col = mix(col, vec3(grey) * vec3(0.95, 1.0, 1.04), dread * 0.55 * (1.0 - red));
-	col *= 1.0 - dread * 0.75 * smoothstep(0.30, 0.85, length((SCREEN_UV - 0.5) * vec2(1.15, 1.0)));
+	col *= 1.0 - dread * 0.55 * smoothstep(0.36, 0.90, length((SCREEN_UV - 0.5) * vec2(1.15, 1.0)));
 	// Dead hall: all that is left is a little grey, and anything burning red.
 	col *= 1.0 - still * 0.80 * (1.0 - red * smoothstep(0.35, 0.8, col.r));
-	col += (h(dot(floor(FRAGCOORD.xy * 0.75), vec2(1.0, 0.7371)) + fract(TIME) * 7.0) - 0.5) * 0.055 * dread;
+	col += (h(dot(floor(FRAGCOORD.xy * 0.75), vec2(1.0, 0.7371)) + fract(TIME) * 7.0) - 0.5) * 0.030 * dread;
 	// The burn left on the eye by a face that close.
 	col = mix(col, vec3(dot(col, vec3(0.4, 0.4, 0.2)) * 1.5) * vec3(1.15, 0.40, 0.34), scare * 0.22);
 	col = mix(col, vec3(1.0), flash);
@@ -113,6 +115,8 @@ var _term_lines: Array[String] = []
 var _term_typed: int = 0
 var _term_full: String = ""
 var _oc_label: Label
+var _fade: ColorRect
+var _reviving: bool = false
 
 
 func _ready() -> void:
@@ -208,7 +212,7 @@ func enter_phase2() -> void:
 	_phase2 = true
 	hit_stop(0.22)
 	_glitch = 1.0
-	_flash = 0.5
+	_flash = 0.3
 	_show_callout("OVERCLOCK PROTOCOL", "THE WARDEN IS RUNNING HOT", Color(1.0, 0.25, 0.12))
 	pulse(_boss_pos(), Color(1.0, 0.1, 0.03), 1.6)
 	_log("> THERMAL LIMITS DISABLED")
@@ -218,7 +222,7 @@ func enter_phase2() -> void:
 func perfect_dodge(kind: String) -> void:
 	slowmo(0.22, 0.85)
 	_overclock_t = OVERCLOCK_TIME
-	_flash = maxf(_flash, 0.35)
+	_flash = maxf(_flash, 0.2)
 	_ab = 1.0
 	if player != null and is_instance_valid(player):
 		pulse(player.global_position, Color(0.1, 0.9, 1.0), 1.2)
@@ -265,8 +269,104 @@ func _unlock(_id: StringName) -> void:
 	pass
 
 
+## Killed here, you get up at the hall entrance. What you did to it stays done.
+## Runs on the wall clock, well inside the time the player waits for the menu.
 func on_player_killed() -> void:
-	pass
+	if _reviving:
+		return
+	_reviving = true
+	var label: Label = player.get(&"_death_label")
+	if label != null:
+		label.text = "UNIT-07 OFFLINE\nREBOOTING"
+	if _fade == null:
+		var over := CanvasLayer.new()
+		over.layer = 80
+		add_child(over)
+		_fade = ColorRect.new()
+		_fade.color = Color(0, 0, 0, 0)
+		_fade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_fade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		over.add_child(_fade)
+	var tw := create_tween().set_ignore_time_scale(true).set_pause_mode(Tween.TWEEN_PAUSE_STOP)
+	tw.tween_interval(1.1)
+	tw.tween_property(_fade, ^"color:a", 1.0, 0.45)
+	tw.tween_callback(_put_back)
+	tw.tween_interval(0.25)
+	tw.tween_property(_fade, ^"color:a", 0.0, 0.6)
+
+
+func _put_back() -> void:
+	_reviving = false
+	_slow_until = 0
+	_stop_until = 0
+	if not is_instance_valid(player):
+		return
+	var it: Vector3 = _boss_pos()
+	if boss != null and is_instance_valid(boss):
+		boss.call(&"stand_down")
+	# The entrance, unless it is standing there.
+	var at := Vector3(0.0, 0.15, 62.0)
+	if it.distance_to(at) < 30.0:
+		at.z = -18.0 if it.z > 12.0 else 40.0
+	player.global_position = at
+	player.velocity = Vector3.ZERO
+	player.set(&"_knockback_velocity", Vector3.ZERO)
+	player.call(&"set_respawn_position", at)
+	player.reset_physics_interpolation()
+	player.call(&"revive", 3.0)
+	# Looking at it, and settled before the picture is back.
+	var pad: Node = player.get(&"player_input")
+	pad.set(&"scripted", true)
+	pad.set(&"lock_point", it + Vector3.UP * 5.0)
+	for i in 90:
+		pad.call(&"_track_lock_camera", 1.0 / 60.0)
+	pad.set(&"scripted", false)
+
+
+# ---------------------------------------------------------------- said once, when it is needed
+## What, on keys, on a pad.
+const LESSONS: Array = [
+	["charge", "HOLD   E     CHARGE THE SHOT", "HOLD   R2     CHARGE THE SHOT"],
+	["left", "F     FIRE THE LEFT ARM", "L1     FIRE THE LEFT ARM"],
+	["lock", "Q     LOCK ON", "R3     LOCK ON"],
+]
+const LESSON_TIME: float = 6.0
+var _lesson: int = 0
+var _lesson_t: float = 0.0
+var _hint: Label
+
+
+func _teach(dt: float) -> void:
+	if _hint == null or _lesson >= LESSONS.size() or player == null or not is_instance_valid(player):
+		if _hint != null:
+			_hint.modulate.a = move_toward(_hint.modulate.a, 0.0, dt * 3.0)
+		return
+	var pad: Node = player.get(&"player_input")
+	var hall: Node = get_parent()
+	var opened: bool = hall.get(&"core_was_activated") == true
+	var ready: bool = false
+	var learnt: bool = false
+	match _lesson:
+		0:
+			ready = not opened and player.global_position.z < -8.0
+			learnt = float(player.get(&"charge_ratio")) > 0.35 or opened
+		1:
+			ready = not opened
+			learnt = pad.get(&"left_shooting") == true or opened
+		2:
+			ready = boss != null and is_instance_valid(boss) and boss.get(&"state") == 2
+			learnt = ready and pad.get(&"locked_on") == true
+	ready = ready and pad.get(&"scripted") != true and player.get(&"_dead") != true
+	if ready:
+		_lesson_t += dt
+		_hint.text = LESSONS[_lesson][2 if Comfort.pad else 1]
+	_hint.modulate.a = move_toward(_hint.modulate.a, 0.9 if ready and not learnt else 0.0, dt * 3.0)
+	if learnt or _lesson_t > LESSON_TIME:
+		if _hint.modulate.a <= 0.0 or not ready:
+			_lesson += 1
+			_lesson_t = 0.0
+		elif _lesson_t > LESSON_TIME:
+			_hint.modulate.a = move_toward(_hint.modulate.a, 0.0, dt * 6.0)
 
 
 func on_boss_killed() -> void:
@@ -292,11 +392,11 @@ func _process(_delta: float) -> void:
 
 	if _hits_this_frame >= 2:
 		hit_stop(0.05 + 0.018 * _hits_this_frame)
-		_flash = maxf(_flash, 0.12)
 	_hits_this_frame = 0
 
 	_watch_player()
 	_watch_boss()
+	_teach(real_dt)
 
 	# Time scale: hit-stop beats slow-mo beats normal; ease back out of slow-mo.
 	var target: float = 1.0
@@ -349,7 +449,7 @@ func _watch_boss() -> void:
 	if boss.get(&"_dead") == true:
 		_boss_dead_seen = true
 		slowmo(0.12, 2.6)
-		_flash = 0.9
+		_flash = 0.5
 		pulse(_boss_pos(), Color(1.0, 0.8, 0.35), 2.0)
 		on_boss_killed()
 
@@ -404,6 +504,14 @@ func _build_ui() -> void:
 	_term.offset_bottom = 330
 	_term.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_term.visible = false
+
+	_hint = _make_label(root, 34, Color(1, 1, 1))
+	_hint.add_theme_font_override(&"font", preload("res://player/thin_bar.gd").lettering())
+	_hint.anchor_right = 1.0
+	_hint.anchor_top = 0.80
+	_hint.anchor_bottom = 0.80
+	_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_hint.modulate.a = 0.0
 
 	_oc_label = _make_label(root, 20, Color(0.45, 0.95, 1.0))
 	_oc_label.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
@@ -466,7 +574,7 @@ func _update_ui(real_dt: float) -> void:
 		var hp: Variant = player.get(&"health")
 		if typeof(hp) == TYPE_FLOAT:
 			danger = clampf(1.0 - float(hp) / 30.0, 0.0, 1.0)
-	if _phase2:
+	if _phase2 and not _boss_dead_seen:
 		danger = maxf(danger, 0.3)
 	_post_mat.set_shader_parameter("aberration", _ab)
 	_post_mat.set_shader_parameter("glitch", _glitch)
@@ -482,7 +590,8 @@ func _update_ui(real_dt: float) -> void:
 	_post_mat.set_shader_parameter("still", boss._dread.still if fear > 0.0 and boss._dread.mode not in [13, 14] else 0.0)
 	_post_mat.set_shader_parameter("scare", _scare_fx * _scare_fx)
 	_post_mat.set_shader_parameter("flash", _flash)
-	_post_mat.set_shader_parameter("seed", float(Time.get_ticks_msec() % 997))
+	_post_mat.set_shader_parameter("seed", floorf(Time.get_ticks_msec() / 170.0))
+	_post_mat.set_shader_parameter("sway", Comfort.shake)
 
 	_callout_t = maxf(0.0, _callout_t - real_dt)
 	var a: float = clampf(_callout_t / 0.35, 0.0, 1.0)

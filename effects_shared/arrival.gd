@@ -76,7 +76,7 @@ func _process(delta: float) -> void:
 		_next()
 
 
-func finish(face: Vector3) -> void:
+func finish(face: Vector3, straight: bool = false) -> void:
 	if on and is_instance_valid(_player):
 		_player.get(&"player_input").set(&"scripted_motion", Vector2.ZERO)
-	super(face)
+	super(face, straight)

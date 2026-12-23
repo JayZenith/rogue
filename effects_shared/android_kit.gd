@@ -20,6 +20,8 @@ uniform float plate_metal = 0.15;
 uniform vec3 rim_color : source_color = vec3(0.35, 0.65, 1.0);
 uniform float rim_energy = 0.25;
 uniform float hit_flash = 0.0;
+uniform float fill = 0.0; // a little light that follows the camera, so he never goes black
+uniform float flash = 0.0; // his own gun, on his edges
 uniform float clearcoat_amount = 0.8;
 uniform float wear = 0.6;
 uniform float panels = 0.0; // machined panel breakup for giant robots
@@ -91,6 +93,12 @@ void fragment() {
 	float glow = smoothstep(0.72, 0.9, vc.g);
 	EMISSION = seam_color * seam_energy * glow + rim_color * rim * rim_energy * (0.3 + 0.7 * plate)
 		+ vec3(1.0, 0.65, 0.45) * hit_flash;
+	if (fill > 0.0) {
+		// From over the camera's left shoulder, soft; form without a lamp.
+		float key = clamp(dot(NORMAL, normalize(vec3(-0.45, 0.75, 0.55))) * 0.6 + 0.4, 0.0, 1.0);
+		EMISSION += (col + 0.06) * vec3(0.80, 0.90, 1.0) * key * key * fill;
+		EMISSION += vec3(0.30, 0.62, 1.0) * flash * (rim * 0.9 + key * 0.05);
+	}
 }
 """
 

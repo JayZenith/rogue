@@ -142,8 +142,7 @@ func build(world: Node3D) -> void:
 
 func _shader(code: String, live: bool = true) -> ShaderMaterial:
 	var m := ShaderMaterial.new()
-	m.shader = Shader.new()
-	m.shader.code = code
+	m.shader = preload("res://city/city_real.gd").shader(code)
 	if live:
 		_live.append(m)
 	return m

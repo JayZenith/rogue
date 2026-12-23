@@ -26,3 +26,7 @@ OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR
 
 Voices in audio/sfx/panic_*.wav are mixed from CC0 recordings on opengameart.org: "Female High Pitched Scream SFX",
 "Female Scream 1", "Girly scream", "Male grunt/yelling sounds", "Crowd Shouting/Speaking Ambience".
+
+## The zoo's rooms
+`furniture/` and `tex/painted_plaster_wall_*`, `tex/herringbone_parquet_*`: Poly Haven (polyhaven.com), CC0. The same
+files as in desk/things, imported compressed for the GPU because the city has no memory to spare.

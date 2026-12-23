@@ -734,7 +734,7 @@ func _shots() -> void:
 			struck.emit(hit, to_local(b.global_position), power)
 
 
-func _first_on(a: Vector3, b: Vector3, r: float) -> int:
+func _first_on(a: Vector3, b: Vector3, reach: float) -> int:
 	var seg: Vector3 = b - a
 	var len2: float = maxf(seg.length_squared(), 0.0001)
 	var best: int = -1
@@ -746,7 +746,9 @@ func _first_on(a: Vector3, b: Vector3, r: float) -> int:
 		var mid: Vector3 = pos[i] + up * 0.95
 		var f: float = clampf((mid - a).dot(seg) / len2, 0.0, 1.0)
 		var off: Vector3 = a + seg * f - mid
-		if off.length_squared() > 2.4:
+		# The lit one is what you are aiming at, and it does not hold still.
+		var r: float = reach + (0.55 if i == mind else 0.0)
+		if off.length_squared() > 3.6:
 			continue
 		var tall: float = off.dot(up)
 		if absf(tall) < 1.05 and (off - up * tall).length() < r and f < first:

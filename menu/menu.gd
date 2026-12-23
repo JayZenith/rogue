@@ -125,8 +125,8 @@ var metalfx_supported: bool = RenderingServer.get_current_rendering_driver_name(
 @onready var online_backdrop: Control = ui.get_node_or_null(^"OnlineBackdrop")
 @onready var online_header: Label = ui.get_node_or_null(^"OnlineHeader")
 
-const COMPACT_HOVER_SCALE: float = 1.025
-const MAIN_HOVER_SCALE: float = 1.045
+const COMPACT_HOVER_SCALE: float = 1.0
+const MAIN_HOVER_SCALE: float = 1.0
 const BUTTON_ANIM_TIME: float = 0.16
 const BUTTON_PRESS_TIME: float = 0.09
 const PANEL_SHOW_TIME: float = 0.22
@@ -167,6 +167,9 @@ func _ready() -> void:
 
 	if title_rect != null:
 		_title_base_y = title_rect.position.y
+	if not _is_headless:
+		_put_him_there()
+		_dress()
 	_name_it()
 	_add_difficulty()
 	_add_continue()
@@ -205,6 +208,7 @@ func _process(delta: float) -> void:
 		_displayed_progress = lerpf(_displayed_progress, 100.0, 1.0 - exp(-18.0 * delta))
 		loading_progress.value = _displayed_progress
 		return
+	_dived += delta
 	var progress: Array = []
 	var status: ResourceLoader.ThreadLoadStatus = ResourceLoader.load_threaded_get_status(LEVEL_PATH, progress)
 	if status == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
@@ -213,7 +217,7 @@ func _process(delta: float) -> void:
 		loading_progress.value = _displayed_progress
 	elif status == ResourceLoader.THREAD_LOAD_LOADED:
 		_level_loaded = true
-		loading_done_timer.start()
+		loading_done_timer.start(maxf(0.35, DIVE - _dived) if _desk != null else 0.35)
 	else:
 		print("Error while loading level: " + str(status))
 		_fail_loading()
@@ -224,13 +228,14 @@ func _update_menu_animation(delta: float) -> void:
 		return
 	# Clamp large frame deltas (alt-tab / window drag) so motion never jumps.
 	_anim_time = fmod(_anim_time + minf(delta, ANIM_MAX_DELTA), 3600.0)
-	if title_rect != null and main.visible:
-		var t: float = _anim_time
-		title_rect.position.y = _title_base_y + sin(t * 1.05) * 2.5
-		var glow: float = 0.95 + 0.05 * sin(t * 1.6)
-		title_rect.modulate = Color(glow * 0.97, glow, glow)
-	if tagline != null and main.visible and main.modulate.a > 0.02:
-		tagline.modulate.a = 0.74 + 0.22 * (0.5 + 0.5 * sin(_anim_time * 2.1))
+	if _caret != null:
+		var on: Control = get_viewport().gui_get_focus_owner()
+		_caret.visible = on is Button and (on.get_parent() == main or on.get_parent() == _scenes) and on.is_visible_in_tree()
+		if _caret.visible:
+			_caret.global_position = on.global_position + Vector2(-34, 0)
+			_caret.size.y = on.size.y
+			_caret.add_theme_font_size_override(&"font_size", on.get_theme_font_size(&"font_size"))
+			_caret.modulate.a = 0.6 + 0.4 * cos(_anim_time * 5.0)
 
 
 func _wire_button_feedback(root: Node) -> void:
@@ -253,6 +258,8 @@ func _update_button_pivot(btn: BaseButton) -> void:
 
 func _on_button_mouse_entered(btn: BaseButton) -> void:
 	btn.set_meta(&"menu_hovered", true)
+	if btn.get_parent() == main or btn.get_parent() == _scenes:
+		btn.grab_focus()
 	_animate_button(btn, true, false)
 
 
@@ -262,6 +269,7 @@ func _on_button_mouse_exited(btn: BaseButton) -> void:
 
 
 func _on_button_focus_entered(btn: BaseButton) -> void:
+	_tap(-13.0)
 	_animate_button(btn, true, false)
 
 
@@ -270,6 +278,7 @@ func _on_button_focus_exited(btn: BaseButton) -> void:
 
 
 func _on_button_down(btn: BaseButton) -> void:
+	_tap(-6.0, 0.78)
 	_animate_button(btn, true, true)
 
 
@@ -294,11 +303,11 @@ func _animate_button(btn: BaseButton, active: bool, pressed_down: bool) -> void:
 	if pressed_down:
 		var down_scale: float = 0.97 if is_main_button else 0.98
 		target_scale = Vector2(down_scale, down_scale)
-		target_modulate = Color(0.84, 0.9, 0.96)
+		target_modulate = Color(0.8, 0.8, 0.8)
 	elif active:
 		var up_scale: float = MAIN_HOVER_SCALE if is_main_button else COMPACT_HOVER_SCALE
 		target_scale = Vector2(up_scale, up_scale)
-		target_modulate = Color(1.1, 1.16, 1.22) if is_main_button else Color(1.14, 1.14, 1.14)
+		target_modulate = Color.WHITE
 	var previous: Tween = _button_tweens.get(btn)
 	if previous != null and previous.is_valid():
 		previous.kill()
@@ -514,15 +523,150 @@ var _scenes: Control
 var _scenes_button: Button
 
 
+const MONO := preload("res://desk/mono.ttf")
+const INK := Color(0.88, 0.88, 0.86)
+const DIM := Color(0.70, 0.70, 0.70)
+const HOT := Color(0.93, 0.52, 0.34)
+var _desk: Node3D
+var _caret: Label
+var _shade: TextureRect
+var _dived: float = 0.0
+const DIVE: float = 2.3 ## into the screen
+var _tap_n: int = 0
+
+
+## The menu is the room it was made in.
+func _put_him_there() -> void:
+	for n: Node in [$PlayerModel, $Floor, $SpotLight3D, $SpotLightBounce, $WorldEnvironment/FogVolume, $MenuFX]:
+		n.set(&"visible", false)
+	$MenuFX.process_mode = Node.PROCESS_MODE_DISABLED
+	($AnimationTree as AnimationTree).active = false
+	($Music as AudioStreamPlayer).stop()
+	const Desk = preload("res://desk/desk.gd")
+	Desk.menu = true
+	_desk = (load("res://desk/desk.tscn") as PackedScene).instantiate()
+	add_child(_desk)
+	move_child(_desk, 0)
+	# One sky between them, so that SETTINGS still changes what is on the screen.
+	var e: Environment = _desk.get(&"_env")
+	world_environment.environment = e
+	Settings.apply_environment_graphics_settings(e)
+	e.volumetric_fog_enabled = false
+
+
+func _flat(c: Color, edge: Color, w: int = 0) -> StyleBoxFlat:
+	var b := StyleBoxFlat.new()
+	b.bg_color = c
+	b.border_color = edge
+	b.set_border_width_all(w)
+	b.set_corner_radius_all(3)
+	b.content_margin_left = 12
+	b.content_margin_right = 12
+	b.content_margin_top = 3
+	b.content_margin_bottom = 3
+	return b
+
+
+## Everything the colour of the terminal.
+func _dress() -> void:
+	var th: Theme = ui.theme
+	th.set_stylebox(&"normal", &"Button", _flat(Color(1, 1, 1, 0.035), HOT))
+	th.set_stylebox(&"hover", &"Button", _flat(Color(1, 1, 1, 0.10), HOT))
+	th.set_stylebox(&"pressed", &"Button", _flat(Color(HOT, 0.26), Color(HOT, 0.9), 1))
+	th.set_stylebox(&"focus", &"Button", _flat(Color(0, 0, 0, 0), HOT, 1))
+	th.set_color(&"font_color", &"Button", INK)
+	th.set_color(&"font_focus_color", &"Button", INK)
+	th.set_color(&"font_color", &"Label", INK)
+	var back := _flat(Color(0.022, 0.022, 0.026, 0.93), Color(1, 1, 1, 0.10), 1)
+	for p: Control in [settings_backdrop, online_backdrop]:
+		p.add_theme_stylebox_override(&"panel", back)
+	for q: Array in [[settings_header, "settings"], [online_header, "play online"]]:
+		(q[0] as Label).text = q[1]
+		(q[0] as Label).add_theme_font_override(&"font", MONO)
+		(q[0] as Label).add_theme_color_override(&"font_color", HOT)
+	for b: Node in main.get_children():
+		if b is Button:
+			_plain(b)
+	_caret = Label.new()
+	_caret.text = "\u276f"
+	_caret.add_theme_font_override(&"font", MONO)
+	_caret.add_theme_color_override(&"font_color", HOT)
+	_caret.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	ui.add_child(_caret)
+	var build: Label = main.get_node(^"Build")
+	build.text = "claude opus 5.6     december 2026"
+	build.add_theme_font_override(&"font", MONO)
+	build.add_theme_color_override(&"font_color", DIM)
+	# Something dark for the words to be on.
+	var g := Gradient.new()
+	g.offsets = PackedFloat32Array([0.0, 0.55, 1.0])
+	g.colors = PackedColorArray([Color(0.006, 0.007, 0.012, 0.94), Color(0.006, 0.007, 0.012, 0.62), Color(0.006, 0.007, 0.012, 0.0)])
+	var gt := GradientTexture2D.new()
+	gt.gradient = g
+	_shade = TextureRect.new()
+	_shade.texture = gt
+	_shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_shade.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_shade.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_shade.anchor_right = 0.46
+	add_child(_shade)
+	move_child(_shade, title_rect.get_index())
+	# Loading: one thin line along the bottom.
+	loading_dim.color = Color(0, 0, 0, 0)
+	(loading.get_node(^"Label") as Label).visible = false
+	loading.anchor_left = 0.0
+	loading.anchor_right = 1.0
+	loading.offset_left = 0.0
+	loading.offset_right = 0.0
+	loading.offset_top = -6.0
+	loading.offset_bottom = 0.0
+	loading_progress.custom_minimum_size = Vector2(0, 4)
+	loading_progress.add_theme_stylebox_override(&"background", _line(Color(1, 1, 1, 0.05)))
+	loading_progress.add_theme_stylebox_override(&"fill", _line(HOT))
+
+
+func _line(c: Color) -> StyleBoxFlat:
+	var b := StyleBoxFlat.new()
+	b.bg_color = c
+	return b
+
+
+## Words, and nothing round them.
+func _plain(b: Button) -> void:
+	for st: StringName in [&"normal", &"hover", &"pressed", &"focus", &"hover_pressed"]:
+		b.add_theme_stylebox_override(st, StyleBoxEmpty.new())
+	b.add_theme_font_override(&"font", MONO)
+	b.add_theme_color_override(&"font_color", DIM)
+	for c: StringName in [&"font_focus_color", &"font_hover_color", &"font_pressed_color"]:
+		b.add_theme_color_override(c, INK)
+
+
+func _tap(db: float, pitch: float = 1.0) -> void:
+	if _is_headless or _anim_time < 0.2:
+		return
+	_tap_n += 1
+	var a := AudioStreamPlayer.new()
+	a.stream = load("res://audio/sfx/key_%d.wav" % (1 + (_tap_n * 7) % 4))
+	a.bus = &"SFX"
+	a.volume_db = db
+	a.pitch_scale = pitch * (0.95 + 0.04 * float(_tap_n % 3))
+	add_child(a)
+	a.finished.connect(a.queue_free)
+	a.play()
+
+
 func _name_it() -> void:
 	title_rect.texture = null
 	var l := Label.new()
-	l.text = "CONTEXT WINDOW"
+	l.text = "C O N T E X T    W I N D O W"
 	l.add_theme_font_override(&"font", preload("res://player/thin_bar.gd").lettering())
-	l.add_theme_font_size_override(&"font_size", 128)
-	l.position = Vector2(76, 92)
+	l.add_theme_font_size_override(&"font_size", 76)
+	l.position = Vector2(80, 118)
 	title_rect.add_child(l)
 	tagline.text = "context left: 1%"
+	tagline.position.y = 236.0
+	tagline.add_theme_font_override(&"font", MONO)
+	tagline.add_theme_color_override(&"font_color", HOT)
 
 
 ## Any part of it, in any order. Two columns, in the order they happen.
@@ -562,6 +706,7 @@ func _add_scenes() -> void:
 		b.add_theme_font_size_override(&"font_size", 22)
 		b.position = at
 		b.size = Vector2(500, 38)
+		_plain(b)
 		b.pressed.connect(func() -> void:
 			_pick = s
 			_go_on = false
@@ -571,9 +716,9 @@ func _add_scenes() -> void:
 		_scenes.add_child(b)
 		var l := Label.new()
 		l.text = s[1]
-		l.position = at + Vector2(14, 39)
+		l.position = at + Vector2(0, 36)
 		l.add_theme_font_size_override(&"font_size", 15)
-		l.add_theme_color_override(&"font_color", Color(0.62, 0.78, 0.9, 0.75))
+		l.add_theme_color_override(&"font_color", DIM)
 		_scenes.add_child(l)
 	var home := Button.new()
 	home.name = "Back"
@@ -582,6 +727,7 @@ func _add_scenes() -> void:
 	home.add_theme_font_size_override(&"font_size", 22)
 	home.position = Vector2(100, 308.0 + 64.0 * float(rows) + 12.0)
 	home.size = Vector2(200, 38)
+	_plain(home)
 	home.pressed.connect(_show_scenes.bind(false))
 	_scenes.add_child(home)
 
@@ -627,11 +773,25 @@ func _add_difficulty() -> void:
 	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	b.add_theme_font_size_override(&"font_size", 17)
 	b.text = Difficulty.label()
+	_plain(b)
 	b.pressed.connect(func() -> void:
 		Settings.set_easy(not Difficulty.easy)
 		b.text = Difficulty.label())
 	main.add_child(b)
 	main.move_child(b, play_button.get_index() + 1)
+	var at: int = 0
+	for o: Array in Settings.comforts():
+		var s := Button.new()
+		s.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		s.add_theme_font_size_override(&"font_size", 17)
+		s.text = (o[0] as Callable).call()
+		_plain(s)
+		s.pressed.connect(func() -> void:
+			(o[1] as Callable).call()
+			s.text = (o[0] as Callable).call())
+		settings_menu.add_child(s)
+		settings_menu.move_child(s, at)
+		at += 1
 
 
 func _on_play_pressed() -> void:
@@ -657,6 +817,12 @@ func _on_play_pressed() -> void:
 	_set_loading_visible(true)
 	_set_main_visible(false)
 	_set_online_visible(false)
+	for c: Control in [title_rect, _shade]:
+		if c != null:
+			c.create_tween().tween_property(c, ^"modulate:a", 0.0, 0.7)
+	if _desk != null:
+		_desk.call(&"dive", DIVE)
+		_dived = 0.0
 	# Single worker thread (use_sub_threads=false) avoids cyclic-resource races on
 	# the large GLB imports and keeps the main thread's frame pacing stable.
 	var err: Error = ResourceLoader.load_threaded_request(LEVEL_PATH, "", false, ResourceLoader.CACHE_MODE_REUSE)
@@ -672,6 +838,11 @@ func _on_play_pressed() -> void:
 
 func _fail_loading() -> void:
 	_pick = []
+	for c: Control in [title_rect, _shade]:
+		if c != null:
+			c.modulate.a = 1.0
+	if _desk != null:
+		_desk.call(&"rise")
 	_transitioning = false
 	_level_loaded = false
 	_displayed_progress = 0.0

@@ -14,9 +14,10 @@ const MOTION_INTERPOLATE_SPEED: float = 10.0
 const MOTION_BRAKE_RESPONSE: float = 15.0
 const MOTION_REVERSE_RESPONSE: float = 24.0
 const ROTATION_INTERPOLATE_SPEED: float = 10.0
-const BODY_LEAN_PITCH_MAX: float = 0.075
-const BODY_LEAN_ROLL_MAX: float = 0.13
-const BODY_LEAN_RESPONSE: float = 9.0
+const BODY_LEAN_PITCH_MAX: float = 0.17
+const BODY_LEAN_ROLL_MAX: float = 0.20
+const BODY_LEAN_PULL: float = 130.0
+const BODY_LEAN_DRAG: float = 15.0 ## a little under critical: he settles past the middle and back
 
 const MIN_AIRBORNE_TIME: float = 0.1
 const JUMP_SPEED: float = 12.8
@@ -64,6 +65,7 @@ const CHARGE_RELEASE_BUFFER: float = 0.35
 const CHARGE_RELEASE_RING_TIME: float = 0.24
 const FxHelpers = preload("res://datacenter/fx_helpers.gd")
 const EnergyFx = preload("res://effects_shared/energy_fx.gd")
+const Impact = preload("res://effects_shared/impact.gd")
 const BulletScene: PackedScene = preload("res://player/bullet/bullet.tscn")
 const HipFireReticle = preload("res://player/hip_fire_reticle.gd")
 const LockOnReticle = preload("res://player/lock_on_reticle.gd")
@@ -105,9 +107,6 @@ var deaths: int = 0
 var _knockback_velocity := Vector3.ZERO
 var _damage_flash: float = 0.0
 var _invulnerability: float = 0.0
-var _respawn_status_t: float = 0.0
-var _range_hint_t: float = 0.0
-var _range_hint_cd: float = 0.0
 var _dead: bool = false
 var _death_timer: float = 0.0
 var _menu_return_requested: bool = false
@@ -117,13 +116,14 @@ var _damage_vignette: TextureRect
 var _health_fill: ColorRect
 var _health_label: Label
 var _hull_hud: Control
-var _status_label: Label
+var _hurt_hud: Control
 var _death_root: Control
 var _death_label: Label
 
 # Movement/combat feel state.
 var _jump_buffer_t: float = 0.0
 var _body_lean: Vector2 = Vector2.ZERO
+var _body_lean_v: Vector2 = Vector2.ZERO
 var _lean_prev_local_vel: Vector3 = Vector3.ZERO
 var _lean_prev_yaw: float = 0.0
 var _lean_yaw_ready: bool = false
@@ -141,9 +141,13 @@ var _jump_ring_t: float = 0.0
 var _land_ring_t: float = 0.0
 var _muzzle_light: OmniLight3D
 var _muzzle_light_t: float = 0.0
+var _muzzle: Node3D
+var arm_recoil: float = 0.0 ## the right arm, driven back by its own shot
+var _body_mats: Array[ShaderMaterial] = []
 var _hitmarker_root: Control
 var _hitmarker_bars: Array[ColorRect] = []
 var _hitmarker_t: float = 0.0
+var _last_shot_ratio: float = 0.0
 var _hip_reticle: Control
 var _lock_reticle: Control
 
@@ -198,6 +202,8 @@ var gait: SkeletonModifier3D
 var glide: Node3D
 var left_gun: Node3D
 var _glide_vel := Vector3.ZERO
+var _coasts: bool = false ## just off a glide, its speed still running out
+var _knock_was := Vector3.ZERO ## the part of his speed that is a blow and not his own
 var _boss_health_hud: Control
 var _charge_orb: MeshInstance3D
 var _charge_orb_mat: StandardMaterial3D
@@ -258,7 +264,11 @@ func _ready() -> void:
 	orientation.origin = Vector3()
 	var skeleton: Skeleton3D = player_model.get_node(^"Robot_Skeleton/Skeleton3D")
 	_style_robot(skeleton)
-	preload("res://player/android_body.gd").build(skeleton)
+	var body: Node = preload("res://player/android_body.gd").build(skeleton)
+	for i in 2:
+		var bm := (body as MeshInstance3D).get_surface_override_material(i) as ShaderMaterial
+		bm.set_shader_parameter(&"fill", [0.11, 0.30][i])
+		_body_mats.append(bm)
 	if not multiplayer.is_server():
 		set_process(false)
 	# Fresh player instance always starts alive and at full hull.
@@ -274,8 +284,6 @@ func _ready() -> void:
 	_land_ring_t = 0.0
 	_muzzle_light_t = 0.0
 	_hitmarker_t = 0.0
-	_range_hint_t = 0.0
-	_range_hint_cd = 0.0
 	_body_lean = Vector2.ZERO
 	_lean_prev_local_vel = Vector3.ZERO
 	_lean_prev_yaw = 0.0
@@ -320,6 +328,7 @@ func _ready() -> void:
 	gait.name = "Gait"
 	skeleton.add_child(gait)
 	gait.call(&"setup", skeleton)
+	gait.connect(&"stepped", _on_foot_down)
 	_setup_right_arm_modifier(skeleton)
 	_mantle_active = false
 	_mantle_t = 0.0
@@ -349,6 +358,7 @@ func _ready() -> void:
 	glide.name = "Glide"
 	add_child(glide)
 	glide.call(&"setup", self, skeleton)
+	(load("res://effects_shared/warm_fx.gd") as Script).call(&"draw", self)
 	_build_movement_fx()
 	_build_charge_fx()
 	_build_jump_charge_fx()
@@ -366,6 +376,7 @@ func _physics_process(delta: float) -> void:
 	# Damage timers / HUD feedback run on every peer (server + clients).
 	_update_damage_overlays(delta)
 	_jump_flight_t = maxf(0.0, _jump_flight_t - delta)
+	arm_recoil *= exp(-13.0 * delta)
 	if _land_squash > 0.0:
 		_land_squash = maxf(0.0, _land_squash - delta * 8.0)
 	elif _land_squash < 0.0:
@@ -410,13 +421,16 @@ func _process(delta: float) -> void:
 			_hitmarker_t = maxf(0.0, _hitmarker_t - delta)
 			_hitmarker_root.visible = true
 			_hitmarker_root.modulate.a = clampf(_hitmarker_t / 0.13, 0.0, 1.0)
-			var hs: float = 0.85 + 0.3 * (_hitmarker_t / 0.22)
+			# Snaps in wide and closes.
+			var hs: float = 0.85 + 0.75 * pow(_hitmarker_t / 0.22, 3.0)
 			_hitmarker_root.scale = Vector2(hs, hs)
 		elif _hitmarker_root.visible:
 			_hitmarker_root.visible = false
 	if _muzzle_light != null and _muzzle_light_t > 0.0:
 		_muzzle_light_t = maxf(0.0, _muzzle_light_t - delta * 11.0)
 		_muzzle_light.light_energy = _muzzle_light_t * 3.4
+		for bm: ShaderMaterial in _body_mats:
+			bm.set_shader_parameter(&"flash", _muzzle_light_t * 0.5)
 	if _land_ring != null and _land_ring.visible:
 		_land_ring_t = maxf(0.0, _land_ring_t - delta)
 		var k: float = clampf(1.0 - _land_ring_t / LAND_RING_TIME, 0.0, 1.0)
@@ -719,6 +733,10 @@ func apply_input(delta: float) -> void:
 		# and running jumps preserve momentum.
 		velocity.x = h_velocity.x
 		velocity.z = h_velocity.z
+	elif _knockback_velocity != Vector3.ZERO:
+		# His speed carries over in the air. The blow is added fresh every tick, so last tick's comes off.
+		velocity.x -= _knock_was.x
+		velocity.z -= _knock_was.z
 	# Gentle air steering so jump arcs stay responsive without changing ground feel.
 	if on_air and not _dead and player_input.motion.length_squared() > 0.003:
 		# Ground WALK movement uses -target via root motion, so match that sign
@@ -741,6 +759,7 @@ func apply_input(delta: float) -> void:
 			velocity.x = lerpf(velocity.x, desired_air.x, air_blend)
 			velocity.z = lerpf(velocity.z, desired_air.z, air_blend)
 	if gliding:
+		_coasts = true
 		var way: Vector3 = -(camera_x * player_input.motion.x + camera_z * player_input.motion.y)
 		_glide_vel = _glide_vel.lerp(way.limit_length(1.0) * float(glide.SPEED), 1.0 - exp(-5.5 * delta))
 		velocity.x = _glide_vel.x
@@ -750,15 +769,17 @@ func apply_input(delta: float) -> void:
 	else:
 		# Off it, the speed runs out through his feet and not all at once.
 		var own := Vector3(velocity.x, 0.0, velocity.z)
-		if not on_air and _glide_vel.length() > own.length() + 0.4 and player_input.motion.length() > 0.2:
+		if _coasts and not on_air and _glide_vel.length() > own.length() + 0.4 and player_input.motion.length() > 0.2:
 			_glide_vel = _glide_vel.lerp(own, 1.0 - exp(-6.0 * delta))
 			velocity.x = _glide_vel.x
 			velocity.z = _glide_vel.z
 		else:
 			_glide_vel = own
+			_coasts = _coasts and on_air
 	# External knockback from blasts decays smoothly and never touches input.
 	velocity.x += _knockback_velocity.x
 	velocity.z += _knockback_velocity.z
+	_knock_was = _knockback_velocity
 	_knockback_velocity *= exp(-KNOCKBACK_DAMPING * delta)
 	if _knockback_velocity.length_squared() < 0.0009:
 		_knockback_velocity = Vector3.ZERO
@@ -767,6 +788,10 @@ func apply_input(delta: float) -> void:
 	set_velocity(velocity)
 	set_up_direction(Vector3.UP)
 	move_and_slide()
+	if is_on_wall() and _knockback_velocity.dot(get_wall_normal()) < 0.0:
+		# Thrown against something: it ends there.
+		_knockback_velocity = _knockback_velocity.slide(get_wall_normal())
+		_knock_was = _knock_was.slide(get_wall_normal())
 
 	# Bonking a ceiling should drop cleanly instead of slowly grinding past it.
 	if is_on_ceiling() and velocity.y > 0.0:
@@ -794,15 +819,7 @@ func apply_input(delta: float) -> void:
 			_stroll_t += delta * _stroll_pace / STROLL_CYCLE
 			if int(was * 2.0 + 0.9) != int(_stroll_t * 2.0 + 0.9):
 				_emit_footstep(planar_speed)
-		elif planar_speed > 1.4 and motion.length() > 0.22:
-			_step_timer -= delta
-			if _step_timer <= 0.0:
-				_step_timer = STEP_INTERVAL
-				_emit_footstep(planar_speed)
-		else:
-			_step_timer = minf(_step_timer, 0.1)
-	else:
-		_step_timer = minf(_step_timer, 0.08)
+	_step_timer = maxf(0.0, _step_timer - delta)
 
 	# Airborne ledge/mantle assist when pressing toward a reachable static top.
 	if not _mantle_active and not _dead and not is_on_floor():
@@ -826,8 +843,6 @@ func apply_input(delta: float) -> void:
 		_knockback_velocity = Vector3.ZERO
 		motion = Vector2.ZERO
 		_mantle_active = false
-		_range_hint_t = 0.0
-		_range_hint_cd = 0.0
 		_body_lean = Vector2.ZERO
 		_lean_prev_local_vel = Vector3.ZERO
 		_lean_yaw_ready = false
@@ -854,11 +869,14 @@ func _apply_model_visual_basis(delta: float) -> void:
 		else:
 			yaw_rate = angle_difference(_lean_prev_yaw, curr_yaw) / delta
 		_lean_prev_yaw = curr_yaw
-		var target_roll: float = clampf(yaw_rate * 0.032 - local_vel.x * 0.018, -BODY_LEAN_ROLL_MAX, BODY_LEAN_ROLL_MAX)
+		# Leaning only means something with a foot on the ground.
+		var footing: float = 1.0 if is_on_floor() else 0.35
+		var target_roll: float = clampf(yaw_rate * 0.034 - local_vel.x * 0.018, -BODY_LEAN_ROLL_MAX, BODY_LEAN_ROLL_MAX)
 		var target_lean := Vector2(
-			clampf(local_accel.z * 0.0085, -BODY_LEAN_PITCH_MAX, BODY_LEAN_PITCH_MAX),
-			target_roll)
-		_body_lean = _body_lean.lerp(target_lean, 1.0 - exp(-BODY_LEAN_RESPONSE * delta))
+			clampf(local_accel.z * 0.0105, -BODY_LEAN_PITCH_MAX, BODY_LEAN_PITCH_MAX) * footing,
+			target_roll * footing)
+		_body_lean_v += ((target_lean - _body_lean) * BODY_LEAN_PULL - _body_lean_v * BODY_LEAN_DRAG) * minf(delta, 0.033)
+		_body_lean += _body_lean_v * minf(delta, 0.033)
 		_body_lean.x = clampf(_body_lean.x, -BODY_LEAN_PITCH_MAX, BODY_LEAN_PITCH_MAX)
 		_body_lean.y = clampf(_body_lean.y, -BODY_LEAN_ROLL_MAX, BODY_LEAN_ROLL_MAX)
 	# Ground crouch/brace while charging a high jump (eases out on release).
@@ -871,21 +889,19 @@ func _apply_model_visual_basis(delta: float) -> void:
 		if absf(_jump_brace - brace_target) < 0.002:
 			_jump_brace = brace_target
 	var visual_basis: Basis = orientation.basis * Basis(Vector3.RIGHT, _body_lean.x) * Basis(Vector3.BACK, _body_lean.y)
-	if _land_squash > 0.002 or _land_squash < -0.002:
-		var sq: float = clampf(_land_squash, -0.6, 1.0)
-		visual_basis = visual_basis * Basis.from_scale(Vector3(1.0 + 0.075 * sq, 1.0 - 0.12 * sq, 1.0 + 0.075 * sq))
-	if _jump_brace > 0.002:
-		var br: float = clampf(_jump_brace, 0.0, 1.0)
-		var br_pulse: float = 0.0
-		if jump_charge_state == JumpChargeState.FULL:
-			br_pulse = 0.5 + 0.5 * sin(Time.get_ticks_msec() * 0.014)
-		var brace_scale := Vector3(1.0 + 0.055 * br, 1.0 - 0.13 * br + 0.018 * br_pulse * br, 1.0 + 0.055 * br)
-		visual_basis = visual_basis * Basis(Vector3.RIGHT, -0.085 * br) * Basis.from_scale(brace_scale)
+	# Off the ground he stretches a hair; landing goes through his knees (gait).
+	if _land_squash < -0.002:
+		var sq: float = clampf(_land_squash, -0.6, 0.0)
+		visual_basis = visual_basis * Basis.from_scale(Vector3(1.0 + 0.03 * sq, 1.0 - 0.045 * sq, 1.0 + 0.03 * sq))
 	player_model.global_transform.basis = visual_basis
 	if delta > 0.0001 and gait != null:
 		var walking: bool = current_animation == Animations.WALK and is_on_floor()
 		var pace: float = Vector2(velocity.x, velocity.z).length()
 		var busy: float = 1.0 - maxf(clampf(_gun_raise, 0.0, 1.0), nova.weight)
+		gait.ground = is_on_floor() and airborne_time < MIN_AIRBORNE_TIME and not _mantle_active and not _dead and float(glide.k) < 0.05
+		gait.still = motion.length() < 0.05 and pace < 0.25
+		gait.own += Vector3(velocity.x, 0.0, velocity.z) * delta
+		gait.sink_to = 0.13 * _jump_brace
 		gait.walk = move_toward(gait.walk, smoothstep(0.3, 1.0, pace) if walking and _strolls else 0.0, delta * 3.5)
 		gait.run = move_toward(gait.run, smoothstep(1.2, 3.6, pace) if walking and not _strolls and not glide.on else 0.0, delta * 4.0)
 		gait.glide = glide.k
@@ -1139,9 +1155,9 @@ func jump(power: float = 0.0) -> void:
 		_jump_ring_power = p
 		_jump_ring_start = 0.2 - 0.08 * p
 	if _jump_ring_mat != null:
-		_jump_ring_mat.set_shader_parameter(&"color", Color(0.4, 0.85, 1.0).lerp(Color(1.0, 0.86, 0.55), p))
-		_jump_ring_mat.set_shader_parameter(&"intensity", 2.5 + 0.7 * p)
-		_jump_ring_mat.set_shader_parameter(&"ring_width", 0.12 - 0.03 * p)
+		_jump_ring_mat.set_shader_parameter(&"color", Color(0.24, 0.56, 1.0).lerp(Color(0.55, 0.82, 1.0), p))
+		_jump_ring_mat.set_shader_parameter(&"intensity", 1.1 + 0.7 * p)
+		_jump_ring_mat.set_shader_parameter(&"ring_width", 0.05)
 	sound_effect_jump.pitch_scale = randf_range(0.96, 1.05) - 0.22 * p
 	sound_effect_jump.volume_db = _jump_base_db + 1.5 * p
 	sound_effect_jump.play()
@@ -1169,7 +1185,8 @@ func jump(power: float = 0.0) -> void:
 func land(power: float = 0.0) -> void:
 	var p: float = clampf(power, 0.0, 1.0)
 	animate(Animations.JUMP_DOWN, 0.0)
-	_land_squash = 1.0
+	_land_squash = 0.0
+	gait.give(1.7 + 1.3 * p)
 	if player_input.has_method(&"add_landing_dip"):
 		player_input.add_landing_dip(0.16 + 0.14 * p)
 	_emit_landing_fx(p)
@@ -1187,21 +1204,17 @@ func shoot(hip_fire: bool = false, charge_ratio: float = 0.0, charged: bool = fa
 	_gun_linger_t = GUN_LINGER_TIME
 	var ratio: float = clampf(charge_ratio, 0.0, 1.0) if charged else 0.0
 	var heavy: bool = charged and charge_hits >= 4
+	_last_shot_ratio = ratio
+	player_input.camera_camera.call(&"kick", 0.012 + 0.030 * ratio)
 	_stop_charge_fx()
-	var shoot_particle: CPUParticles3D = $PlayerModel/Robot_Skeleton/Skeleton3D/GunBone/ShootFrom/ShootParticle
-	shoot_particle.restart()
-	shoot_particle.emitting = true
-	var muzzle_particle: CPUParticles3D = $PlayerModel/Robot_Skeleton/Skeleton3D/GunBone/ShootFrom/MuzzleFlash
-	# Charged shots flare wider/longer; taps restore the original 0.75 scale.
-	var flash_scale: float = 0.75 * (1.0 + 0.85 * ratio)
-	muzzle_particle.scale_amount_min = flash_scale
-	muzzle_particle.scale_amount_max = flash_scale
-	muzzle_particle.restart()
-	muzzle_particle.emitting = true
+	if _muzzle != null:
+		_muzzle.call(&"fire", ratio)
+	arm_recoil = 0.55 + 0.45 * ratio
+	kick_body(1.0, ratio)
 	fire_cooldown.start()
 	_muzzle_light_t = 0.85 + 0.65 * ratio
 	if _muzzle_light != null:
-		_muzzle_light.light_color = Color(0.42, 0.76, 1.0).lerp(Color(1.0, 0.82, 0.5), ratio)
+		_muzzle_light.light_color = Color(0.42, 0.76, 1.0).lerp(Color(0.70, 0.88, 1.0), ratio)
 		_muzzle_light.omni_range = 8.0 + 2.5 * ratio
 	if player_input.has_method(&"add_fov_kick"):
 		if hip_fire:
@@ -1220,10 +1233,10 @@ func shoot(hip_fire: bool = false, charge_ratio: float = 0.0, charged: bool = fa
 		_play_sfx(&"player_shoot", -3.5 + 2.0 * ratio, lerpf(0.9, 0.66, ratio))
 		if heavy:
 			_play_sfx(&"laser_fire", -12.0 + 5.0 * ratio, lerpf(0.95, 0.8, ratio))
-		add_camera_shake_trauma(0.5 + 0.5 * ratio if hip_fire else 0.38 + 0.45 * ratio)
+		add_camera_shake_trauma(0.22 + 0.34 * ratio)
 	else:
 		_play_sfx(&"player_shoot", -4.0, randf_range(0.97, 1.04))
-		add_camera_shake_trauma(0.5 if hip_fire else 0.35)
+		add_camera_shake_trauma(0.16)
 	if _hip_reticle != null and _hip_reticle.has_method(&"pulse"):
 		var pulse_amt: float = (1.0 if hip_fire else 0.5) + (0.45 * ratio if charged else 0.0)
 		_hip_reticle.call(&"pulse", pulse_amt)
@@ -1231,11 +1244,26 @@ func shoot(hip_fire: bool = false, charge_ratio: float = 0.0, charged: bool = fa
 		_trigger_charge_release_flash(ratio, heavy)
 
 
+## A shot goes through the shoulder it was fired from. `side` 1 right, -1 left.
+func kick_body(side: float, ratio: float) -> void:
+	gait.jolt_v += Vector3(-1.1, -1.5 * side, 0.0) * (0.7 + 1.5 * ratio)
+	if ratio > 0.3:
+		gait.give(0.55 * ratio)
+
+
 ## Called by player-owned bullets after they impact a collider.
 func on_bullet_hit(collider: Object, _world_point: Vector3, lethal: bool) -> void:
 	if _hitmarker_root == null:
 		return
-	_hitmarker_t = 0.22
+	_hitmarker_t = 0.30 if lethal else 0.22
+	# It lands: heavier the more there was behind it.
+	var weight: float = _last_shot_ratio if collider == null or collider.has_method(&"hit") else 0.0
+	if lethal and collider != null:
+		Impact.stop(self, 0.075)
+	elif weight > 0.55:
+		Impact.stop(self, 0.035 + 0.035 * weight)
+	if weight > 0.3:
+		add_camera_shake_trauma(0.22 * weight)
 	var col: Color = Color(1.0, 0.42, 0.22, 1.0) if lethal else Color(1.0, 1.0, 1.0, 1.0)
 	var is_core_hit: bool = collider != null and (collider.has_method(&"is_activated") or collider.has_method(&"get_damage_ratio") or String(collider.get_class()) == "StaticBody3D" and String(collider.name).to_lower().contains("core"))
 	if is_core_hit:
@@ -1245,17 +1273,15 @@ func on_bullet_hit(collider: Object, _world_point: Vector3, lethal: bool) -> voi
 		bar.color = col
 
 
-## Called by player-owned bullets when a boss/core shot is deflected for
-## being out of effective range (must fight up close).
-func on_shot_deflected(_world_point: Vector3 = Vector3.ZERO) -> void:
-	if _dead or _menu_return_requested:
+## Heard and seen when the foot really comes down.
+func _on_foot_down(at: Vector3) -> void:
+	var speed: float = Vector2(velocity.x - _knockback_velocity.x, velocity.z - _knockback_velocity.z).length()
+	if _strolls or _step_timer > 0.0 or speed < 1.4 or motion.length() < 0.22:
 		return
-	if _range_hint_cd > 0.0:
-		return
-	_range_hint_cd = 0.25
-	_range_hint_t = 1.15
-	if _status_label != null:
-		_status_label.text = "OUT OF RANGE // MOVE CLOSER"
+	_step_timer = STEP_INTERVAL * 0.6
+	_emit_footstep(speed)
+	if _foot_dust != null:
+		_foot_dust.global_position = Vector3(at.x, global_position.y + 0.05, at.z)
 
 
 func _emit_footstep(speed: float, small: bool = false) -> void:
@@ -1285,10 +1311,10 @@ func _emit_landing_fx(power: float = 0.0) -> void:
 		_land_ring_t = LAND_RING_TIME
 		_land_ring_mat.set_shader_parameter(&"fade", 1.0)
 		_land_ring_mat.set_shader_parameter(&"ring_pos", 0.15)
-		_land_ring_mat.set_shader_parameter(&"intensity", 2.0 + 0.7 * p)
-		_land_ring_mat.set_shader_parameter(&"fill", 0.14 + 0.08 * p)
-		_land_ring_mat.set_shader_parameter(&"ring_width", 0.075 - 0.02 * p)
-		_land_ring_mat.set_shader_parameter(&"color", Color(0.35, 0.8, 1.0).lerp(Color(1.0, 0.84, 0.5), p))
+		_land_ring_mat.set_shader_parameter(&"intensity", 0.75 + 0.7 * p)
+		_land_ring_mat.set_shader_parameter(&"fill", 0.05 + 0.05 * p)
+		_land_ring_mat.set_shader_parameter(&"ring_width", 0.030)
+		_land_ring_mat.set_shader_parameter(&"color", Color(0.22, 0.52, 0.95).lerp(Color(0.50, 0.78, 1.0), p))
 
 
 ## Defensive one-shot SFX hook. Returns true if the name was accepted; never
@@ -1382,13 +1408,18 @@ func _apply_damage(amount: float, flash: float, trauma: float, knockback: Vector
 	_cancel_charge(true)
 	left_gun.call(&"drop")
 	health = maxf(0.0, health - amount * Difficulty.harm())
+	# One blow at a time: two in the same instant are one.
+	_invulnerability = maxf(_invulnerability, 0.25)
 	_damage_flash = clampf(maxf(_damage_flash, flash), 0.0, 1.0)
 	if knockback.length_squared() > 0.0001:
 		_knockback_velocity += Vector3(knockback.x, 0.0, knockback.z)
+	_flinch(knockback, amount)
+	if _hurt_hud != null and knockback.length_squared() > 0.01:
+		_hurt_hud.call(&"from", global_position - knockback.normalized() * 6.0)
 	if vertical_kick > 0.0 and is_on_floor():
 		velocity.y = maxf(velocity.y, vertical_kick)
 	if trauma > 0.0:
-		add_camera_shake_trauma(trauma)
+		add_camera_shake_trauma(minf(trauma * 0.6, 0.7))
 		if player_input.has_method(&"add_fov_kick"):
 			player_input.add_fov_kick(-clampf(trauma * 1.6, 0.6, 3.0))
 	if health <= 0.0:
@@ -1401,6 +1432,18 @@ func _apply_damage(amount: float, flash: float, trauma: float, knockback: Vector
 			_low_health_spoken = true
 			_play_player_response(&"low", 0.0)
 	_update_health_hud()
+
+
+## The blow turns him, away from where it came from.
+func _flinch(push: Vector3, amount: float) -> void:
+	var way: Vector3 = orientation.basis.inverse() * push
+	way.y = 0.0
+	if way.length() < 0.1:
+		way = Vector3(randf_range(-0.8, 0.8), 0.0, -1.0) # a shot nobody told us the side of
+	way = way.normalized()
+	var hard: float = clampf(amount / 24.0, 0.35, 1.0)
+	gait.jolt_v += Vector3(way.z, way.x * 0.9, -way.x) * 5.2 * hard
+	gait.give(0.5 * hard)
 
 
 func _handle_death() -> void:
@@ -1422,21 +1465,19 @@ func _handle_death() -> void:
 	motion = Vector2.ZERO
 	orientation.origin = Vector3.ZERO
 	_mantle_active = false
-	_range_hint_t = 0.0
-	_range_hint_cd = 0.0
 	_body_lean = Vector2.ZERO
 	_lean_prev_local_vel = Vector3.ZERO
 	_lean_yaw_ready = false
 	if player_input.has_method(&"clear_lock_on"):
 		player_input.clear_lock_on()
 	_damage_flash = 1.0
-	_respawn_status_t = 0.0
 	if _hitmarker_root != null:
 		_hitmarker_root.visible = false
 	if _death_root != null:
 		_death_root.visible = true
-	if _status_label != null:
-		_status_label.text = ""
+		_death_label.modulate.a = 0.0
+		_death_root.modulate.a = 0.0
+		_death_root.create_tween().tween_property(_death_root, ^"modulate:a", 1.0, 0.7)
 	_update_health_hud()
 
 
@@ -1467,11 +1508,11 @@ func _build_health_hud() -> void:
 
 	# Red damage vignette (transparent center, saturated edges).
 	var vignette_grad := Gradient.new()
-	vignette_grad.offsets = PackedFloat32Array([0.0, 0.5, 1.0])
+	vignette_grad.offsets = PackedFloat32Array([0.0, 0.68, 1.0])
 	vignette_grad.colors = PackedColorArray([
-		Color(0.9, 0.02, 0.0, 0.0),
-		Color(0.9, 0.03, 0.0, 0.05),
-		Color(1.0, 0.02, 0.0, 0.74),
+		Color(0.45, 0.0, 0.0, 0.0),
+		Color(0.45, 0.0, 0.0, 0.0),
+		Color(0.40, 0.0, 0.0, 0.55),
 	])
 	var vignette_tex := GradientTexture2D.new()
 	vignette_tex.gradient = vignette_grad
@@ -1497,32 +1538,16 @@ func _build_health_hud() -> void:
 	_damage_vignette.offset_bottom = 0.0
 	_hud_layer.add_child(_damage_vignette)
 
+	_hurt_hud = (load("res://player/hurt_hud.gd") as Script).new()
+	_hurt_hud.name = "HurtHUD"
+	_hud_layer.add_child(_hurt_hud)
+
 	# One thin line, top left.
 	_hull_hud = HullHud.new()
 	_hull_hud.name = "HealthPanel"
 	_hud_layer.add_child(_hull_hud)
 	_health_label = null
 	_health_fill = null
-
-	_status_label = Label.new()
-	_status_label.name = "StatusLabel"
-	_status_label.text = ""
-	_status_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_status_label.anchor_left = 0.0
-	_status_label.anchor_top = 0.22
-	_status_label.anchor_right = 1.0
-	_status_label.anchor_bottom = 0.22
-	_status_label.offset_left = 0.0
-	_status_label.offset_top = -24.0
-	_status_label.offset_right = 0.0
-	_status_label.offset_bottom = 24.0
-	_status_label.add_theme_font_size_override(&"font_size", 26)
-	_status_label.add_theme_color_override(&"font_color", Color(1.0, 0.42, 0.3, 1.0))
-	_status_label.add_theme_color_override(&"font_outline_color", Color(0.05, 0.02, 0.02, 0.9))
-	_status_label.add_theme_constant_override(&"outline_size", 6)
-	_status_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_status_label.visible = false
-	_hud_layer.add_child(_status_label)
 
 	# Full-screen death overlay shown briefly before returning to the menu.
 	_death_root = Control.new()
@@ -1541,7 +1566,7 @@ func _build_health_hud() -> void:
 
 	var death_dim := ColorRect.new()
 	death_dim.name = "DeathDim"
-	death_dim.color = Color(0.16, 0.01, 0.01, 0.72)
+	death_dim.color = Color(0.012, 0.004, 0.006, 0.80)
 	death_dim.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	death_dim.anchor_left = 0.0
 	death_dim.anchor_top = 0.0
@@ -1566,10 +1591,12 @@ func _build_health_hud() -> void:
 	_death_label.offset_top = -100.0
 	_death_label.offset_right = 0.0
 	_death_label.offset_bottom = 100.0
-	_death_label.add_theme_font_size_override(&"font_size", 56)
-	_death_label.add_theme_color_override(&"font_color", Color(1.0, 0.28, 0.2, 1.0))
-	_death_label.add_theme_color_override(&"font_outline_color", Color(0.04, 0.0, 0.0, 0.95))
-	_death_label.add_theme_constant_override(&"outline_size", 12)
+	_death_label.add_theme_font_override(&"font", preload("res://player/thin_bar.gd").lettering())
+	_death_label.add_theme_font_size_override(&"font_size", 26)
+	_death_label.add_theme_constant_override(&"line_spacing", 14)
+	_death_label.add_theme_color_override(&"font_color", Color(0.90, 0.80, 0.78, 1.0))
+	_death_label.add_theme_color_override(&"font_outline_color", Color(0.0, 0.0, 0.0, 0.6))
+	_death_label.add_theme_constant_override(&"outline_size", 6)
 	_death_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_death_root.add_child(_death_label)
 
@@ -1581,26 +1608,15 @@ func _update_damage_overlays(delta: float) -> void:
 	if _robot_rim_mat != null:
 		_robot_rim_mat.set_shader_parameter(&"hit", _damage_flash)
 	if _damage_overlay != null:
-		_damage_overlay.color.a = clampf(_damage_flash * 0.15, 0.0, 0.2)
+		_damage_overlay.color.a = 0.0
 	if _damage_vignette != null:
-		_damage_vignette.modulate.a = clampf(_damage_flash, 0.0, 1.0)
-	_range_hint_t = maxf(0.0, _range_hint_t - delta)
-	_range_hint_cd = maxf(0.0, _range_hint_cd - delta)
-	if _status_label != null:
-		if _respawn_status_t > 0.0:
-			_respawn_status_t = maxf(0.0, _respawn_status_t - delta)
-			if _status_label.text.is_empty():
-				_status_label.text = "SYSTEM REBOOT // RESPAWNING"
-		elif _range_hint_t > 0.0 and not _dead and not _menu_return_requested:
-			if _status_label.text != "OUT OF RANGE // MOVE CLOSER":
-				_status_label.text = "OUT OF RANGE // MOVE CLOSER"
-		elif not _status_label.text.is_empty():
-			_status_label.text = ""
+		# Only the edge, and it comes and goes slowly: nothing on this screen flashes.
+		var edge: float = maxf(_damage_flash * 0.5, 0.24 if health < max_health * LOW_HEALTH_FRACTION and not _dead else 0.0)
+		_damage_vignette.modulate.a = lerpf(_damage_vignette.modulate.a, edge, 1.0 - exp(-(16.0 if edge > _damage_vignette.modulate.a else 5.0) * delta))
 	if _dead and not _menu_return_requested:
 		_death_timer = maxf(0.0, _death_timer - delta)
 		if _death_label != null:
-			var pulse: float = 0.82 + 0.18 * sin(Time.get_ticks_msec() * 0.012)
-			_death_label.modulate = Color(1.0, 1.0, 1.0, pulse)
+			_death_label.modulate = Color(1.0, 1.0, 1.0, move_toward(_death_label.modulate.a, 1.0, delta * 2.0))
 		if _death_timer <= 0.0:
 			_menu_return_requested = true
 			_return_to_main_menu()
@@ -1684,15 +1700,16 @@ func _build_combat_hud() -> void:
 	_hitmarker_root.offset_bottom = 22.0
 	_hitmarker_root.pivot_offset = Vector2(22.0, 22.0)
 	_hud_layer.add_child(_hitmarker_root)
-	for i in 2:
+	for i in 4:
 		var bar := ColorRect.new()
 		bar.name = "HitmarkerBar%d" % i
 		bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		bar.color = Color(1.0, 1.0, 1.0, 1.0)
-		bar.size = Vector2(30.0, 4.0)
-		bar.position = Vector2(7.0, 20.0)
-		bar.pivot_offset = Vector2(15.0, 2.0)
-		bar.rotation = PI * 0.25 if i == 0 else -PI * 0.25
+		bar.size = Vector2(9.0, 2.0)
+		bar.pivot_offset = Vector2(4.5, 1.0)
+		var turn: float = PI * 0.25 + PI * 0.5 * float(i)
+		bar.position = Vector2(22.0, 22.0) + Vector2.from_angle(turn) * 13.0 - bar.pivot_offset
+		bar.rotation = turn
 		_hitmarker_root.add_child(bar)
 		_hitmarker_bars.append(bar)
 
@@ -1716,18 +1733,29 @@ func _build_hip_reticle() -> void:
 
 
 func _build_movement_fx() -> void:
-	_foot_dust = FxHelpers.make_dust(16, 0.48, Color(0.7, 0.84, 1.0), 0.26, 0.7, 2.6)
+	_foot_dust = FxHelpers.make_dust(9, 0.50, Color(0.46, 0.46, 0.48), 0.10, 0.3, 1.3)
 	_foot_dust.name = "FootstepDust"
 	add_child(_foot_dust)
 	_soften_dust_particles(_foot_dust)
 
-	_land_dust = FxHelpers.make_dust(30, 0.68, Color(0.72, 0.86, 1.0), 0.46, 1.2, 4.4)
+	_land_dust = FxHelpers.make_dust(26, 0.85, Color(0.50, 0.50, 0.52), 0.34, 1.0, 3.6)
 	_land_dust.name = "LandingDust"
 	add_child(_land_dust)
 	_soften_dust_particles(_land_dust)
+	for d: GPUParticles3D in [_foot_dust, _land_dust]:
+		# It goes outwards along the floor and hangs, like dust.
+		var dm := d.process_material as ParticleProcessMaterial
+		dm.direction = Vector3(0.0, 0.25, 0.0)
+		dm.spread = 88.0
+		dm.gravity = Vector3(0.0, 0.15, 0.0)
+		dm.damping_min = 3.0
+		dm.damping_max = 5.0
+		dm.scale_min = 0.6
+		dm.scale_max = 1.5
+		dm.color = Color(1.0, 1.0, 1.0, 0.45)
 
 	# Landing shock: procedural cyan ground ring (energy_fx shader).
-	_land_ring_mat = EnergyFx.material(&"ground_ring", {"color": Color(0.35, 0.8, 1.0), "intensity": 2.2, "ring_width": 0.075, "fill": 0.16})
+	_land_ring_mat = EnergyFx.material(&"ground_ring", {"color": Color(0.22, 0.52, 0.95), "intensity": 0.8, "ring_width": 0.03, "fill": 0.05})
 	var torus := PlaneMesh.new()
 	torus.size = Vector2(2.0, 2.0)
 	torus.material = _land_ring_mat
@@ -1766,6 +1794,8 @@ func _build_movement_fx() -> void:
 	_jump_ring.top_level = true
 
 	if shoot_from != null:
+		_muzzle = (load("res://player/muzzle.gd") as Script).new()
+		shoot_from.add_child(_muzzle)
 		_muzzle_light = OmniLight3D.new()
 		_muzzle_light.name = "MuzzleFlashLight"
 		_muzzle_light.light_color = Color(0.42, 0.76, 1.0)
@@ -1990,7 +2020,7 @@ func _build_charge_fx() -> void:
 	_charge_orb.visible = false
 	shoot_from.add_child(_charge_orb)
 	# Swirling plasma look (energy_fx orb shader) replaces the flat sphere.
-	_charge_orb_fx = EnergyFx.material(&"orb", {"intensity": 3.5})
+	_charge_orb_fx = EnergyFx.material(&"orb", {"intensity": 2.4, "color_a": Color(0.20, 0.55, 1.0), "color_b": Color(0.62, 0.84, 1.0)})
 	_charge_orb.material_override = _charge_orb_fx
 	# Crackling sparks that spit off the orb once it nears full charge.
 	_charge_crackle = FxHelpers.make_sparks(14, 0.22, Color(0.5, 0.9, 1.0), 0.06, 2.5, 6.0)
@@ -2005,7 +2035,7 @@ func _build_charge_fx() -> void:
 	(cq.material as StandardMaterial3D).albedo_color = Color(2.0, 3.0, 4.0, 1.0)
 	shoot_from.add_child(_charge_crackle)
 	# Muzzle release flash: a quick swelling plasma burst.
-	_charge_flash_fx = EnergyFx.material(&"orb", {"intensity": 2.8, "charge": 1.0})
+	_charge_flash_fx = EnergyFx.material(&"orb", {"intensity": 1.8, "charge": 1.0, "color_b": Color(0.50, 0.78, 1.0)})
 	var flash_mesh := SphereMesh.new()
 	flash_mesh.radius = 0.5
 	flash_mesh.height = 1.0
@@ -2031,7 +2061,7 @@ func _build_charge_fx() -> void:
 	_charge_ring_mat.emission_energy_multiplier = 3.5
 	_charge_ring_mat.disable_receive_shadows = true
 	var charge_ring_mesh := TorusMesh.new()
-	charge_ring_mesh.inner_radius = 0.8
+	charge_ring_mesh.inner_radius = 0.955
 	charge_ring_mesh.outer_radius = 1.0
 	charge_ring_mesh.rings = 28
 	charge_ring_mesh.ring_segments = 6
@@ -2049,13 +2079,13 @@ func _build_charge_fx() -> void:
 	_charge_release_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	_charge_release_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
 	_charge_release_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-	_charge_release_mat.albedo_color = Color(1.0, 0.9, 0.65, 0.55)
+	_charge_release_mat.albedo_color = Color(0.55, 0.80, 1.0, 0.55)
 	_charge_release_mat.emission_enabled = true
-	_charge_release_mat.emission = Color(1.0, 0.82, 0.5)
+	_charge_release_mat.emission = Color(0.55, 0.80, 1.0)
 	_charge_release_mat.emission_energy_multiplier = 2.6
 	_charge_release_mat.disable_receive_shadows = true
 	var release_mesh := TorusMesh.new()
-	release_mesh.inner_radius = 0.78
+	release_mesh.inner_radius = 0.93
 	release_mesh.outer_radius = 1.0
 	release_mesh.rings = 32
 	release_mesh.ring_segments = 6
@@ -2138,12 +2168,12 @@ func _make_charge_particles() -> GPUParticles3D:
 
 
 func _charge_color_for(p: float) -> Color:
-	var cyan := Color(0.35, 0.9, 1.0)
-	var amber := Color(1.0, 0.7, 0.2)
-	var white := Color(1.0, 0.96, 0.86)
-	if p < 0.62:
-		return cyan.lerp(amber, clampf(p / 0.62, 0.0, 1.0))
-	return amber.lerp(white, clampf((p - 0.62) / 0.38, 0.0, 1.0))
+	# He is blue. Hotter blue, and at the very end white.
+	var blue := Color(0.18, 0.52, 1.0)
+	var ice := Color(0.45, 0.78, 1.0)
+	if p < 0.75:
+		return blue.lerp(ice, p / 0.75)
+	return ice.lerp(Color(0.92, 0.97, 1.0), clampf((p - 0.75) / 0.25, 0.0, 1.0))
 
 
 func _stop_charge_fx() -> void:
@@ -2175,7 +2205,7 @@ func _update_charge_fx(delta: float) -> void:
 			_charge_release_ring.scale = Vector3(rs, rs, rs)
 			_charge_release_ring.visible = true
 		if _charge_release_mat != null:
-			_charge_release_mat.albedo_color = Color(1.0, 0.9, 0.65, (1.0 - rk) * 0.55)
+			_charge_release_mat.albedo_color = Color(0.55, 0.80, 1.0, (1.0 - rk) * 0.55)
 			_charge_release_mat.emission_energy_multiplier = (2.2 + 1.8 * _charge_release_power) * (1.0 - rk)
 		if _charge_flash != null:
 			_charge_flash.visible = _charge_release_t > 0.0
@@ -2206,7 +2236,7 @@ func _update_charge_fx(delta: float) -> void:
 	if _charge_orb != null:
 		if not _charge_orb.visible:
 			_charge_orb.visible = true
-		var os: float = 0.07 + 0.30 * p + 0.045 * pulse
+		var os: float = 0.07 + 0.22 * p + 0.02 * pulse
 		_charge_orb.scale = Vector3(os, os, os)
 	if _charge_orb_mat != null:
 		_charge_orb_mat.albedo_color = Color(col.r, col.g, col.b, 0.72 + 0.22 * pulse)
@@ -2214,7 +2244,7 @@ func _update_charge_fx(delta: float) -> void:
 		_charge_orb_mat.emission_energy_multiplier = 4.0 + 4.0 * p + 3.0 * pulse
 	if _charge_orb_fx != null:
 		_charge_orb_fx.set_shader_parameter(&"charge", p)
-		_charge_orb_fx.set_shader_parameter(&"intensity", 2.0 + 1.6 * p + 1.0 * pulse)
+		_charge_orb_fx.set_shader_parameter(&"intensity", 1.6 + 1.0 * p + 0.4 * pulse)
 	if _charge_crackle != null:
 		var crackle_on: bool = p > 0.55
 		if _charge_crackle.emitting != crackle_on:
@@ -2507,7 +2537,8 @@ func _update_mantle(delta: float) -> void:
 		velocity = Vector3.ZERO
 		airborne_time = 0.0
 		_coyote_t = COYOTE_TIME
-		_land_squash = 0.45
+		_land_squash = 0.0
+		gait.give(0.8)
 		_emit_footstep(1.8, true)
 		if player_input.has_method(&"add_landing_dip"):
 			player_input.add_landing_dip(0.06)
@@ -2521,7 +2552,7 @@ func _build_jump_flight_fx() -> void:
 	var flames := GPUParticles3D.new()
 	flames.name = "JumpThrusterFlames"
 	flames.amount = 96
-	flames.lifetime = 0.36
+	flames.lifetime = 0.22
 	flames.one_shot = false
 	flames.explosiveness = 0.0
 	flames.randomness = 0.35
@@ -2535,10 +2566,10 @@ func _build_jump_flight_fx() -> void:
 	pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_RING
 	pm.emission_ring_axis = Vector3.UP
 	pm.emission_ring_height = 0.06
-	pm.emission_ring_radius = 0.34
-	pm.emission_ring_inner_radius = 0.16
+	pm.emission_ring_radius = 0.20
+	pm.emission_ring_inner_radius = 0.10
 	pm.direction = Vector3(0.0, -1.0, 0.0)
-	pm.spread = 11.0
+	pm.spread = 5.0
 	pm.initial_velocity_min = 8.0
 	pm.initial_velocity_max = 14.0
 	pm.gravity = Vector3(0.0, 1.2, 0.0)
@@ -2549,18 +2580,18 @@ func _build_jump_flight_fx() -> void:
 	var grad := Gradient.new()
 	grad.offsets = PackedFloat32Array([0.0, 0.18, 0.5, 0.82, 1.0])
 	grad.colors = PackedColorArray([
-		Color(1.0, 0.98, 0.86, 0.95),
-		Color(1.0, 0.78, 0.35, 0.9),
-		Color(1.0, 0.36, 0.08, 0.72),
-		Color(0.45, 0.16, 0.06, 0.34),
-		Color(0.2, 0.05, 0.02, 0.0),
+		Color(0.86, 0.96, 1.0, 0.95),
+		Color(0.45, 0.78, 1.0, 0.8),
+		Color(0.16, 0.46, 1.0, 0.5),
+		Color(0.06, 0.18, 0.5, 0.2),
+		Color(0.02, 0.06, 0.2, 0.0),
 	])
 	var ramp := GradientTexture1D.new()
 	ramp.gradient = grad
 	pm.color_ramp = ramp
 	flames.process_material = pm
 	var quad := QuadMesh.new()
-	quad.size = Vector2(0.32, 0.32)
+	quad.size = Vector2(0.20, 0.20)
 	var mat := StandardMaterial3D.new()
 	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
@@ -2568,7 +2599,7 @@ func _build_jump_flight_fx() -> void:
 	mat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
 	mat.billboard_keep_scale = true
 	mat.vertex_color_use_as_albedo = true
-	mat.albedo_color = Color(1.0, 0.82, 0.62, 0.9)
+	mat.albedo_color = Color(0.75, 0.90, 1.0, 0.9)
 	mat.albedo_texture = SoftParticleTexture.get_texture()
 	mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	mat.disable_receive_shadows = true
@@ -2604,10 +2635,10 @@ func _build_jump_flight_fx() -> void:
 	var tgrad := Gradient.new()
 	tgrad.offsets = PackedFloat32Array([0.0, 0.2, 0.6, 1.0])
 	tgrad.colors = PackedColorArray([
-		Color(1.0, 0.9, 0.68, 0.36),
-		Color(1.0, 0.62, 0.24, 0.32),
-		Color(1.0, 0.3, 0.08, 0.16),
-		Color(0.3, 0.08, 0.02, 0.0),
+		Color(0.68, 0.88, 1.0, 0.20),
+		Color(0.28, 0.58, 1.0, 0.16),
+		Color(0.10, 0.30, 0.8, 0.08),
+		Color(0.02, 0.08, 0.3, 0.0),
 	])
 	var tramp := GradientTexture1D.new()
 	tramp.gradient = tgrad
@@ -2622,7 +2653,7 @@ func _build_jump_flight_fx() -> void:
 	tmat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
 	tmat.billboard_keep_scale = true
 	tmat.vertex_color_use_as_albedo = true
-	tmat.albedo_color = Color(1.0, 0.74, 0.5, 0.62)
+	tmat.albedo_color = Color(0.6, 0.82, 1.0, 0.62)
 	tmat.albedo_texture = SoftParticleTexture.get_texture()
 	tmat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	tmat.disable_receive_shadows = true
@@ -2633,7 +2664,7 @@ func _build_jump_flight_fx() -> void:
 
 	_jump_flame_light = OmniLight3D.new()
 	_jump_flame_light.name = "JumpThrusterLight"
-	_jump_flame_light.light_color = Color(1.0, 0.55, 0.24)
+	_jump_flame_light.light_color = Color(0.36, 0.68, 1.0)
 	_jump_flame_light.light_energy = 0.0
 	_jump_flame_light.omni_range = 8.5
 	_jump_flame_light.omni_attenuation = 1.4
@@ -2643,7 +2674,8 @@ func _build_jump_flight_fx() -> void:
 
 
 func _update_jump_flight_fx(_delta: float) -> void:
-	var active: bool = _jump_flight_t > 0.0 and not _dead and not _menu_return_requested
+	# Only while it lifts him: falling through his own fire looked wrong.
+	var active: bool = _jump_flight_t > 0.0 and velocity.y > 0.5 and not _dead and not _menu_return_requested
 	if _jump_flame_particles != null:
 		if active:
 			if not _jump_flame_particles.emitting:
@@ -2662,11 +2694,10 @@ func _update_jump_flight_fx(_delta: float) -> void:
 			_jump_trail_particles.emitting = false
 	if _jump_flame_light != null:
 		if active:
-			var flicker: float = 0.82 + 0.18 * sin(Time.get_ticks_msec() * 0.045)
-			_jump_flame_light.light_energy = (4.6 + 2.2 * _air_jump_power) * flicker
+			_jump_flame_light.light_energy = 3.0 + 1.6 * _air_jump_power
 			_jump_flame_light.omni_range = 8.4 + 3.0 * _air_jump_power
 		elif _jump_flame_light.light_energy > 0.0:
-			_jump_flame_light.light_energy = 0.0
+			_jump_flame_light.light_energy = move_toward(_jump_flame_light.light_energy, 0.0, _delta * 18.0)
 
 
 ## Updates the fall-respawn point (e.g. after entering the original-world map)

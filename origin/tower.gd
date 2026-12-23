@@ -10,23 +10,39 @@ varying vec3 lp; varying vec3 ln;
 float h21(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
 void vertex() { lp = VERTEX * size; ln = NORMAL; }
 void fragment() {
-	ALBEDO = vec3(0.016, 0.017, 0.02); ROUGHNESS = 0.2; SPECULAR = 0.6;
-	vec2 w = vec2(abs(ln.x) > 0.5 ? lp.z : lp.x, lp.y) / vec2(0.62, 0.9);
-	vec2 f = fract(w); float r = h21(floor(w));
-	float pane = step(0.18, f.x) * step(f.x, 0.82) * step(0.25, f.y) * step(f.y, 0.75) * (1.0 - step(0.5, abs(ln.y)));
+	ALBEDO = vec3(0.030, 0.031, 0.036); ROUGHNESS = 0.24; SPECULAR = 0.6;
+	float up = lp.y + 0.5 * size.y;
+	vec2 w = vec2(abs(ln.x) > 0.5 ? lp.z : lp.x, lp.y) / vec2(0.42, 0.62);
+	vec2 f = fract(w); vec2 c = floor(w); float r = h21(c);
+	float wall = 1.0 - step(0.5, abs(ln.y));
+	float pane = step(0.10, f.x) * step(f.x, 0.90) * step(0.25, f.y) * step(f.y, 0.80) * wall;
+	float on = max(step(0.86, r), step(0.86, h21(vec2(c.y, 7.0))) * step(0.25, r));
+	float how = h21(c + 3.1); how = 0.12 + 0.9 * how * how * how;
 	vec3 e = 0.5 * size - abs(lp);
 	float edge = smoothstep(0.07, 0.02, min(min(e.x + step(0.5, abs(ln.x)), e.y + step(0.5, abs(ln.y))), e.z + step(0.5, abs(ln.z))));
-	EMISSION = mix(vec3(0.75, 0.86, 1.0), vec3(1.0, 0.09, 0.04), step(0.8, fract(r * 7.0)) ) * pane * step(0.6, r) * (0.10 + 0.25 * heat) + vec3(1.0, 0.07, 0.03) * edge * (0.35 + heat * 2.0);
+	ALBEDO *= 1.0 - 0.5 * pane;
+	EMISSION = vec3(1.0, 0.80, 0.58) * pane * on * how * mix(0.4, 1.0, f.y) * 0.8
+		+ vec3(1.0, 0.07, 0.03) * (edge * (0.22 + heat * 2.2) + wall * exp(-up * 0.8) * (0.05 + heat * 0.55));
 }
 """
 const MARK: String = """
 shader_type spatial;
 render_mode unshaded, blend_add, depth_draw_never, shadows_disabled;
 uniform float f = 0.0;
+uniform float hit = 0.0; // 1 when it lands, and then it cools
+float h21(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
 void fragment() {
-	vec2 d = 0.5 - abs(UV - 0.5);
-	float m = min(d.x, d.y);
-	ALBEDO = vec3(1.0, 0.07, 0.03) * (smoothstep(0.035, 0.0, m) * 2.5 + step(max(abs(UV.x - 0.5), abs(UV.y - 0.5)), 0.5 * f) * 0.55);
+	// The sheet is three times the square, so there is room for the cracks.
+	vec2 p = (UV - 0.5) * 3.0;
+	float m = 0.5 - max(abs(p.x), abs(p.y));
+	float in_ = step(0.0, m);
+	float warn = in_ * (smoothstep(0.035, 0.0, m) * 2.5 + step(max(abs(p.x), abs(p.y)), 0.5 * f) * 0.55);
+	float a = atan(p.y, p.x) / TAU + 0.5;
+	float d = length(p);
+	float ray = a * 13.0 + (h21(vec2(floor(d * 9.0), 3.0)) - 0.5) * 0.35;
+	float id = h21(vec2(mod(floor(ray), 13.0), 1.0));
+	float crack = smoothstep(0.10 / max(d, 0.2), 0.0, abs(fract(ray) - 0.5)) * smoothstep(0.55 + 0.95 * id, 0.35, d);
+	ALBEDO = vec3(1.0, 0.07, 0.03) * mix(warn, crack * 2.2 * hit * hit, step(0.0001, hit));
 }
 """
 const WARN: float = 1.0
@@ -93,7 +109,8 @@ func strike(at: Vector3, above: bool, stay: float, wide: float, high: float) -> 
 	_shape.size = size
 	_mesh.scale = size
 	_mat.set_shader_parameter(&"size", size)
-	_mark.scale = Vector3(wide, 1, wide)
+	_mark.scale = Vector3(wide * 3.0, 1, wide * 3.0)
+	_mark_mat.set_shader_parameter(&"hit", 0.0)
 	_mark.position.y = 0.03
 	_mark.visible = true
 	visible = true
@@ -125,8 +142,12 @@ func _physics_process(delta: float) -> void:
 	if not _hit:
 		_hit = true
 		up = true
-		_mark.visible = false
+		_mark_mat.set_shader_parameter(&"hit", 1.0)
 		struck.emit(position, half)
+	if _mark.visible:
+		# The floor stays broken and red a moment longer.
+		_mark_mat.set_shader_parameter(&"hit", maxf(1.0 - s / 0.9, 0.001))
+		_mark.visible = s < 0.9
 	if s < _stay:
 		_place(1.0 if from_above else minf(1.0, s / 0.16))
 		_mat.set_shader_parameter(&"heat", exp(-s * 2.5))

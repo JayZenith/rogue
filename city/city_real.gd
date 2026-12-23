@@ -8,6 +8,17 @@ const DIR: String = "res://city/real/"
 static var _mats: Dictionary = {}
 static var _meshes: Dictionary = {}
 static var _macro: Texture2D = null
+static var _shaders: Dictionary = {}
+
+
+## The same words are the same shader. Every separate one is compiled again and
+## costs the driver about 5 MB for each pass it is drawn in.
+static func shader(code: String) -> Shader:
+	if not _shaders.has(code):
+		var s := Shader.new()
+		s.code = code
+		_shaders[code] = s
+	return _shaders[code]
 
 
 static func tex(n: String) -> Texture2D:

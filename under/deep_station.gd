@@ -3,6 +3,7 @@ extends Node3D
 ## a station nobody has used for years: a train that never left, two hundred
 ## people, and a flood door. -Z is the way in. The platform is 1.05 up.
 
+const Room = preload("res://effects_shared/room.gd")
 const Real = preload("res://city/city_real.gd")
 const ThinBar = preload("res://player/thin_bar.gd")
 const Look = preload("res://effects_shared/look.gd")
@@ -19,6 +20,9 @@ uniform vec3 band : source_color = vec3(0.05, 0.16, 0.20);
 uniform float scan = -1.0;
 uniform float above = -50.0;
 uniform vec3 from = vec3(0.0);
+uniform vec3 bore = vec3(0.0); // middle and radius, for the round part: cast rings, bolted
+uniform sampler2D cast : source_color, repeat_enable, filter_linear_mipmap_anisotropic;
+uniform sampler2D cast_n : hint_normal, repeat_enable, filter_linear_mipmap_anisotropic;
 varying vec3 wp;
 varying vec3 wn;
 float h(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5); }
@@ -29,8 +33,11 @@ void fragment() {
 	if (wp.y < above) { discard; }
 	vec3 a = abs(wn);
 	vec2 p = a.x > a.z && a.x > a.y ? wp.zy : (a.y > a.z ? wp.xz : wp.xy);
+	bool rnd = bore.z > 0.0;
+	if (rnd) { p = vec2(wp.z, atan(wp.x - bore.x, wp.y - bore.y) * bore.z); }
 	float grime = n2(p * 0.7) * 0.6 + n2(p * 2.9) * 0.4;
 	float run = n2(vec2(p.x * 5.0, p.y * 0.35)) * smoothstep(0.3, 0.75, n2(vec2(p.x * 0.8, 3.0)));
+	run *= a.y > 0.6 && !rnd ? 0.25 : 1.0; // it runs down walls, not along ceilings
 	vec2 g = p / vec2(0.30, 0.15);
 	g.x += 0.5 * mod(floor(g.y), 2.0);
 	vec2 f = fract(g);
@@ -44,6 +51,24 @@ void fragment() {
 	tile = mix(tile, band, smoothstep(0.01, 0.0, abs(wp.y - 2.75) - 0.30));
 	tile = mix(tile, vec3(0.10, 0.095, 0.085), max(joint * 0.8, gone));
 	vec3 plain = vec3(0.17, 0.175, 0.18) * (0.65 + 0.5 * grime);
+	vec3 grit = texture(cast, p / 2.2).rgb;
+	plain *= 0.30 + 2.1 * dot(grit, vec3(0.333));
+	float cut = 0.0;
+	float bolt = 0.0;
+	if (rnd) {
+		// Rings a metre and a third long, seven pieces each, turned against the last.
+		float ring_n = floor(p.x / 1.333);
+		vec2 s = vec2(fract(p.x / 1.333) * 1.333, fract(p.y / 2.603 + 0.5 * mod(ring_n, 2.0)) * 2.603);
+		vec2 q = min(s, vec2(1.333, 2.603) - s);
+		cut = 1.0 - smoothstep(0.008, 0.016 + px, min(q.x, q.y));
+		vec2 b = vec2(q.x - 0.17, abs(fract(s.y / 0.868) - 0.5) * 0.868);
+		bolt = 1.0 - smoothstep(0.026, 0.036 + px, max(abs(b.x), b.y));
+		plain *= 0.86 + 0.24 * h(vec2(ring_n, floor(p.y / 2.603 + 0.5 * mod(ring_n, 2.0))));
+		plain *= 1.0 - 0.78 * max(cut, bolt);
+		// Where the water has been coming through.
+		float leak = smoothstep(0.62, 0.9, n2(vec2(p.x * 3.0, p.y * 0.22 + 4.0))) * smoothstep(0.2, 0.7, n2(p * 0.4 + 9.0));
+		plain = mix(plain, vec3(0.30, 0.29, 0.25), leak * 0.35);
+	}
 	vec3 c = mix(plain, tile, tiled);
 	c *= mix(1.0, 0.42, smoothstep(0.42, 0.78, grime));
 	c = mix(c, c * vec3(0.42, 0.33, 0.24), run * 0.75);
@@ -52,6 +77,13 @@ void fragment() {
 	ALBEDO = c;
 	ROUGHNESS = mix(mix(0.85, 0.20 + 0.35 * grime, tiled * (1.0 - joint) * (1.0 - gone)), 0.18, low * 0.6);
 	SPECULAR = 0.5;
+	if (rnd) {
+		vec3 t3 = texture(cast_n, p / 2.2).xyz * 2.0 - 1.0;
+		vec3 along = (VIEW_MATRIX * vec4(0.0, 0.0, 1.0, 0.0)).xyz;
+		vec3 over = normalize(cross(NORMAL, along));
+		NORMAL = normalize(NORMAL + (along * t3.x + over * t3.y) * 0.9);
+		ROUGHNESS = mix(0.72, 0.30, smoothstep(0.35, 0.8, grime));
+	}
 	if (tiled > 0.5) { NORMAL = normalize(NORMAL + (vec3(t, h(floor(g) + 3.0), 0.5) - 0.5) * 0.045); }
 	if (scan > 0.0) {
 		float d = distance(wp, from);
@@ -77,9 +109,67 @@ void fragment() {
 	vec3 n = normalize(vec3(w(p - vec2(e, 0), t) - w(p + vec2(e, 0), t), 5.0, w(p - vec2(0, e), t) - w(p + vec2(0, e), t)));
 	NORMAL = normalize((VIEW_MATRIX * vec4(n, 0.0)).xyz);
 	ALBEDO = vec3(0.010, 0.016, 0.017);
+	// The walls are in it, broken up, more the flatter you look.
+	float flat_on = clamp(dot(NORMAL, VIEW), 0.0, 1.0);
+	float broken = 0.55 + 0.45 * sin(p.y * 1.57 + w(p, t) * 1.6) * smoothstep(40.0, 8.0, -VERTEX.z);
+	EMISSION = vec3(0.034, 0.052, 0.058) * pow(1.0 - flat_on, 3.0) * broken;
 	ROUGHNESS = 0.07;
 	METALLIC = 0.0;
 	SPECULAR = 0.9;
+}
+"""
+
+## A moulded case: ribs, a lid, a catch, and the same label on every one.
+const CASE: String = """
+shader_type spatial;
+uniform vec3 half_size = vec3(0.27, 0.17, 0.29);
+varying vec3 lp;
+varying vec3 ln;
+varying vec3 at;
+float h(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5); }
+float n2(vec2 p) { vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f);
+	return mix(mix(h(i), h(i + vec2(1, 0)), f.x), mix(h(i + vec2(0, 1)), h(i + vec2(1, 1)), f.x), f.y); }
+void vertex() { lp = VERTEX; ln = NORMAL; at = MODEL_MATRIX[3].xyz; }
+void fragment() {
+	vec3 a = abs(ln);
+	vec3 room = half_size - abs(lp);
+	bool top = a.y > 0.5;
+	float u = a.x > 0.5 ? lp.z : lp.x;
+	float wide = a.x > 0.5 ? half_size.z : half_size.x;
+	float e = top ? min(room.x, room.z) : min(a.x > 0.5 ? room.z : room.x, room.y);
+	float px = fwidth(u) + fwidth(lp.y) + 0.0005;
+	vec3 c = vec3(0.50, 0.53, 0.54);
+	float dirt = n2(lp.xz * 9.0 + at.xz * 3.0) * 0.6 + n2(vec2(u, lp.y) * 23.0 + at.zy) * 0.4;
+	float dark = 0.0;
+	vec3 lean = vec3(0.0);
+	if (top) {
+		// A well in the lid, so they stack.
+		float well = smoothstep(0.045 - px, 0.045 + px, e) * (1.0 - smoothstep(0.057 - px, 0.057 + px, e));
+		dark = well * 0.7;
+	} else {
+		float lid = half_size.y - 0.085;
+		dark = (1.0 - smoothstep(0.003, 0.003 + px, abs(lp.y - lid))) * 0.9;
+		// Ribs below the lid, except where the label goes.
+		float label = step(abs(u), wide * 0.55);
+		float rib = u / 0.052;
+		float on = (1.0 - label) * step(lp.y, lid - 0.02) * step(-half_size.y + 0.03, lp.y) * (1.0 - smoothstep(0.01, 0.03, px));
+		lean = (a.x > 0.5 ? vec3(0, 0, 1) : vec3(1, 0, 0)) * cos(rib * TAU) * 0.55 * on;
+		dark = max(dark, smoothstep(0.2, 1.0, sin(rib * TAU) * -1.0) * 0.35 * on);
+		float grip = (1.0 - smoothstep(0.0, px, max(abs(u) - 0.035, abs(lp.y - lid) - 0.026)));
+		c = mix(c, vec3(0.05, 0.052, 0.056), grip);
+		dark *= 1.0 - grip * 0.6;
+		float bars = step(0.45, h(vec2(floor(u * 220.0), 3.0))) * step(abs(u + 0.02), 0.055) * step(abs(lp.y + 0.075), 0.018);
+		c = mix(c, vec3(0.03), bars * (1.0 - smoothstep(0.004, 0.012, px)));
+	}
+	// Edges have been knocked; the bottom has stood in water.
+	float worn = (1.0 - smoothstep(0.004, 0.012 + 0.01 * dirt, e));
+	c = mix(c * (0.78 + 0.3 * dirt), vec3(0.70, 0.72, 0.72), worn * 0.45);
+	c *= 1.0 - dark;
+	c = mix(c, vec3(0.10, 0.085, 0.06), smoothstep(0.10, 0.0, lp.y + half_size.y) * (0.35 + 0.5 * dirt));
+	ALBEDO = c;
+	ROUGHNESS = 0.42 + 0.3 * dirt;
+	SPECULAR = 0.4;
+	NORMAL = normalize(NORMAL + (VIEW_MATRIX * vec4(lean, 0.0)).xyz);
 }
 """
 
@@ -153,6 +243,9 @@ func build() -> void:
 	var arch := _shader(WALL)
 	arch.set_shader_parameter(&"tiled", 0.0)
 	arch.set_shader_parameter(&"above", 4.0)
+	for m: ShaderMaterial in [tile, plain, arch]:
+		m.set_shader_parameter(&"cast", load("res://city/real/tex/concrete_wall_008_diff.jpg"))
+		m.set_shader_parameter(&"cast_n", load("res://city/real/tex/concrete_wall_008_nor.jpg"))
 	_walls = [tile, plain, arch]
 	var steel := _mat(Color(0.12, 0.125, 0.135), 0.7, 0.42)
 	var dark := _mat(Color(0.03, 0.032, 0.036), 0.2, 0.8)
@@ -171,7 +264,18 @@ func build() -> void:
 	c.cap_bottom = false
 	c.flip_faces = true
 	tube.mesh = c
-	tube.material_override = plain
+	var cast := _shader(WALL)
+	cast.set_shader_parameter(&"tiled", 0.0)
+	cast.set_shader_parameter(&"bore", Vector3(-5.0, 1.75, 2.9))
+	cast.set_shader_parameter(&"cast", load("res://city/real/tex/concrete_wall_008_diff.jpg"))
+	cast.set_shader_parameter(&"cast_n", load("res://city/real/tex/concrete_wall_008_nor.jpg"))
+	_walls.append(cast)
+	tube.material_override = cast
+	# And you stay inside it, and so does the camera.
+	_solid(Vector3(6.0, 1.0, 103.0), Vector3(-5.0, 1.75 + 2.76 + 0.5, 66.6))
+	for s: float in [-1.0, 1.0]:
+		var lean := _solid(Vector3(2.4, 1.0, 103.0), Vector3(-5.0 + s * 2.31, 1.75 + 2.31, 66.6))
+		lean.rotation.z = -s * PI * 0.25
 	tube.rotation.x = PI * 0.5
 	tube.position = Vector3(-5.0, 1.75, 66.0)
 	add_child(tube)
@@ -209,6 +313,10 @@ func build() -> void:
 		var r := _put(rib, Vector3(0.3, 3.9, 11.0 - 6.0 * float(k)), arch)
 		r.rotation.x = PI * 0.5
 		r.scale = Vector3(1.0, 1.6, 0.42)
+		# And something for each end of it to stand on.
+		for x: float in [-8.16, 8.76]:
+			_box(Vector3(0.52, 0.30, 0.78), Vector3(x, 3.98, 11.0 - 6.0 * float(k)), dark)
+			_box(Vector3(0.40, 0.18, 0.62), Vector3(x + 0.06 * signf(x), 3.76, 11.0 - 6.0 * float(k)), dark)
 	# Either side of the tunnel mouth, and over it.
 	_box(Vector3(0.7, 8.0, 0.6), Vector3(-8.2, 4.0, 14.2), tile)
 	_box(Vector3(11.6, 8.0, 0.6), Vector3(3.5, 4.0, 14.2), tile)
@@ -272,7 +380,7 @@ func build() -> void:
 		_box(Vector3(0.10, 0.16, 0.26), Vector3(-7.62, 2.6, z), m)
 		_way.append([m, _lamp(Vector3(-7.0, 2.6, z), Color(0.45, 0.80, 1.0), 0.0, 9.5), false])
 	# It left things out for them, all the way along.
-	var case := _mat(Color(0.62, 0.65, 0.66), 0.0, 0.35)
+	var case := _shader(CASE)
 	var strip := _glow(Color(1.0, 0.12, 0.05), 1.6)
 	for z: float in [83.5, 57.5, 31.5]:
 		for k in 3:
@@ -321,6 +429,8 @@ func _air() -> Environment:
 	e.fog_light_color = Color(0.016, 0.028, 0.032)
 	e.fog_density = 0.010
 	Look.dress(e, &"under")
+	Room.light(e, [[Vector3(0, 1, 0), Vector2(0.10, 2.4), Color(0.70, 0.88, 1.0), 1.4], [Vector3(-1, 0.2, 0.2), Vector2(1.4, 0.10), Color(0.45, 0.78, 1.0), 1.0],
+		[Vector3(0.0, 0.16, 1), Vector2(0.16, 0.05), Color(0.62, 0.86, 1.0), 0.36], [Vector3(0.0, 0.16, -1), Vector2(0.16, 0.05), Color(0.62, 0.86, 1.0), 0.36]], 0.22)
 	return e
 
 
@@ -346,7 +456,8 @@ func _build_camp() -> void:
 		var at := Vector3(5.4 + 1.5 * float(k % 2), UP + 0.03, -9.0 - 2.4 * float(k / 2))
 		_box(Vector3(0.80, 0.06, 1.8), at, cloth)
 		_box(Vector3(0.62, 0.09, 0.36), at + Vector3(0, 0.07, -0.62), fold)
-	var pack := _mat(Color(0.62, 0.65, 0.66), 0.0, 0.35)
+	var pack := _shader(CASE)
+	pack.set_shader_parameter(&"half_size", Vector3(0.31, 0.17, 0.27))
 	var tape := _glow(Color(1.0, 0.12, 0.05), 0.9)
 	for k in 24:
 		var at := Vector3(8.45, UP + 0.18 + 0.38 * float(k / 8), -6.2 + 0.62 * float(k % 8) + 0.0)
@@ -365,17 +476,36 @@ func _build_camp() -> void:
 
 
 func _build_door(steel: Material, dark: Material, yellow: Material) -> void:
+	# Cast, painted once, and shut by the river's side of things.
+	var plate := Real.solid("concrete_wall_008", Color(0.46, 0.50, 0.52), 1.7, false).duplicate() as StandardMaterial3D
+	plate.metallic = 0.55
+	plate.roughness = 0.62
+	plate.normal_scale = 0.6
+	var warn := _shader("""
+shader_type spatial;
+varying vec3 lp;
+float h(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5); }
+float n2(vec2 p) { vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f);
+	return mix(mix(h(i), h(i + vec2(1, 0)), f.x), mix(h(i + vec2(0, 1)), h(i + vec2(1, 1)), f.x), f.y); }
+void vertex() { lp = VERTEX; }
+void fragment() {
+	float s = step(0.5, fract((lp.x + lp.y) * 3.2));
+	float chip = smoothstep(0.62, 0.70, n2(lp.xy * 21.0) * 0.6 + n2(lp.xy * 6.0) * 0.4);
+	vec3 c = mix(vec3(0.045), vec3(0.60, 0.38, 0.04), s) * (0.65 + 0.5 * n2(lp.xy * 5.0));
+	ALBEDO = mix(c, vec3(0.13, 0.12, 0.11), chip);
+	ROUGHNESS = 0.6; METALLIC = 0.2;
+}""")
 	for x: float in [-1.0, 1.0]:
 		var leaf := Node3D.new()
 		leaf.position = DOOR + Vector3(x * 1.06, 0, 0.28)
 		add_child(leaf)
-		_box(Vector3(2.1, 3.9, 0.30), Vector3(0, 1.95, 0), _mat(Color(0.20, 0.215, 0.22), 0.55, 0.48), Vector3.ZERO, leaf)
+		_box(Vector3(2.1, 3.9, 0.30), Vector3(0, 1.95, 0), plate, Vector3.ZERO, leaf)
 		for y: float in [0.35, 1.35, 2.35, 3.35]:
 			_box(Vector3(1.9, 0.16, 0.12), Vector3(0, y, 0.20), steel, Vector3.ZERO, leaf)
 		for y: float in [0.85, 2.85]:
 			for q: float in [-0.75, 0.0, 0.75]:
 				_box(Vector3(0.10, 0.10, 0.06), Vector3(q, y, 0.17), dark, Vector3.ZERO, leaf)
-		_box(Vector3(0.09, 3.7, 0.05), Vector3(-x * 0.96, 1.95, 0.17), yellow, Vector3.ZERO, leaf)
+		_box(Vector3(0.24, 3.8, 0.05), Vector3(-x * 0.92, 1.95, 0.17), warn, Vector3.ZERO, leaf)
 		_box(Vector3(0.10, 0.9, 0.10), Vector3(-x * 0.62, 1.35, 0.30), yellow, Vector3.ZERO, leaf)
 		_bulkhead.append(leaf)
 	_box(Vector3(9.0, 0.14, 0.22), DOOR + Vector3(0, 4.0, 0.36), steel)
@@ -527,8 +657,7 @@ func _dust() -> void:
 # ---------------------------------------------------------------- bits
 func _shader(code: String) -> ShaderMaterial:
 	var m := ShaderMaterial.new()
-	m.shader = Shader.new()
-	m.shader.code = code
+	m.shader = Real.shader(code)
 	return m
 
 
@@ -537,6 +666,8 @@ func _mat(c: Color, metal: float, rough: float) -> StandardMaterial3D:
 	m.albedo_color = c
 	m.metallic = metal
 	m.roughness = rough
+	if rough > 0.1 and rough < 0.9:
+		Room.wear(m, 0.8)
 	return m
 
 

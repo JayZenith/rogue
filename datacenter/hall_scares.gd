@@ -130,13 +130,13 @@ func _wait(seconds: float) -> void:
 func _flicker(times: int) -> void:
 	for i in times:
 		dark = randf_range(0.6, 1.0)
-		await _wait(randf_range(0.04, 0.11))
+		await _wait(randf_range(0.15, 0.20))
 		dark = 0.0
-		await _wait(randf_range(0.05, 0.18))
+		await _wait(randf_range(0.24, 0.34))
 
 
 func _lights_back() -> void:
-	await _flicker(2)
+	await _flicker(1)
 	dark = 0.0
 	await _wait(0.1)
 	busy = false
@@ -148,7 +148,7 @@ func _watched() -> void:
 	busy = true
 	_eyes.position = Vector3(4.3, 6.6, 31.0)
 	_eyes.scale = Vector3.ONE * 0.9
-	await _flicker(3)
+	await _flicker(2)
 	dark = 1.0
 	await _wait(0.7)
 	_eyes.visible = true
@@ -180,7 +180,7 @@ func _passes_over(pl: Node3D) -> void:
 		_play(_voice, preload("res://audio/sfx/warden_shriek2.wav"), 8.0, 0.95)
 		_voice.global_position = at + Vector3.UP * 4.0
 		hall.destroy_obstacles_in_radius(at, 3.5, at + Vector3(signf(at.x) * 4.0, 0.0, 0.0), 9.0)
-		pl.call(&"add_camera_shake_trauma", 0.6)
+		pl.call(&"add_camera_shake_trauma", 0.45)
 	await _wait(0.35)
 	await _lights_back()
 
@@ -220,7 +220,7 @@ func _behind_you(pl: Node3D) -> void:
 	if met > 0.0:
 		_play(_voice, preload("res://audio/sfx/dread_sting.wav"), 6.0)
 		if is_instance_valid(pl):
-			pl.call(&"add_camera_shake_trauma", 0.5)
+			pl.call(&"add_camera_shake_trauma", 0.4)
 	await _wait(0.7)
 	lamp = 1.0
 	_play(_runner, preload("res://audio/sfx/lamp_on.wav"), 0.0)

@@ -33,8 +33,8 @@ const CIRCLE_SPEED: float = 15.0
 const CLOSE: float = 11.0
 ## How far the hall lights drop in each mode; the fast crawls happen in near dark.
 const DIM: Dictionary = {
-	Mode.NONE: 0.15, Mode.STARE: 0.45, Mode.LUNGE: 0.7, Mode.STALK: 0.6, Mode.SPASM: 0.3,
-	Mode.LOOM: 0.0, Mode.DASH: 0.78, Mode.CIRCLE: 0.72, Mode.SLUMP: 0.5, Mode.WALL: 0.8, Mode.LURK: 0.55, Mode.HUSH: 1.0, Mode.HUNT: 1.0, Mode.FLASHES: 1.0,
+	Mode.NONE: 0.10, Mode.STARE: 0.30, Mode.LUNGE: 0.42, Mode.STALK: 0.36, Mode.SPASM: 0.2,
+	Mode.LOOM: 0.0, Mode.DASH: 0.46, Mode.CIRCLE: 0.42, Mode.SLUMP: 0.3, Mode.WALL: 0.48, Mode.LURK: 0.40, Mode.HUSH: 1.0, Mode.HUNT: 1.0, Mode.FLASHES: 1.0,
 }
 
 const CROAKS: Array = [preload("res://audio/sfx/warden_croak1.wav"), preload("res://audio/sfx/warden_croak2.wav"), preload("res://audio/sfx/warden_croak3.wav")]
@@ -214,9 +214,10 @@ func tick(delta: float, boss: Node3D, player: Node3D, busy: bool, seen: bool, en
 			if busy:
 				twist = false
 			# Unwatched, it closes in quicker.
-			speed = (7.5 if crawl else 0.0) if seen else 12.0
+			# Far off, it comes for you, seen or not.
+			speed = (7.5 if crawl else 0.0) if seen and dist < FAR else 12.0
 			stutter = not seen
-			_cd -= delta * (1.6 if enraged else 1.0)
+			_cd -= delta * (1.6 if enraged or dist > FAR else 1.0)
 			_kick_cd -= delta
 			if _kick_cd <= 0.0:
 				kick = true
@@ -265,8 +266,8 @@ func tick(delta: float, boss: Node3D, player: Node3D, busy: bool, seen: bool, en
 			if _t >= _dur:
 				_enter(Mode.NONE)
 		Mode.BLACKOUT:
-			# Two dips, then gone.
-			dark = 0.85 if _t < 0.10 or (_t > 0.22 and _t < 0.34) or _t > 0.48 else 0.0
+			# One dip, then gone.
+			dark = 0.85 if _t < 0.16 or _t > 0.48 else 0.0
 			if _t > 0.48:
 				dark = 1.0
 				speed = DARK_SPEED
@@ -298,11 +299,12 @@ func tick(delta: float, boss: Node3D, player: Node3D, busy: bool, seen: bool, en
 	var want: float = DIM.get(mode, 0.1)
 	_flick_cd -= delta
 	if _flick_cd <= 0.0:
-		_flick_cd = 0.05 if randf() < 0.6 else randf_range(1.2, 4.0)
-		_flick = 0.0 if _flick > 0.0 else randf_range(0.5, 0.95)
+		# One sag at a time, seconds apart.
+		_flick = 0.0 if _flick > 0.0 else randf_range(0.35, 0.65)
+		_flick_cd = 0.18 if _flick > 0.0 else randf_range(1.6, 4.5)
 	_dim = move_toward(_dim, want, delta * (3.5 if want > _dim else 0.9))
 	if mode != Mode.BLACKOUT and mode not in ALONE:
-		dark = move_toward(dark, maxf(_dim, _flick if _flick_cd < 0.06 else 0.0), delta * 12.0)
+		dark = move_toward(dark, maxf(_dim, _flick), delta * 6.0)
 
 
 ## Shooting it while it stares sets it off.
@@ -327,6 +329,9 @@ func _pick(dist: float) -> void:
 	if _dark_cd <= 0.0:
 		_enter(Mode.BLACKOUT)
 		return
+	if dist > FAR:
+		# Out there only what closes the distance is any use: over the walls, or straight at you.
+		options = [Mode.WALL, Mode.WALL, Mode.LUNGE, Mode.DASH]
 	options = options.filter(func(m: Mode) -> bool: return m != _last)
 	_enter(options.pick_random())
 
@@ -492,6 +497,7 @@ func _enter(m: Mode) -> void:
 			_say(preload("res://audio/sfx/warden_scrape.wav"), 4.0)
 
 
+const FAR: float = 26.0 # past this it stops prowling and comes
 const ALONE: Array = [Mode.HUSH, Mode.HUNT, Mode.FLASHES]
 
 
@@ -506,7 +512,7 @@ func _quiet_now() -> float:
 
 
 func _hunt(delta: float, boss: Node3D) -> void:
-	dark = 1.0 if _t > 0.5 or _t < 0.12 or (_t > 0.28 and _t < 0.4) else 0.1
+	dark = 1.0 if _t > 0.5 or _t < 0.16 else 0.1
 	_cut = maxf(_cut - delta, 0.0)
 	eye = 0.0
 	if _t < 1.6:
@@ -516,7 +522,7 @@ func _hunt(delta: float, boss: Node3D) -> void:
 	elif _t - delta < 1.6:
 		_play(preload("res://audio/sfx/lamp_on.wav"), 0.0)
 	else:
-		lamp = 1.0 if _cut <= 0.0 else (0.7 if randf() < 0.18 else 0.0)
+		lamp = 1.0 if _cut <= 0.0 else 0.0
 	if not _there:
 		_leg += delta
 		frozen = false
@@ -576,7 +582,7 @@ func _hunt(delta: float, boss: Node3D) -> void:
 func _flashes() -> void:
 	dark = 1.0
 	if _lit:
-		lamp = 1.6 if _t < 0.05 or _t > 0.08 else 0.2
+		lamp = 1.6
 		eye = 2.2
 		if _t > 0.19:
 			_t = 0.0
@@ -604,7 +610,7 @@ func _flashes() -> void:
 
 func _hush(delta: float, boss: Node3D) -> void:
 	# The lamps stutter out. Its eyes stay, looking at you. Then they close.
-	dark = 0.8 if _t < 0.12 or (_t > 0.3 and _t < 0.42) else 0.15
+	dark = 0.8 if _t < 0.16 else 0.15
 	if _t > 0.55:
 		dark = 1.0
 	eye = 1.8 if _t < 1.7 else 0.0

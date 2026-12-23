@@ -22,6 +22,7 @@ void fragment() {
 	vec3 wn = (INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz;
 	if (abs(wn.y) < 0.5) { uv = vec2(wpos.x + wpos.z, wpos.y) / metres; }
 	vec3 c = texture(tex_diff, uv).rgb;
+	float lum = dot(c, vec3(0.33));
 	float r = texture(tex_rough, uv).g;
 	vec2 tn = texture(tex_nor, uv).xy * 2.0 - 1.0;
 	// Large-scale staining hides the tiling.
@@ -29,7 +30,6 @@ void fragment() {
 	float m2 = texture(macro, wpos.xz * 0.057 + 0.3).r;
 	c *= tint * bright * mix(0.72, 1.24, m1) * mix(0.84, 1.14, m2);
 	if (paint.a > 0.0) {
-		float lum = dot(texture(tex_diff, uv).rgb, vec3(0.33));
 		float keep = smoothstep(0.30, 0.52, m2 * 0.7 + lum * 0.8 + 0.12);
 		c = mix(c, paint.rgb * (0.75 + lum), keep * paint.a);
 		r = mix(r, 0.6, keep);

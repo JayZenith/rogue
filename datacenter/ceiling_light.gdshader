@@ -13,7 +13,7 @@ void fragment() {
 	float gone = smoothstep(0.0, 0.12, alert * 1.3 - (kz + 60.0) / 130.0);
 	float e = 1.0;
 	if (k < 0.93) { e = 1.0 - gone; }
-	else if (k < 0.985) { e = mix(1.0, step(0.45, h(floor(TIME * 14.0) + k * 77.0)) * 0.7, gone); }
+	else if (k < 0.985) { e = mix(1.0, step(0.45, h(floor(TIME * 3.0) + k * 77.0)) * 0.7, gone); }
 	else { e = mix(1.0, 0.12, gone); }
 	e *= step(kz, cut);
 	ALBEDO = mix(vec3(0.05), vec3(5.2, 5.7, 6.2), e * power);

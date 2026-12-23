@@ -19,8 +19,8 @@ void fragment() {
 	float seam = (1.0 - smoothstep(0.002, 0.005 + px * 0.8, d)) * (1.0 - smoothstep(0.15, 0.6, px)) ;
 	float big = vn(wp.xz * 0.35);
 	float speck = mix(vn(wp.xz * 190.0), 0.5, smoothstep(0.02, 0.10, px));
-	vec3 c = vec3(0.26, 0.27, 0.285) * (0.90 + 0.12 * n) * (0.86 + 0.24 * big) * (0.90 + 0.20 * speck);
-	float r = 0.10 + 0.07 * n + 0.12 * big;
+	vec3 c = vec3(0.125, 0.135, 0.150) * (0.90 + 0.12 * n) * (0.86 + 0.24 * big) * (0.90 + 0.20 * speck);
+	float r = 0.085 + 0.05 * n + 0.10 * big;
 	// Airflow tiles run down the cold aisles between rack rows.
 	float ax = abs(wp.x);
 	float aisle = step(12.0, ax) * step(ax, 13.8) + step(17.4, ax) * step(ax, 19.2);

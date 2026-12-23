@@ -84,22 +84,13 @@ func pulse(strength: float = 1.0) -> void:
 
 
 func _draw() -> void:
+	# A point and four short marks that open when he fires. Dark under light, so it reads on snow and on black.
 	var c: Vector2 = size * 0.5
-	var pulse_k: float = _pulse
-	var gap: float = 4.5 + pulse_k * 3.0
-	var tick_len: float = 4.0 + pulse_k * 2.5
-	var ring_r: float = 8.5 + pulse_k * 4.5
-	var shadow := Color(0.0, 0.02, 0.04, 0.6)
-	var cyan := Color(0.62, 0.93, 1.0, 0.95)
-	var soft := Color(0.42, 0.85, 1.0, 0.6)
-	# Subtle sci-fi ring.
-	draw_arc(c, ring_r, 0.0, TAU, 40, shadow, 3.6, true)
-	draw_arc(c, ring_r, 0.0, TAU, 40, soft, 1.4, true)
-	# Four tiny cardinal ticks.
+	var gap: float = 6.0 + _pulse * 6.0
+	var tick: float = 4.5
 	for i in 4:
-		var dir := Vector2.RIGHT.rotated(float(i) * PI * 0.5)
-		draw_line(c + dir * gap, c + dir * (gap + tick_len), shadow, 3.6, true)
-		draw_line(c + dir * gap, c + dir * (gap + tick_len), cyan, 1.5, true)
-	# Center dot.
-	draw_circle(c, 3.0, shadow)
-	draw_circle(c, 1.6, Color(0.92, 0.98, 1.0, 0.98))
+		var d := Vector2.RIGHT.rotated(float(i) * PI * 0.5)
+		draw_line(c + d * (gap - 1.0), c + d * (gap + tick + 1.0), Color(0.0, 0.01, 0.03, 0.55), 3.6, true)
+		draw_line(c + d * gap, c + d * (gap + tick), Color(0.88, 0.96, 1.0, 0.95), 1.6, true)
+	draw_circle(c, 2.6, Color(0.0, 0.01, 0.03, 0.55))
+	draw_circle(c, 1.5, Color(1.0, 1.0, 1.0, 1.0))

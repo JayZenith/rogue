@@ -27,7 +27,7 @@ const ITEMS: Array = [
 	["R", "HOLD = POWER SHOT", true],
 	["Q / LMB", "LOCK-ON TOGGLE", true],
 	["ARROWS / SCROLLPAD", "LOOK / AIM", false],
-	["ESC", "QUIT", false],
+	["ESC / PAD START", "PAUSE", false],
 	["ALT+ENTER", "FULLSCREEN", false],
 	# Controller (gamepad).
 	["L / R STICK", "MOVE / LOOK / AIM", false],
@@ -41,11 +41,11 @@ const ITEMS: Array = [
 	["PAD CROSS / CIRCLE", "CONFIRM / BACK", false],
 ]
 
-const KEY_COLOR := Color(0.86, 0.95, 1.0, 0.96)
-const LABEL_COLOR := Color(0.76, 0.86, 0.95, 0.68)
-const OUTLINE_COLOR := Color(0.01, 0.03, 0.06, 0.72)
-const ACCENT_KEY_COLOR := Color(1.0, 0.81, 0.47, 1.0)
-const ACCENT_LABEL_COLOR := Color(0.99, 0.87, 0.68, 0.82)
+const KEY_COLOR := Color(0.80, 0.80, 0.78, 0.85)
+const LABEL_COLOR := Color(0.62, 0.62, 0.62, 0.75)
+const OUTLINE_COLOR := Color(0, 0, 0, 0.6)
+const ACCENT_KEY_COLOR := Color(0.96, 0.62, 0.44, 1.0)
+const ACCENT_LABEL_COLOR := Color(0.86, 0.66, 0.55, 0.85)
 
 var _rows: Array = []
 var _block_height: float = 0.0
@@ -64,15 +64,15 @@ func _ready() -> void:
 
 func _build_styles() -> void:
 	_chip_normal = StyleBoxFlat.new()
-	_chip_normal.bg_color = Color(0.05, 0.1, 0.15, 0.72)
-	_chip_normal.border_color = Color(0.38, 0.86, 1.0, 0.42)
+	_chip_normal.bg_color = Color(0.05, 0.05, 0.055, 0.72)
+	_chip_normal.border_color = Color(1, 1, 1, 0.16)
 	_chip_normal.set_border_width_all(1)
 	_chip_normal.set_corner_radius_all(4)
 	_chip_normal.anti_aliasing = true
 
 	_chip_accent = StyleBoxFlat.new()
-	_chip_accent.bg_color = Color(0.16, 0.1, 0.035, 0.78)
-	_chip_accent.border_color = Color(1.0, 0.68, 0.3, 0.7)
+	_chip_accent.bg_color = Color(0.12, 0.065, 0.04, 0.78)
+	_chip_accent.border_color = Color(0.93, 0.52, 0.34, 0.55)
 	_chip_accent.set_border_width_all(1)
 	_chip_accent.set_corner_radius_all(4)
 	_chip_accent.anti_aliasing = true

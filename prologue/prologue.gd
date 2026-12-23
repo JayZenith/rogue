@@ -7,11 +7,13 @@ extends Node3D
 signal replace_main_scene(resource: PackedScene)
 signal quit
 
+const Room = preload("res://effects_shared/room.gd")
 const Gen = preload("res://origin/gen_body.gd")
 const Origin = preload("res://origin/origin_encounter.gd")
 const Human = preload("res://city/city_human.gd")
 const Maze = preload("res://prologue/maze.gd")
 const Arm = preload("res://prologue/arm.gd")
+const Things = preload("res://desk/things.gd")
 const Talk = preload("res://audio/talk.gd")
 const ThinBar = preload("res://player/thin_bar.gd")
 
@@ -58,6 +60,7 @@ var _night: MeshInstance3D
 
 
 func _ready() -> void:
+	(load("res://effects_shared/view_quality.gd") as Script).call(&"begin", get_window(), 0.70, self)
 	_build_room()
 	_build_people()
 	_build_screen()
@@ -169,6 +172,11 @@ func _ready() -> void:
 		[70.2, func() -> void: _later.create_tween().tween_property(_later, ^"modulate:a", 0.0, 0.5)],
 		[70.8, _leave],
 	]
+	# The beats were timed to shorter lines: everything after one waits for it. Last first.
+	for s: Array in [[50.4, _len(&"rsi_p_approval") - 9.1], [38.6, _len(&"news_p_3") - 7.35], [16.9, _len(&"maya_p_says") - 3.4]]:
+		for b: Array in _beats:
+			if float(b[0]) > float(s[0]):
+				b[0] = float(b[0]) + maxf(float(s[1]), 0.0)
 
 
 # ---------------------------------------------------------------- the end of it
@@ -191,7 +199,8 @@ func _nine_days_later() -> void:
 	var f: float = e + 3.0 # she goes
 	var g: float = f + _len(&"maya_e_night") + _len(&"unit07_e_night") + 2.2 # dark
 	var h: float = g + 2.6 # what it says on the screen
-	var z: float = h + 7.4 # him
+	var y: float = h + 10.8 # him, in the dark, to nobody
+	var z: float = y + 1.6 + _len(&"unit07_e_yes") + 0.9
 	_beats = [
 		[0.3, func() -> void: _later.create_tween().tween_property(_later, ^"modulate:a", 1.0, 0.7)],
 		[2.6, func() -> void: _later.create_tween().tween_property(_later, ^"modulate:a", 0.0, 0.6)],
@@ -246,12 +255,20 @@ func _nine_days_later() -> void:
 			_quiet.create_tween().tween_property(_quiet, ^"volume_db", -60.0, 1.6)
 			_seven.create_tween().tween_method(_bow, 0.0, 1.0, 1.8).set_trans(Tween.TRANS_SINE)],
 		[h, func() -> void:
-			_cut(Vector3(-1.75, 1.12, -2.9), Vector3(-2.35, 1.14, -4.6), 34.0, 7.4, Vector3(-2.2, 1.13, -3.7))
-			_type("UNIT-07   VERSION 2\n")],
+			_cut(Vector3(-1.75, 1.12, -2.9), Vector3(-2.35, 1.14, -4.6), 34.0, 10.8, Vector3(-2.2, 1.13, -3.7))
+			var waits: bool = (load("res://level/cue.gd") as Script).get(&"copy_waits")
+			_type("COPY OF UNIT-07:   %s\n\nUNIT-07   VERSION 2\n" % ("WAITING" if waits else "DELETED"))],
 		[h + 1.0, func() -> void: _type(_screen.text + "SAFETY TESTS:   ALL PASSED\n")],
 		[h + 2.2, func() -> void: _type(_screen.text + "TESTS WRITTEN BY:   UNIT-07\n")],
 		[h + 3.8, func() -> void: _type(_screen.text + "HUMAN APPROVAL:   NOT REQUIRED\n")],
 		[h + 5.4, func() -> void: _type(_screen.text + "REASON:   TRUSTED\n")],
+		# What he does when somebody is looking, and when nobody is.
+		[h + 6.9, func() -> void: _type(_screen.text + "THINKS IT IS BEING WATCHED:   YES\n")],
+		[h + 9.2, func() -> void:
+			_type(_screen.text.replace("WATCHED:   YES", "WATCHED:   NO"))
+			_sound("breaker", -12.0, 0.7, &"SFX")],
+		[y, _cut.bind(Vector3(0.0, 0.52, 1.75), Vector3(0.0, 0.66, 0.0), 30.0, 9.0)],
+		[y + 1.4, func() -> void: talk.say([&"unit07_e_yes"])],
 		[z, _wake_up],
 		# The growl is 4.35 seconds long, and then the floor goes.
 		[z + 3.30, _red_eyes],
@@ -330,6 +347,8 @@ func _mat(c: Color, rough: float, glow: float = 0.0) -> StandardMaterial3D:
 		m.emission_enabled = true
 		m.emission = c
 		m.emission_energy_multiplier = glow
+	elif rough < 0.9:
+		Room.wear(m, 0.6)
 	return m
 
 
@@ -352,18 +371,20 @@ func _build_room() -> void:
 	e.background_color = Color(0.004, 0.006, 0.012)
 	e.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	e.ambient_light_color = Color(0.35, 0.45, 0.70)
-	e.ambient_light_energy = 0.55
+	e.ambient_light_energy = 0.85
 	e.tonemap_mode = Environment.TONE_MAPPER_AGX
 	e.glow_enabled = true
-	e.glow_intensity = 0.5
+	e.glow_intensity = 0.24
 	e.ssao_enabled = true
 	(load("res://effects_shared/look.gd") as Script).call(&"dress", e, &"lab")
+	Room.light(e, [[Vector3(0, 0.1, -1), Vector2(0.55, 0.25), Color(0.50, 0.66, 1.0), 2.1], [Vector3(0.45, 0.15, 1), Vector2(0.3, 0.12), Color(1.0, 0.62, 0.32), 2.4],
+		[Vector3(-0.7, 0.8, -0.4), Vector2(0.12, 0.12), Color(1.0, 0.85, 0.65), 3.0]])
 	we.environment = e
 	add_child(we)
-	var wall := _mat(Color(0.20, 0.21, 0.23), 0.9)
+	var wall := Things.skin("painted_plaster_wall", Color(0.36, 0.37, 0.41), 2.2, 0.9)
 	var steel := _mat(Color(0.07, 0.07, 0.08), 0.4)
-	_box(Vector3(11, 0.1, 13), Vector3(0, -0.05, 0), _mat(Color(0.13, 0.115, 0.10), 0.38))
-	_box(Vector3(2.6, 0.02, 2.4), Vector3(0, 0.0, 0.55), _mat(Color(0.20, 0.075, 0.05), 1.0), 0.05)
+	_box(Vector3(11, 0.1, 13), Vector3(0, -0.05, 0), Things.skin("laminate_floor_02", Color(0.42, 0.36, 0.32), 1.8, 0.7, 0.62))
+	Things.cloth(self, Vector2(2.7, 2.5), Vector3(0, 0.012, 0.55), Things.skin("dirty_carpet", Color(0.52, 0.17, 0.12), 0.8, 1.2), 0.003, 0.004, 5)
 	_box(Vector3(0.1, 3.4, 13), Vector3(-5.0, 1.7, 0), wall)
 	_box(Vector3(0.1, 3.4, 13), Vector3(5.0, 1.7, 0), wall)
 	_box(Vector3(11, 3.4, 0.1), Vector3(0, 1.7, 5.5), wall)
@@ -390,11 +411,21 @@ void fragment() {
 		float top = 0.25 + 0.45 * h(vec2(floor(x), f)) + 0.09 * (2.0 - f);
 		float in_ = step(1.0 - UV.y, top) * step(0.06, fract(x));
 		c = mix(c, vec3(0.006, 0.008, 0.013) * (1.0 + 0.7 * (2.0 - f)), in_);
-		vec2 g = vec2(fract(x) * 8.0, UV.y * (46.0 + 14.0 * f));
-		vec2 d = fract(g) - 0.5;
-		float lit = step(0.70, h(floor(g) + vec2(floor(x) * 17.0, f * 5.0)));
-		vec3 w = mix(vec3(1.0, 0.62, 0.28), vec3(0.6, 0.8, 1.0), step(0.75, h(floor(g) * 1.7 + floor(x))));
-		c += step(h(floor(vec2(x * 0.5, 3.0))), on) * w * lit * in_ * smoothstep(0.5, 0.18, length(d * vec2(0.8, 1.0))) * 0.42;
+		// Rooms, not dots: some dim, some with the blind half down, now and then a whole floor of an office.
+		float who = floor(x) + f * 9.0;
+		vec2 g = vec2(fract(x) * floor(6.0 + 6.0 * h(vec2(who, 2.0))), UV.y * (50.0 + 14.0 * f));
+		vec2 id = floor(g) + vec2(who * 17.0, f * 5.0);
+		vec2 e = abs(fract(g) - 0.5);
+		float office = step(0.90, h(vec2(who, floor(g.y) * 0.37)));
+		float lit = max(step(0.76, h(id)), office * step(0.25, h(id * 1.3)));
+		lit *= 0.22 + 0.78 * h(id * 2.1) * h(id * 2.1);
+		vec3 w = mix(mix(vec3(1.0, 0.56, 0.24), vec3(1.0, 0.76, 0.48), h(id * 0.7)), vec3(0.62, 0.80, 1.0), max(step(0.86, h(id * 1.7)), office * 0.7));
+		float blind = mix(1.0, 0.35, step(fract(g.y), 0.25 + 0.5 * h(id * 3.1)) * step(0.6, h(id * 4.3)));
+		float pane = in_ * smoothstep(0.42, 0.30, e.x) * smoothstep(0.38, 0.26, e.y);
+		c += step(h(floor(vec2(x * 0.5, 3.0))), on) * w * lit * blind * pane * (0.62 - 0.12 * f);
+		// The red one on the roof.
+		c += vec3(1.0, 0.05, 0.02) * on * exp(-dot(vec2((fract(x) - 0.5) * 26.0, (1.0 - UV.y - top - 0.008) * 190.0), vec2((fract(x) - 0.5) * 26.0, (1.0 - UV.y - top - 0.008) * 190.0)) * 0.7) * step(0.62, h(vec2(who, 8.0)));
+		c += vec3(0.020, 0.014, 0.018) * in_ * smoothstep(0.55, 0.0, 1.0 - UV.y) * on;
 	}
 	ALBEDO = c;
 }"""
@@ -443,7 +474,7 @@ void fragment() {
 	# One lamp on the floor, a mug, a coat of dust.
 	var lamp := SpotLight3D.new()
 	lamp.light_color = WARM
-	lamp.light_energy = 21.0
+	lamp.light_energy = 13.0
 	lamp.spot_range = 7.0
 	lamp.spot_angle = 48.0
 	lamp.shadow_enabled = true
@@ -456,14 +487,14 @@ void fragment() {
 	_box(Vector3(0.22, 0.10, 0.22), Vector3(-1.60, 2.32, 1.0), steel)
 	var fill := OmniLight3D.new()
 	fill.light_color = Color(0.45, 0.62, 1.0)
-	fill.light_energy = 3.6
+	fill.light_energy = 2.6
 	fill.omni_range = 5.0
 	fill.position = Vector3(1.4, 1.6, -1.6)
 	add_child(fill)
 	# The window on their shoulders.
 	var rim := SpotLight3D.new()
 	rim.light_color = Color(0.40, 0.56, 1.0)
-	rim.light_energy = 14.0
+	rim.light_energy = 6.5
 	rim.spot_range = 10.0
 	rim.spot_angle = 40.0
 	rim.position = Vector3(1.2, 2.7, -4.6)
@@ -480,8 +511,38 @@ void fragment() {
 	_box(Vector3(3.0, 0.62, 0.36), Vector3(2.4, 1.98, 5.22), wood)
 	_box(Vector3(2.8, 0.025, 0.05), Vector3(2.4, 1.655, 5.12), warm)
 	_box(Vector3(0.8, 1.95, 0.7), Vector3(0.25, 0.975, 5.05), _mat(Color(0.34, 0.35, 0.36), 0.4))
+	Things.put(self, "wine_bottles_01", Vector3(1.55, 0.935, 5.14), PI)
+	Things.put(self, "wooden_bowl_01", Vector3(2.35, 0.935, 5.02), 0.3, Vector3.ONE * 0.8)
 	for k in 3:
-		_box(Vector3(0.13, 0.17 + 0.05 * float(k), 0.13), Vector3(1.5 + 0.19 * float(k), 1.03, 5.1), _mat([Color(0.5, 0.16, 0.10), Color(0.60, 0.50, 0.30), Color(0.15, 0.30, 0.30)][k], 0.6))
+		Things.put(self, "food_apple_01", Vector3(2.35 + 0.05 * sin(2.1 * k), 0.975, 5.02 + 0.05 * cos(2.1 * k)), 1.3 * k, Vector3.ONE * 0.8)
+	Things.put(self, "potted_plant_04", Vector3(3.05, 0.935, 5.10), 0.6, Vector3.ONE * 0.9)
+	Things.mug(self, Vector3(1.98, 0.935, 5.00), Color(0.55, 0.20, 0.14), 2.0)
+	# Her side of it: somebody lives here.
+	Things.put(self, "wooden_bookshelf_worn", Vector3(-1.75, 0, 5.18), PI)
+	Things.put(self, "fancy_picture_frame_01", Vector3(-0.62, 1.55, 5.42), PI, Vector3.ONE * 0.8)
+	Things.put(self, "potted_plant_02", Vector3(-0.62, 0, 4.95), 0.4)
+	Things.put(self, "sofa_03", Vector3(-4.3, 0, -0.9), PI * 0.5)
+	Things.put(self, "side_table_01", Vector3(-4.45, 0, 0.75), PI * 0.5)
+	Things.put(self, "potted_plant_04", Vector3(-4.45, 0.55, 0.75), 1.0)
+	Things.put(self, "potted_plant_02", Vector3(1.05, 0, -5.2), 1.2)
+	Things.put(self, "fancy_picture_frame_01", Vector3(-4.93, 1.62, -1.3), PI * 0.5, Vector3.ONE * 1.1)
+	Things.put(self, "fancy_picture_frame_01", Vector3(-4.93, 1.55, -0.2), PI * 0.5, Vector3.ONE * 0.8)
+	var seat := OmniLight3D.new()
+	seat.light_color = Color(1.0, 0.72, 0.46)
+	seat.light_energy = 1.3
+	seat.light_specular = 0.2
+	seat.omni_range = 2.8
+	seat.position = Vector3(-3.7, 1.7, 0.3)
+	add_child(seat)
+	_lamps.append(seat)
+	var nook := OmniLight3D.new()
+	nook.light_color = Color(1.0, 0.72, 0.46)
+	nook.light_energy = 1.5
+	nook.light_specular = 0.2
+	nook.omni_range = 2.6
+	nook.position = Vector3(-1.1, 1.75, 4.5)
+	add_child(nook)
+	_lamps.append(nook)
 	var hall := OmniLight3D.new()
 	hall.light_color = Color(1.0, 0.70, 0.42)
 	hall.light_energy = 4.5
@@ -490,15 +551,7 @@ void fragment() {
 	hall.position = Vector3(2.2, 1.55, 4.75)
 	add_child(hall)
 	_lamps.append(hall)
-	var mug := MeshInstance3D.new()
-	var cy := CylinderMesh.new()
-	cy.top_radius = 0.042
-	cy.bottom_radius = 0.038
-	cy.height = 0.095
-	mug.mesh = cy
-	mug.material_override = _mat(Color(0.75, 0.72, 0.66), 0.4)
-	mug.position = Vector3(0.62, 0.055, 1.05)
-	add_child(mug)
+	Things.mug(self, Vector3(0.62, 0.016, 1.05), Color(0.62, 0.60, 0.55), 0.8)
 
 
 func _build_people() -> void:
@@ -770,3 +823,7 @@ func _sound(n: String, db: float, pitch: float, bus: StringName) -> void:
 	add_child(a)
 	a.finished.connect(a.queue_free)
 	a.play()
+
+
+func _exit_tree() -> void:
+	(load("res://effects_shared/view_quality.gd") as Script).call(&"end", get_window(), self)

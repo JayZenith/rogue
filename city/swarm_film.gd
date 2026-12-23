@@ -4,6 +4,7 @@ extends Node3D
 
 signal ended()
 
+const Comfort = preload("res://effects_shared/comfort.gd")
 var on: bool = false
 var skipped: bool = false
 var can_skip: bool = true
@@ -85,8 +86,9 @@ func cut(from: Vector3, look: Vector3, fov: float, secs: float = 3.0, to: Vector
 		cam.reset_physics_interpolation()
 
 
-## `face`: what the player is looking at when the view comes back.
-func finish(face: Vector3) -> void:
+## `face`: what the player is looking at when the view comes back. `straight`: a
+## cut, where there is no room to swing round.
+func finish(face: Vector3, straight: bool = false) -> void:
 	if not on:
 		return
 	on = false
@@ -106,7 +108,7 @@ func finish(face: Vector3) -> void:
 		_layer.queue_free()
 		_layer = null
 	# Close enough, and it swings in behind you; otherwise it is a cut.
-	if cam != null and is_instance_valid(_prev) and _prev.is_inside_tree() and cam.global_position.distance_to(_prev.global_position) < 16.0:
+	if not straight and cam != null and is_instance_valid(_prev) and _prev.is_inside_tree() and cam.global_position.distance_to(_prev.global_position) < 16.0:
 		_home = 0.0
 		_home_from = cam.global_transform
 		_home_fov = cam.fov
@@ -182,4 +184,4 @@ func _aim() -> void:
 		var far: float = maxf(at.distance_to(to) * 1.35, 2.2)
 		_lens.dof_blur_far_distance = far
 		_lens.dof_blur_far_transition = far * 1.6
-	cam.rotation += Vector3(sin(_t * 61.0), sin(_t * 53.0 + 1.0), sin(_t * 47.0) * 0.5) * 0.012 * shake * shake
+	cam.rotation += Vector3(sin(_t * 41.0), sin(_t * 33.0 + 1.0) * 0.8, sin(_t * 27.0) * 0.35) * 0.0085 * shake * shake * Comfort.shake

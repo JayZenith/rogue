@@ -3,8 +3,6 @@ extends CharacterBody3D
 
 const BULLET_VELOCITY: float = 20.0
 const TRACER_LENGTH: float = 1.4
-const PLAYER_BOSS_DAMAGE_RANGE: float = 18.0
-const PLAYER_CORE_DAMAGE_RANGE: float = 13.0
 
 const MAX_CHARGE_TIER: int = 5
 
@@ -34,6 +32,7 @@ var _explode_sfx_played: bool = false
 
 var Nova: GDScript = load("res://player/nova.gd")
 const EnergyFx = preload("res://effects_shared/energy_fx.gd")
+const Impact = preload("res://effects_shared/impact.gd")
 const FxHelpers = preload("res://datacenter/fx_helpers.gd")
 const SoftParticleTexture = preload("res://player/particle_soft_texture.gd")
 static var _boss_head_mesh: SphereMesh
@@ -57,6 +56,21 @@ func _ready() -> void:
 			collision_shape.scale = Vector3(0.42, 0.42, 0.42)
 	elif nova <= 0.0:
 		_apply_charge_visuals()
+		# A clean bolt and a clean hit: the old puffs, wedges and balls are for theirs.
+		for n: String in ["BulletBody", "Blast"]:
+			var old := get_node_or_null(n) as Node3D
+			if old != null:
+				old.visible = false
+		var tip := MeshInstance3D.new()
+		tip.name = "Tip"
+		var tq := QuadMesh.new()
+		tq.size = Vector2.ONE
+		tip.mesh = tq
+		tip.material_override = EnergyFx.material(&"flare", {"intensity": 1.8 + 0.8 * _charge_tier_t(), "seed": randf() * 20.0})
+		tip.scale = Vector3.ONE * (0.34 + 0.5 * _charge_tier_t())
+		tip.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_tracer_root.add_child(tip)
+		_let_out()
 	if not multiplayer.is_server():
 		set_physics_process(false)
 		collision_shape.disabled = true
@@ -91,11 +105,11 @@ func _build_tracer() -> void:
 	# spawns close to the over-the-shoulder camera.
 	if player_owned:
 		var t: float = _charge_tier_t()
-		var core_col: Color = Color(0.72, 0.93, 1.0).lerp(Color(1.0, 0.98, 0.9), t)
-		var glow_col: Color = Color(0.16, 0.55, 1.0).lerp(Color(1.0, 0.56, 0.16), t)
-		# Charged shots: slightly thicker/brighter (blue -> amber-gold/white).
-		_tracer_root.add_child(_make_tracer_mesh(0.012 * (1.0 + 0.75 * t), core_col, 4.0 + 2.0 * t, 0.85 + 0.1 * t))
-		_tracer_root.add_child(_make_tracer_mesh(0.032 * (1.0 + 0.6 * t), glow_col, 2.0 + 1.5 * t, 0.26 + 0.12 * t))
+		var core_col: Color = Color(0.72, 0.93, 1.0).lerp(Color(0.92, 0.97, 1.0), t)
+		var glow_col: Color = Color(0.16, 0.50, 1.0).lerp(Color(0.34, 0.66, 1.0), t)
+		# Charged shots: slightly thicker/brighter (blue -> white-hot).
+		_tracer_root.add_child(_make_tracer_mesh(0.018 * (1.0 + 0.75 * t), core_col, 4.0 + 2.0 * t, 0.85 + 0.1 * t))
+		_tracer_root.add_child(_make_tracer_mesh(0.050 * (1.0 + 0.6 * t), glow_col, 2.0 + 1.5 * t, 0.26 + 0.12 * t))
 	else:
 		_tracer_root.add_child(_make_tracer_mesh(0.034, Color(1.0, 0.72, 0.32), 7.5, 0.9))
 		_tracer_root.add_child(_make_tracer_mesh(0.10, Color(1.0, 0.22, 0.08), 4.0, 0.34))
@@ -121,9 +135,9 @@ func _apply_charge_visuals() -> void:
 		return
 	_add_charged_head(t)
 	if omni_light != null:
-		omni_light.light_color = Color(0.42, 0.76, 1.0).lerp(Color(1.0, 0.72, 0.36), t)
+		omni_light.light_color = Color(0.42, 0.76, 1.0).lerp(Color(0.66, 0.86, 1.0), t)
 		omni_light.light_energy = 1.3 + 1.7 * t
-		omni_light.omni_range = 1.4 + 1.8 * t
+		omni_light.omni_range = 2.4 + 1.8 * t
 		omni_light.light_volumetric_fog_energy = 10.0 + 8.0 * t
 	# Compensate the mesh's 0.1 import scale so the bolt core visibly grows.
 	var core_mesh: Node = get_node_or_null(^"MeshInstance3D")
@@ -180,45 +194,36 @@ func _physics_process(delta: float) -> void:
 	var displacement: Vector3 = -delta * bullet_speed * transform.basis.z
 	var col: KinematicCollision3D = move_and_collide(displacement)
 	distance_travelled += displacement.length()
+	_let_out()
 	if col:
 		var collider: Node3D = col.get_collider() as Node3D
 		var point: Vector3 = col.get_position()
 		var normal: Vector3 = col.get_normal()
-		var deflected: bool = false
 		_nova_hit = collider
-		if player_owned and collider != null:
-			var is_boss: bool = collider.has_method(&"begin_emergence") and collider.has_method(&"get_lock_point")
-			var is_core: bool = collider.has_method(&"get_damage_ratio")
-			if is_boss:
-				var limit: float = PLAYER_BOSS_DAMAGE_RANGE
-				if collider.has_method(&"get_player_hit_range"):
-					limit = float(collider.call(&"get_player_hit_range"))
-				if nova > 0.0:
-					limit *= 2.0
-				deflected = distance_travelled > limit
-			elif is_core:
-				deflected = distance_travelled > PLAYER_CORE_DAMAGE_RANGE
-		if deflected:
-			var resolved_deflector: Node = _resolve_shooter()
-			if resolved_deflector != null and resolved_deflector.has_method(&"on_shot_deflected"):
-				resolved_deflector.call(&"on_shot_deflected", point)
-			_play_sfx(&"hitmarker", -7.0, randf_range(1.25, 1.45))
-			if nova <= 0.0:
-				_spawn_impact_sparks(point, normal, collider)
-		else:
-			if collider and collider.has_method(&"hit"):
-				_apply_impact_hits(collider)
-			var lethal: bool = _is_lethal_hit(collider)
-			if player_owned:
-				var resolved_shooter: Node = _resolve_shooter()
-				if resolved_shooter != null and resolved_shooter.has_method(&"on_bullet_hit"):
-					resolved_shooter.call(&"on_bullet_hit", collider, point, lethal)
-				_play_heavy_impact_sfx()
-			if nova <= 0.0:
-				_spawn_impact_sparks(point, normal, collider)
+		# A shot that lands counts, from wherever it was fired.
+		if collider and collider.has_method(&"hit"):
+			_apply_impact_hits(collider)
+		var lethal: bool = _is_lethal_hit(collider)
+		if player_owned:
+			var resolved_shooter: Node = _resolve_shooter()
+			if resolved_shooter != null and resolved_shooter.has_method(&"on_bullet_hit"):
+				resolved_shooter.call(&"on_bullet_hit", collider, point, lethal)
+			_play_heavy_impact_sfx()
+		if nova <= 0.0:
+			_spawn_impact_sparks(point, normal, collider)
 		collision_shape.disabled = true
 		explode.rpc()
 		hit = true
+
+
+## It comes out of the barrel, it is not suddenly there along his arm.
+func _let_out() -> void:
+	if player_owned and _tracer_root != null:
+		for n: Node in _tracer_root.get_children():
+			if n is MeshInstance3D and (n as MeshInstance3D).mesh is CylinderMesh:
+				var k: float = clampf(distance_travelled / TRACER_LENGTH, 0.05, 1.0)
+				(n as Node3D).scale.y = k
+				(n as Node3D).position.z = TRACER_LENGTH * 0.5 * k
 
 
 ## Applies this bullet's damage: 1 hit for weak/tap shots, or `charge_hits`
@@ -336,14 +341,15 @@ func _spawn_impact_sparks(point: Vector3, normal: Vector3, collider: Object) -> 
 	var fx := ImpactSparks.new()
 	host.add_child(fx)
 	fx.global_position = point + normal * 0.05
-	var col: Color = Color(1.0, 0.55, 0.2)
+	var col: Color = Color(0.34, 0.66, 1.0) if player_owned else Color(1.0, 0.55, 0.2)
 	var core_flavored: bool = false
 	if collider != null:
 		var act_val: Variant = collider.get("is_activated")
 		core_flavored = collider.has_method(&"get_damage_ratio") or (act_val is bool and bool(act_val)) or (String(collider.get_class()) == "StaticBody3D" and String(collider.name).to_lower().contains("core"))
 	if core_flavored:
 		col = Color(0.4, 0.85, 1.0)
-	fx.setup(col, _charge_tier_t(), normal)
+	fx.setup(col, _charge_tier_t(), normal, not player_owned)
+	Impact.land(host, point, normal, _charge_tier_t() if player_owned else 0.35, col, collider)
 
 
 ## Charged bolt: compact swirling plasma head + soft spark trail, growing with tier.
@@ -356,11 +362,11 @@ func _add_charged_head(t: float) -> void:
 	sm.radial_segments = 16
 	sm.rings = 8
 	head.mesh = sm
-	head.material_override = EnergyFx.material(&"orb", {"charge": t, "intensity": 2.4 + 1.6 * t})
+	head.material_override = EnergyFx.material(&"orb", {"charge": t, "intensity": 1.8 + 1.0 * t, "color_a": Color(0.20, 0.55, 1.0), "color_b": Color(0.50, 0.78, 1.0)})
 	head.scale = Vector3.ONE * (0.16 + 0.20 * t)
 	head.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(head)
-	var trail := FxHelpers.make_sparks(int(14 + 22 * t), 0.32, Color(0.4, 0.85, 1.0).lerp(Color(1.0, 0.65, 0.2), t), 0.08 + 0.10 * t, 0.4, 1.6)
+	var trail := FxHelpers.make_sparks(int(14 + 22 * t), 0.32, Color(0.30, 0.66, 1.0).lerp(Color(0.62, 0.84, 1.0), t), 0.08 + 0.10 * t, 0.4, 1.6)
 	trail.name = "ChargedTrail"
 	trail.one_shot = false
 	trail.explosiveness = 0.0
@@ -419,6 +425,8 @@ func _play_sfx(sfx_name: StringName, volume_db: float = 0.0, pitch: float = 1.0)
 func explode() -> void:
 	if _tracer_root != null:
 		_tracer_root.visible = false
+	if player_owned and nova <= 0.0 and omni_light != null:
+		omni_light.visible = false # the hit has its own, and it is quicker
 	if nova > 0.0:
 		if not _explode_sfx_played:
 			_explode_sfx_played = true
@@ -465,7 +473,7 @@ class ImpactSparks extends Node3D:
 	var _ring_mat: StandardMaterial3D
 	var _ring_axis: Vector3 = Vector3.UP
 
-	func setup(color: Color, power: float = 0.0, normal: Vector3 = Vector3.UP) -> void:
+	func setup(color: Color, power: float = 0.0, normal: Vector3 = Vector3.UP, dots: bool = true) -> void:
 		var FxHelpers = preload("res://datacenter/fx_helpers.gd")
 		var SoftTex = preload("res://player/particle_soft_texture.gd")
 		_power = clampf(power, 0.0, 1.0)
@@ -480,12 +488,16 @@ class ImpactSparks extends Node3D:
 			if spark_mat != null:
 				spark_mat.albedo_texture = SoftTex.get_texture()
 				spark_mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
-		add_child(_sparks)
-		_sparks.restart()
-		_sparks.emitting = true
+		if dots:
+			add_child(_sparks)
+			_sparks.restart()
+			_sparks.emitting = true
+		else:
+			_sparks.free()
+			_sparks = null
 		_life = 0.28 + 0.16 * _power
 		_light = OmniLight3D.new()
-		_light.light_color = color.lerp(Color(1.0, 0.94, 0.82), _power * 0.55)
+		_light.light_color = color.lerp(Color(0.95, 0.97, 1.0), _power * 0.55)
 		_light_energy = 2.4 + 2.6 * _power
 		_light.light_energy = _light_energy
 		_light.omni_range = 4.2 + 2.2 * _power
@@ -506,7 +518,7 @@ class ImpactSparks extends Node3D:
 			_ring_mat.emission_energy_multiplier = 2.6
 			_ring_mat.disable_receive_shadows = true
 			var torus := TorusMesh.new()
-			torus.inner_radius = 0.74
+			torus.inner_radius = 0.87
 			torus.outer_radius = 0.92
 			torus.rings = 28
 			torus.ring_segments = 6
@@ -560,8 +572,8 @@ class ChargedBurst extends Node3D:
 		_flash_mat = EnergyFx.material(&"fireball", {
 			"intensity": 2.5 + 1.5 * _power,
 			"turbulence": 5.0,
-			"mid": Color(1.0, 0.58, 0.18),
-			"cool": Color(0.72, 0.12, 0.03),
+			"mid": Color(0.26, 0.60, 1.0),
+			"cool": Color(0.03, 0.10, 0.50),
 		})
 		sphere.material = _flash_mat
 		_flash = MeshInstance3D.new()
@@ -576,7 +588,7 @@ class ChargedBurst extends Node3D:
 		shell_mesh.radial_segments = 24
 		shell_mesh.rings = 12
 		_shell_mat = EnergyFx.material(&"shock", {
-			"color": Color(1.0, 0.62, 0.22),
+			"color": Color(0.30, 0.62, 1.0),
 			"intensity": 2.0 + 1.2 * _power,
 			"noise_scale": 3.6,
 		})
@@ -588,7 +600,7 @@ class ChargedBurst extends Node3D:
 		add_child(_shell)
 		_light = OmniLight3D.new()
 		_light.name = "BurstLight"
-		_light.light_color = Color(1.0, 0.68, 0.34)
+		_light.light_color = Color(0.55, 0.80, 1.0)
 		_light.light_energy = 2.4 + 1.8 * _power
 		_light.omni_range = 4.2 + 2.2 * _power
 		_light.omni_attenuation = 1.6

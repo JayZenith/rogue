@@ -13,6 +13,8 @@ const Clutch = preload("res://effects_shared/clutch.gd")
 const Difficulty = preload("res://player/difficulty.gd")
 const Gen = preload("res://origin/gen_body.gd")
 const Rival = preload("res://origin/rival.gd")
+const Comfort = preload("res://effects_shared/comfort.gd")
+const Cue = preload("res://level/cue.gd")
 const Tower = preload("res://origin/tower.gd")
 const Human = preload("res://city/city_human.gd")
 
@@ -26,6 +28,29 @@ const COLD := Color(0.80, 0.90, 1.0)
 const HUES: Array[Color] = [Color(0.80, 0.90, 1.0), Color(1.0, 0.55, 0.42), Color(1.0, 0.12, 0.05)]
 ## Its way back: [which look, its number].
 const BACK: Array = [[7, "640,118,207"], [6, "31,554,012"], [5, "1,204,881"], [4, "40,961"], [3, "1,128"], [2, "17"], [1, "2"]]
+## What a landing sends out: a low wall of light. As high as you have to jump.
+const WAVE: String = """shader_type spatial;
+render_mode unshaded, blend_add, cull_disabled, depth_draw_never, shadows_disabled;
+uniform vec3 tint = vec3(1.0);
+uniform float gone = 0.0;
+varying float up;
+void vertex() { up = VERTEX.y + 0.5; }
+void fragment() {
+	float base = smoothstep(0.16, 0.0, up) * 1.5;
+	float veil = (1.0 - up) * (1.0 - up) * 0.55;
+	float lip = smoothstep(0.86, 0.97, up) * 0.5;
+	ALBEDO = tint * (base + veil + lip) * (1.0 - gone) * smoothstep(1.0, 4.0, -VERTEX.z);
+}"""
+## White inside, its colour at the edge, thin at the back. Not across the lens on the way past.
+const BOLT: String = """shader_type spatial;
+render_mode unshaded, blend_add, depth_draw_never, shadows_disabled;
+uniform vec3 tint = vec3(1.0);
+varying float along;
+void vertex() { along = 0.5 - VERTEX.z / 0.9; VERTEX.xy *= mix(0.35, 1.25, along); }
+void fragment() {
+	float face = clamp(dot(NORMAL, VIEW), 0.0, 1.0);
+	ALBEDO = (tint * (0.35 + 1.9 * face) + vec3(1.1) * face * face * face * along) * (0.25 + 0.75 * along) * smoothstep(1.2, 4.5, -VERTEX.z);
+}"""
 const FIGURES: int = 72
 const THREADS: int = 24
 
@@ -107,6 +132,7 @@ var _back: int = 0
 var _hud: CanvasLayer
 var _note: Label
 var _hint: Label
+var _hint_fade: Tween
 var _title: Label
 var _under: Label
 var _dark: ColorRect
@@ -119,6 +145,13 @@ var _linking: bool = false
 var _chip: float = 0.0
 var _spare_wait: float = 0.0
 var _sfx: Dictionary = {}
+var _shook: int = -1000
+var _flinched: int = -1000
+var _asking: Array[Tween] = []
+static var _asked: bool = false ## they have seen the whole of it once
+static var _bolt_look: Shader
+static var _wave: CylinderMesh
+static var _wave_look: Shader
 
 
 func setup(p_enc: Node3D) -> void:
@@ -166,6 +199,7 @@ func setup(p_enc: Node3D) -> void:
 	_found.light_color = Color(1.0, 0.72, 0.42)
 	_found.omni_range = 7.0
 	_found.light_energy = 0.0
+	_found.light_specular = 0.0 # no lamp on the floor where there is no lamp
 	add_child(_found)
 	_build_strip()
 	_build_figures()
@@ -189,10 +223,17 @@ func _build_strip() -> void:
 render_mode unshaded, blend_add, depth_draw_never, shadows_disabled;
 uniform float f = 0.0;
 uniform vec3 tint = vec3(1.0, 0.09, 0.04);
+uniform vec2 wide_long = vec2(1.9, 12.0);
 void fragment() {
 	float a = abs(UV.x - 0.5) * 2.0;
-	float run = step(1.0 - UV.y, f);
-	ALBEDO = tint * (smoothstep(0.86, 1.0, a) * 2.2 + (1.0 - a) * 0.5) * run;
+	float d = 1.0 - UV.y;
+	float run = step(d, f);
+	// Arrows down the floor, the way it is about to come, and a hot front where they have got to.
+	float px = (UV.x - 0.5) * wide_long.x;
+	float arrow = fract((d * wide_long.y + abs(px) * 0.9) / 1.5);
+	float chev = smoothstep(0.0, 0.10, arrow) * smoothstep(0.42, 0.30, arrow) * smoothstep(1.0, 0.7, a);
+	float front = exp(-max(f - d, 0.0) * wide_long.y * 0.9);
+	ALBEDO = tint * (smoothstep(0.90, 0.97, a) * 1.6 + chev * 0.55 + front * 1.2 + 0.05) * run * smoothstep(1.0, 3.5, -VERTEX.z);
 }"""
 	_strip.material_override = _strip_mat
 	_strip.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -409,7 +450,7 @@ void fragment() { float rim = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 1.5)
 
 ## Whatever the sky is doing, it stands in its own light, in front of a little mist.
 func _show_it() -> void:
-	var on: bool = phase in [P.FIGHT, P.LAST, P.TOGETHER] and _body != null and not film.get(&"on")
+	var on: bool = phase in [P.FIGHT, P.LAST, P.TOGETHER, P.SMALL] and _body != null and not film.get(&"on")
 	_haze.visible = on
 	_pool.visible = on
 	if not on:
@@ -419,11 +460,12 @@ func _show_it() -> void:
 	var tint: Vector3 = Vector3(0.10, 0.13, 0.19)
 	if phase == P.TOGETHER:
 		tint = Vector3(0.26, 0.16, 0.07)
+	elif phase == P.SMALL:
+		tint = Vector3(0.17, 0.12, 0.075)
 	elif round_ == 1:
 		tint = Vector3(0.20, 0.11, 0.10)
 	elif round_ == 2:
 		tint = Vector3(0.12, 0.15, 0.22) # it is red now, so what is behind it is not
-	_haze_mat.set_shader_parameter(&"tint", tint)
 	((_pool.material_override) as ShaderMaterial).set_shader_parameter(&"tint", tint * 2.4)
 	var cam: Camera3D = get_viewport().get_camera_3d()
 	if cam == null:
@@ -432,6 +474,8 @@ func _show_it() -> void:
 	var off: Vector3 = (at - eye) * Vector3(1, 0, 1)
 	if off.length() < 0.5:
 		return
+	# Close to, it would only be glare.
+	_haze_mat.set_shader_parameter(&"tint", tint * lerpf(0.25, 1.0, smoothstep(3.0, 11.0, off.length())))
 	_haze.position = at + off.normalized() * 3.5 + Vector3.UP * (1.6 + _height * 0.6)
 	_haze.rotation.y = atan2(-off.x, -off.z)
 
@@ -468,7 +512,6 @@ func _foresee(delta: float) -> void:
 			if phase == P.TOGETHER and boss.state == 2:
 				for i in THREADS:
 					_heat[i] = 0.7
-				_shake(0.2)
 				_all_fire())
 
 
@@ -622,7 +665,11 @@ func begin() -> void:
 	_body = enc.get(&"last")
 	_height = 0.0
 	_go(P.FIGHT)
-	world.call(&"lamps", 7.0, 14.0)
+	world.call(&"lamps", 6.0, 8.0)
+	# The city keeps its voice down. There is one thing here to look at.
+	create_tween().tween_method(func(f: float) -> void:
+		world.set(&"hush", f)
+		world.call(&"set_look"), 0.0, 0.45, 2.0)
 	round_ = 0
 	boss.title = "GENERATION " + _count(0)
 	_wake(LIFE[0])
@@ -670,7 +717,7 @@ func _round_over() -> void:
 	enc.call(&"_spark", old.position + Vector3.UP)
 	_sound("swarm_slam", 0.0, 0.7)
 	_sound("dread_groan", 0.0, 0.8)
-	_shake(0.8)
+	_shake(0.5)
 	create_tween().tween_property(_music, ^"volume_db", -24.0, 0.8)
 	if round_ == 0:
 		_at(1.6, func() -> void: talk.call(&"say", [&"rsi_f1b", &"city_fin1", &"city_fin1b"]))
@@ -715,7 +762,6 @@ func _rise() -> void:
 	_body.create_tween().tween_property(_body, ^"scale", Vector3.ONE * (1.0 + 0.10 * float(round_)), 0.6).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	enc.call(&"_spark", _body.position + Vector3.UP)
 	_sound("warden_inhale", 2.0, 1.1)
-	_shake(0.6)
 	boss.title = "GENERATION " + _count(17 if round_ == 1 else 40961)
 	var k: Array = _knows()
 	_fooled_n = 0
@@ -737,7 +783,6 @@ func _rise() -> void:
 		talk.call(&"say", [k[0][1], k[1][1]])
 		_at(4.2, _tell_you)
 		_at(13.0, _they_learn.bind(&"step", ""))
-		_at(24.0, func() -> void: talk.call(&"say", [&"city_fin3"]))
 		_at(25.0, _they_learn.bind(&"run", "THEY SEE ITS CHARGE COMING.   YOU GET MORE WARNING"))
 	else:
 		talk.call(&"say", [&"rsi_f3", k[0][1]])
@@ -1105,6 +1150,7 @@ func _draw_strip(a: Vector3, b: Vector3) -> void:
 	_strip.rotation.y = atan2(d.x, d.z)
 	_strip.scale = Vector3(1.9, 1, d.length())
 	_strip_mat.set_shader_parameter(&"f", 0.0)
+	_strip_mat.set_shader_parameter(&"wide_long", Vector2(1.9, d.length()))
 	_strip_mat.set_shader_parameter(&"tint", Vector3(1.0, 0.50, 0.12) if &"run" in _known else Vector3(1.0, 0.09, 0.04))
 
 
@@ -1119,7 +1165,6 @@ func _dash(delta: float, me: Vector3) -> void:
 		return
 	if _mt - delta < warn:
 		_sound("whoosh", 2.0, 0.8)
-		_shake(0.25)
 	_strip.visible = false
 	var s: float = (_mt - warn) * 34.0
 	_step_v = d.normalized() * 12.0
@@ -1157,26 +1202,30 @@ func _ring(at: Vector3) -> void:
 	if phase == P.DOWN or phase >= P.ASK and phase != P.TOGETHER:
 		return
 	var mi := MeshInstance3D.new()
-	var t := TorusMesh.new()
-	t.inner_radius = 0.93
-	t.outer_radius = 1.0
-	t.rings = 72
-	t.ring_segments = 6
-	var m := StandardMaterial3D.new()
-	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-	m.albedo_color = HUES[mini(round_, 2)] * 1.1
-	m.distance_fade_mode = BaseMaterial3D.DISTANCE_FADE_PIXEL_DITHER
-	m.distance_fade_min_distance = 1.5
-	m.distance_fade_max_distance = 6.0
-	t.material = m
-	mi.mesh = t
-	mi.position = at + Vector3.UP * 0.25
+	if _wave == null:
+		_wave = CylinderMesh.new()
+		_wave.top_radius = 1.0
+		_wave.bottom_radius = 1.0
+		_wave.height = 1.0
+		_wave.radial_segments = 72
+		_wave.rings = 1
+		_wave.cap_top = false
+		_wave.cap_bottom = false
+	var m := ShaderMaterial.new()
+	if _wave_look == null:
+		_wave_look = Shader.new()
+		_wave_look.code = WAVE
+	m.shader = _wave_look
+	var c: Color = HUES[mini(round_, 2)]
+	m.set_shader_parameter(&"tint", Vector3(c.r, c.g, c.b))
+	mi.mesh = _wave
+	mi.material_override = m
+	mi.position = at + Vector3.UP * 0.36
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(mi)
 	_rings.append([mi, 0.6, false, 19.0])
 	_sound("swarm_slam", 0.0, 1.0)
-	_shake(0.45)
+	_shake(0.3)
 
 
 ## The floor stands up, on the side you run to.
@@ -1221,7 +1270,8 @@ func _strike(at: Vector3, above: bool, stay: float, wide: float, high: float, wa
 func _on_tower(at: Vector3, half: float) -> void:
 	var me: Vector3 = _here()
 	_sound_at_most("swarm_slam", -4.0, randf_range(0.8, 1.1), 90)
-	_shake(clampf(0.5 - _flat(at, me) * 0.03, 0.05, 0.5))
+	if _flat(at, me) < 5.0:
+		_shake(0.35)
 	if absf(me.x - at.x) < half + 0.35 and absf(me.z - at.z) < half + 0.35 and me.y < 3.0:
 		var out: Vector3 = me - at
 		out.y = 0.0
@@ -1259,14 +1309,12 @@ static func _bolt_mesh(c: Color) -> Mesh:
 		arr[Mesh.ARRAY_VERTEX] = v
 		var m := ArrayMesh.new()
 		m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
-		var mat := StandardMaterial3D.new()
-		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-		mat.albedo_color = c * (1.5 if c == GOLD else 1.8)
-		# Not across the lens on the way past.
-		mat.distance_fade_mode = BaseMaterial3D.DISTANCE_FADE_PIXEL_DITHER
-		mat.distance_fade_min_distance = 1.5
-		mat.distance_fade_max_distance = 4.5
+		if _bolt_look == null:
+			_bolt_look = Shader.new()
+			_bolt_look.code = BOLT
+		var mat := ShaderMaterial.new()
+		mat.shader = _bolt_look
+		mat.set_shader_parameter(&"tint", Vector3(c.r, c.g, c.b))
 		m.surface_set_material(0, mat)
 		_meshes[c] = m
 	return _meshes[c]
@@ -1306,7 +1354,8 @@ func _air(delta: float) -> void:
 		var r: Array = _rings[i]
 		r[1] += delta * 13.0
 		var n: MeshInstance3D = r[0]
-		n.scale = Vector3(r[1], 1.0 + r[1] * 0.2, r[1])
+		n.scale = Vector3(r[1], 0.72, r[1])
+		(n.material_override as ShaderMaterial).set_shader_parameter(&"gone", smoothstep(float(r[3]) * 0.7, float(r[3]), r[1]))
 		if not r[2] and absf(_flat(n.position, me) - r[1]) < 0.55:
 			if me.y < 0.75:
 				r[2] = true
@@ -1374,7 +1423,7 @@ func _your_shots() -> void:
 		var goal: Vector3 = _body.position + Vector3.UP * 1.2 * _body.scale.y if _body != null else Vector3.INF
 		if phase == P.SMALL:
 			goal = _small_at() + Vector3.UP * 0.6
-		if Geometry3D.get_closest_point_to_segment(goal, was, at).distance_to(goal) > 0.72 + 0.06 * float(power):
+		if Geometry3D.get_closest_point_to_segment(goal, was, at).distance_to(goal) > (2.6 if phase == P.SMALL else 0.72 + 0.06 * float(power)):
 			continue
 		if phase == P.SMALL:
 			if _spare_wait <= 0.0:
@@ -1384,8 +1433,17 @@ func _your_shots() -> void:
 		if boss.state != 2:
 			continue
 		_bullets.remove_at(k)
+		if phase == P.LAST:
+			_glance(goal, at - was)
+			continue
 		_burst(b)
 		_wound(power, goal)
+
+
+## Nothing you have can hurt it now, and it looks like that: the shot slides off
+## it, cold, and goes on past. No mark, no flash.
+func _glance(at: Vector3, way: Vector3) -> void:
+	enc.call(&"_spark", at - way.normalized() * 0.35, Color(0.34, 0.42, 0.55), 10)
 
 
 func _burst(b: Node3D) -> void:
@@ -1433,29 +1491,54 @@ func _wound(power: int, at: Vector3) -> void:
 	if phase == P.TOGETHER:
 		if at != Vector3.INF:
 			_sound_at_most("hit", -10.0, randf_range(0.9, 1.2), 60)
+			_struck(at, power)
 		return
 	if phase != P.FIGHT or boss.state != 2:
 		return
 	_chip += float(power) * Difficulty.bite() * (2.0 if _open > 0.0 else 1.0)
 	boss.health = maxi(0, boss.health - int(_chip))
 	_chip -= floorf(_chip)
-	_flash(_body)
+	_flash(_body, 1.0 + 0.25 * float(power - 1))
+	_struck(at, power)
 	_sound_at_most("laser_hit", -8.0, randf_range(0.95, 1.1), 60)
 	if boss.health <= 0:
 		_round_over()
 
 
-func _flash(g: Gen) -> void:
+## It goes hot all over for a moment. Gently: this can happen four times a second.
+func _flash(g: Gen, hard: float = 1.0) -> void:
 	var rest: float = _rim(g)
+	hard = minf(hard, 1.8)
 	g.create_tween().tween_method(func(f: float) -> void:
-		g.plate.set_shader_parameter(&"rim_energy", rest + 5.0 * f), 1.0, 0.0, 0.22)
+		for m: ShaderMaterial in [g.plate, g.joint]:
+			m.set_shader_parameter(&"hit_flash", 0.55 * hard * f * f)
+			m.set_shader_parameter(&"rim_energy", rest + 1.6 * hard * f), 1.0, 0.0, 0.28)
+
+
+## Metal comes off it, it rocks back on its feet, and it loses ground.
+func _struck(at: Vector3, power: int) -> void:
+	if at != Vector3.INF:
+		enc.call(&"_spark", at, Color(1.0, 0.62, 0.28), 12 + 6 * mini(power, 4))
+	var away: Vector3 = ((_body.position - _here()) * Vector3(1, 0, 1)).normalized()
+	if _move != &"dash" and _move != &"leap":
+		_vel += away * (2.5 + 1.8 * float(mini(power, 4)))
+	var now: int = Time.get_ticks_msec()
+	if _open > 0.0 or now - _flinched < 260:
+		return
+	_flinched = now
+	var g: Gen = _body
+	var k: float = 0.16 + 0.07 * float(mini(power, 4))
+	enc.call(&"_bend", g, {&"spine1": Vector3(-k, 0.0, 0.0), &"neck": Vector3(-k * 0.6, 0.0, 0.0)}, 0.06)
+	get_tree().create_timer(0.08).timeout.connect(func() -> void:
+		if is_instance_valid(g) and _open <= 0.0:
+			enc.call(&"_bend", g, {&"spine1": Vector3.ZERO, &"neck": Vector3.ZERO}, 0.16))
 
 
 ## How much edge it needs to be seen against all that black.
 func _rim(g: Gen) -> float:
 	if phase == P.SMALL:
-		return 0.6
-	return 2.6 if phase == P.TOGETHER else (1.4 if g == _bodies[1] else 0.9)
+		return 0.35
+	return 1.3 if phase == P.TOGETHER else (1.4 if g == _bodies[1] else 0.9)
 
 
 func _edge(g: Gen) -> void:
@@ -1496,7 +1579,7 @@ func _last_stand() -> void:
 	_say_note("LEARNED:   YOU", 5.0)
 	talk.call(&"cut_to", [&"rsi_f4"])
 	_sound("warden_shriek1", -6.0, 0.6)
-	_shake(1.0)
+	_shake(0.5)
 	_wait = 0.4
 	_music.pitch_scale = 1.16
 	_music.volume_db = -4.0
@@ -1537,7 +1620,7 @@ func _beaten() -> void:
 	_hud.visible = true
 	_sound("scare_hit", 0.0, 0.7)
 	_music.stop()
-	_shake(1.0)
+	_shake(0.5)
 	var c := Vector3(0, 0, 6.0)
 	player.global_position = to_global(c + Vector3(0, 0, 3.0))
 	player.visible = false
@@ -1568,8 +1651,8 @@ func _beaten() -> void:
 	_at(4.8, func() -> void:
 		film.call(&"cut", c + Vector3(-1.7, 0.62, -1.75), c + Vector3(0, 0.62, 0), 38.0, 14.0, c + Vector3(-1.35, 0.62, -1.45)))
 	_at(6.2, func() -> void:
-		_hint.text = "HOLD  SPACE     OPEN THE LINK TO EVERYONE"
-		create_tween().tween_property(_hint, ^"modulate:a", 1.0, 1.0))
+		_hint.text = _question()
+		_hint_to(1.0, 1.0))
 
 
 func _douse(L: Array, when: float) -> void:
@@ -1590,15 +1673,23 @@ func _relight(L: Array) -> void:
 	_strand(L, 1.0, 1.6)
 	(L[5] as Node3D).create_tween().tween_property(L[5], ^"scale", Vector3.ONE, 1.2)
 	(L[1] as Light3D).light_energy = 3.0
-	((L[5] as MeshInstance3D).mesh as SphereMesh).material.set(&"albedo_color", Color(5.0, 3.0, 1.1))
+	((L[5] as MeshInstance3D).mesh as SphereMesh).material.set(&"albedo_color", Color(2.8, 1.6, 0.55))
 
 
 ## Sat on the floor at `at`, turned `yaw`.
 func _seat(g: Gen, at: Vector3, yaw: float) -> void:
 	enc.call(&"_sit", g)
-	g.position = Vector3(at.x, float(enc.get(&"SAT_Y")), at.z)
+	# The bigger one has further to go down.
+	g.position = Vector3(at.x, float(enc.get(&"SAT_Y")) - 0.65 * (g.scale.y - 0.9), at.z)
+	(g.get_node(^"Contact") as Node3D).position.y = (0.02 - g.position.y) / g.scale.y
 	g.rotation = Vector3(0, yaw, 0)
 	g.visible = true
+
+
+## What is being asked, for whatever is in their hands.
+func _question() -> String:
+	var key: String = "HOLD  " + ("CROSS" if Comfort.pad else "SPACE")
+	return key + ("     LET IT WAIT\n\nFIRE     END IT" if phase == P.SMALL else "     OPEN THE LINK TO EVERYONE")
 
 
 func _holding() -> bool:
@@ -1608,6 +1699,7 @@ func _holding() -> bool:
 func _wait_for_you(delta: float) -> void:
 	if _hint.modulate.a < 0.3 or _hold < 0.0:
 		return
+	_hint.text = _question()
 	_hold = clampf(_hold + (delta if _holding() else -delta * 1.5), 0.0, 1.1)
 	_bar.offset_left = -130.0 * _hold / 1.1
 	_bar.offset_right = -_bar.offset_left
@@ -1617,7 +1709,7 @@ func _wait_for_you(delta: float) -> void:
 	_hold = -1.0
 	_bar.offset_left = 0.0
 	_bar.offset_right = 0.0
-	create_tween().tween_property(_hint, ^"modulate:a", 0.0, 0.4)
+	_hint_to(0.0, 0.4)
 	if phase == P.ASK:
 		_ask()
 	elif phase == P.SMALL:
@@ -1632,6 +1724,9 @@ func _ask() -> void:
 	var lamp: Vector3 = c + Vector3(-0.95, 0.05, -0.75)
 	enc.call(&"_bend", _me, {&"neck": Vector3(-0.35, 0, 0), &"spine1": Vector3(0.12, 0, 0)}, 2.0)
 	talk.call(&"cut_to", [&"unit07_fin_ask"])
+	# Whole the first time. After that, jump goes straight to the fight.
+	film.set(&"skipped", false)
+	film.set(&"can_skip", _has_asked())
 	# Nobody, for as long as that takes.
 	_at(5.2, func() -> void:
 		film.call(&"cut", lamp + Vector3(-0.75, 0.14, 0.55), lamp, 32.0, 6.5, lamp + Vector3(-0.55, 0.10, 0.42)))
@@ -1651,7 +1746,7 @@ func _ask() -> void:
 		film.call(&"cut", c + Vector3(1.5, 0.45, 2.4), c + Vector3(0, 1.4, -1.0), 58.0, 8.6, c + Vector3(1.9, 0.4, 3.2), c + Vector3(0, 9.0, -9.0)))
 	_at(12.8, func() -> void:
 		_play("music_together", -5.0, false)
-		create_tween().tween_method(_people, 0.0, 0.5, 7.0))
+		_ask_tween().tween_method(_people, 0.0, 0.5, 7.0))
 	_at(race, func() -> void: talk.call(&"say", [&"unit07_fin_race"]))
 	_at(word, func() -> void:
 		film.call(&"cut", c + Vector3(-1.5, 0.75, -1.6), c + Vector3(0, 0.78, 0), 36.0, 14.0, c + Vector3(-1.15, 0.75, -1.3))
@@ -1675,6 +1770,39 @@ func _ask() -> void:
 	_at(back + 2.7, _together)
 
 
+func _has_asked() -> bool:
+	return _asked or Settings.config_file.get_value("game", "asked", false) == true
+
+
+func _ask_tween() -> Tween:
+	var tw := create_tween()
+	_asking.append(tw)
+	return tw
+
+
+## Everything the rest of it would have left behind, at once.
+func _skip_ask() -> void:
+	film.set(&"skipped", false)
+	_beats.clear()
+	talk.call(&"hush")
+	for tw in _asking:
+		tw.kill()
+	_asking.clear()
+	if not _music.playing:
+		_play("music_together", -5.0, false)
+	world.set(&"lights", 0.0)
+	_people(1.0)
+	_body.eye.emission_energy_multiplier = 2.0
+	_me.visible = false
+	player.visible = true
+	player.global_position = to_global(Vector3(0, 0.05, 9.0))
+	player.reset_physics_interpolation()
+	_place_figures(5)
+	for L: Array in _lamps:
+		L[3] = false
+	_together()
+
+
 func _len(line: StringName) -> float:
 	return (load("res://audio/voice/%s.wav" % line) as AudioStream).get_length()
 
@@ -1689,16 +1817,21 @@ func _cut_power() -> void:
 	film.call(&"cut", Vector3(0, 0.5, 9.5), Vector3(0, 26.0, -26.0), 78.0, 4.0, Vector3(0, 0.6, 9.0), Vector3(0, 16.0, -30.0))
 	for k in 4:
 		get_tree().create_timer(0.45 * float(k)).timeout.connect(_sound.bind("breaker", 3.0, 0.75 - 0.08 * float(k)))
-	create_tween().tween_method(func(f: float) -> void:
+	_ask_tween().tween_method(func(f: float) -> void:
 		world.set(&"lights", f)
 		world.call(&"set_look"), 1.0, 0.0, 1.9)
 	get_tree().create_timer(2.1).timeout.connect(func() -> void:
-		create_tween().tween_method(_people, 0.5, 1.0, 1.8))
-	film.set(&"shake", 0.7)
+		if phase == P.ASK:
+			_ask_tween().tween_method(_people, 0.5, 1.0, 1.8))
+	film.set(&"shake", 0.4)
 
 
 func _together() -> void:
 	_go(P.TOGETHER)
+	if not _has_asked() and not Cue.visiting:
+		Settings.config_file.set_value("game", "asked", true)
+		Settings.save_settings()
+	_asked = true
 	_back = 0
 	round_ = 0
 	for L: Array in _lamps:
@@ -1742,8 +1875,7 @@ func _one_back() -> void:
 	var old: Gen = _body
 	var g: Gen = looks[step[0]]
 	g.scale = Vector3.ONE * float((enc.get(&"LOOKS") as Array)[step[0]].get("size", 1.0))
-	g.bend.turn = {}
-	g.eye.emission_energy_multiplier = g.eye_energy
+	g.call(&"wake")
 	for x: Gen in (enc.get(&"_extra") as Dictionary).get(g, []):
 		x.eye.emission_energy_multiplier = x.eye_energy
 		x.anim.play(&"Idle")
@@ -1761,7 +1893,6 @@ func _one_back() -> void:
 	get_tree().create_timer(2.6).timeout.connect(func() -> void: old.visible = false)
 	enc.call(&"_spark", g.position + Vector3.UP)
 	_sound("collapse", -6.0, 1.0 + 0.05 * float(_back))
-	_shake(0.5)
 	boss.title = "GENERATION " + str(step[1])
 	boss.state = 0
 	get_tree().create_timer(maxf(0.25, 0.7 - 0.07 * float(_back))).timeout.connect(func() -> void:
@@ -1831,11 +1962,21 @@ func _all_the_way() -> void:
 	enc.call(&"_bend", first, {&"neck": Vector3(-0.15, 0, 0.1), &"spine1": Vector3(0.22, 0, 0)}, 2.5)
 	_at(1.8, func() -> void: talk.call(&"say", [&"gen_end"]))
 	_at(7.2, func() -> void:
-		film.call(&"finish", at + Vector3.UP * 0.6)
+		# To one side of it, so that you are not standing in front of what you are deciding.
+		_found.create_tween().tween_property(_found, ^"light_energy", 16.0, 1.2)
+		film.call(&"finish", at + side * 1.7 + Vector3.UP * 0.7)
 		_play("music_home", -8.0, false)
 		_hold = 0.0
-		_hint.text = "HOLD  SPACE     LET IT WAIT\n\nFIRE     END IT"
-		create_tween().tween_property(_hint, ^"modulate:a", 1.0, 1.2))
+		_hint.text = _question()
+		_hint_to(1.0, 1.2))
+
+
+## Only one of these at a time, or a quick answer leaves the question up.
+func _hint_to(a: float, secs: float) -> void:
+	if _hint_fade != null:
+		_hint_fade.kill()
+	_hint_fade = create_tween()
+	_hint_fade.tween_property(_hint, ^"modulate:a", a, secs)
 
 
 ## The torn arm, lying flat where you can see it.
@@ -1849,6 +1990,7 @@ func _lay_arm(torn: Gen, at: Vector3) -> void:
 
 func _spare() -> void:
 	spared = true
+	(load("res://level/cue.gd") as Script).set(&"copy_waits", true)
 	_go(P.END)
 	var first: Gen = _body
 	var at: Vector3 = _small_at()
@@ -1912,9 +2054,10 @@ func _lie(when: float, at: Vector3, f: Vector3, s: Vector3) -> void:
 
 
 func _end_it() -> void:
+	(load("res://level/cue.gd") as Script).set(&"copy_waits", false)
 	_go(P.END)
 	_hold = -1.0
-	create_tween().tween_property(_hint, ^"modulate:a", 0.0, 0.2)
+	_hint_to(0.0, 0.2)
 	var at: Vector3 = _small_at()
 	var first: Gen = _body
 	# It only lets its head down, and the light goes out of it.
@@ -1935,7 +2078,12 @@ func _end_it() -> void:
 	film.call(&"cut", at + f * 2.3 + s * 0.6 + Vector3.UP * 0.62, at + Vector3.UP * 0.55, 40.0, 7.0, at + f * 1.7 + s * 0.35 + Vector3.UP * 0.62)
 	_at(1.6, func() -> void: talk.call(&"cut_to", [&"gen_yes"]))
 	_at(1.4 + _len(&"gen_yes"), func() -> void:
-		player.global_position = to_global(at + f * 3.0))
+		player.global_position = to_global(at + f * 3.0)
+		# He is looking at what he did.
+		var o: Transform3D = player.get(&"orientation")
+		o.basis = Basis.looking_at((global_basis * f).normalized(), Vector3.UP)
+		player.set(&"orientation", o)
+		(player.get(&"player_model") as Node3D).global_transform.basis = o.basis)
 	_lie(2.2 + _len(&"gen_yes"), at, f, s)
 
 
@@ -1981,6 +2129,8 @@ func _process(delta: float) -> void:
 	_t += delta
 	if _linking and film.get(&"skipped"):
 		_link_done()
+	if phase == P.ASK and _hold < 0.0 and film.get(&"skipped"):
+		_skip_ask()
 	while not _beats.is_empty() and _t >= float(_beats[0][0]):
 		(_beats.pop_front()[1] as Callable).call()
 	_your_shots()
@@ -2007,7 +2157,7 @@ func _process(delta: float) -> void:
 		P.LAST: _overrun(delta)
 		P.ASK, P.SMALL: _wait_for_you(delta)
 	if phase == P.ASK and not _lamps.is_empty() and _t < 8.4 and _hold < 0.0 or phase == P.ASK and _hold >= 0.0 and not _lamps.is_empty():
-		(_lamps[0][1] as Light3D).light_energy = 0.5 + 0.9 * absf(sin(_t * 9.0) * sin(_t * 2.3))
+		(_lamps[0][1] as Light3D).light_energy = 0.5 + 0.9 * absf(sin(_t * 4.0) * sin(_t * 1.7))
 
 
 ## It waits for you to get up. It wants to see what you do next.
@@ -2048,7 +2198,12 @@ func _play(n: String, db: float, loop: bool) -> void:
 	_music.play()
 
 
+## Only for what lands, and never two on top of each other.
 func _shake(k: float) -> void:
+	var now: int = Time.get_ticks_msec()
+	if now - _shook < 700:
+		return
+	_shook = now
 	player.call(&"add_camera_shake_trauma", k)
 	film.set(&"shake", maxf(film.get(&"shake"), k))
 

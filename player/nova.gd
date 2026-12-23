@@ -27,7 +27,7 @@ const BLUE := Color(0.22, 0.58, 1.0)
 
 const GLOBE: String = """
 shader_type spatial;
-render_mode blend_mix, unshaded, cull_back, depth_draw_opaque, shadows_disabled;
+render_mode blend_mix, unshaded, cull_back, depth_draw_never, shadows_disabled;
 uniform float power = 0.0;
 uniform float heat = 1.0;
 varying vec3 lp;
@@ -42,20 +42,27 @@ vec3 turn(vec3 p, float a) { float c = cos(a); float s = sin(a); return vec3(c *
 float threads(vec3 p) { float n = noise(p) * 0.65 + noise(p * 2.1 + 5.0) * 0.35; return pow(1.0 - abs(n * 2.0 - 1.0), 7.0); }
 void vertex() { lp = normalize(VERTEX); }
 void fragment() {
+	// Glass, with weather in it. You can see through all of it but the wire and the heart.
 	float f = clamp(dot(NORMAL, VIEW), 0.0, 1.0);
-	float spin = TIME * (1.2 + power * 2.6);
+	float spin = TIME * (0.8 + power * 1.6);
 	vec3 a = turn(lp, spin);
 	vec3 b = turn(lp.yxz, -spin * 0.6);
-	float outer = threads(a * 2.6 + vec3(0.0, TIME * 0.7, 0.0));
-	float inner = threads(b * 4.4 - vec3(TIME * 0.9)) * f;
-	float rim = pow(1.0 - f, 2.6);
-	float core = pow(f, 5.0);
-	vec3 deep = vec3(0.006, 0.03, 0.12);
-	vec3 c = deep + vec3(0.03, 0.2, 0.95) * (rim * 2.4 + inner * 1.6);
-	c += vec3(0.16, 0.55, 1.0) * outer * (1.5 + power * 1.6);
-	c += vec3(0.45, 0.78, 1.0) * core * (0.15 + power * power * 0.9);
-	c += vec3(0.4, 0.75, 1.0) * pow(1.0 - f, 8.0) * 3.0;
-	ALBEDO = c * heat;
+	float outer = threads(a * 2.3 + vec3(0.0, TIME * 0.5, 0.0));
+	outer *= outer;
+	float inner = threads(b * 3.6 * (0.55 + 0.45 * f) - vec3(TIME * 0.7)) * f;
+	float rim = pow(1.0 - f, 3.0);
+	float wire = pow(1.0 - f, 9.0);
+	float heart = exp(-(1.0 - f * f) * (26.0 - 12.0 * power));
+	float haze = exp(-(1.0 - f * f) * 4.5) * (0.10 + 0.16 * power);
+	vec3 c = vec3(0.03, 0.17, 0.80) * (rim * 1.1 + haze);
+	c += vec3(0.08, 0.34, 1.0) * inner * (0.35 + 0.5 * power);
+	c += vec3(0.22, 0.58, 1.0) * outer * (0.6 + 1.3 * power);
+	c += vec3(0.45, 0.78, 1.0) * wire * 1.8;
+	c += vec3(0.80, 0.92, 1.0) * heart * (0.6 + 2.6 * power * power);
+	// What is behind it goes a shade deeper, more towards the edge.
+	float see = clamp(0.10 + rim * 0.45 + outer * 0.45 + heart * 0.8, 0.0, 0.95);
+	ALBEDO = min(c * heat / see, vec3(30.0));
+	ALPHA = see;
 }
 """
 
@@ -102,13 +109,13 @@ func setup(p: Player, skel: Skeleton3D, hud: Node) -> void:
 	_light.omni_attenuation = 1.3
 	_light.shadow_enabled = false
 	add_child(_light)
-	_in = FxHelpers.make_sparks(46, 0.5, BLUE, 1.0, 0.0, 0.3)
+	_in = FxHelpers.make_sparks(40, 0.5, BLUE, 1.0, 0.0, 0.3)
 	_in.one_shot = false
 	_in.explosiveness = 0.0
 	_in.local_coords = true
 	var pm := _in.process_material as ParticleProcessMaterial
 	pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_SPHERE_SURFACE
-	pm.emission_sphere_radius = 1.9
+	pm.emission_sphere_radius = 1.35
 	pm.gravity = Vector3.ZERO
 	pm.radial_accel_min = -15.0
 	pm.radial_accel_max = -11.0
@@ -116,15 +123,15 @@ func setup(p: Player, skel: Skeleton3D, hud: Node) -> void:
 	pm.tangential_accel_max = 7.0
 	pm.damping_min = 0.0
 	pm.damping_max = 0.0
-	pm.scale_min = 0.08
-	pm.scale_max = 0.2
+	pm.scale_min = 0.035
+	pm.scale_max = 0.085
 	Blast.tint(_in)
 	add_child(_in)
 	_ring = MeshInstance3D.new()
 	var pl := PlaneMesh.new()
 	pl.size = Vector2(4.4, 4.4)
 	_ring.mesh = pl
-	_ring_mat = EnergyFx.material(&"ground_ring", {"color": BLUE, "intensity": 1.6, "ring_width": 0.05, "fill": 0.18})
+	_ring_mat = EnergyFx.material(&"ground_ring", {"color": BLUE, "intensity": 0.8, "ring_width": 0.018, "fill": 0.10})
 	_ring.material_override = _ring_mat
 	_ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_ring.top_level = true
@@ -184,7 +191,7 @@ func tick(delta: float) -> bool:
 			if k >= 1.0 and not _said_full:
 				_said_full = true
 				_player._play_sfx(&"hitmarker", -5.0, 0.5)
-				_player.add_camera_shake_trauma(0.22)
+				_player.gait.give(0.5)
 			if pad.scripted:
 				drop()
 			elif not held:
@@ -233,7 +240,7 @@ func _process(delta: float) -> void:
 	_arcs.visible = true
 	_globe.scale = Vector3.ONE * r * beat
 	(_globe.material_override as ShaderMaterial).set_shader_parameter(&"power", k)
-	_halo.scale = Vector3.ONE * r * 5.0
+	_halo.scale = Vector3.ONE * r * 4.6
 	_light.light_energy = 1.0 + 4.5 * k + randf() * 0.5 * k
 	_ring.global_position = _player.global_position + Vector3.UP * 0.05
 	_ring_mat.set_shader_parameter(&"ring_pos", 0.92 - fposmod(Time.get_ticks_msec() * 0.0011, 0.6))
@@ -274,7 +281,11 @@ func _throw() -> void:
 	b.add_collision_exception_with(_player)
 	_player._play_sfx(&"laser_fire", 0.0, 0.55)
 	_player._play_sfx(&"player_shoot", 0.0, 0.5)
-	_player.add_camera_shake_trauma(0.75)
+	_player.add_camera_shake_trauma(0.45)
+	_player.gait.jolt_v += Vector3(5.0, 0.0, 0.0)
+	_player.gait.give(1.1)
+	_player.set(&"_last_shot_ratio", 1.0)
+	(_player.player_input as Object).get(&"camera_camera").call(&"kick", 0.055)
 	pad.add_fov_kick(-6.0)
 	_player.sound_effect_shoot.pitch_scale = 0.5
 	_player.sound_effect_shoot.volume_db = 2.0
@@ -302,11 +313,11 @@ func _draw_arcs(r: float) -> void:
 	var c: Vector3 = global_position
 	for h: Vector3 in hands:
 		for n in 2:
-			_arc(im, h, c + (h - c).normalized().rotated(Vector3.UP, randf_range(-0.9, 0.9)) * r, cam, 0.012 + 0.008 * k)
+			_arc(im, h, c + (h - c).normalized().rotated(Vector3.UP, randf_range(-0.9, 0.9)) * r, cam, 0.007 + 0.005 * k)
 	for n in int(1 + 3 * k):
 		var a := Vector3(randf() - 0.5, randf() - 0.5, randf() - 0.5).normalized()
 		var b: Vector3 = (a + Vector3(randf() - 0.5, randf() - 0.5, randf() - 0.5) * 1.6).normalized()
-		_arc(im, c + a * r, c + b * r * randf_range(1.2, 1.9), cam, 0.01 + 0.008 * k)
+		_arc(im, c + a * r, c + b * r * randf_range(1.2, 1.9), cam, 0.006 + 0.005 * k)
 	im.surface_end()
 
 
@@ -362,7 +373,7 @@ static func make_halo() -> MeshInstance3D:
 	var q := QuadMesh.new()
 	q.size = Vector2.ONE
 	m.mesh = q
-	var mat := glow_material(Color(0.10, 0.32, 0.85, 0.55))
+	var mat := glow_material(Color(0.06, 0.22, 0.75, 0.26))
 	mat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
 	mat.billboard_keep_scale = true
 	mat.albedo_texture = SoftParticleTexture.get_texture()
@@ -408,7 +419,7 @@ static func burst(b: CharacterBody3D, r: float, direct: Object, who: Node) -> vo
 	fx.global_position = at
 	if who is Player:
 		var d: float = (who as Player).global_position.distance_to(at)
-		(who as Player).add_camera_shake_trauma(clampf(1.0 - d / 45.0, 0.2, 0.9))
+		(who as Player).add_camera_shake_trauma(clampf(1.0 - d / 45.0, 0.2, 0.6))
 		(who as Player)._play_sfx(&"big_explosion", 1.0, 0.8)
 		(who as Player)._play_sfx(&"explosion", -2.0, 0.6)
 	if not b.multiplayer.is_server():

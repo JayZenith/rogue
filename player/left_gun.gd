@@ -27,6 +27,8 @@ var _flash: MeshInstance3D
 var _flash_fx: ShaderMaterial
 var _motes: GPUParticles3D
 var _light: OmniLight3D
+var _muzzle: Node3D
+var recoil: float = 0.0
 
 
 func setup(p: Player, skel: Skeleton3D) -> void:
@@ -38,10 +40,12 @@ func setup(p: Player, skel: Skeleton3D) -> void:
 	_tip = Node3D.new()
 	_tip.position = Vector3(0, 0.4, 0)
 	hand.add_child(_tip)
-	_orb_fx = EnergyFx.material(&"orb", {"intensity": 3.0})
+	_orb_fx = EnergyFx.material(&"orb", {"intensity": 2.4, "color_a": Color(0.20, 0.55, 1.0), "color_b": Color(0.62, 0.84, 1.0)})
 	_orb = _ball(_orb_fx)
-	_flash_fx = EnergyFx.material(&"orb", {"intensity": 2.8, "charge": 1.0})
+	_flash_fx = EnergyFx.material(&"orb", {"intensity": 1.8, "charge": 1.0, "color_b": Color(0.50, 0.78, 1.0)})
 	_flash = _ball(_flash_fx)
+	_muzzle = (load("res://player/muzzle.gd") as Script).new()
+	_tip.add_child(_muzzle)
 	_motes = p._make_charge_particles()
 	_tip.add_child(_motes)
 	_light = OmniLight3D.new()
@@ -143,11 +147,15 @@ func _fire(r: float, hits: int) -> void:
 	b.add_collision_exception_with(_player)
 	_cool = Player.FIRE_INTERVAL
 	_flash_t = 0.12 + 0.12 * r
+	_muzzle.call(&"fire", r)
+	recoil = 0.55 + 0.45 * r
+	_player.kick_body(-1.0, r)
 	_heavy_ratio = r
 	_player._play_sfx(&"player_shoot", 7.0 + 3.0 * r, (0.60 if hits > 1 else 0.92) + randf_range(-0.03, 0.03))
 	if hits >= 4:
 		_player._play_sfx(&"laser_fire", -12.0 + 5.0 * r, 0.86)
-	_player.add_camera_shake_trauma(0.34 + 0.5 * r)
+	_player.add_camera_shake_trauma(0.16 + 0.34 * r)
+	pad.camera_camera.call(&"kick", 0.010 + 0.022 * r)
 	pad.add_fov_kick(-1.8 - 1.6 * r)
 	if _player._hip_reticle != null and _player._hip_reticle.has_method(&"pulse"):
 		_player._hip_reticle.call(&"pulse", 0.8 + 0.5 * r)
@@ -166,11 +174,12 @@ func _process(delta: float) -> void:
 	if _motes.emitting != on:
 		_motes.emitting = on
 	if on:
-		_orb.scale = Vector3.ONE * (0.07 + 0.30 * ratio + (0.02 * sin(Time.get_ticks_msec() * 0.011) if _full else 0.0))
+		_orb.scale = Vector3.ONE * (0.07 + 0.22 * ratio + (0.02 * sin(Time.get_ticks_msec() * 0.011) if _full else 0.0))
 		_orb_fx.set_shader_parameter(&"charge", ratio)
-		_orb_fx.set_shader_parameter(&"intensity", 2.0 + 1.6 * ratio)
+		_orb_fx.set_shader_parameter(&"intensity", 1.6 + 1.0 * ratio)
 	_flash_t = maxf(0.0, _flash_t - delta)
-	_flash.visible = _flash_t > 0.0
+	recoil *= exp(-13.0 * delta)
+	_flash.visible = _flash_t > 0.0 and _heavy_ratio > 0.0
 	if _flash.visible:
 		_flash.scale = Vector3.ONE * (0.24 + 0.4 * _heavy_ratio)
 		_flash_fx.set_shader_parameter(&"fade", clampf(_flash_t / 0.12, 0.0, 1.0))

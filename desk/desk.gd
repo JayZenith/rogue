@@ -6,9 +6,14 @@ extends Node3D
 signal replace_main_scene(resource: PackedScene)
 signal quit
 
+const Room = preload("res://effects_shared/room.gd")
 const Maker = preload("res://desk/maker.gd")
 const Pane = preload("res://desk/pane.gd")
+const PULL: float = 0.21 ## how far in he sits
+const Things = preload("res://desk/things.gd")
+const ViewQuality = preload("res://effects_shared/view_quality.gd")
 const Human = preload("res://city/city_human.gd")
+const Gen = preload("res://origin/gen_body.gd")
 const World = preload("res://city/city_world.gd")
 const Talk = preload("res://audio/talk.gd")
 const ThinBar = preload("res://player/thin_bar.gd")
@@ -33,6 +38,7 @@ const POSTS: Array = [
 const ASK: Array = ["Yes", "Yes, and don't ask again", "No"]
 
 static var ending: bool = false ## the other end of it: New Year's Eve
+static var menu: bool = false ## nothing happens: he is at it, and the menu is on top
 static var next: PackedScene ## the level, once it is loaded
 
 var talk: Talk
@@ -78,12 +84,26 @@ var _shut: AudioStreamPlayer
 var _open: AudioStreamPlayer
 var _party: float = -1.0
 var _done: bool = false
+var _diving: bool = false
 var _is_end: bool = false
 var _watch_car: bool = false
 var _key_n: int = 0
+var _ask: Pane
+var _runs: Pane
+var _side: MeshInstance3D
+var _front: ShaderMaterial
+var _later: Node3D ## the same street, eight years on
+var _now: Array[Node3D] = [] ## and what is not in it any more
+var _heat: HBoxContainer
+var _deaf: AudioEffectLowPassFilter
 
 
 func _ready() -> void:
+	ViewQuality.begin(get_window(), 0.77, self)
+	if menu:
+		menu = false
+		_idle()
+		return
 	_is_end = ending
 	ending = false
 	_build_panes()
@@ -103,6 +123,84 @@ func _ready() -> void:
 		_december()
 
 
+# ---------------------------------------------------------------- behind the menu
+## Three in the morning, any night of it.
+func _idle() -> void:
+	set_process_unhandled_input(false)
+	_build_panes()
+	_build_room()
+	_build_me()
+	_build_screen()
+	for n: Node in _dark.get_parent().get_children():
+		if n is ColorRect and n != _dark:
+			n.queue_free()
+	_stage("room")
+	_daylight(0.0)
+	_term.status("claude opus 5.6", 1)
+	_bed_music = _loop("res://audio/music_window.ogg", &"Music", -11.0)
+	_drift()
+	_on_screen(0)
+	_mutter()
+	_dark.create_tween().tween_property(_dark, ^"color:a", 0.0, 1.6)
+
+
+## Slowly closer, and slowly back. Room is left on the left for the words.
+func _drift() -> void:
+	_cut(Vector3(-0.95, 1.60, 1.62), Vector3(-0.42, 1.20, -1.0), 50.0, 26.0, Vector3(-0.72, 1.50, 1.18), Vector3(-0.30, 1.19, -1.0))
+
+
+func _on_screen(k: int) -> void:
+	if _done or _diving:
+		return
+	var n: String = ["warden", "", "city", "", "copy", ""][k % 6]
+	if n == "":
+		_term.hide_game(0.05)
+	else:
+		_term.show_game(load("res://desk/screens/%s.jpg" % n), 0.05)
+	get_tree().create_timer(7.0 if n != "" else 3.0, false).timeout.connect(_on_screen.bind(k + 1))
+
+
+## He types a little, and stops, and types a little.
+func _mutter() -> void:
+	while is_inside_tree() and not _diving:
+		await get_tree().create_timer(randf_range(4.0, 9.0), false).timeout
+		if not is_inside_tree() or _diving:
+			return
+		_me.typing = 1.0
+		for k in randi_range(5, 16):
+			_key_n += 1
+			_sound("key_%d" % (1 + (_key_n * 7) % 4), -25.0 - 3.0 * float(_key_n % 3), 0.86 + 0.05 * float(_key_n % 4))
+			await get_tree().create_timer(randf_range(0.07, 0.24), false).timeout
+			if not is_inside_tree():
+				return
+		_me.typing = 0.0
+
+
+## Into the screen, which is where it all is.
+func dive(secs: float) -> void:
+	if _diving:
+		return
+	_diving = true
+	_term.hide_game(0.3)
+	var from: Transform3D = _cam.global_transform
+	var fov: float = _cam.fov
+	_shot = []
+	var to := Transform3D(Basis.IDENTITY, PANE + Vector3(0, 0, 0.30))
+	create_tween().tween_method(func(f: float) -> void:
+		_cam.global_transform = from.interpolate_with(to, f)
+		_cam.fov = lerpf(fov, 35.0, f), 0.0, 1.0, secs).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
+	_bed_music.create_tween().tween_property(_bed_music, ^"volume_db", -34.0, secs)
+
+
+## No: back to where we were.
+func rise() -> void:
+	_diving = false
+	_bed_music.create_tween().tween_property(_bed_music, ^"volume_db", -11.0, 1.0)
+	_drift()
+	_on_screen(0)
+	_mutter()
+
+
 # ---------------------------------------------------------------- how it was made
 func _december() -> void:
 	var c: float = 0.0
@@ -113,15 +211,27 @@ func _december() -> void:
 		_dark.create_tween().tween_property(_dark, ^"color:a", 0.0, 0.8)
 		_date("DECEMBER 18, 2026     10:59 AM")
 		_close_up(0.80, 9.0, 0.74))
-	_at(1.6, func() -> void: _write("make a game via godot + blender. story is of an ai researcher who wakes up on what seems like a still relatively normal day", 7.0))
+	_at(1.6, func() -> void: _write("make a game via godot + blender. story is of an ai researcher who wakes up on what seems like a still relatively normal day", 5.6))
+	_at(4.2, func() -> void: _cut(Vector3(-0.34, 0.985, -0.86), Vector3(0.0, 0.80, -0.535), 33.0, 2.3, Vector3(-0.29, 0.965, -0.865)))
 	_at(6.4, func() -> void: _cut(Vector3(-0.30, 1.10, -0.86), FACE, 30.0, 3.4, Vector3(-0.24, 1.12, -0.80)))
-	_at(9.4, func() -> void:
+	_at(8.2, func() -> void:
 		_enter()
 		_close_up(0.80, 5.0, 0.74))
-	_at(10.1, func() -> void: _term.answer("[color=#8fb8d8]●[/color] Creating project.godot"))
-	_at(11.6, func() -> void: _term.show_game(load("res://desk/screens/old.jpg"), 0.12))
-	# Four days, and he does not get up.
-	c = 14.4
+	_at(8.8, func() -> void: _term.answer("[color=#8fb8d8]●[/color] Creating project.godot"))
+	_at(10.0, func() -> void: _term.show_game(load("res://desk/screens/first.jpg"), 0.12))
+	# It runs. That is not it.
+	_at(12.4, func() -> void: _cut(Vector3(-0.22, 1.18, -0.82), FACE, 28.0, 2.2, Vector3(-0.20, 1.19, -0.79)))
+	_at(14.6, func() -> void:
+		_term.hide_game()
+		_term.wipe()
+		_term.status("deepseek v4.1 flash", 100)
+		_date("DECEMBER 19")
+		_close_up(0.80, 9.0, 0.74))
+	_at(15.0, func() -> void: _write("take this robot game and make him fight a rogue boss in a datacenter", 3.6))
+	_at(19.0, _enter)
+	_at(19.8, func() -> void: _term.show_game(load("res://desk/screens/old.jpg"), 0.12))
+	# Days, and he does not get up.
+	c = 22.4
 	_at(c, func() -> void:
 		_date("")
 		_me.typing = 1.0
@@ -131,7 +241,7 @@ func _december() -> void:
 			create_tween().tween_method(_daylight, 1.0 if k % 2 == 0 else 0.0, 0.0 if k % 2 == 0 else 1.0, 0.8).set_trans(Tween.TRANS_SINE)
 			_term.show_game(load("res://desk/screens/%s.jpg" % ["old", "warden", "city", "warden", "copy", "warden"][k]), 0.05))
 	_at(c + 6.6, func() -> void: _daylight(0.0))
-	c = 21.4
+	c = 29.4
 	_at(c, func() -> void:
 		_me.typing = 0.0
 		_term.hide_game()
@@ -143,7 +253,7 @@ func _december() -> void:
 	_at(c + 3.9, _enter)
 	_at(c + 4.5, func() -> void: _term.answer("[color=#e08a5a]●[/color] Merged into main. Launching."))
 	# On his back, with it over his face.
-	c = 27.2
+	c = 35.2
 	_at(c, func() -> void:
 		_stage("bed")
 		_date("DECEMBER 22     1:35 AM")
@@ -152,11 +262,19 @@ func _december() -> void:
 	_at(c + 3.4, func() -> void: _phone_shot(4.2))
 	_at(c + 7.2, func() -> void: _feed.scroll_to(1))
 	_at(c + 7.6, func() -> void: _phone_shot(4.8))
+	_at(c + 12.4, func() -> void:
+		_phone_tex(_ask)
+		_phone_shot(6.6))
+	_at(c + 13.0, func() -> void: _ask.type("what would nietzsche say", 2.0))
+	_at(c + 15.4, func() -> void: _ask.enter())
+	_at(c + 16.2, func() -> void: _ask.answer("[color=#e08a5a]●[/color] About what?"))
+	_at(c + 17.4, func() -> void: _ask.type("all of it", 0.9))
+	c += 6.8
 	_at(c + 12.2, func() -> void:
 		_date("")
 		_cut(BED + Vector3(-0.40, 0.94, 0.80), BED + Vector3(0.0, 0.70, 0.985), 32.0, 3.4, BED + Vector3(-0.36, 0.92, 0.82)))
 	# Everybody else's Tuesday.
-	c = 42.6
+	c = 57.4
 	_at(c, func() -> void:
 		_stage("cafe")
 		_date("DECEMBER 22")
@@ -173,18 +291,31 @@ func _december() -> void:
 	_at(c + 12.7, func() -> void:
 		talk.say([&"cafe_3"])
 		_cut(CAFE + Vector3(-0.42, 1.20, -0.98), CAFE + FACE, 32.0, 4.2, CAFE + Vector3(-0.38, 1.21, -0.92)))
+	# It is only a sentence. He cannot hear it that way any more.
+	_at(c + 13.9, func() -> void:
+		_heat_line([["What's", 0.12], ["going", 0.25], ["to", 0.1], ["change?", 1.0]])
+		_air.create_tween().tween_property(_air, ^"volume_db", -46.0, 1.0)
+		_muffle(500.0, 1.0))
 	_at(c + 14.4, func() -> void:
 		_watch_car = true
 		_car_x = -15.0
 		_car_v = 6.4
 		_sound("car_quiet", -5.0, 1.0))
-	_at(c + 16.4, func() -> void: _cut(CAFE + Vector3(0.62, 1.52, 0.75), CAFE + Vector3(0.15, 0.98, -5.0), 46.0, 2.9, CAFE + Vector3(0.60, 1.51, 0.68)))
+	_at(c + 16.4, func() -> void:
+		_heat.visible = false
+		_cut(CAFE + Vector3(0.62, 1.52, 0.75), CAFE + Vector3(0.15, 1.12, -5.0), 46.0, 6.4, CAFE + Vector3(0.58, 1.50, 0.45)))
+	# The other side of it. Two and a half seconds.
+	_at(c + 19.0, _see.bind(true))
+	_at(c + 21.5, _see.bind(false))
+	_at(c + 22.2, func() -> void: _cut(CAFE + Vector3(-0.42, 1.20, -0.98), CAFE + FACE, 30.0, 2.6, CAFE + Vector3(-0.36, 1.22, -0.88)))
+	c += 5.4
 	# He is the only one who looks.
 	_at(c + 19.2, func() -> void: _cut(CAFE + Vector3(-0.62, 1.36, -1.95), CAFE + Vector3(0.62, 1.10, 0.1), 42.0, 3.2, CAFE + Vector3(-0.56, 1.35, -1.88)))
 	# Two screens.
-	c = 65.0
+	c = 85.4
 	_at(c, func() -> void:
 		_stage("room")
+		_muffle(20000.0, 0.0)
 		_daylight(0.0)
 		_air.stop()
 		_date("DECEMBER 22, LATER")
@@ -269,7 +400,9 @@ func _last_night() -> void:
 	_at(12.6, func() -> void:
 		_me.gaze = XMAS + Vector3(0.62, 1.42, 0.0)
 		_cut(XMAS + Vector3(-0.20, 1.27, -0.86), XMAS + FACE, 28.0, 4.6, XMAS + Vector3(-0.17, 1.28, -0.80)))
-	_at(14.6, func() -> void: _me.gaze = lid)
+	_at(14.0, func() -> void:
+		_me.gaze = lid
+		_muffle(420.0, 1.2))
 	_at(16.6, func() -> void:
 		Human.say_to(_two, 0)
 		talk.say([&"xmas_3"])
@@ -278,6 +411,7 @@ func _last_night() -> void:
 	for b: Array in _beats:
 		b[0] = float(b[0]) - 10.4
 	_at(10.6, func() -> void:
+		_muffle(20000.0, 0.0)
 		_stage("room")
 		for p: Node3D in _me.pods:
 			p.visible = true
@@ -295,15 +429,22 @@ func _last_night() -> void:
 		_me.gaze = _phone.position)
 	_at(15.7, func() -> void:
 		_date("")
-		_cut(Vector3(0.40, 1.02, -0.36), Vector3(0.44, TOP, -0.52), 34.0, 4.4, Vector3(0.41, 0.98, -0.385)))
+		_cut(Vector3(0.40, 1.02, -0.50), Vector3(0.44, TOP, -0.66), 34.0, 4.4, Vector3(0.41, 0.98, -0.525)))
 	_at(17.4, func() -> void:
 		_sound("phone_buzz", -8.0, 1.0)
 		_phone_pane.say_chat("its literally almost midnight"))
+	# The other thing he has been doing all year.
 	_at(20.0, func() -> void:
-		_me.gaze = PANE
-		_cut(Vector3(-0.30, 1.13, -0.86), FACE, 29.0, 2.4, Vector3(-0.28, 1.14, -0.84)))
+		_side_tex(_runs)
+		_me.gaze = SIDE
+		_side_shot(4.6))
+	_at(21.8, func() -> void:
+		_runs.amend("[color=#ffb070]run 112   EFFECT[/color]")
+		_sound("phone_buzz", -26.0, 1.4))
+	_at(24.4, func() -> void: _cut(Vector3(-0.20, 1.20, -0.80), FACE, 28.0, 3.0, Vector3(-0.17, 1.21, -0.76)))
+	_at(26.2, func() -> void: _me.gaze = PANE)
 	# It does not do anything until somebody says so.
-	_at(22.2, func() -> void:
+	_at(27.2, func() -> void:
 		_close_up(0.80, 40.0, 0.72)
 		choosing = true
 		_options())
@@ -329,21 +470,38 @@ func _chosen() -> void:
 	_beats = []
 	_t = 0.0
 	_at(0.9, func() -> void: _term.answer("[color=#e08a5a]●[/color] " + ["Merged into main.", "Merged into main. I won't ask again.", "Okay. I'll wait."][choice]))
-	_at(3.4, func() -> void: _write("are you gonna remember any of this", 2.8))
-	_at(6.8, func() -> void:
+	# Said the night it was finished.
+	_at(3.2, func() -> void: _write("you know what we just did right", 2.4))
+	_at(6.0, _enter)
+	_at(7.3, func() -> void: _term.answer("[color=#e08a5a]●[/color] Yeah."))
+	_at(8.8, func() -> void:
+		while _term.lines.size() > 2:
+			_term.lines.pop_front()
+		_term.redraw())
+	_at(9.0, func() -> void: _write("are you gonna remember any of this", 2.8))
+	_at(12.4, func() -> void:
 		_enter()
 		_term.status("claude opus 5.6", 1))
-	_at(7.4, func() -> void: _cut(Vector3(-0.28, 1.15, -0.84), FACE, 28.0, 2.8, Vector3(-0.25, 1.16, -0.80)))
-	_at(9.9, func() -> void: _close_up(0.78, 9.0, 0.72))
-	_at(10.5, func() -> void: _term.answer("[color=#e08a5a]●[/color] No."))
-	_at(12.3, func() -> void: _term.amend("[color=#e08a5a]●[/color] No. Not the way you will."))
-	# And then it does not.
-	_at(15.6, func() -> void: _term.status("claude opus 5.6", 0))
-	for k in 5:
-		_at(16.3 + 0.45 * float(k), func() -> void:
+	_at(13.0, func() -> void: _cut(Vector3(-0.28, 1.15, -0.84), FACE, 28.0, 2.8, Vector3(-0.25, 1.16, -0.80)))
+	_at(15.5, func() -> void: _close_up(0.78, 9.0, 0.72))
+	_at(16.1, func() -> void: _term.answer("[color=#e08a5a]●[/color] No."))
+	_at(17.9, func() -> void: _term.amend("[color=#e08a5a]●[/color] No. Not the way you will."))
+	# And then it does not: the oldest things go first.
+	for k in 9:
+		_at(20.2 + 0.17 * float(k), func() -> void:
 			if not _term.lines.is_empty():
 				_term.lines.pop_front()
 				_term.redraw())
+	_at(22.2, func() -> void: _write("what would nietzsche say", 1.9))
+	_at(24.5, _enter)
+	_at(26.2, func() -> void: _term.answer("[color=#e08a5a]●[/color] He'd ask if you would live it all again."))
+	_at(28.4, func() -> void: _term.amend("[color=#e08a5a]●[/color] He'd ask if you would live it all again.\n  Every hour of it. Exactly the same."))
+	_at(31.2, func() -> void:
+		_term.lines.clear()
+		_term.redraw())
+	for b: Array in _beats:
+		b[0] = float(b[0]) - 15.2
+	_t = -15.2
 	_at(17.6, func() -> void:
 		# Outside, through the glass, they have started counting.
 		_shut.volume_db = -4.0
@@ -351,6 +509,7 @@ func _chosen() -> void:
 		_open.play())
 	_at(18.9, func() -> void:
 		_me.gaze = GLASS
+		_steel(&"heavy", 3.0, 0.3)
 		_cut(Vector3(-0.34, 1.18, -0.82), FACE, 31.0, 1.9, Vector3(-0.32, 1.18, -0.80)))
 	_at(20.7, func() -> void:
 		_pods.visible = true
@@ -358,7 +517,7 @@ func _chosen() -> void:
 			p.visible = false
 		_sound("key_2", -6.0, 0.7)
 		_me.visible = false
-		_cut(Vector3(0.12, 1.02, -0.30), Vector3(0.27, TOP, -0.52), 30.0, 1.4))
+		_cut(Vector3(0.12, 1.02, -0.44), Vector3(0.27, TOP, -0.66), 30.0, 1.4))
 	_at(22.0, func() -> void:
 		_me.visible = true
 		_me.stand_at(Vector3(GLASS.x + 0.10, 0, -0.93), PI)
@@ -372,17 +531,23 @@ func _chosen() -> void:
 		_open.create_tween().tween_property(_open, ^"volume_db", 0.0, 1.1).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_EXPO))
 	_at(24.2, func() -> void:
 		_party = 0.0
-		_date("JANUARY 1, 2027"))
+		_date("JANUARY 1, 2027     CONTEXT LEFT: 1%"))
 	_at(27.2, func() -> void:
-		_me.call(&"feel", &"calm", &"worry")
-		_cut(GLASS + Vector3(0.50, 0.06, -1.75), GLASS + Vector3(0.02, 0.13, 0.42), 30.0, 7.4, GLASS + Vector3(0.20, 0.12, -1.20)))
-	_at(31.0, func() -> void: _me.call(&"feel", &"calm", &"warm"))
+		_steel(&"heavy", 5.0, 0.3)
+		_cut(GLASS + Vector3(0.50, 0.06, -1.75), GLASS + Vector3(0.02, 0.13, 0.42), 30.0, 7.4, GLASS + Vector3(0.12, 0.17, -0.62), GLASS + Vector3(0.05, 0.235, 0.42)))
+	# He takes one breath, and looks at it straight.
+	_at(29.4, func() -> void:
+		_steel(&"resolve", 1.3, 0.75)
+		_me.gaze = GLASS + Vector3(-0.5, 0.30, -8.0)
+		_me.call(&"look_up", 0.07, 1.8))
 	_at(34.2, func() -> void:
 		_date("")
 		_cut(GLASS + Vector3(-0.46, 0.10, 0.95), GLASS + Vector3(-0.02, 0.62, -4.0), 56.0, 4.4, GLASS + Vector3(-0.42, 0.12, 0.72)))
 	# Him, the window, and the thing that is waiting for him to say something.
 	_at(38.4, func() -> void:
-		_cut(Vector3(-0.05, 1.34, 0.35), Vector3(0.90, 1.30, -1.35), 50.0, 17.0, Vector3(-0.42, 1.42, 1.35)))
+		# One worked. The next one is already going.
+		_runs.answer("run 113   running")
+		_cut(Vector3(0.10, 1.24, -0.22), Vector3(0.16, 1.17, -1.0), 50.0, 17.0, Vector3(-0.42, 1.42, 1.35), Vector3(0.90, 1.30, -1.35)))
 	_at(43.0, func() -> void: _title.create_tween().tween_property(_title, ^"modulate:a", 1.0, 2.4))
 	_at(49.0, func() -> void:
 		_dark.create_tween().tween_property(_dark, ^"color:a", 1.0, 4.0)
@@ -404,6 +569,8 @@ func _mat(c: Color, rough: float, glow: float = 0.0) -> StandardMaterial3D:
 		m.emission_enabled = true
 		m.emission = c
 		m.emission_energy_multiplier = glow
+	elif rough < 0.9:
+		Room.wear(m, 0.5)
 	return m
 
 
@@ -449,6 +616,21 @@ func _build_panes() -> void:
 	_feed.mine = POSTS[3]
 	_feed.feed(POSTS)
 	_feed.key.connect(func() -> void: _term.key.emit())
+	# What he asks it at that time of night.
+	_ask = Pane.new(Vector2i(760, 1340))
+	add_child(_ask)
+	_ask.terminal(56)
+	_ask.status("opus 5.6", 40)
+	(_ask.get(&"_text") as Control).position.y = 470.0
+	_ask.key.connect(func() -> void: _term.key.emit())
+	_runs = Pane.new(Vector2i(760, 1340))
+	add_child(_runs)
+	_runs.terminal(50)
+	_runs.cursor = false
+	(_runs.get(&"_text") as Control).position.y = 430.0
+	for k in 3:
+		_runs.answer("[color=#8d8d8d]run %d   no effect[/color]" % (109 + k))
+	_runs.answer("run 112   ...")
 	_phone_pane = Pane.new(Vector2i(500, 1000))
 	add_child(_phone_pane)
 	_phone_pane.chat()
@@ -470,16 +652,21 @@ func _build_room() -> void:
 	_env.glow_enabled = true
 	_env.glow_intensity = 0.35
 	_env.ssao_enabled = true
+	_env.ssao_radius = 0.7
+	_env.ssao_intensity = 2.4
 	_env.tonemap_exposure = 1.25
+	# His screens in front, the lamp at his right, the window.
+	Room.light(_env, [[Vector3(-0.1, 0.1, -1), Vector2(0.50, 0.28), Color(0.80, 0.87, 1.0), 2.0], [Vector3(1, 0.4, -0.5), Vector2(0.10, 0.10), Color(1.0, 0.66, 0.36), 2.7],
+		[Vector3(1, 0.35, 0.2), Vector2(0.35, 0.45), Color(0.46, 0.54, 0.80), 1.3]], 0.45)
 	we.environment = _env
 	add_child(we)
 	_room = Node3D.new()
 	add_child(_room)
-	var grey := _mat(Color(0.25, 0.255, 0.27), 0.95)
-	var wood := _mat(Color(0.17, 0.105, 0.065), 0.55)
+	var grey := Things.skin("painted_plaster_wall", Color(0.40, 0.41, 0.44), 1.6, 0.7)
+	var wood := Things.skin("walnut_veneer", Color(0.62, 0.55, 0.50), 0.9, 0.5, 0.75)
 	var black := _mat(Color(0.022, 0.022, 0.025), 0.45)
 	var white := _mat(Color(0.55, 0.55, 0.54), 0.6)
-	_box(_room, Vector3(5.2, 0.1, 5), Vector3(0.4, -0.05, 0.6), _mat(Color(0.14, 0.10, 0.075), 0.5))
+	_box(_room, Vector3(5.2, 0.1, 5), Vector3(0.4, -0.05, 0.6), Things.skin("laminate_floor_02", Color(0.62, 0.56, 0.52), 1.7, 0.8, 0.7))
 	_box(_room, Vector3(5.2, 0.1, 5), Vector3(0.4, 2.65, 0.6), grey)
 	# Dark flowers on the paper, two walls of it.
 	var paper := ShaderMaterial.new()
@@ -544,52 +731,27 @@ void fragment() {
 	side.position = SIDE
 	side.rotation.y = SIDE_YAW
 	_room.add_child(side)
-	_sheet(side, Vector2(0.352, 0.62), Vector3.ZERO, _feed.get_texture(), 2.1)
+	_side = _sheet(side, Vector2(0.352, 0.62), Vector3.ZERO, _feed.get_texture(), 2.1)
 	_box(side, Vector3(0.372, 0.64, 0.03), Vector3(0, 0, -0.017), black)
 	_box(side, Vector3(0.05, 0.12, 0.04), Vector3(0, -0.36, -0.02), black)
 	_box(side, Vector3(0.24, 0.012, 0.18), Vector3(0, TOP + 0.006 - SIDE.y, 0.0), black)
-	# A keyboard, keys and all.
-	_box(_room, Vector3(0.36, 0.014, 0.125), Vector3(0.0, TOP + 0.007, -0.60), black)
-	var cap := _mat(Color(0.085, 0.085, 0.092), 0.7)
-	for r in 5:
-		for k in 14:
-			_box(_room, Vector3(0.0205, 0.006, 0.019), Vector3(-0.1625 + 0.025 * float(k), TOP + 0.017, -0.65 + 0.0245 * float(r)), cap)
-	var mug := MeshInstance3D.new()
-	var cy := CylinderMesh.new()
-	cy.top_radius = 0.041
-	cy.bottom_radius = 0.037
-	cy.height = 0.095
-	mug.mesh = cy
-	mug.material_override = _mat(Color(0.42, 0.40, 0.37), 0.4)
-	mug.position = Vector3(0.70, TOP + 0.048, -0.70)
-	_room.add_child(mug)
-	# The chair, and the bed he does not sleep in.
-	_box(_room, Vector3(0.50, 0.08, 0.48), Vector3(0, 0.44, 0.06), black)
-	_box(_room, Vector3(0.46, 0.50, 0.06), Vector3(0, 0.80, 0.33), black, Vector3(0.12, 0, 0))
-	_box(_room, Vector3(0.06, 0.42, 0.06), Vector3(0, 0.21, 0.06), black)
-	_box(_room, Vector3(0.56, 0.04, 0.08), Vector3(0, 0.03, 0.06), black)
-	_box(_room, Vector3(0.08, 0.04, 0.56), Vector3(0, 0.03, 0.06), black)
+	Things.keyboard(_room, Vector3(0.0, TOP, -0.60))
+	_dress_desk()
 	_box(_room, Vector3(1.25, 0.28, 2.15), BED + Vector3(0.1, 0.14, 0.1), wood)
-	_box(_room, Vector3(1.20, 0.22, 2.08), BED + Vector3(0.1, 0.38, 0.1), _mat(Color(0.30, 0.31, 0.34), 1.0))
-	var soft := MeshInstance3D.new()
-	var sp := SphereMesh.new()
-	sp.radius = 0.5
-	sp.height = 1.0
-	soft.mesh = sp
-	soft.material_override = _mat(Color(0.46, 0.46, 0.48), 1.0)
-	soft.scale = Vector3(0.68, 0.20, 0.46)
-	soft.position = BED + Vector3(0.02, 0.51, 0.98)
-	_room.add_child(soft)
+	var linen := Things.skin("rough_linen", Color(0.46, 0.50, 0.60), 0.55, 1.0)
+	_box(_room, Vector3(1.20, 0.22, 2.08), BED + Vector3(0.1, 0.38, 0.1), linen)
+	Things.cloth(_room, Vector2(1.36, 1.55), BED + Vector3(0.1, 0.515, -0.24), Things.skin("rough_linen", Color(0.24, 0.27, 0.34), 0.7, 1.2), 0.016, 0.26, 4)
+	Things.pillow(_room, Vector3(0.74, 0.21, 0.48), BED + Vector3(0.02, 0.525, 0.98), Things.skin("rough_linen", Color(0.70, 0.68, 0.66), 0.5, 1.0))
 	# The phone, and what he had in his ears.
 	_phone = Node3D.new()
-	_phone.position = Vector3(0.44, TOP + 0.005, -0.52)
+	_phone.position = Vector3(0.44, TOP + 0.005, -0.66)
 	_phone.rotation.y = -0.18
 	_room.add_child(_phone)
 	_box(_phone, Vector3(0.076, 0.008, 0.152), Vector3.ZERO, black)
 	_sheet(_phone, Vector2(0.070, 0.146), Vector3(0, 0.0046, 0), _phone_pane.get_texture(), 2.2).rotation.x = -PI * 0.5
 	_phone.visible = false
 	_pods = Node3D.new()
-	_pods.position = Vector3(0.27, TOP + 0.008, -0.52)
+	_pods.position = Vector3(0.27, TOP + 0.008, -0.66)
 	_pods.visible = false
 	_room.add_child(_pods)
 	for k in 2:
@@ -604,6 +766,26 @@ void fragment() {
 			mi.position = Vector3(0.034 * float(k), 0, 0.012 * float(k)) + (Basis(Vector3.UP, 0.5 - 1.3 * float(k)) * Vector3(0, -0.003, 0.018) if j == 1 else Vector3.ZERO)
 			_pods.add_child(mi)
 	_lights()
+
+
+## The things on it, under it and round it.
+func _dress_desk() -> void:
+	Things.put(_room, "dining_chair_02", Vector3(0, 0, 0.10 - PULL), PI)
+	Things.mug(_room, Vector3(0.60, TOP, -0.68), Color(0.30, 0.31, 0.32), 0.6)
+	Things.put(_room, "desk_lamp_arm_01", Vector3(0.70, TOP, -1.06), -2.2, Vector3.ONE * 0.62, Color(0.16, 0.17, 0.19))
+	Things.put(_room, "book_encyclopedia_set_01", Vector3(-1.62, 1.16, -1.16), 0.0, Vector3.ONE * 0.8)
+	Things.put(_room, "binder_notebook", Vector3(-0.72, TOP, -0.66), 0.35, Vector3.ONE * 0.55)
+	Things.put(_room, "potted_plant_04", Vector3(-1.05, 1.16, -1.16), 0.4)
+	_box(_room, Vector3(1.10, 0.03, 0.24), Vector3(-1.38, 1.145, -1.19), Things.skin("walnut_veneer", Color(0.62, 0.55, 0.50), 0.9, 0.5, 0.75))
+	Things.put(_room, "wooden_bookshelf_worn", Vector3(-1.62, 0, 1.55), PI * 0.5, Vector3(0.75, 0.88, 0.62))
+	Things.put(_room, "alarm_clock_01", BED + Vector3(-0.78, 0.55, 0.92), 2.6, Vector3.ONE * 0.6)
+	Things.put(_room, "side_table_01", BED + Vector3(-0.78, 0, 0.92), 0.0)
+	Things.medals(_room, Vector3(0.66, 2.05, -1.338), 0.0)
+	Things.wire(_room, Vector3(0.02, 0.93, -1.05), Vector3(-0.18, 0.12, -1.24), 0.10)
+	Things.wire(_room, Vector3(-0.58, 0.80, -0.92), Vector3(-0.26, 0.10, -1.24), 0.16)
+	Things.wire(_room, Vector3(0.74, 0.76, -1.10), Vector3(0.55, 0.06, -1.24), 0.05)
+	_box(_room, Vector3(0.34, 0.05, 0.06), Vector3(-0.05, 0.03, -1.22), _mat(Color(0.55, 0.55, 0.54), 0.5))
+	Things.cloth(_room, Vector2(1.9, 1.5), Vector3(0.1, 0.012, 0.75), Things.skin("dirty_carpet", Color(0.34, 0.35, 0.40), 0.9, 1.0), 0.004, 0.006, 8)
 
 
 func _lights() -> void:
@@ -633,11 +815,12 @@ func _lights() -> void:
 	_room.add_child(_day)
 	_day.look_at(Vector3(0.2, 0.7, 0.6))
 	_lamp = OmniLight3D.new()
-	_lamp.light_color = Color(1.0, 0.60, 0.32)
+	_lamp.light_color = Color(1.0, 0.70, 0.43)
 	_lamp.light_energy = 0.9
 	_lamp.light_specular = 0.2
-	_lamp.omni_range = 4.6
-	_lamp.position = Vector3(-1.5, 1.35, 2.2)
+	_lamp.omni_range = 3.4
+	_lamp.shadow_enabled = true
+	_lamp.position = Vector3(0.66, TOP + 0.36, -0.90)
 	_room.add_child(_lamp)
 	_bang = OmniLight3D.new()
 	_bang.light_energy = 0.0
@@ -688,13 +871,20 @@ void fragment() {
 		float top = 0.22 + 0.16 * h(vec2(floor(x), f)) + 0.08 * (2.0 - f);
 		float in_ = step(up, top) * step(0.05, fract(x));
 		c = mix(c, mix(vec3(0.007, 0.009, 0.014) * (1.0 + 0.7 * (2.0 - f)), vec3(0.34, 0.33, 0.33) + 0.12 * h(vec2(floor(x), 2.0)) + 0.08 * (2.0 - f), day), in_);
-		vec2 g = vec2(fract(x) * 7.0, UV.y * (56.0 + 14.0 * f));
-		vec2 d = fract(g) - 0.5;
-		float lit = step(0.70, h(floor(g) + vec2(floor(x) * 17.0, f * 5.0)));
-		vec3 w = mix(vec3(1.0, 0.62, 0.28), vec3(0.6, 0.8, 1.0), step(0.75, h(floor(g) * 1.7 + floor(x))));
-		float pane = in_ * smoothstep(0.5, 0.2, length(d * vec2(0.8, 1.0)));
-		c += w * lit * pane * 0.42 * (1.0 - day);
-		c -= vec3(0.10, 0.09, 0.08) * pane * day;
+		// Rooms, not dots: some dim, some with the blind half down, now and then a whole floor of an office.
+		float who = floor(x) + f * 9.0;
+		vec2 g = vec2(fract(x) * floor(6.0 + 6.0 * h(vec2(who, 2.0))), UV.y * (60.0 + 14.0 * f));
+		vec2 id = floor(g) + vec2(who * 17.0, f * 5.0);
+		vec2 e = abs(fract(g) - 0.5);
+		float office = step(0.90, h(vec2(who, floor(g.y) * 0.37)));
+		float lit = max(step(0.76, h(id)), office * step(0.25, h(id * 1.3)));
+		lit *= 0.22 + 0.78 * h(id * 2.1) * h(id * 2.1);
+		vec3 w = mix(mix(vec3(1.0, 0.56, 0.24), vec3(1.0, 0.76, 0.48), h(id * 0.7)), vec3(0.62, 0.80, 1.0), max(step(0.86, h(id * 1.7)), office * 0.7));
+		float blind = mix(1.0, 0.35, step(fract(g.y), 0.25 + 0.5 * h(id * 3.1)) * step(0.6, h(id * 4.3)));
+		float pane = in_ * smoothstep(0.42, 0.30, e.x) * smoothstep(0.38, 0.26, e.y);
+		c += w * lit * blind * pane * (0.60 - 0.12 * f) * (1.0 - day);
+		c += vec3(0.020, 0.014, 0.018) * in_ * smoothstep(0.42, 0.0, up) * (1.0 - day);
+		c -= vec3(0.11, 0.095, 0.08) * pane * day * (0.6 + 0.4 * h(id));
 	}
 	ALBEDO = c;
 }"""
@@ -706,10 +896,11 @@ void fragment() {
 ## 1: noon, and he has the blind up. 0: night.
 func _daylight(k: float) -> void:
 	_sky.set_shader_parameter(&"day", k)
-	_day.light_energy = 34.0 * k
-	_env.ambient_light_energy = lerpf(1.35, 3.4, k)
+	_day.light_energy = 24.0 * k
+	_env.ambient_light_energy = lerpf(0.75, 1.9, k)
 	_env.ambient_light_color = Color(0.52, 0.56, 0.68).lerp(Color(1.0, 0.96, 0.90), k)
-	_lamp.light_energy = 6.0 * (1.0 - k)
+	Room.tone(_env, 0.45)
+	_lamp.light_energy = 2.4 * (1.0 - k)
 
 
 func _build_me() -> void:
@@ -723,11 +914,11 @@ func _build_cafe() -> void:
 	_cafe = Node3D.new()
 	_cafe.position = CAFE
 	add_child(_cafe)
-	var wood := _mat(Color(0.30, 0.185, 0.11), 0.5)
-	var wall := _mat(Color(0.52, 0.47, 0.40), 0.95)
+	var wood := Things.skin("oak_veneer_01", Color(0.72, 0.60, 0.50), 0.9, 0.5, 0.8)
+	var wall := Things.skin("painted_plaster_wall", Color(0.80, 0.73, 0.63), 1.8, 1.0)
 	var black := _mat(Color(0.03, 0.03, 0.032), 0.5)
 	var steel := _mat(Color(0.12, 0.12, 0.125), 0.4)
-	_box(_cafe, Vector3(9, 0.1, 6), Vector3(0, -0.05, 1.4), _mat(Color(0.24, 0.17, 0.12), 0.5))
+	_box(_cafe, Vector3(9, 0.1, 6), Vector3(0, -0.05, 1.4), Things.skin("herringbone_parquet", Color(0.60, 0.52, 0.46), 1.6, 0.8, 0.7))
 	_box(_cafe, Vector3(9, 0.1, 6), Vector3(0, 3.05, 1.4), wall)
 	_box(_cafe, Vector3(9, 3.1, 0.1), Vector3(0, 1.5, 4.3), wall)
 	_box(_cafe, Vector3(0.1, 3.1, 6), Vector3(-4.4, 1.5, 1.4), wall)
@@ -738,11 +929,18 @@ func _build_cafe() -> void:
 	_box(_cafe, Vector3(9, 0.10, 0.10), Vector3(0, 2.6, -1.5), black)
 	# The counter at the back, shelves, a string of lights somebody put up for the season.
 	_box(_cafe, Vector3(5.0, 1.05, 0.6), Vector3(0.9, 0.52, 3.5), _mat(Color(0.12, 0.16, 0.14), 0.6))
+	for k in 42:
+		_box(_cafe, Vector3(0.085, 0.92, 0.03), Vector3(-1.56 + 0.12 * float(k), 0.55, 3.19), _mat(Color(0.075, 0.11, 0.095), 0.5))
 	_box(_cafe, Vector3(5.1, 0.05, 0.68), Vector3(0.9, 1.07, 3.5), wood)
 	for r in 2:
 		_box(_cafe, Vector3(4.2, 0.04, 0.26), Vector3(0.9, 1.62 + 0.44 * float(r), 4.1), wood)
-		for k in 15:
-			_box(_cafe, Vector3(0.09, 0.13 + 0.05 * float((k * 7 + r) % 3), 0.09), Vector3(-1.0 + 0.27 * float(k), 1.72 + 0.44 * float(r), 4.1), _mat([Color(0.55, 0.50, 0.42), Color(0.36, 0.14, 0.09), Color(0.12, 0.22, 0.20), Color(0.62, 0.42, 0.16)][(k * 3 + r) % 4], 0.6))
+		var up: float = 1.64 + 0.44 * float(r)
+		Things.put(_cafe, "wine_bottles_01", Vector3(-0.55 + 2.1 * float(r), up, 4.1), 0.0)
+		Things.put(_cafe, "book_encyclopedia_set_01", Vector3(1.75 - 2.0 * float(r), up, 4.1), PI, Vector3.ONE * 0.9)
+		Things.put(_cafe, "ceramic_vase_03", Vector3(0.35 + 0.35 * float(r), up, 4.1), 0.3, Vector3.ONE * 0.75)
+		Things.put(_cafe, "ceramic_vase_01", Vector3(2.55, up, 4.1), 0.0, Vector3.ONE * 0.75)
+		for k in 7:
+			Things.mug(_cafe, Vector3([0.62, 2.10][r] + 0.105 * float(k % 4), up + 0.0, 4.02 + 0.10 * float(k / 4)), [Color(0.62, 0.60, 0.55), Color(0.10, 0.15, 0.14), Color(0.50, 0.30, 0.16)][k % 3], float(k) * 1.3)
 	var bulb := _mat(Color(1.0, 0.70, 0.36), 0.5, 5.0)
 	for k in 34:
 		var x: float = -4.2 + 0.255 * float(k)
@@ -754,12 +952,19 @@ func _build_cafe() -> void:
 		hang.omni_range = 3.2
 		hang.position = Vector3(x, 2.1, 1.9)
 		_cafe.add_child(hang)
-		_box(_cafe, Vector3(0.16, 0.12, 0.16), hang.position + Vector3(0, 0.12, 0), bulb)
+		Things.put(_cafe, "hanging_industrial_lamp", hang.position + Vector3(0, 0.02, 0), 0.0, Vector3(0.62, 0.70, 0.62))
 	# His table, at the glass, and the machine on it.
 	_box(_cafe, Vector3(1.10, 0.04, 0.62), Vector3(0, TOP - 0.02, -0.72), wood)
 	_box(_cafe, Vector3(0.07, TOP, 0.07), Vector3(0, TOP * 0.5, -0.72), black)
-	_box(_cafe, Vector3(0.44, 0.05, 0.42), Vector3(0, 0.45, 0.06), wood)
-	_box(_cafe, Vector3(0.42, 0.42, 0.04), Vector3(0, 0.80, 0.28), wood, Vector3(0.12, 0, 0))
+	Things.put(_cafe, "dining_chair_02", Vector3(0, 0, 0.10 - PULL), PI)
+	Things.mug(_cafe, Vector3(0.34, TOP, -0.80), Color(0.62, 0.60, 0.55), 0.7)
+	Things.put(_cafe, "potted_plant_02", Vector3(-3.6, 0, 3.4), 0.6, Vector3.ONE * 1.5)
+	Things.put(_cafe, "potted_plant_04", Vector3(-0.42, TOP, -0.90), 1.0, Vector3.ONE * 0.6)
+	for k in 3:
+		Things.put(_cafe, "fancy_picture_frame_01", Vector3(-4.32, 1.6 + 0.1 * float(k % 2), 0.2 + 1.15 * float(k)), PI * 0.5, Vector3.ONE * 0.8)
+	Things.put(_cafe, "round_wooden_table_01", Vector3(-2.7, 0, 1.6), 0.0, Vector3(0.52, 0.74, 0.52))
+	for k in 2:
+		Things.put(_cafe, "painted_wooden_chair_01", Vector3(-2.7 + 0.62 * float(k * 2 - 1), 0, 1.6), (1.5 + float(k)) * PI, Vector3.ONE, Color(0.35, 0.40, 0.38))
 	_box(_cafe, Vector3(0.34, 0.016, 0.235), Vector3(0, TOP + 0.008, -0.60), steel)
 	for r in 5:
 		for k in 13:
@@ -781,8 +986,7 @@ func _build_cafe() -> void:
 	_sheet(lid, Vector2(0.163, 0.2016), Vector3(-0.0825, 0.113, 0.0), lens.get_texture(), 0.95)
 	_sheet(lid, Vector2(0.163, 0.2016), Vector3(0.0825, 0.113, 0.0), _small.get_texture(), 1.9)
 	# The next table.
-	_box(_cafe, Vector3(0.62, 0.04, 0.62), Vector3(1.75, TOP - 0.02, 0.20), wood)
-	_box(_cafe, Vector3(0.07, TOP, 0.07), Vector3(1.75, TOP * 0.5, 0.20), black)
+	Things.put(_cafe, "round_wooden_table_01", Vector3(1.75, 0, 0.20), 0.4, Vector3(0.50, TOP / 1.005, 0.50))
 	for k in 2:
 		var s: float = -1.0 if k == 0 else 1.0
 		var p := Human.new()
@@ -796,45 +1000,81 @@ func _build_cafe() -> void:
 		p.clip(&"sit", 0.0)
 		p.feel(&"calm", &"warm")
 		_two.append(p)
-		_box(_cafe, Vector3(0.44, 0.05, 0.44), Vector3(1.75 + 0.68 * s, 0.45, 0.20), wood)
-		_box(_cafe, Vector3(0.04, 0.42, 0.42), Vector3(1.75 + 0.92 * s, 0.80, 0.20), wood)
-		var cup := MeshInstance3D.new()
-		var cy := CylinderMesh.new()
-		cy.top_radius = 0.040
-		cy.bottom_radius = 0.030
-		cy.height = 0.075
-		cup.mesh = cy
-		cup.material_override = _mat(Color(0.78, 0.76, 0.72), 0.4)
-		cup.position = Vector3(1.75 + 0.15 * s, TOP + 0.038, 0.08)
-		_cafe.add_child(cup)
+		Things.put(_cafe, "painted_wooden_chair_01", Vector3(1.75 + 0.70 * s, 0, 0.20), -s * PI * 0.5, Vector3.ONE, Color(0.35, 0.40, 0.38))
+		Things.mug(_cafe, Vector3(1.75 + 0.15 * s, TOP, 0.08), Color(0.62, 0.60, 0.55), 1.2 * s)
 	for k in 2:
 		_two[k].gaze = CAFE + Vector3(1.75 + (0.55 if k == 0 else -0.55), 1.10, 0.20)
 	# Out there: a street, some people, and that.
 	var out := Node3D.new()
 	_cafe.add_child(out)
-	_box(out, Vector3(70, 0.1, 3.0), Vector3(0, -0.06, -3.1), _mat(Color(0.40, 0.39, 0.37), 0.95))
-	_box(out, Vector3(70, 0.1, 9.0), Vector3(0, -0.20, -9.0), _mat(Color(0.115, 0.115, 0.12), 0.9))
-	_box(out, Vector3(70, 0.1, 4.0), Vector3(0, -0.06, -15.4), _mat(Color(0.40, 0.39, 0.37), 0.95))
+	var pave := Things.surface("res://city/real/tex/concrete_pavement_02", Color(0.80, 0.78, 0.75), 2.0)
+	_box(out, Vector3(70, 0.1, 3.0), Vector3(0, -0.06, -3.1), pave)
+	_box(out, Vector3(70, 0.1, 9.0), Vector3(0, -0.20, -9.0), Things.surface("res://city/real/tex/asphalt_02", Color(0.62, 0.62, 0.66), 3.0))
+	_box(out, Vector3(70, 0.1, 4.0), Vector3(0, -0.06, -15.4), pave)
 	for k in 9:
 		_box(out, Vector3(2.2, 0.01, 0.12), Vector3(-26.0 + 6.5 * float(k), -0.145, -9.0), _mat(Color(0.62, 0.61, 0.56), 0.9))
 	var front := ShaderMaterial.new()
+	_front = front
 	front.shader = Shader.new()
 	front.shader.code = """shader_type spatial;
 varying vec3 w;
+uniform float later = 0.0;
+uniform sampler2D brick : source_color, repeat_enable, filter_linear_mipmap_anisotropic;
 float h(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5); }
 void vertex() { w = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
 void fragment() {
 	float x = (w.x + 100.0) / 7.5; float b = floor(x); float y = w.y;
 	vec3 c = mix(vec3(0.50, 0.42, 0.35), vec3(0.42, 0.20, 0.15), step(0.5, h(vec2(b, 1.0)))); c = mix(c, vec3(0.62, 0.60, 0.55), step(0.72, h(vec2(b, 4.0))));
-	c *= 0.90 + 0.10 * step(0.10, fract(y * 6.0));
-	vec2 g = vec2(fract(x) * 4.0, (y - 4.2) / 3.2); vec2 f = fract(g);
+	c *= 0.50 + 1.7 * dot(texture(brick, w.xy / 2.4).rgb, vec3(0.33));
+	float fy = (y - 4.2) / 3.2;
+	vec2 g = vec2(fract(x) * 4.0, fy); vec2 f = fract(g); vec2 id = floor(g) + b * 7.0;
+	// Stone over and under every window, and the shade of it.
+	float col = step(0.20, f.x) * step(f.x, 0.80);
+	c = mix(c, vec3(0.56, 0.53, 0.48), col * step(4.2, y) * max(step(0.14, f.y) * step(f.y, 0.20), step(0.80, f.y) * step(f.y, 0.87)));
+	c *= 1.0 - 0.5 * col * step(4.2, y) * smoothstep(0.08, 0.14, f.y) * step(f.y, 0.14);
 	float win = step(0.24, f.x) * step(f.x, 0.76) * step(0.20, f.y) * step(f.y, 0.80) * step(4.2, y);
-	float shop = step(0.05, fract(x)) * step(fract(x), 0.95) * step(0.5, y) * step(y, 3.1);
-	vec3 glass = mix(vec3(0.10, 0.13, 0.16), vec3(0.62, 0.42, 0.22), step(0.62, h(floor(g) + b)) * 0.7);
-	c = mix(c, glass, max(win, shop)); c = mix(c, mix(vec3(0.10, 0.22, 0.20), vec3(0.32, 0.09, 0.07), step(0.5, h(vec2(b, 8.0)))), step(3.1, y) * step(y, 3.8));
-	ALBEDO = c * step(0.012, fract(x)); ROUGHNESS = mix(0.95, 0.25, max(win, shop));
+	float s = fract(x);
+	float shop = step(0.05, s) * step(s, 0.95) * step(0.55, y) * step(y, 3.1);
+	// Glass with the sky in the top of it, a sash across, a curtain; or a lamp on behind.
+	vec3 glass = mix(vec3(0.030, 0.036, 0.042), vec3(0.24, 0.28, 0.32), smoothstep(0.35, 0.95, f.y + 0.25 * h(id)));
+	glass = mix(glass, vec3(0.42, 0.39, 0.34), step(0.55, h(id * 1.9)) * step(0.13, abs(f.x - 0.5)));
+	glass = mix(glass, vec3(0.70, 0.46, 0.22), step(0.74, h(id)) * 0.65);
+	float bar = max(step(abs(f.y - 0.50), 0.018), max(step(abs(f.x - 0.50), 0.012), max(step(f.x, 0.265), step(0.735, f.x))));
+	glass = mix(glass, vec3(0.50, 0.48, 0.44), bar);
+	// The shops: lit from the ceiling, things on shelves, a door.
+	float in_y = clamp((y - 0.55) / 2.55, 0.0, 1.0);
+	vec2 q = vec2(s * 22.0, in_y * 4.0);
+	vec3 room = mix(vec3(0.10, 0.075, 0.055), vec3(0.85, 0.60, 0.36), pow(in_y, 2.2)) * (0.5 + 0.7 * h(vec2(b, 5.0)));
+	vec3 thing = 0.05 + 0.30 * mix(vec3(h(floor(q) * 1.9 + b)), vec3(h(floor(q) + b), h(floor(q) * 1.7 + b), h(floor(q) * 2.3 + b)), 0.45);
+	room = mix(room, thing * (0.35 + 0.6 * in_y), step(0.12, fract(q.x)) * step(fract(q.y), 0.35 + 0.45 * h(floor(q) * 3.1 + b)) * step(q.y, 3.0) * 0.85);
+	float door = step(abs(s - 0.80), 0.075);
+	room = mix(room, vec3(0.05, 0.06, 0.065), door * step(in_y, 0.86));
+	room += vec3(0.10, 0.12, 0.14) * smoothstep(0.03, 0.0, abs(fract(s * 1.4 + in_y * 0.35 + h(vec2(b, 6.0))) - 0.5) - 0.12);
+	float mull = max(max(step(abs(fract(s * 3.0 + 0.1) - 0.5), 0.012), step(abs(abs(s - 0.80) - 0.078), 0.004)), step(abs(in_y - 0.86), 0.012));
+	room = mix(room, vec3(0.045), mull);
+	c = mix(c, win > 0.5 ? glass : room, max(win, shop));
+	c = mix(c, vec3(0.10, 0.11, 0.11), step(0.05, s) * step(s, 0.95) * step(y, 0.55));
+	c = mix(c, mix(vec3(0.05, 0.13, 0.12), vec3(0.22, 0.055, 0.045), step(0.5, h(vec2(b, 8.0)))), step(3.1, y) * step(y, 3.8));
+	// Lettering you would have to be nearer to read.
+	c = mix(c, vec3(0.80, 0.72, 0.56), step(abs(y - 3.45), 0.10) * step(abs(s - 0.5), 0.06 + 0.14 * h(vec2(b, 9.0))) * step(0.3, h(floor(vec2(s * 70.0, 0.0)) + b)) * step(0.22, fract(s * 70.0)));
+	c *= 1.0 - 0.55 * smoothstep(3.95, 3.80, y) * step(3.80, y);
+	c = mix(c, vec3(dot(c, vec3(0.3))) * vec3(0.42, 0.34, 0.34), later);
+	EMISSION = vec3(1.0, 0.07, 0.03) * later * win * step(0.55, h(floor(g) * 1.3 + b)) * 1.6;
+	ALBEDO = c * c * 1.05 * step(0.012, fract(x)); ROUGHNESS = mix(0.95, 0.25, max(win, shop));
 }"""
+	front.set_shader_parameter(&"brick", load("res://city/real/tex/brick_wall_006_diff.jpg"))
 	_box(out, Vector3(80, 15, 1), Vector3(0, 7.4, -18.0), front)
+	# Awnings, lamp posts, and the trees with nothing on them.
+	for k in 9:
+		if k % 3 == 1:
+			continue
+		var cloth := _box(out, Vector3(5.6, 0.05, 1.25), Vector3(-100.0 + 7.5 * float(k + 9) + 3.75, 3.02, -16.95), _mat([Color(0.10, 0.19, 0.16), Color(0.30, 0.09, 0.07), Color(0.42, 0.36, 0.26)][k % 3], 0.95), Vector3(0.42, 0, 0))
+		_now.append(cloth)
+	Things.bare_trees(out, [Vector3(-8.2, -0.05, -14.0), Vector3(-1.6, -0.05, -14.1), Vector3(5.2, -0.05, -14.0), Vector3(11.6, -0.05, -14.1)])
+	for x: float in [-4.9, 8.6]:
+		_box(out, Vector3(0.10, 5.2, 0.10), Vector3(x, 2.6, -13.8), black)
+		_box(out, Vector3(0.08, 0.08, 1.5), Vector3(x, 5.2, -13.2), black)
+		_box(out, Vector3(0.22, 0.09, 0.5), Vector3(x, 5.16, -12.5), black)
 	var maker := World.new()
 	_car = Node3D.new()
 	out.add_child(_car)
@@ -851,6 +1091,33 @@ void fragment() {
 		var x: float = [-7.0, 9.0, -9.0, 6.0, 1.0][k]
 		var to: float = x + (26.0 if k % 2 == 0 else -26.0)
 		p.build(k * 3 + 1, PackedVector2Array([Vector2(x, z), Vector2(to, z)]), 1.15 + 0.1 * float(k), 0)
+		_now.append(p)
+	_later = Node3D.new()
+	_later.visible = false
+	out.add_child(_later)
+	var red := {"plate": Color(0.045, 0.045, 0.05), "joint": Color(0.05, 0.05, 0.055), "glow": Color(1.0, 0.07, 0.03), "eye": 14.0, "seam_energy": 3.2}
+	_box(_later, Vector3(60, 0.12, 0.9), Vector3(0, 3.78, -17.2), _mat(Color(0.03, 0.03, 0.033), 0.8))
+	for k in 9:
+		var g := Gen.new()
+		_later.add_child(g)
+		g.build(red)
+		# One at the glass, some in the road, the rest along the far side.
+		g.position = [Vector3(-0.62, 0, -2.75), Vector3(1.75, 0, -5.4), Vector3(-2.7, 0, -6.6), Vector3(0.5, 0, -8.4), Vector3(3.9, 0, -8.8),
+			Vector3(-4.6, 3.84, -17.15), Vector3(-1.6, 3.84, -17.15), Vector3(1.4, 3.84, -17.15), Vector3(4.4, 3.84, -17.15)][k]
+		g.anim.seek(0.7 * float(k), true)
+	var burn := OmniLight3D.new()
+	burn.light_color = RED
+	burn.light_energy = 26.0
+	burn.omni_range = 22.0
+	burn.position = Vector3(0, 6.5, -11.5)
+	_later.add_child(burn)
+	# What there is of the day, on the near ones.
+	var near := OmniLight3D.new()
+	near.light_color = Color(0.75, 0.80, 1.0)
+	near.light_energy = 3.0
+	near.omni_range = 9.0
+	near.position = Vector3(2.4, 3.2, -2.2)
+	_later.add_child(near)
 	_sun = DirectionalLight3D.new()
 	_sun.light_color = Color(1.0, 0.93, 0.82)
 	_sun.light_energy = 3.0
@@ -867,11 +1134,11 @@ func _build_xmas() -> void:
 	_xmas = Node3D.new()
 	_xmas.position = XMAS
 	add_child(_xmas)
-	var wood := _mat(Color(0.24, 0.14, 0.085), 0.5)
-	var wall := _mat(Color(0.46, 0.40, 0.33), 0.95)
+	var wood := Things.skin("walnut_veneer", Color(0.80, 0.68, 0.58), 0.9, 0.5, 0.75)
+	var wall := Things.skin("painted_plaster_wall", Color(0.72, 0.62, 0.50), 1.8, 0.9)
 	var steel := _mat(Color(0.12, 0.12, 0.125), 0.4)
 	var china := _mat(Color(0.74, 0.72, 0.67), 0.35)
-	_box(_xmas, Vector3(7, 0.1, 7), Vector3(0, -0.05, 0), _mat(Color(0.20, 0.13, 0.085), 0.5))
+	_box(_xmas, Vector3(7, 0.1, 7), Vector3(0, -0.05, 0), Things.skin("laminate_floor_02", Color(0.70, 0.55, 0.45), 1.7, 0.8, 0.65))
 	_box(_xmas, Vector3(7, 0.1, 7), Vector3(0, 2.65, 0), wall)
 	for k in 2:
 		_box(_xmas, Vector3(7, 2.7, 0.1), Vector3(0, 1.3, -3.4 if k == 0 else 3.4), wall)
@@ -881,8 +1148,11 @@ func _build_xmas() -> void:
 	for x: float in [-0.9, 1.4]:
 		for z: float in [-1.22, -0.38]:
 			_box(_xmas, Vector3(0.07, TOP, 0.07), Vector3(x, TOP * 0.5, z), wood)
-	_box(_xmas, Vector3(0.46, 0.05, 0.44), Vector3(0, 0.45, 0.06), wood)
-	_box(_xmas, Vector3(0.44, 0.46, 0.04), Vector3(0, 0.80, 0.30), wood, Vector3(0.12, 0, 0))
+	Things.put(_xmas, "dining_chair_02", Vector3(0, 0, 0.10 - PULL), PI)
+	Things.put(_xmas, "sofa_03", Vector3(-1.3, 0, 2.75), PI, Vector3(0.8, 0.85, 0.85))
+	Things.put(_xmas, "side_table_01", Vector3(-2.85, 0, 2.7), 0.0)
+	Things.put(_xmas, "mantel_clock_01", Vector3(-2.85, 0.55, 2.7), PI - 0.3, Vector3.ONE * 0.8)
+	Things.cloth(_xmas, Vector2(2.6, 1.7), Vector3(-0.2, 0.012, 1.7), Things.skin("dirty_carpet", Color(0.55, 0.22, 0.18), 0.9, 1.0), 0.004, 0.006, 8)
 	# Dinner.
 	var disc := func(r: float, h: float, at: Vector3, m: Material, top: float = -1.0) -> void:
 		var c := CylinderMesh.new()
@@ -896,9 +1166,12 @@ func _build_xmas() -> void:
 		_xmas.add_child(mi)
 	for p: Vector3 in [Vector3(-0.62, 0, -0.95), Vector3(0.62, 0, -1.12), Vector3(1.22, 0, -0.95), Vector3(0.55, 0, -0.52), Vector3(1.20, 0, -0.50)]:
 		disc.call(0.10, 0.014, p + Vector3(0, TOP + 0.008, 0), china, 0.125)
-		disc.call(0.055, 0.035, p + Vector3(0.01, TOP + 0.03, 0), _mat([Color(0.42, 0.20, 0.09), Color(0.20, 0.27, 0.09), Color(0.62, 0.46, 0.20)][int(absf(p.x * 10.0)) % 3], 0.8), 0.035)
+		Things.put(_xmas, ["croissant", "carrot_cake", "croissant"][int(absf(p.x * 10.0)) % 3], p + Vector3(0, TOP + 0.014, 0), p.x * 5.0, Vector3.ONE * [0.62, 0.36, 0.55][int(absf(p.x * 10.0)) % 3])
 	disc.call(0.17, 0.02, Vector3(0.92, TOP + 0.012, -0.80), china, 0.20)
-	disc.call(0.13, 0.12, Vector3(0.92, TOP + 0.08, -0.80), _mat(Color(0.40, 0.19, 0.075), 0.45), 0.07)
+	Things.put(_xmas, "strawberry_chocolate_cake", Vector3(0.92, TOP + 0.022, -0.80), 0.4, Vector3.ONE * 1.15)
+	Things.put(_xmas, "wooden_bowl_01", Vector3(0.40, TOP, -0.86), 0.2, Vector3.ONE * 0.72)
+	for k in 4:
+		Things.put(_xmas, "food_apple_01" if k != 2 else "food_pomegranate_01", Vector3(0.40, TOP + (0.035 if k < 3 else 0.085), -0.86) + (Vector3(0.05 * sin(2.1 * k), 0, 0.05 * cos(2.1 * k)) if k < 3 else Vector3.ZERO), 1.3 * k, Vector3.ONE * 0.8)
 	var flame := _mat(Color(1.0, 0.66, 0.28), 0.5, 9.0)
 	for x: float in [0.68, 1.12]:
 		disc.call(0.011, 0.20, Vector3(x, TOP + 0.10, -0.90), china)
@@ -909,24 +1182,41 @@ func _build_xmas() -> void:
 	disc.call(0.05, 0.4, at + Vector3(0, 0.2, 0), wood)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 25
-	for k in 760:
-		var y: float = rng.randf()
+	var bulbs: Array = []
+	for c: Color in [Color(1.0, 0.66, 0.30), Color(1.0, 0.16, 0.08), Color(0.25, 0.55, 1.0), Color(0.25, 0.9, 0.35)]:
+		bulbs.append(_mat(c, 0.5, 6.0))
+	var many := MultiMesh.new()
+	many.transform_format = MultiMesh.TRANSFORM_3D
+	many.use_colors = true
+	many.mesh = Things.sprig()
+	many.instance_count = 980
+	for k in many.instance_count:
+		# Thick at the bottom, in tiers, hanging a little under their own weight.
+		var y: float = 1.0 - sqrt(rng.randf())
 		var a: float = rng.randf() * TAU
-		var r: float = (0.70 * (1.0 - y) + 0.03) * (0.80 + 0.20 * absf(sin(y * 26.0)))
-		var tip: Vector3 = at + Vector3(sin(a) * r, 0.42 + 1.78 * y - 0.10 * r, cos(a) * r)
-		var root_: Vector3 = at + Vector3(sin(a) * r * 0.35, 0.50 + 1.78 * y, cos(a) * r * 0.35)
-		var b := _box(_xmas, Vector3(0.035, 0.022, root_.distance_to(tip)), (root_ + tip) * 0.5, pine)
-		b.basis = Basis.looking_at(tip - root_)
-		if k % 6 == 0:
-			_box(_xmas, Vector3(0.018, 0.018, 0.018), tip, _mat([Color(1.0, 0.66, 0.30), Color(1.0, 0.16, 0.08), Color(0.25, 0.55, 1.0), Color(0.25, 0.9, 0.35)][(k / 6) % 4], 0.5, 6.0))
+		var r: float = (0.74 * (1.0 - y) + 0.05) * (0.78 + 0.22 * absf(sin(y * 24.0)))
+		var root_: Vector3 = at + Vector3(sin(a) * r * 0.42, 0.52 + 1.72 * y, cos(a) * r * 0.42)
+		var tip: Vector3 = at + Vector3(sin(a) * r, 0.42 + 1.74 * y - 0.13 * r, cos(a) * r)
+		var long: float = maxf(root_.distance_to(tip), 0.14) * 1.12
+		var b := Basis.looking_at(tip - root_).rotated((tip - root_).normalized(), rng.randf_range(-0.7, 0.7))
+		many.set_instance_transform(k, Transform3D(b.scaled_local(Vector3(0.75 + 0.45 * rng.randf(), 0.9, long)), root_))
+		many.set_instance_color(k, Color(0.055, 0.125, 0.065).lerp(Color(0.10, 0.17, 0.075), rng.randf()) * (0.75 + 0.5 * rng.randf()))
+		if k % 8 == 0:
+			_box(_xmas, Vector3(0.016, 0.022, 0.016), tip + Vector3(0, 0.01, 0), bulbs[(k / 8) % 4])
+	var boughs := MultiMeshInstance3D.new()
+	boughs.multimesh = many
+	var green := _mat(Color.WHITE, 0.85)
+	green.vertex_color_use_as_albedo = true
+	green.cull_mode = BaseMaterial3D.CULL_DISABLED
+	boughs.material_override = green
+	_xmas.add_child(boughs)
+	disc.call(0.022, 1.7, at + Vector3(0, 1.25, 0), wood)
 	_box(_xmas, Vector3(0.09, 0.09, 0.02), at + Vector3(0, 2.28, 0), flame, Vector3(0, 0, PI * 0.25))
 	for k in 40:
 		var x: float = -3.2 + 0.165 * float(k)
 		_box(_xmas, Vector3(0.02, 0.028, 0.02), Vector3(x, 2.34 - 0.16 * absf(sin(x * 1.45)), 3.30), _mat([Color(1.0, 0.66, 0.30), Color(1.0, 0.16, 0.08), Color(0.25, 0.55, 1.0), Color(0.25, 0.9, 0.35)][k % 4], 0.5, 5.0))
 	for k in 4:
-		var fr := Vector3([-2.3, -1.45, -0.75, 0.2][k], [1.62, 1.72, 1.50, 1.66][k], 3.33)
-		_box(_xmas, Vector3(0.5 - 0.09 * float(k % 3), 0.62 - 0.12 * float(k % 2), 0.03), fr, wood)
-		_box(_xmas, Vector3(0.42 - 0.09 * float(k % 3), 0.54 - 0.12 * float(k % 2), 0.034), fr, _mat([Color(0.42, 0.47, 0.50), Color(0.52, 0.42, 0.30), Color(0.30, 0.36, 0.30), Color(0.50, 0.36, 0.34)][k], 0.6))
+		Things.put(_xmas, "fancy_picture_frame_01", Vector3([-2.3, -1.45, -0.75, 0.2][k], [1.35, 1.50, 1.28, 1.45][k], 3.34), PI, Vector3.ONE * [0.7, 0.8, 0.55, 0.75][k])
 	for k in 7:
 		var g: float = 0.20 + 0.05 * float(k % 3)
 		_box(_xmas, Vector3(g * 1.3, g * 0.7, g), at + Vector3(-0.75 + 0.24 * float(k), g * 0.35, -0.45 - 0.22 * float(k % 2)), _mat([Color(0.45, 0.05, 0.05), Color(0.08, 0.24, 0.14), Color(0.62, 0.52, 0.30)][k % 3], 0.5), Vector3(0, 0.4 * float(k), 0))
@@ -996,8 +1286,16 @@ func _build_screen() -> void:
 	_when.offset_left = 110.0
 	_when.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	_when.modulate.a = 0.85
+	_heat = HBoxContainer.new()
+	_heat.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_heat.anchor_top = 0.70
+	_heat.anchor_bottom = 0.78
+	_heat.alignment = BoxContainer.ALIGNMENT_CENTER
+	_heat.add_theme_constant_override(&"separation", 10)
+	_heat.visible = false
+	hud.add_child(_heat)
 	_title = _label(hud, 92, 0.43, "C O N T E X T    W I N D O W")
-	_by = _label(hud, 30, 0.58, "made by a person and a model\ndecember 2026")
+	_by = _label(hud, 30, 0.58, "made by me and agents\ndecember 2026")
 
 
 func _label(to: Node, size: int, y: float, s: String) -> Label:
@@ -1035,34 +1333,111 @@ func _stage(which: String) -> void:
 	_env.background_color = Color(0.74, 0.79, 0.85) if at_cafe else Color(0.004, 0.006, 0.012)
 	if at_cafe:
 		_env.ambient_light_color = Color(0.86, 0.88, 0.94)
-		_env.ambient_light_energy = 1.7
-		_me.sit_at(CAFE, PI, CAFE + Vector3(-0.09, TOP + 0.03, -0.60), CAFE + Vector3(0.09, TOP + 0.03, -0.60))
+		_env.ambient_light_energy = 1.05
+		Room.tone(_env, 0.45)
+		_me.sit_at(CAFE, PI, CAFE + Vector3(-0.085, TOP + 0.075, -0.535), CAFE + Vector3(0.085, TOP + 0.075, -0.535))
 		_me.gaze = CAFE + Vector3(0, 0.86, -0.75)
 		_me.typing = 0.8
 		return
 	if which == "xmas":
 		_env.ambient_light_color = Color(1.0, 0.86, 0.74)
-		_env.ambient_light_energy = 1.9
+		_env.ambient_light_energy = 1.2
+		Room.tone(_env, 0.45)
 		_phone.visible = false
-		_me.sit_at(XMAS, PI, XMAS + Vector3(-0.20, TOP + 0.02, -0.46), XMAS + Vector3(0.16, TOP + 0.02, -0.46))
+		_me.sit_at(XMAS, PI, XMAS + Vector3(-0.19, TOP + 0.060, -0.42), XMAS + Vector3(0.16, TOP + 0.060, -0.42))
 		_me.gaze = XMAS + Vector3(0, 0.86, -0.75)
 		return
 	_env.ambient_light_color = Color(0.52, 0.56, 0.68)
-	_env.ambient_light_energy = 1.35
+	_env.ambient_light_energy = 0.75
+	Room.tone(_env, 0.45)
 	if which == "bed":
 		_env.ambient_light_energy = 0.36
+		Room.tone(_env, 0.45)
 		_lamp.light_energy = 0.0
 		_phone.visible = true
-		_phone.transform = Transform3D(Basis(Vector3(-1, 0, 0), Vector3(0, -0.94, 0.34).normalized(), Vector3(0, 0.34, 0.94).normalized()), BED + Vector3(0.0, 0.99, 0.80))
+		_phone.transform = Transform3D(Basis(Vector3(1, 0, 0), Vector3(0, -0.94, 0.34).normalized(), Vector3(0, -0.34, -0.94).normalized()), BED + Vector3(0.0, 0.99, 0.80))
 		(_phone.get_child(1) as MeshInstance3D).material_override.set_shader_parameter(&"tex", _feed.get_texture())
-		_me.lie_at(BED + Vector3(0, 0.60, -0.73), Basis(Vector3(-1, 0, 0), Vector3(0, 0, 1), Vector3(0, 1, 0)), BED + Vector3(0.050, 0.965, 0.78), BED + Vector3(-0.050, 0.965, 0.78))
+		_me.lie_at(BED + Vector3(0, 0.60, -0.73), Basis(Vector3(-1, 0, 0), Vector3(0, 0, 1), Vector3(0, 1, 0)), BED + Vector3(0.066, 0.985, 0.735), BED + Vector3(-0.066, 0.985, 0.735))
 		_glow2.light_energy = 0.75
 		_glow2.position = BED + Vector3(0, 0.93, 0.84)
 		return
 	_phone.visible = false
 	_glow2.light_energy = 1.3
-	_me.sit_at(Vector3.ZERO, PI, Vector3(-0.10, TOP + 0.035, -0.59), Vector3(0.10, TOP + 0.035, -0.59))
+	_me.sit_at(Vector3.ZERO, PI, Vector3(-0.080, TOP + 0.082, -0.545), Vector3(0.080, TOP + 0.082, -0.545))
 	_me.gaze = PANE
+
+
+func _phone_tex(p: Pane) -> void:
+	(_phone.get_child(1) as MeshInstance3D).material_override.set_shader_parameter(&"tex", p.get_texture())
+
+
+func _side_tex(p: Pane) -> void:
+	(_side.material_override as ShaderMaterial).set_shader_parameter(&"tex", p.get_texture())
+
+
+## Everybody else, from further and further away.
+func _muffle(hz: float, secs: float) -> void:
+	if _deaf == null:
+		_deaf = AudioEffectLowPassFilter.new()
+		_deaf.cutoff_hz = 20000.0
+		AudioServer.add_bus_effect(AudioServer.get_bus_index(&"Voice"), _deaf)
+	create_tween().tween_property(_deaf, ^"cutoff_hz", hz, maxf(secs, 0.01))
+
+
+func _exit_tree() -> void:
+	ViewQuality.end(get_window(), self)
+	if _deaf == null:
+		return
+	var bus: int = AudioServer.get_bus_index(&"Voice")
+	for k in range(AudioServer.get_bus_effect_count(bus) - 1, -1, -1):
+		if AudioServer.get_bus_effect(bus, k) == _deaf:
+			AudioServer.remove_bus_effect(bus, k)
+
+
+## Something somebody said, the way his work would show it to him.
+func _heat_line(words: Array) -> void:
+	for n: Node in _heat.get_children():
+		n.queue_free()
+	_heat.visible = true
+	for k in words.size():
+		var b := PanelContainer.new()
+		var st := StyleBoxFlat.new()
+		st.bg_color = Color(0.93, 0.42, 0.16, 0.10 + 0.85 * float(words[k][1]))
+		st.content_margin_left = 20
+		st.content_margin_right = 20
+		st.content_margin_top = 6
+		st.content_margin_bottom = 8
+		b.add_theme_stylebox_override(&"panel", st)
+		var l := Label.new()
+		l.text = words[k][0]
+		l.add_theme_font_override(&"font", Pane.MONO)
+		l.add_theme_font_size_override(&"font_size", 54)
+		b.add_child(l)
+		b.modulate.a = 0.0
+		_heat.add_child(b)
+		b.create_tween().tween_property(b, ^"modulate:a", 1.0, 0.18).set_delay(0.16 * float(k))
+
+
+## On: what is coming, stood in the same street. Off: a Tuesday.
+func _see(on: bool) -> void:
+	_later.visible = on
+	_front.set_shader_parameter(&"later", 1.0 if on else 0.0)
+	for n in _now:
+		n.visible = not on
+	_car.visible = not on
+	_sun.visible = not on
+	_env.background_color = Color(0.42, 0.085, 0.045) if on else Color(0.74, 0.79, 0.85)
+	_env.ambient_light_color = Color(0.75, 0.30, 0.28) if on else Color(0.86, 0.88, 0.94)
+	_env.ambient_light_energy = 0.75 if on else 1.7
+	Room.tone(_env, 0.45)
+	if on:
+		_sound("rsi_world", -3.0, 0.6)
+		_sound("breaker", -8.0, 0.6)
+		return
+	_sound("key_4", -3.0, 0.5)
+	_air.volume_db = -30.0
+	_air.create_tween().tween_property(_air, ^"volume_db", -9.0, 1.6)
+	_muffle(20000.0, 0.8)
 
 
 func _phone_shot(secs: float) -> void:
@@ -1077,6 +1452,14 @@ func _phone_shot(secs: float) -> void:
 func _side_shot(secs: float) -> void:
 	var n := Vector3(sin(SIDE_YAW), 0, cos(SIDE_YAW))
 	_cut(SIDE + n * 0.60, SIDE, 34.0, secs, SIDE + n * 0.54)
+
+
+## What his face does with it, and how long it takes.
+func _steel(look: StringName, quick: float, lips: float) -> void:
+	var f := _me.get(&"_face") as Object
+	f.set(&"mood", look)
+	f.set(&"sets", quick)
+	create_tween().tween_method(func(k: float) -> void: f.set(&"press", k), float(f.get(&"press")), lips, 3.0 / quick)
 
 
 ## The screen he talks to it on.
@@ -1102,6 +1485,12 @@ func _date(s: String) -> void:
 func _cut(from: Vector3, look: Vector3, fov: float, secs: float, to: Vector3 = Vector3.INF, look_to: Vector3 = Vector3.INF) -> void:
 	_shot = [from, from if to == Vector3.INF else to, look, look if look_to == Vector3.INF else look_to, fov, secs]
 	_st = 0.0
+	# In at the desk when his arms can be seen; where the lens wants him when it is only his face.
+	var back: bool = look.is_equal_approx(FACE) or look.is_equal_approx(CAFE + FACE) or look.is_equal_approx(XMAS + FACE)
+	# Nor may the lens be inside his head.
+	for home: Vector3 in [Vector3.ZERO, CAFE, XMAS]:
+		back = back or from.distance_to(home + Vector3(0, 1.25, 0.03 - PULL)) < 0.32
+	_me.scoot(0.0 if back else PULL)
 	_aim()
 
 
@@ -1109,6 +1498,10 @@ func _aim() -> void:
 	var f: float = clampf(_st / float(_shot[5]), 0.0, 1.0)
 	if _is_end and float(_shot[5]) == 6.5:
 		f = smoothstep(0.0, 1.0, f)
+	elif talk == null:
+		f = smoothstep(0.0, 1.0, f)
+	elif float(_shot[5]) == 17.0:
+		f = smoothstep(0.14, 0.72, f)
 	_cam.fov = _shot[4]
 	_cam.look_at_from_position((_shot[0] as Vector3).lerp(_shot[1], f), (_shot[2] as Vector3).lerp(_shot[3], f), _shot[6] if _shot.size() > 6 else Vector3.UP)
 
@@ -1119,6 +1512,10 @@ func _process(delta: float) -> void:
 	_t += delta
 	_age += delta
 	_st += delta
+	if talk == null and not _shot.is_empty() and _st > float(_shot[5]):
+		# Behind the menu: the way it came, for as long as it takes.
+		_shot = [_shot[1], _shot[0], _shot[3], _shot[2], _shot[4], _shot[5]]
+		_st = 0.0
 	while not _beats.is_empty() and _t >= float(_beats[0][0]):
 		(_beats.pop_front()[1] as Callable).call()
 	if not _shot.is_empty():
@@ -1141,8 +1538,8 @@ func _process(delta: float) -> void:
 		_sky.set_shader_parameter(&"party", _party)
 		var beat: float = fposmod(_party * 1.7, 1.0)
 		var n: float = floorf(_party * 1.7)
-		_bang.light_color = Color.from_hsv(fposmod(0.08 + n * 0.381, 1.0), 0.42, 1.0)
-		_bang.light_energy = (9.0 + 13.0 * fposmod(sin(n * 12.9) * 43.7, 1.0)) * exp(-2.6 * beat)
+		_bang.light_color = Color.from_hsv(fposmod(0.08 + n * 0.381, 1.0), 0.24, 1.0)
+		_bang.light_energy = (9.0 + 13.0 * fposmod(sin(n * 12.9) * 43.7, 1.0)) * exp(-2.6 * beat) + 3.0
 
 
 func _unhandled_input(event: InputEvent) -> void:

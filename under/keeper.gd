@@ -8,6 +8,8 @@ signal moved()
 
 const Gen = preload("res://origin/gen_body.gd")
 const Rival = preload("res://origin/rival.gd")
+const Difficulty = preload("res://player/difficulty.gd")
+const Burst = preload("res://city/city_combat_fx.gd")
 const GOLD := Color(1.0, 0.56, 0.17)
 const SIZE: float = 1.3
 ## [where, which way is off the wall]
@@ -70,6 +72,9 @@ var _bare: float = 0.0
 var _eyes: OmniLight3D
 var _bullets: Array = []
 var _flick: float = 0.0
+var _chip: float = 0.0 ## what is left over of a hit
+var _jolt := Vector3.ZERO ## knocked, and coming back
+var _flail: float = 0.0
 
 
 func setup(p_player: Node3D) -> void:
@@ -212,6 +217,14 @@ func _process(delta: float) -> void:
 			else:
 				leap()
 				_wait = 1.0
+	# Knocked off its hold for a moment, all of it.
+	_jolt = _jolt.lerp(Vector3.ZERO, 1.0 - exp(-9.0 * delta))
+	_flail = move_toward(_flail, 0.0, delta * 3.2)
+	if _flail > 0.0 and boss.health > 0:
+		body.position += _jolt
+		for b: StringName in [&"upper_arm.L", &"upper_arm.R", &"thigh.L", &"thigh.R"]:
+			body.bend.turn[b] = (body.bend.turn.get(b, Vector3.ZERO) as Vector3) + Vector3(1.1, 0, 0.7 if String(b).ends_with("L") else -0.7) * _flail
+		body.bend.turn[&"neck"] = (body.bend.turn.get(&"neck", Vector3.ZERO) as Vector3) + Vector3(0.9, 0.4, 0) * _flail
 	if hunting:
 		_shots()
 
@@ -257,7 +270,6 @@ func _step(delta: float) -> void:
 				_sound("hit", 0.0, 0.7)
 			if f >= 1.0:
 				_sound("swarm_slam", -6.0, 1.3)
-				player.call(&"add_camera_shake_trauma", 0.25)
 				_begin("rest", 0.55)
 		"rest":
 			_crawl(0.4)
@@ -282,6 +294,8 @@ func _shots() -> void:
 			var ahead: float = Geometry3D.get_closest_point_to_segment(at, now, now + (now - was).normalized() * 7.0).distance_to(at)
 			if ahead < 1.8 and _busy not in ["leap", "lunge"]:
 				_bullets.clear()
+				# Nothing there: a cold ring in the air, and no mark on it.
+				Burst.spawn_pulse(self, to_global(at), Color(0.03, 0.09, 0.13), 1.1, 0.35)
 				leap(-1, 0.30)
 				_sound("dread_neck", -6.0, 1.5)
 				return
@@ -295,7 +309,14 @@ func _shots() -> void:
 		var power: int = maxi(b.get(&"charge_hits"), 1)
 		_bare = 1.0
 		_hold += power
-		boss.health = maxi(boss.health - power, 0)
+		_chip += float(power) * Difficulty.bite()
+		boss.health = maxi(boss.health - int(_chip), 0)
+		_chip -= floorf(_chip)
+		_flail = 1.0
+		_jolt = (now - was).normalized() * (0.30 + 0.10 * float(mini(power, 4)))
+		var hot: Vector3 = to_global(at - (now - was).normalized() * 0.4)
+		Burst.spawn_pulse(self, hot, GOLD, 0.8, 0.2)
+		Burst.spawn_sparks(self, hot, Color(1.0, 0.62, 0.25), 16 + 4 * mini(power, 4), 13.0)
 		_sound("warden_pain%d" % (1 + randi() % 2), -5.0, randf_range(1.15, 1.4))
 		hurt.emit(power)
 		if boss.health <= 0:

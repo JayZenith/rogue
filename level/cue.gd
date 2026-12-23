@@ -25,6 +25,7 @@ const SCENES: Array = [
 	["MIDNIGHT", "The end", "desk", "midnight"],
 ]
 
+static var copy_waits: bool = true ## what was decided about it in the end
 static var now: String = "" ## which cue the next level is for
 static var visiting: bool = false ## looking around: CONTINUE stays where it was
 
@@ -90,6 +91,12 @@ func _warden(down: bool) -> void:
 	await _rest(1.2)
 	for said: StringName in [&"_vo_spawn_done", &"_vo_hurt_done", &"_vo_rage_done"]:
 		b.set(said, true)
+	# Not while it is up a wall.
+	var dread: Variant = b.get(&"_dread")
+	if dread is Object and is_instance_valid(dread):
+		(dread as Object).set(&"wall", false)
+	b.set(&"_walled", false)
+	b.set(&"_wall_phase", 0)
 	b.set(&"health", 1)
 	b.call(&"hit")
 
