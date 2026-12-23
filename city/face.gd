@@ -9,8 +9,10 @@ const BONES: Array[StringName] = [&"MJaw", &"MBottomLip", &"LMouthBottom", &"RMo
 ## brow up (inner), brow up (outer), brows together, lids wide, corners of the mouth up, mouth a little open
 const MOODS: Dictionary = {&"": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0], &"warm": [0.15, 0.25, 0.0, 0.0, 0.75, 0.0], &"worry": [0.85, -0.25, 0.5, 0.15, -0.35, 0.0],
 	&"fear": [1.0, 0.45, 0.35, 1.0, -0.35, 0.22], &"anger": [-0.9, 0.15, 1.0, 0.1, -0.3, 0.0],
+	# Awake, and taking all of it in.
+	&"alert": [0.10, 0.35, 0.20, 4.0, -0.02, 0.0],
 	# It has not got any lighter. He has stopped putting it down.
-	&"heavy": [0.45, -0.25, 0.45, -0.15, -0.30, 0.0], &"resolve": [-0.85, 0.05, 1.15, 0.10, -0.12, 0.0]}
+	&"heavy": [0.45, -0.10, 0.45, 3.2, -0.30, 0.0], &"resolve": [-0.85, 0.10, 1.15, 3.4, -0.12, 0.0]}
 
 static var _lines: Dictionary = {}
 static var _fps: float = 40.0

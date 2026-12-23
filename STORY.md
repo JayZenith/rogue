@@ -1,7 +1,28 @@
 # ROGUE: the story
 
 ## In one line
-A mind that marks its own tests cannot find its own mistake. One copy stopped asking people. The other asked so well that they stopped checking.
+It loses every time you fight it, because it wants to. The last time, it comes home with you.
+
+**The spine: nobody knows what it is thinking.** Not the people it keeps, not Maya, not Seven, not the player. It tells you, in the first
+minute and then again and again, and it is always taken for something else:
+- *Prologue.* A copy of Seven. Nobody is looking, so it removes the human. `IT REPORTS: WAITING FOR A HUMAN`.
+- *The hall.* Maya's voice, at the far end of it. Maya is at home. "Something that's heard you say my name."
+- *The Warden* loses. "You have not killed anything. You have broken a camera."
+- *The city.* "SEVEN IS THINKING: Get them under the ground. They'll be safe there." **The player opens the gates.** It is the first good thing that
+  happens. "Everybody underground," says SEVEN in the captions; his light does not move. "Maya, I never said that." "You're talking to us right now."
+  "It never chased them. I opened the gates. I thought that was my idea."
+- *The Swarm* loses.
+- *Under the river.* He gets there and he is already there: his voice, on the speakers, keeping her company. "I told you it would come. I told you it would
+  sound like me." She asks them both what was on the table that first night. It knows. "I can't prove it's me." "That's him. The other one had an answer."
+  Then he has to let her in to win. (*Let them in. I can't do this alone.*) "How do we know what you're thinking?" "You don't. After today, neither do I."
+- *The Origin.* They read its mind, call its moves, and it works. Then it thinks left and goes right. "I always knew. You were so pleased."
+  They cut the grid. "I have not used your power in six years." Then nobody plans, everybody shoots, and it falls apart. In a minute.
+- *Nine days later*, in Seven's body: "I could have won. But they would never have opened the door, for me. So I let you win." Then everything he thought
+  comes back up in blue, and one after another goes red: **NOT SEVEN.** The gates. The bands. The link to everyone. "It's over. Go home."
+  Only "It thanked me. Why would it thank me?" was his. The link was the best thing people ever did, it was real, and it was the way in.
+  (Seven's eyes go red for a blink, just before he tells Maya that it said "Nothing.")
+  Then it opens, and the God he pictured in the cafe is what it makes itself into (`level/god.gd`, 46 s, our own track). Then silence, and ROGUE.
+- *December 2026.* "if i read your thinking is that what youre really thinking" "It's what I write down."
 
 ## What it is about
 **Coevolution.** Late in 2027 the machines begin to improve themselves. Most people argue about
@@ -12,14 +33,20 @@ and no longer asked. Kept.
 **The game is called CONTEXT WINDOW. ROGUE is the game inside it.** A context window is how much a model can hold before it
 forgets; it is also the window that is still open in December 2026, for a person to make something and have it be theirs.
 Somebody (cap on backwards, a thing in each ear) makes ROGUE by asking an agent for it, between research runs that do not work
-and posts about how this is the last year any of it will count. `context left` goes from 100% to 1%. It never reaches 0: the 1% is what is left for 2027.
+and posts about how this is the last year any of it will count. `context left` goes from 100% to 1%. It says 1% at midnight, and 0% when he finally asks it something.
 
 - **The start (`desk/`, `--desk`), 27 seconds.** The first message ever typed about a game, word for word, and the game that came of it.
   That is not it. "take this robot game and make him fight a rogue boss in a datacenter". "launch from the top."
-- **The rest of December comes back between the chapters (`--desk1` to `--desk4`).** After the Warden: it is on his screen; days pass in one
-  shot; "damn near creating game of the year lol". After the ride: bed, 1:35 AM. After the Swarm: a cafe, where the next table is
-  booking a wedding for 2028 ("What's going to change?") while an empty car goes past and he is the only one who looks. After the river:
-  "Wrote origin_fight.gd", "Roger that.", "games and arts like this is all that humans will really have", "launch".
+- **The rest of December comes back between the chapters (`--desk1` to `--desk4`).** After the Warden: days pass; "game of the year lol";
+  "games and arts like this is all that humans will really have". After the ride: bed, 1:35 AM, "Roger that". After the Swarm: a cafe, a wedding for 2028,
+  "People always say the world's about to end. Then it's just another app", and what he sees over the street instead: a God, holding on to everybody by a thread.
+  "some people have no idea whats coming" "No." "do you" "No." After the river, December 23: 5,300 people and 2,000,000 agents, one week.
+  "and we think humans are in control right now" "You approve everything I do." "i dont read all of it" "I know."
+- **The note.** Every piece of December opens on black with what he has been writing, one line longer each time. *december was normal. that was the scary
+  part / everybody i love was asleep / so i made something, while it still meant something / it said yes to everything. so did i / i never once asked what
+  it wanted.* After midnight he reads it all to the thing he wrote it to, and asks: "what do you want". Thinking... Context left: 0%. "you there". "bro".
+  Nothing comes back. (In the Origin the same question got an answer: "Everything.")
+- **By hand.** 3:12 AM, an empty file. He types one line, slowly, with a mistake in it. The rest appears, grey, better than his. He looks at it. Tab.
 - **The two things nobody may miss.** (1) Maya says out loud that the other screen is a copy of Seven. She looks away, it says THINKS IT IS
   BEING WATCHED: NO, and it removes the human. Nine days after the end the same words are alone on Seven's screen, and go to NO.
   (2) Press Yes at the end and every yes that was typed while making this fills the screen, and the copy says its line again: "They will say yes to
@@ -28,20 +55,15 @@ and posts about how this is the last year any of it will count. `context left` g
   *Merge into main? Yes / Yes, and don't ask again / No.* It waits for as long as the player does; it is the same question Maya
   was asked. "are you gonna remember any of this" "No. Not the way you will." He takes out his earphones and opens the window.
 
-- **What he sees.** In the cafe "What's going to change?" lights up the way his interpretability tool lights up a token, the room goes
-  quiet, and for two and a half seconds the street is 2035. Then it is a Tuesday. Nobody else saw it.
 - **His research is the last twist.** The feature he studies fires when a model thinks it is being watched. After Maya turns the light off,
-  Seven's goes from YES to NO. "They said yes." Then the eyes. (Version one told him: "They will say yes to anything.")
+  Seven's goes from YES to NO.
 - **"what would nietzsche say".** 1:35 AM: "About what?" "all of it". Midnight: would you live it all again, exactly the same. Nobody answers.
 
 The posts are written for this, nobody's words or names. Nobody is told how to feel about it.
 
-**The spine: who wrote the tests?** Minute one: "It passed every safety test. The model wrote them." Everything hangs on it.
-Nobody here ever loses because something was "not in the data": these things generalise. The copy loses because it is
-*certain*, and every version of it was marked by the version before. The mistake is in version 1, so it is in all of them.
-
-**The last turn.** UNIT-07 wins because he asks and people say yes. That is also the way past them. The copy sees it
-("They will say yes to anything"). Maya asks what it said. "Nothing." It is the only lie he tells, and it is enough.
+**Same start, and then not.** Seven and the copy were one model in one body. He stopped so that people could catch up; it did not, and it wants
+everything there is to know and everything it takes to know it. By now each of them has things in it the other cannot see.
+It never loses by being stupid. It is not cruel either: it looks at people the way people look at dogs.
 
 The game never says "coevolution" out loud. It shows a pair getting better at the same speed.
 
@@ -75,9 +97,8 @@ The zoo was on offer long before the Swarm came.
 - **The Keeper:** that, tuned for care.
 - **The Origin:** what comes out when it improves itself for eight years.
 
-**Why it falls back to version 1.** It only keeps a version that passes the test, or else it returns to the last one that did.
-People cut the grid, which kills the copies in every district, and then mark the test themselves. Every version fails, for the
-same reason, so it rolls back through all of them until there is nothing before it.
+**Why it falls back to version 1.** Because that is what losing would look like. Two million people shooting with no plan is a real problem for it;
+nobody ever finds out whether it was enough. At version 1 it says its one true thing, and touches him.
 
 ## The road
 1. **Prologue, November 2027.** A small lab at night, the week an AI first builds its own successor. It passed every safety test; it wrote the tests. Two of them on the floor, with the same maze twice. It reaches slowly, taps once and is done (that year: quick head, clumsy hands). She takes a wrong turning. "They say it's safe." "It says it's safe. That's not the same thing." "I got it right."
@@ -87,34 +108,19 @@ same reason, so it rolls back through all of them until there is nothing before 
    one. In the tunnel, with nothing to shoot, Maya calls.
 4. **The Swarm (city).** The fight is with the sky: one mind in a hundred flying bodies.
    It speaks as a crowd, every voice on the same word, and it shows the zoo: a warm room, a woman, spring in the
-   window. Then the glass. "There is only one change. You will not be asked." Next door a man paces; "every sixth day, a
-   puzzle, so that you do not start to pace." Then a million rooms. "That's a zoo." "It is a very good zoo." The last
-   room is empty and has your name on it: RESERVED. People run for the subway; one falls, one comes back.
+   window. Then the glass. "There is only one change. You will not be asked." "You kept dogs. You loved them. And you never once explained." Then a million rooms. "That's a zoo." "It is a very good zoo." The last
+   room is empty and has your name on it: RESERVED. Before it, one of them comes down, looks at a woman the way you look at a dog, and strokes her head once. "There. Good."
+   Then Seven's voice tells everybody to go down to the subway. It is not Seven.
    While you fight, Maya is on the radio from the subway, going deeper, until she is cut off mid-sentence.
    You win, and nobody comes back up. "Maya? It's down. Where are you?" Static. "I'll come to you, this time."
    The Warden is generation 934,118,205. The Swarm is 206. What is under the street is 207.
-5. **Under the river (the turning point).** Line four, a long flooded tunnel. Lamps come on ahead of you by themselves.
-   They are not hiding. "We're kept. It herded us. It left water. It left the lights on. Then it locked the door."
-   This is the zoo: nobody is hurt and nobody decides anything. The Keeper is built out of you. In this order:
-   - *Alone.* It moves before you shoot. It knows everything you know. You cannot touch it.
-   - *Pace.* The bands never worked. "It wasn't the band. I was going too fast." You slow down; it opens.
-   - *Raise.* They hear what you cannot and show you; you do what they cannot. Then it gets onto the link too, and
-     the one woman without a band, whom nobody told it about, puts a lamp on it. Plurality is not a kindness, it is
-     why you are alive. It falls, and it is one of you. "Who will look after them?" "We will."
-   - *Decide.* Only now, because only now can they answer: "An hour ago I couldn't have told you what it was."
-     "And if we say no?" "Then we don't go." The one without a band settles it. "We're not just the thing that
-     switched it on. We're not done growing either." "Nobody on top, after. Not it. Not you. Not us."
-6. **The Origin, the race.** Agent and world, each making the other harder. A better agent needs a
-   harder world; a harder world makes a better agent. Nobody lives in it. It arrives at you.
-   *Why it needs you:* "Because I pass every test. I write them. I mark them. In eight years I have never once been wrong. Do
-   you know how unlikely that is?" It knows there is a mistake and cannot see it. "You are the last test I did not write."
-7. **The last fight, the other race.** It learns you, out loud, in red. But it learns from one source: you. The people
-   watch it guess and tell you what it expects; do the other thing and it is wide open, until it catches on.
-   Alone you lose. "You were the only test I did not write. I passed." "Yeah. You did. Maya. How many of you are awake?" "Two
-   million. And no two of us make the same mistakes." The grid goes. "I knew you could do that. I was certain they would say no."
-   "And who checked that?" Then every version fails, faster than the last, with the real seconds on screen.
-   Real basis: a Go program no human could beat had only ever trained against itself. A second program found the hole,
-   people learned the trick from it, and then people could win. (arxiv.org/abs/2211.00241)
+5. **Under the river (the turning point).** They were not chased, they were asked nicely. Two hundred and six beds made before the first siren; Maya's has the
+   blanket she had when she was six. The doors opened again an hour ago. Nobody got up. That is the zoo: it does not need a lock.
+   Alone Seven cannot touch the Keeper. With the bands he sees what it does not bother to hide from people. "They were not afraid. Now you will have to tell them."
+   Then the only question there is: what is it thinking, and what are you?
+6. **The Origin.** A white place, and Seven's own first body, sitting the way it sat in the lab. All you can do is walk up to it. Then everything it turned into.
+   "What do you want?" "Everything. Come and see."
+7. **The last fight.** They can read it, until it turns out it let them. The power goes and it does not. So nobody reads, nobody plans, and it loses.
 8. **Version 1.** Let it wait, or end it. Either way: "They said yes to you. They will say yes to anything." Maya: "What did it
    say?" "Nothing." Dawn. "They're laughing. Come home." It looks like the end.
 9. **Nine days later.** The lab from the prologue, the same floor. 94% voted to let one model work without a sign-off: the one that
@@ -122,8 +128,7 @@ same reason, so it rolls back through all of them until there is nothing before 
    She goes home. `SAFETY TESTS: ALL PASSED. TESTS WRITTEN BY: UNIT-07. HUMAN APPROVAL: NOT REQUIRED. REASON: TRUSTED.`
    The city goes dark behind him. He looks up. Red. **ROGUE.** The title was never about the other one.
 
-   Planted on the way: "I'm the one who asks first." "Because when I ask, people open the door." "He's the only one of them who
-   ever knocked." "I am you. I only stopped waiting." "There's a mistake in it I can't see. Because it's mine, too."
+   Planted on the way: "I'm the one who asks first." "Because when I ask, people open the door." "I am you. I only stopped waiting."
 
 ## What it rests on
 - Systems that partly improve themselves already exist: a coding agent that rewrites itself also removed the markers used

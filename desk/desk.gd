@@ -44,6 +44,8 @@ static var part: int = 0 ## which piece of the month: 0 how it starts, then one 
 static var menu: bool = false ## nothing happens: he is at it, and the menu is on top
 static var next: PackedScene ## the level, once it is loaded
 
+const Thought = preload("res://player/thought.gd")
+var _mind: Thought
 var talk: Talk
 var choosing: bool = false
 var choice: int = 0
@@ -127,6 +129,44 @@ func _ready() -> void:
 		_last_night()
 	else:
 		[_december, _days, _awake, _tuesday, _two_screens][_part].call()
+		if _part > 0:
+			_note(_part)
+
+
+## What he has been writing, a line at a time, all month. Nobody sees who it is to until the end.
+const NOTE: Array[String] = ["december was normal. that was the scary part", "everybody i love was asleep", "so i made something, while it still meant something",
+	"it said yes to everything. so did i", "i never once asked what it wanted"]
+
+func _note(n: int) -> void:
+	var l := Label.new()
+	l.add_theme_font_override(&"font", Pane.MONO)
+	l.add_theme_font_size_override(&"font_size", 34)
+	l.add_theme_constant_override(&"line_spacing", 20)
+	l.add_theme_color_override(&"font_color", Color(0.80, 0.81, 0.82))
+	l.set_anchors_preset(Control.PRESET_FULL_RECT)
+	l.anchor_left = 0.22
+	l.anchor_top = 0.34
+	l.modulate.a = 0.0
+	_dark.get_parent().add_child(l)
+	var old: String = "".join(NOTE.slice(0, n - 1).map(func(q: String) -> String: return q + "\n"))
+	var new: String = NOTE[n - 1]
+	l.text = old + "▏"
+	var from: float = 1.4 + 0.45 * float(n - 1)
+	var typed: float = 0.062 * float(new.length())
+	var tw := l.create_tween()
+	tw.tween_property(l, ^"modulate:a", 1.0, 0.4)
+	tw.tween_interval(from - 0.4)
+	tw.tween_method(func(f: float) -> void:
+		var s: String = old + new.left(int(f)) + "▏"
+		if s != l.text:
+			l.text = s
+			if not new.left(int(f)).ends_with(" "):
+				_key_n += 1
+				_sound("key_%d" % (1 + (_key_n * 7) % 4), -14.0, 0.9 + 0.04 * float(_key_n % 4)), 0.0, float(new.length()) + 0.1, typed)
+	tw.tween_interval(1.5)
+	tw.tween_property(l, ^"modulate:a", 0.0, 0.35)
+	tw.tween_callback(l.queue_free)
+	_t = -(from + typed + 2.0)
 
 
 # ---------------------------------------------------------------- behind the menu
@@ -267,7 +307,7 @@ func _days() -> void:
 	_term.show_game(load("res://desk/screens/warden.jpg"))
 	_at(0.1, func() -> void:
 		_light_up(0.5)
-		_cut(PANE + Vector3(0, 0, 0.20), PANE, 35.0, 2.7, PANE + Vector3(0, 0, 0.92)))
+		_cut(PANE + Vector3(0, 0, 0.20), PANE, 35.0, 2.7, PANE + Vector3(0, 0, 0.74)))
 	var c: float = 0.0
 	# Days, and he does not get up.
 	c = 2.8
@@ -287,11 +327,73 @@ func _days() -> void:
 		_term.wipe()
 		_term.status("claude opus 5.6", 61)
 		_date("DECEMBER 21     6:41 PM")
-		_close_up(0.78, 5.4, 0.74))
+		_close_up(0.78, 11.4, 0.72))
 	_at(c + 0.7, func() -> void: _write("bro we are damn near creating game of the year lol", 2.8))
 	_at(c + 3.9, _enter)
-	_at(c + 4.5, func() -> void: _term.answer("[color=#e08a5a]●[/color] Merged into main. Launching."))
-	_in(c + 6.0)
+	_at(c + 4.5, func() -> void: _term.answer("[color=#e08a5a]●[/color] Merged into main."))
+	_at(c + 5.6, func() -> void: _write("games and arts like this is all that humans will really have", 3.8))
+	_at(c + 9.7, _enter)
+	_at(c + 10.9, func() -> void: _term.answer("[color=#e08a5a]●[/color] Launching."))
+	_by_hand(c + 12.4)
+
+
+## Later the same night he opens an empty file. He used to be good at this. No music, nothing said.
+func _by_hand(c: float) -> void:
+	var mine: Array = ["func", "func _ready", "func _ready():"]
+	var rest: String = """
+    var robot = load("robot.tscn").instantiate()
+    robot.position = Vector3(0, 0, 4)
+    add_child(robot)
+    for i in 100:
+        var agent = robot.duplicate()
+        agent.position = ring(i, 12.0)
+        agent.target = robot
+        add_child(agent)
+    $Music.play()
+    robot.wake()"""
+	var page := func(s: String, ghost: String) -> void:
+		_term.lines = [s + "[color=#d8d8d4]▏[/color]" + "[color=#5a5a60]" + ghost.replace("[", "[lb]") + "[/color]"] as Array[String]
+		_term.redraw()
+	_at(c, func() -> void:
+		_bed_music.create_tween().tween_property(_bed_music, ^"volume_db", -50.0, 0.8)
+		_term.wipe()
+		_term.cursor = false
+		_term.status("untitled.gd", 60)
+		page.call("", "")
+		_date("DECEMBER 22     3:12 AM")
+		_cut(Vector3(-0.17, 1.24, -0.78), FACE, 28.0, 3.0, Vector3(-0.15, 1.25, -0.74)))
+	_at(c + 3.0, func() -> void: _close_up(0.74, 9.0, 0.66))
+	# One key at a time, and one of them wrong.
+	var by: String = "func _raedy"
+	var at: float = c + 3.8
+	for k in by.length():
+		_at(at, func() -> void:
+			_sound("key_%d" % (1 + k % 4), -7.0, 0.95)
+			page.call(by.left(k + 1), ""))
+		at += [0.34, 0.22, 0.27, 0.19, 0.52, 0.30, 0.41, 0.24, 0.26, 0.33, 0.6][k]
+	for k in 4:
+		_at(at, func() -> void:
+			_sound("key_2", -9.0, 0.8)
+			page.call(by.left(by.length() - 1 - k), ""))
+		at += 0.16
+	for k in 4:
+		_at(at + 0.3, func() -> void:
+			_sound("key_%d" % (1 + k % 4), -7.0, 0.95)
+			page.call("func _r" + "eady".left(k + 1), ""))
+		at += 0.30
+	at += 0.75
+	# It already knows. It is better than what he was going to write.
+	_at(at, func() -> void: page.call("func _ready", "():" + rest))
+	_at(at + 2.2, func() -> void:
+		_steel(&"heavy", 2.0, 0.4)
+		_cut(Vector3(-0.28, 1.17, -0.84), FACE, 27.0, 5.0, Vector3(-0.22, 1.18, -0.76)))
+	_at(at + 6.0, func() -> void: _close_up(0.62, 3.6, 0.60))
+	_at(at + 7.4, func() -> void:
+		_sound("key_3", -2.0, 0.7)
+		_date("")
+		page.call("func _ready():" + rest.replace("[", "[lb]"), ""))
+	_at(at + 9.2, func() -> void: _steel(&"alert", 2.0, 0.0))
+	_in(at + 9.3)
 
 
 func _awake() -> void:
@@ -307,8 +409,9 @@ func _awake() -> void:
 		_feed.scroll_to(0, 0.0)
 		_cut(BED + Vector3(-0.62, 1.02, 0.62), BED + Vector3(0.02, 0.66, 0.92), 34.0, 3.6, BED + Vector3(-0.55, 0.98, 0.66)))
 	_at(c + 3.4, func() -> void: _phone_shot(4.2))
-	_at(c + 7.2, func() -> void: _feed.scroll_to(1))
-	_at(c + 7.6, func() -> void: _phone_shot(4.8))
+	_at(c + 7.0, func() -> void: _feed.scroll_to(3))
+	_at(c + 7.4, func() -> void: _phone_shot(5.0))
+	_at(c + 10.2, func() -> void: _feed.reply("Roger that", 1.0))
 	_at(c + 12.4, func() -> void:
 		_phone_tex(_ask)
 		_phone_shot(6.6))
@@ -326,97 +429,115 @@ func _awake() -> void:
 
 func _tuesday() -> void:
 	_stage("room")
-	var c: float = 0.0
 	# Everybody else's Tuesday.
-	c = 0.1
+	var c: float = 0.1
+	_small.key.connect(func() -> void: _term.key.emit())
 	_at(c, func() -> void:
 		_stage("cafe")
 		_light_up(0.6)
 		_date("DECEMBER 22")
 		_air.play()
-		_cut(CAFE + Vector3(-1.9, 1.45, -1.25), CAFE + Vector3(0.55, 1.05, 0.25), 44.0, 4.0, CAFE + Vector3(-1.7, 1.43, -1.2)))
-	_at(c + 3.6, func() -> void:
+		_cut(CAFE + Vector3(-1.9, 1.45, -1.25), CAFE + Vector3(0.55, 1.05, 0.25), 44.0, 3.4, CAFE + Vector3(-1.75, 1.43, -1.2)))
+	_at(c + 3.0, func() -> void:
 		_date("")
-		_cut(CAFE + Vector3(0.05, 1.06, -0.27), CAFE + Vector3(0.0, 0.865, -0.745), 33.0, 3.8, CAFE + Vector3(0.02, 1.03, -0.33)))
-	_at(c + 7.2, func() -> void:
-		_cut(CAFE + Vector3(1.30, 1.30, -1.60), CAFE + Vector3(1.66, 1.10, 0.35), 36.0, 5.6, CAFE + Vector3(1.38, 1.28, -1.45))
-		talk.say([&"cafe_1"]))
-	_at(c + 9.9, func() -> void:
-		talk.say([&"cafe_2"]))
-	_at(c + 12.7, func() -> void:
-		talk.say([&"cafe_3"])
-		_cut(CAFE + Vector3(-0.42, 1.20, -0.98), CAFE + FACE, 32.0, 4.2, CAFE + Vector3(-0.38, 1.21, -0.92)))
+		_cut(CAFE + Vector3(1.30, 1.30, -1.60), CAFE + Vector3(1.66, 1.10, 0.35), 36.0, 9.0, CAFE + Vector3(1.40, 1.27, -1.38))
+		talk.say([&"cafe_1", &"cafe_2", &"cafe_3", &"cafe_4"], 0.3))
+	var them: float = c + 3.3 + _len(&"cafe_1") + _len(&"cafe_2") + 0.44
+	_at(them, func() -> void: _cut(CAFE + Vector3(-0.42, 1.20, -0.98), CAFE + FACE, 32.0, 3.4, CAFE + Vector3(-0.38, 1.21, -0.92)))
+	var app: float = them + _len(&"cafe_3") + 0.22
+	_at(app, func() -> void: _cut(CAFE + Vector3(0.95, 1.28, -0.95), CAFE + Vector3(2.30, 1.14, 0.20), 30.0, 6.0, CAFE + Vector3(1.02, 1.27, -0.88)))
 	# It is only a sentence. He cannot hear it that way any more.
-	_at(c + 13.9, func() -> void:
-		_heat_line([["What's", 0.12], ["going", 0.25], ["to", 0.1], ["change?", 1.0]])
+	var hot: float = app + _len(&"cafe_4") - 1.3
+	_at(hot, func() -> void:
+		_cut(CAFE + Vector3(-0.42, 1.20, -0.98), CAFE + FACE, 30.0, 3.0, CAFE + Vector3(-0.37, 1.21, -0.90))
+		_heat_line([["just", 0.15], ["another", 0.3], ["app", 1.0]])
+		_steel(&"fear", 3.0, 0.0)
+		_me.gaze = CAFE + Vector3(-1.2, 2.6, -6.0)
 		_air.create_tween().tween_property(_air, ^"volume_db", -46.0, 1.0)
 		_muffle(500.0, 1.0))
-	_at(c + 14.4, func() -> void:
-		_watch_car = true
-		_car_x = -15.0
-		_car_v = 6.4
-		_sound("car_quiet", -5.0, 1.0))
-	_at(c + 16.4, func() -> void:
+	# What he sees instead.
+	_at(hot + 2.3, func() -> void:
 		_heat.visible = false
-		_cut(CAFE + Vector3(0.62, 1.52, 0.75), CAFE + Vector3(0.15, 1.12, -5.0), 46.0, 6.4, CAFE + Vector3(0.58, 1.50, 0.45)))
-	# The other side of it. Two and a half seconds.
-	_at(c + 19.0, _see.bind(true))
-	_at(c + 21.5, _see.bind(false))
-	_at(c + 22.2, func() -> void: _cut(CAFE + Vector3(-0.42, 1.20, -0.98), CAFE + FACE, 30.0, 2.6, CAFE + Vector3(-0.36, 1.22, -0.88)))
-	c += 5.4
-	# He is the only one who looks.
-	_at(c + 19.2, func() -> void: _cut(CAFE + Vector3(-0.62, 1.36, -1.95), CAFE + Vector3(0.62, 1.10, 0.1), 42.0, 3.2, CAFE + Vector3(-0.56, 1.35, -1.88)))
-	_at(c + 22.4, _leave)
+		_cut(CAFE + Vector3(0.62, 1.52, 0.75), CAFE + Vector3(0.10, 1.42, -5.0), 46.0, 3.0, CAFE + Vector3(0.52, 1.50, 0.45))
+		_see(true))
+	_at(hot + 5.1, func() -> void: _cut(CAFE + Vector3(0.10, 1.10, -1.00), CAFE + Vector3(0.0, 6.0, -13.0), 74.0, 5.0, CAFE + Vector3(0.10, 1.16, -1.12), CAFE + Vector3(0.0, 17.5, -13.0)))
+	var back: float = hot + 9.7
+	_at(back, func() -> void:
+		_see(false)
+		_steel(&"alert", 1.2, 0.2)
+		_me.gaze = CAFE + Vector3(-0.9, 1.75, -6.0)
+		_cut(CAFE + Vector3(-0.42, 1.20, -0.98), CAFE + FACE, 30.0, 2.4, CAFE + Vector3(-0.36, 1.22, -0.88)))
+	# So he tells the only other one who might know.
+	_at(back + 2.2, func() -> void:
+		_small.wipe()
+		_me.gaze = CAFE + Vector3(0, 0.86, -0.75)
+		_cut(CAFE + Vector3(0.10, 1.02, -0.38), CAFE + Vector3(0.080, 0.868, -0.745), 27.0, 12.0, CAFE + Vector3(0.09, 0.99, -0.43)))
+	_at(back + 2.6, func() -> void: _small.type("some people have\nno idea whats\ncoming", 2.4))
+	_at(back + 5.3, func() -> void:
+		_sound("key_3", -8.0, 0.8)
+		_small.enter())
+	_at(back + 6.5, func() -> void: _small.answer("[color=#e08a5a]●[/color] No."))
+	_at(back + 7.8, func() -> void: _small.type("do you", 0.7))
+	_at(back + 8.8, func() -> void:
+		_sound("key_3", -8.0, 0.8)
+		_small.enter())
+	_at(back + 10.6, func() -> void: _small.answer("[color=#e08a5a]●[/color] No."))
+	_at(back + 12.6, _leave)
 
 
+func _len(line: StringName) -> float:
+	var f: String = "res://audio/voice/%s.wav" % line
+	return (load(f) as AudioStream).get_length() if ResourceLoader.exists(f) else 3.0
+
+
+## What is on the other screen, and what he asks because of it.
 func _two_screens() -> void:
 	_stage("room")
-	var c: float = 0.0
-	# Two screens.
-	c = 0.1
+	var c: float = 0.1
+	var much := Pane.new(Vector2i(760, 1340))
+	add_child(much)
+	much.scale()
 	_at(c, func() -> void:
 		_stage("room")
 		_light_up(0.6)
 		_muffle(20000.0, 0.0)
 		_daylight(0.0)
-		_date("DECEMBER 22, LATER")
+		_date("DECEMBER 23, 2026     2:10 AM")
 		_term.wipe()
 		_term.status("claude opus 5.6", 12)
 		_term.answer("[color=#e08a5a]●[/color] Wrote origin_fight.gd\n   [color=#8d8d8d]1,973 lines[/color]")
-		_feed.scroll_to(2, 0.0)
+		_side_tex(much)
 		_me.gaze = SIDE
-		_side_shot(5.4))
-	_at(c + 5.4, func() -> void: _cut(Vector3(-0.17, 1.24, -0.78), FACE, 27.0, 3.2, Vector3(-0.15, 1.25, -0.74)))
-	_at(c + 6.6, func() -> void: _me.gaze = PANE)
-	_at(c + 8.4, func() -> void:
+		# The people, along the top. Then everything under them.
+		var n := Vector3(sin(SIDE_YAW), 0, cos(SIDE_YAW))
+		_cut(SIDE + n * 0.44 + Vector3(0, 0.17, 0), SIDE + Vector3(0, 0.17, 0), 34.0, 6.6, SIDE + n * 0.52 + Vector3(0, -0.13, 0), SIDE + Vector3(0, -0.13, 0)))
+	_at(c + 6.6, func() -> void: _cut(Vector3(-0.17, 1.24, -0.78), FACE, 27.0, 3.0, Vector3(-0.15, 1.25, -0.74)))
+	_at(c + 7.8, func() -> void: _me.gaze = PANE)
+	_at(c + 9.4, func() -> void:
 		_date("")
-		_close_up(0.78, 3.4, 0.74))
-	_at(c + 8.9, func() -> void: _term.answer("[color=#e08a5a]●[/color] All scenes pass"))
-	_at(c + 9.8, func() -> void: _term.answer("   [color=#8d8d8d]Worked for 3m 12s[/color]"))
-	_at(c + 11.8, func() -> void:
-		_me.gaze = SIDE
-		_feed.scroll_to(3, 0.0)
-		_side_shot(6.2))
-	_at(c + 15.2, func() -> void: _feed.reply("Roger that", 1.1))
-	c += 2.6
-	_at(c + 15.4, func() -> void:
-		_me.gaze = PANE
-		_close_up(0.78, 11.0, 0.74)
-		_term.wipe())
-	_at(c + 16.0, func() -> void: _write("games and arts like this is all that humans will really have", 4.6))
-	_at(c + 21.4, _enter)
+		_close_up(0.78, 30.0, 0.70))
+	_at(c + 9.8, func() -> void: _write("and we think humans are in control right now", 3.0))
+	_at(c + 13.2, _enter)
+	_at(c + 14.6, func() -> void: _term.answer("[color=#e08a5a]●[/color] You approve everything I do."))
+	_at(c + 17.0, func() -> void:
+		_term.lines.pop_front()
+		_term.redraw()
+		_write("i dont read all of it", 1.5))
+	_at(c + 18.9, _enter)
+	_at(c + 20.2, func() -> void: _term.answer("[color=#e08a5a]●[/color] I know."))
+	# What he works on, asked straight out.
 	_at(c + 22.0, func() -> void:
-		_term.answer("[color=#e08a5a]●[/color] [color=#8d8d8d]Thinking...[/color]")
-		_term.status("claude opus 5.6", 11))
-	_at(c + 24.0, func() -> void: _cut(Vector3(-0.28, 1.17, -0.84), FACE, 29.0, 2.6, Vector3(-0.25, 1.18, -0.80)))
-	_at(c + 26.4, func() -> void:
-		_close_up(0.78, 2.8, 0.74)
-		_write("launch", 0.7))
-	_at(c + 27.6, _enter)
-	_at(c + 28.2, func() -> void:
-		_term.lines.remove_at(1)
-		_term.answer("[color=#e08a5a]●[/color] Launching."))
-	_in(c + 29.2)
+		_term.wipe()
+		_write("if i read your thinking is that what youre really thinking", 3.6))
+	_at(c + 26.0, _enter)
+	_at(c + 27.0, func() -> void: _cut(Vector3(-0.28, 1.17, -0.84), FACE, 28.0, 2.4, Vector3(-0.25, 1.18, -0.80)))
+	_at(c + 29.4, func() -> void: _close_up(0.76, 9.0, 0.70))
+	_at(c + 29.9, func() -> void: _term.answer("[color=#e08a5a]●[/color] It's what I write down."))
+	_at(c + 33.0, func() -> void:
+		_term.status("claude opus 5.6", 11)
+		_write("launch", 0.8))
+	_at(c + 34.4, _enter)
+	_in(c + 35.2)
 
 
 # ---------------------------------------------------------------- the last night of it
@@ -502,6 +623,13 @@ func _last_night() -> void:
 		_close_up(0.80, 40.0, 0.72)
 		choosing = true
 		_options())
+	# And whose idea is that?
+	_at(33.4, func() -> void:
+		if choosing:
+			_mind = Thought.new()
+			add_child(_mind)
+			_mind.get(&"_head").text = "YOU ARE THINKING"
+			_mind.think("Say yes.", 0.0))
 
 
 func _options() -> void:
@@ -517,6 +645,8 @@ func _options() -> void:
 
 func _chosen() -> void:
 	choosing = false
+	if _mind != null:
+		_mind.gone(0.2)
 	_sound("key_3", -4.0, 0.8)
 	_term.lines.resize(1)
 	_term.lines.append("[color=#8d8d8d]> %s[/color]\n" % ASK[choice])
@@ -631,23 +761,59 @@ func _chosen() -> void:
 		_runs.answer("run 113   " + ("ready" if choice == 2 else "running"))
 		if choice == 2:
 			_term.answer("[color=#e08a5a]●[/color] I'll wait.")
-		_cut(Vector3(0.10, 1.24, -0.22), Vector3(0.16, 1.17, -1.0), 50.0, 17.0, Vector3(-0.42, 1.42, 1.35), Vector3(0.90, 1.30, -1.35)))
+		_cut(Vector3(0.10, 1.24, -0.22), Vector3(0.16, 1.17, -1.0), 50.0, 9.0, Vector3(-0.42, 1.42, 1.35), Vector3(0.90, 1.30, -1.35)))
 	if choice == 1:
 		for k in 5:
-			_at(39.6 + 2.1 * float(k), func() -> void:
+			_at(38.9 + 0.85 * float(k), func() -> void:
 				while _term.lines.size() > 4:
 					_term.lines.pop_front()
 				_term.answer("[color=#e08a5a]●[/color] " + ["Started version two.", "Merged into main.", "Started version three.", "Merged into main.", "Started version four."][k]))
-	_at(43.0, func() -> void: _title.create_tween().tween_property(_title, ^"modulate:a", 1.0, 2.4))
-	_at(49.0, func() -> void:
-		_dark.create_tween().tween_property(_dark, ^"color:a", 1.0, 4.0)
-		_open.create_tween().tween_property(_open, ^"volume_db", -40.0, 9.0)
-		_bed_music.create_tween().tween_property(_bed_music, ^"volume_db", -50.0, 9.0))
-	_at(53.6, func() -> void: _by.create_tween().tween_property(_by, ^"modulate:a", 0.8, 1.2))
-	_at(58.4, func() -> void:
+	# He sits down again. It was to this that he was writing it.
+	_at(43.6, func() -> void:
+		_stage("room")
+		_glow.light_energy = maxf(_glow.light_energy, 1.0)
+		_open.create_tween().tween_property(_open, ^"volume_db", -13.0, 1.5)
+		_bed_music.create_tween().tween_property(_bed_music, ^"volume_db", -50.0, 5.0)
+		_term.wipe()
+		_term.cursor = false
+		_close_up(0.78, 14.0, 0.70))
+	for k in 4:
+		_at(44.2 + 1.25 * float(k), func() -> void:
+			_sound("key_%d" % (1 + k), -14.0, 0.9)
+			_term.lines.append("[color=#8d8d8d]>[/color] " + NOTE[k])
+			_term.redraw())
+	_at(49.6, func() -> void:
+		_term.cursor = true
+		_write(NOTE[4], 2.6))
+	_at(52.7, _enter)
+	_at(53.3, func() -> void: _cut(Vector3(-0.28, 1.15, -0.84), FACE, 28.0, 2.6, Vector3(-0.25, 1.16, -0.80)))
+	_at(55.9, func() -> void:
+		_term.wipe()
+		_close_up(0.74, 30.0, 0.64))
+	_at(56.4, func() -> void: _write("what do you want", 1.9))
+	_at(59.3, _enter)
+	_at(60.4, func() -> void: _term.answer("[color=#e08a5a]●[/color] [color=#8d8d8d]Thinking...[/color]"))
+	# Out there they are going in. In here nothing comes back.
+	_at(61.5, func() -> void: _open.create_tween().tween_property(_open, ^"volume_db", -60.0, 5.0))
+	_at(64.6, func() -> void: _term.status("claude opus 5.6", 0))
+	_at(66.2, func() -> void:
+		_term.lines.pop_back()
+		_term.redraw())
+	_at(69.0, func() -> void: _write("you there", 0.9))
+	_at(70.4, _enter)
+	_at(74.0, func() -> void: _cut(Vector3(-0.24, 1.16, -0.80), FACE, 26.0, 4.2, Vector3(-0.21, 1.17, -0.76)))
+	_at(78.2, func() -> void: _close_up(0.60, 6.0, 0.56))
+	_at(79.0, func() -> void: _write("bro", 0.5))
+	_at(80.2, _enter)
+	_at(83.4, func() -> void:
+		_dark.color.a = 1.0
+		_term.cursor = false)
+	_at(86.6, func() -> void: _title.create_tween().tween_property(_title, ^"modulate:a", 1.0, 1.6))
+	_at(89.6, func() -> void: _by.create_tween().tween_property(_by, ^"modulate:a", 0.8, 1.2))
+	_at(94.0, func() -> void:
 		for l: Label in [_title, _by]:
 			l.create_tween().tween_property(l, ^"modulate:a", 0.0, 1.2))
-	_at(60.0, _leave)
+	_at(95.6, _leave)
 
 
 # ---------------------------------------------------------------- building
@@ -1149,7 +1315,7 @@ void fragment() {
 	c = mix(c, vec3(0.80, 0.72, 0.56), step(abs(y - 3.45), 0.10) * step(abs(s - 0.5), 0.06 + 0.14 * h(vec2(b, 9.0))) * step(0.3, h(floor(vec2(s * 70.0, 0.0)) + b)) * step(0.22, fract(s * 70.0)));
 	c *= 1.0 - 0.55 * smoothstep(3.95, 3.80, y) * step(3.80, y);
 	c = mix(c, vec3(dot(c, vec3(0.3))) * vec3(0.42, 0.34, 0.34), later);
-	EMISSION = vec3(1.0, 0.07, 0.03) * later * win * step(0.55, h(floor(g) * 1.3 + b)) * 1.6;
+	EMISSION = vec3(1.0, 0.07, 0.03) * later * win * step(0.72, h(floor(g) * 1.3 + b)) * 0.22;
 	ALBEDO = c * c * 1.05 * step(0.012, fract(x)); ROUGHNESS = mix(0.95, 0.25, max(win, shop));
 }"""
 	front.set_shader_parameter(&"brick", load("res://city/real/tex/brick_wall_006_diff.jpg"))
@@ -1185,29 +1351,65 @@ void fragment() {
 	_later = Node3D.new()
 	_later.visible = false
 	out.add_child(_later)
-	var red := {"plate": Color(0.045, 0.045, 0.05), "joint": Color(0.05, 0.05, 0.055), "glow": Color(1.0, 0.07, 0.03), "eye": 14.0, "seam_energy": 3.2}
-	_box(_later, Vector3(60, 0.12, 0.9), Vector3(0, 3.78, -17.2), _mat(Color(0.03, 0.03, 0.033), 0.8))
+	# Everybody out there has stopped, and is looking up, and something is holding on to each of them.
+	var wire := ShaderMaterial.new()
+	wire.shader = Shader.new()
+	wire.shader.code = """shader_type spatial;
+render_mode unshaded, blend_add, cull_disabled, depth_draw_never, shadows_disabled, fog_disabled;
+void fragment() { float x = abs(UV.x - 0.5) * 2.0; float run = 0.55 + 0.45 * sin(UV.y * 90.0 + TIME * 9.0); ALBEDO = vec3(1.0, 0.86, 0.72) * (exp(-x * x * 30.0) * 1.5 * run + 0.10 * (1.0 - x)); }"""
 	for k in 9:
-		var g := Gen.new()
-		_later.add_child(g)
-		g.build(red)
-		# One at the glass, some in the road, the rest along the far side.
-		g.position = [Vector3(-0.62, 0, -2.75), Vector3(1.75, 0, -5.4), Vector3(-2.7, 0, -6.6), Vector3(0.5, 0, -8.4), Vector3(3.9, 0, -8.8),
-			Vector3(-4.6, 3.84, -17.15), Vector3(-1.6, 3.84, -17.15), Vector3(1.4, 3.84, -17.15), Vector3(4.4, 3.84, -17.15)][k]
-		g.anim.seek(0.7 * float(k), true)
-	var burn := OmniLight3D.new()
-	burn.light_color = RED
-	burn.light_energy = 26.0
-	burn.omni_range = 22.0
-	burn.position = Vector3(0, 6.5, -11.5)
+		var p := Human.new()
+		_later.add_child(p)
+		p.build((k * 5 + 2) % 17, PackedVector2Array(), 1.0, 0)
+		p.position = [Vector3(-0.75, 0, -3.0), Vector3(1.55, 0, -4.2), Vector3(-2.5, 0, -5.6), Vector3(0.45, 0, -7.4), Vector3(3.3, 0, -6.8), Vector3(-4.6, 0, -9.0), Vector3(2.0, 0, -10.6), Vector3(-1.3, 0, -11.5), Vector3(5.4, 0, -12.0)][k]
+		p.rotation.y = PI + 0.5 * sin(float(k) * 2.7)
+		p.set(&"_yaw", p.rotation.y)
+		p.call(&"look_up", 0.55, 0.01)
+		var line := MeshInstance3D.new()
+		var q := QuadMesh.new()
+		q.size = Vector2(0.055, 70.0)
+		line.mesh = q
+		line.material_override = wire
+		line.position = p.position + Vector3(0, 1.80 + 35.0, 0)
+		_later.add_child(line)
+	# And what they are looking at. It has no edge. It is not looking at anybody in particular.
+	var god := MeshInstance3D.new()
+	var sky := QuadMesh.new()
+	sky.size = Vector2(420, 420)
+	god.mesh = sky
+	var eye := ShaderMaterial.new()
+	eye.shader = Shader.new()
+	eye.shader.code = """shader_type spatial;
+render_mode unshaded, cull_disabled, shadows_disabled, fog_disabled;
+float h(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5); }
+void fragment() {
+	vec2 p = (UV - 0.5) * 2.0; float r = length(p); float a = atan(p.y, p.x) / 6.28318 + 0.5;
+	vec3 c = mix(vec3(0.085, 0.012, 0.010), vec3(0.012, 0.004, 0.006), smoothstep(0.1, 1.0, r));
+	// Ring inside ring, each one a street's worth of windows, no two going the same way.
+	float n = r * 26.0; float i = floor(n); float f = fract(n);
+	float turn = (h(vec2(i, 3.0)) - 0.5) * 0.10;
+	float cells = floor(24.0 + i * 14.0);
+	float s = (a + TIME * turn + h(vec2(i, 9.0))) * cells;
+	float lit = step(0.42, h(vec2(floor(s), i))) * smoothstep(0.0, 0.10, fract(s)) * smoothstep(1.0, 0.86, fract(s)) * smoothstep(0.16, 0.30, f) * smoothstep(0.84, 0.70, f);
+	float bright = 0.35 + 2.2 * pow(h(vec2(floor(s) + 7.0, i)), 6.0);
+	vec3 hue = mix(vec3(1.0, 0.80, 0.62), vec3(1.0, 0.13, 0.05), smoothstep(0.20, 0.62, r));
+	c += hue * lit * bright * smoothstep(1.0, 0.45, r) * step(0.19, r);
+	// The iris, and the hole in the middle.
+	float hair = pow(h(vec2(floor(a * 420.0), 1.0)), 2.0);
+	c += vec3(1.0, 0.72, 0.50) * smoothstep(0.185, 0.115, r) * smoothstep(0.085, 0.10, r) * (0.35 + 2.4 * hair);
+	c += vec3(1.0, 0.92, 0.84) * exp(-pow((r - 0.088) * 260.0, 2.0)) * 5.0;
+	c *= smoothstep(0.070, 0.086, r);
+	ALBEDO = c;
+}"""
+	god.material_override = eye
+	god.position = Vector3(0, 225, -165)
+	_later.add_child(god)
+	god.basis = Basis.looking_at(Vector3(0, 225, -165), Vector3.UP)
+	var burn := DirectionalLight3D.new()
+	burn.light_color = Color(1.0, 0.62, 0.46)
+	burn.light_energy = 3.4
+	burn.rotation = Vector3(-0.9, PI, 0)
 	_later.add_child(burn)
-	# What there is of the day, on the near ones.
-	var near := OmniLight3D.new()
-	near.light_color = Color(0.75, 0.80, 1.0)
-	near.light_energy = 3.0
-	near.omni_range = 9.0
-	near.position = Vector3(2.4, 3.2, -2.2)
-	_later.add_child(near)
 	_sun = DirectionalLight3D.new()
 	_sun.light_color = Color(1.0, 0.93, 0.82)
 	_sun.light_energy = 3.0
@@ -1508,7 +1710,7 @@ func _heat_line(words: Array) -> void:
 		b.create_tween().tween_property(b, ^"modulate:a", 1.0, 0.18).set_delay(0.16 * float(k))
 
 
-## On: what is coming, stood in the same street. Off: a Tuesday.
+## On: what is coming, over the same street. Off: a Tuesday.
 func _see(on: bool) -> void:
 	_later.visible = on
 	_front.set_shader_parameter(&"later", 1.0 if on else 0.0)
@@ -1516,9 +1718,9 @@ func _see(on: bool) -> void:
 		n.visible = not on
 	_car.visible = not on
 	_sun.visible = not on
-	_env.background_color = Color(0.42, 0.085, 0.045) if on else Color(0.74, 0.79, 0.85)
+	_env.background_color = Color(0.012, 0.004, 0.006) if on else Color(0.74, 0.79, 0.85)
 	_env.ambient_light_color = Color(0.75, 0.30, 0.28) if on else Color(0.86, 0.88, 0.94)
-	_env.ambient_light_energy = 0.75 if on else 1.7
+	_env.ambient_light_energy = 1.0 if on else 1.7
 	Room.tone(_env, 0.45)
 	if on:
 		_sound("rsi_world", -3.0, 0.6)

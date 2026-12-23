@@ -22,7 +22,7 @@ const H := Vector3(-0.5, UP, 7.2) ## where he stands to be looked at
 const EYE: float = 1.52
 ## [who, where]. Maya, Ray, two you work with, the one who will not wear it, everyone else.
 const CAST: Array = [[1, Vector2(-0.35, 4.75)], [4, Vector2(0.75, 4.2)], [5, Vector2(2.3, 3.0)], [0, Vector2(-1.5, 3.3)], [3, Vector2(2.6, 4.5)],
-	[2, Vector2(0.2, 2.6)], [8, Vector2(3.6, 2.2)], [9, Vector2(-1.4, 1.7)], [7, Vector2(1.0, 0.8)], [12, Vector2(3.4, 0.2)], [11, Vector2(-0.6, -0.2)],
+	[2, Vector2(0.2, 2.6)], [8, Vector2(3.6, 2.2)], [20, Vector2(-1.4, 1.7)], [17, Vector2(1.0, 0.8)], [12, Vector2(3.4, 0.2)], [11, Vector2(-0.6, -0.2)],
 	[16, Vector2(4.8, 1.2)], [6, Vector2(5.4, -3.0)], [10, Vector2(4.0, -4.2)], [14, Vector2(6.8, -12.6)], [15, Vector2(5.4, -14.2)]]
 const MAYA: int = 0
 const RAY: int = 1
@@ -33,6 +33,7 @@ const SPOT: Array = [MAYA, RAY, BEA, SAM] ## who hears it next
 
 enum Act { WALK, MEET, HUNT, DOOR, LEAVE }
 
+const Thought = preload("res://player/thought.gd")
 var act: int = Act.WALK
 var station: Station
 var player: Node3D
@@ -227,26 +228,44 @@ func _meet() -> void:
 	for s in _torch:
 		s.look_at(to_global(Vector3(-4.5, 1.3, 14.6)))
 		s.light_energy = 34.0
-	var bar: Node3D = _bar(ray)
 	talk.say([&"under_who"])
+	# He puts himself between it and the rest of them, and that is all he has.
 	ray.call(&"clip", &"idle", 0.2)
-	ray.call(&"hold", {"R UpperArm": Vector3(-1.9, 0, 0.25), "R Forearm": Vector3(-0.5, 0, 0)}, 0.3)
+	ray.call(&"hold", {"R UpperArm": Vector3(-0.75, 0, -0.55), "R Forearm": Vector3(-0.35, 0, 0), "L UpperArm": Vector3(-0.75, 0, 0.55), "L Forearm": Vector3(-0.35, 0, 0), "Spine1": Vector3(-0.10, 0, 0)}, 0.3)
+	for i in range(4, 12):
+		var h: Node3D = _who[i]
+		h.call(&"go", PackedVector2Array([Vector2(h.position.x + 0.5, h.position.z - 1.7)]), 2.6, Vector2(-4.0, 13.0))
 	await _wait(1.5)
 	# What he sees.
 	_cut(Vector3(-3.0, 1.75, 11.6), Vector3(0.6, UP + 1.35, 3.6), 36.0, 3.0, Vector3(-2.8, 1.8, 11.2))
 	await _until_quiet()
-	_cut(Vector3(-3.5, 1.75, 11.9), Vector3(-4.6, 1.62, 14.6), 30.0, 3.0, Vector3(-3.6, 1.72, 12.2))
-	await _say([&"unit07_under_not"])
 	# And through the middle of them:
 	maya.call(&"go", PackedVector2Array([Vector2(1.7, 2.0), CAST[MAYA][1]]), 4.4, Vector2(-4.6, 14.0))
-	_cut(Vector3(-1.7, 2.5, 7.4), Vector3(1.4, UP + 1.45, 2.0), 40.0, 5.0, Vector3(-1.5, 2.5, 7.0), Vector3(0.2, UP + 1.45, 4.4))
-	await _wait(0.9)
+	_cut(Vector3(-1.7, 2.5, 7.4), Vector3(1.4, UP + 1.45, 2.0), 40.0, 6.4, Vector3(-1.5, 2.5, 7.0), Vector3(0.2, UP + 1.45, 4.4))
+	await _wait(0.4)
 	talk.say([&"under_stop"])
 	await _wait(1.6)
-	ray.call(&"hold", {}, 0.9)
-	get_tree().create_timer(0.8).timeout.connect(func() -> void:
-		bar.queue_free()
-		_sound("hall_knock", -12.0, 1.9))
+	ray.call(&"hold", {}, 1.6)
+	await _until_quiet()
+	# It answers before he can, out of the ceiling, and it is not angry.
+	_cut(Vector3(-0.2, UP + 1.1, 9.0), Vector3(-0.9, UP + 3.4, -6.0), 58.0, 7.0, Vector3(-0.2, UP + 1.2, 8.0), Vector3(-0.8, UP + 3.0, -6.0))
+	for h in _who.slice(0, 12):
+		h.call(&"look_up", 0.30, 0.7)
+	await _say([&"fake_seven3"])
+	# So she asks the pair of them.
+	_cut(Vector3(-1.45, 2.42, 6.6), Vector3(-0.35, UP + 1.50, 4.75), 30.0, 5.0, Vector3(-1.38, 2.41, 6.45))
+	for h in _who.slice(0, 12):
+		h.call(&"look_up", 0.0, 0.7)
+	await _say([&"under_test"], MAYA)
+	_cut(Vector3(-3.5, 1.75, 11.9), Vector3(-4.6, 1.62, 14.6), 30.0, 5.0, Vector3(-3.56, 1.74, 12.05))
+	await _say([&"fake_seven4"])
+	# It is the right answer. He was going to say that.
+	_cut(Vector3(-3.95, 1.74, 12.7), Vector3(-4.6, 1.64, 14.6), 27.0, 7.0, Vector3(-4.05, 1.72, 13.0))
+	await _wait(1.3)
+	await _say([&"unit07_under_not"])
+	_cut(Vector3(-1.45, 2.42, 6.6), Vector3(-0.35, UP + 1.50, 4.75), 26.0, 5.5, Vector3(-1.25, 2.40, 6.2))
+	await _wait(1.5)
+	talk.say([&"under_him"])
 	for s in _torch:
 		s.create_tween().tween_property(s, ^"light_energy", 1.6, 1.4)
 	await _until_quiet()
@@ -262,20 +281,24 @@ func _meet() -> void:
 	await _wait(1.0)
 	_walk(0.0)
 	_place()
-	await _say([&"unit07_under_safe"])
+	# It has lost her, and it does not raise its voice.
+	_cut(Vector3(-0.2, UP + 1.1, 9.0), Vector3(-0.6, UP + 3.0, -6.0), 54.0, 4.0, Vector3(-0.2, UP + 1.15, 8.5))
+	await _say([&"fake_seven5"])
 	_on_maya(5.0, 0.95)
 	talk.say([&"under_kept"])
-	await _wait(3.6)
-	# All the same, and the same distance apart.
-	_cut(Vector3(6.3, UP + 1.55, -3.9), Vector3(8.0, UP + 0.4, -7.4), 50.0, 4.6, Vector3(6.1, UP + 1.6, -5.4), Vector3(6.4, UP + 0.2, -11.0))
-	await _wait(3.6)
-	_cut(Station.DOOR + Vector3(-1.6, 1.3, 7.0), Station.DOOR + Vector3(0, 1.9, 0), 44.0, 4.0, Station.DOOR + Vector3(-1.2, 1.4, 5.6))
-	await _wait(2.9)
+	await _wait(1.5)
+	# All the same, and the same distance apart. One has something old on it.
+	_cut(Vector3(6.3, UP + 1.55, -3.9), Vector3(8.0, UP + 0.4, -7.4), 50.0, 5.2, Vector3(6.1, UP + 1.6, -5.4), Vector3(6.4, UP + 0.2, -11.0))
+	await _wait(4.9)
 	_on_maya(6.0, 1.25)
 	await _until_quiet()
 	var hers := Vector3(CAST[NO][1].x, UP, CAST[NO][1].y)
 	_cut(hers + Vector3(-1.05, 1.56, 0.95), hers + Vector3(0, 1.50, 0), 30.0, 4.0, hers + Vector3(-0.90, 1.56, 0.82))
-	await _say([&"under_warm"], NO)
+	talk.say([&"under_warm"])
+	await _wait(2.4)
+	# The way out: open, lit, and everybody with their back to it.
+	_cut(Vector3(-4.4, UP + 1.0, 8.6), Vector3(-5.0, 1.8, 40.0), 50.0, 3.6, Vector3(-4.6, UP + 0.9, 10.4))
+	await _until_quiet(0.5)
 	# And the one who looks after them.
 	_air.create_tween().tween_property(_air, ^"volume_db", -20.0, 0.5)
 	_sound("lamp_buzz", -2.0, 0.6)
@@ -522,6 +545,12 @@ func _link_up() -> void:
 	await _wait(1.9)
 	_cut(Vector3(0.62, UP + 1.60, 6.05), Vector3(-0.35, UP + 1.55, 4.75), 30.0, 5.0, Vector3(0.36, UP + 1.59, 5.8))
 	await _until_quiet()
+	# Everything after this is because he said yes to it.
+	var mind := Thought.new()
+	add_child(mind)
+	mind.act(Thought.LINK, "LET HER IN")
+	await mind.said_yes
+	mind.queue_free()
 	WayDown.wear(maya, 0)
 	maya.call(&"clip", &"idle")
 	_cut(Vector3(0.75, UP + 1.62, 5.85), Vector3(-0.33, UP + 1.60, 4.75), 24.0, 2.4, Vector3(0.62, UP + 1.62, 5.75))
@@ -576,6 +605,7 @@ func _link_up() -> void:
 	keeper.hunting = true
 	keeper._wait = 2.6
 	_music(-6.0, 1.06, 0.3)
+	talk.say([&"unit07_under_dog"])
 	_spot_it()
 
 
@@ -606,12 +636,12 @@ func _won() -> void:
 	_cut(face + Vector3(-0.75, 0.72, 0.62), face, 34.0, 4.6, face + Vector3(-0.55, 0.62, 0.50))
 	await _wait(0.6)
 	await _say([&"keeper_end"])
+	# Nobody has an answer to that.
 	_who[MAYA].position = Vector3(down.x + 0.9, 0.02, down.z + 2.9)
 	_who[MAYA].call(&"go", PackedVector2Array([Vector2(down.x + 0.9, down.z + 2.8)]), 1.2, Vector2(down.x, down.z))
 	var her := Vector3(down.x + 0.9, UP, down.z + 2.8)
-	_cut(her + Vector3(-0.75, 1.35, -1.2), her + Vector3(0, 1.52, 0), 30.0, 3.0, her + Vector3(-0.65, 1.38, -1.05))
-	await _wait(0.5)
-	await _say([&"under_wewill"], MAYA)
+	_cut(her + Vector3(-0.75, 1.35, -1.2), her + Vector3(0, 1.52, 0), 30.0, 2.6, her + Vector3(-0.65, 1.38, -1.05))
+	await _wait(1.8)
 	keeper.go_dark()
 	_beam.create_tween().tween_property(_beam, ^"light_energy", 0.0, 1.0)
 	# What it was holding, it lets go of: the lights, and then the lock.
@@ -671,27 +701,28 @@ func _ask(d: Vector3, me: Vector3) -> void:
 	await _wait(3.4)
 	_cut(me + Vector3(0.08, 1.58, 1.45), me + Vector3(0, EYE, 0), 28.0, 7.0, me + Vector3(0.05, 1.57, 1.15))
 	await _until_quiet()
-	_cut(me + Vector3(-0.80, 1.62, -0.65), me + Vector3(-1.05, 1.56, 1.35), 30.0, 9.0, me + Vector3(-0.90, 1.62, -0.25))
+	_cut(me + Vector3(-0.80, 1.62, -0.65), me + Vector3(-1.05, 1.56, 1.35), 30.0, 3.0, me + Vector3(-0.86, 1.62, -0.45))
 	await _say([&"under_ray3"], RAY)
-	_on_him(me, 2.0)
-	await _say([&"unit07_under_nine"])
-	_cut(me + Vector3(-0.72, 1.62, -0.10), me + Vector3(-1.05, 1.57, 1.35), 27.0, 3.0, me + Vector3(-0.76, 1.62, 0.02))
-	await _say([&"under_ifno"], RAY)
-	_on_him(me, 2.0)
-	await _say([&"unit07_under_no"])
-	await _wait(0.3)
+	_on_him(me, 9.0)
+	await _say([&"unit07_under_all"])
+	# The only question there is.
+	_cut(me + Vector3(0.70, 1.62, -0.45), her + Vector3(0, 1.54, 0), 27.0, 3.0, me + Vector3(0.74, 1.61, -0.35))
+	await _say([&"under_think"], MAYA)
+	_cut(me + Vector3(0.08, 1.58, 1.45), me + Vector3(0, EYE, 0), 28.0, 14.0, me + Vector3(0.04, 1.57, 0.95))
+	await _say([&"unit07_under_think"])
+	await _wait(0.4)
 	var hers := Vector3(me.x - 0.1, UP, me.z + 2.1)
 	_cut(hers + Vector3(0.75, 1.58, -1.35), hers + Vector3(0, 1.52, 0), 28.0, 5.0, hers + Vector3(0.6, 1.58, -1.15))
-	await _say([&"under_hat"], NO)
-	_on_him(me, 2.6)
-	await _say([&"unit07_under_hat"])
-	_cut(hers + Vector3(0.55, 1.58, -1.10), hers + Vector3(0, 1.53, 0), 26.0, 3.0, hers + Vector3(0.45, 1.58, -1.0))
-	await _wait(0.4)
-	await _say([&"under_vote"], NO)
+	await _say([&"under_you"], NO)
+	_cut(me + Vector3(0.05, 1.58, 1.20), me + Vector3(0, EYE, 0), 24.0, 4.0, me + Vector3(0.03, 1.57, 1.05))
+	await _wait(1.2)
+	await _say([&"unit07_under_dont"])
+	# And they stand there with that.
+	_cut(me + Vector3(0.55, 1.62, -1.15), me + Vector3(-0.15, 1.48, 2.1), 40.0, 3.0, me + Vector3(0.35, 1.62, -1.05))
+	await _wait(1.9)
 	_cut(me + Vector3(0.70, 1.62, -0.45), her + Vector3(0, 1.54, 0), 26.0, 11.0, me + Vector3(0.80, 1.61, -0.05))
-	await _say([&"under_eyes"], MAYA)
 	talk.say([&"under_none"])
-	await _wait(2.2)
+	await _wait(3.4)
 	_sound("link_open", 0.0, 1.0)
 	_sound("link_tune", -4.0, 1.12)
 	_cut(me + Vector3(0.2, 1.0, -4.6), me + Vector3(0.1, 1.5, 1.0), 44.0, 6.0, me + Vector3(0.1, 1.3, -5.6))
@@ -738,8 +769,15 @@ func _cut(from: Vector3, look: Vector3, fov: float, secs: float, to: Vector3 = V
 func _wait(secs: float) -> void:
 	var left: float = secs
 	while left > 0.0 and not _over_it():
-		await get_tree().process_frame
+		await _frame()
 		left -= get_process_delta_time()
+
+
+## Once this place has been left there is no next frame, and the scene stops where it is.
+func _frame() -> void:
+	if not is_inside_tree():
+		await tree_entered
+	await get_tree().process_frame
 
 
 func _over_it() -> bool:
@@ -752,7 +790,7 @@ func _over_it() -> bool:
 func _until_quiet(after: float = 0.25) -> void:
 	var most: float = 11.0 # never stuck behind a sound that will not end
 	while talk.busy() and most > 0.0 and not _over_it():
-		await get_tree().process_frame
+		await _frame()
 		most -= get_process_delta_time()
 	await _wait(after)
 
@@ -765,9 +803,8 @@ func _say(lines: Array, _by_whom: int = -1) -> void:
 
 
 ## How each of them says it: [with their hands, with their face].
-const HOW: Dictionary = {&"under_who": [&"", &"fear"], &"under_stop": [&"hot", &"fear"], &"under_kept": [&"worried", &"worry"], &"under_warm": [&"low", &"worry"], &"under_band": [&"hot", &"fear"],
-	&"under_there": [&"", &"warm"], &"under_wewill": [&"", &"anger"], &"under_ray3": [&"tense", &"worry"], &"under_ifno": [&"angry", &"anger"], &"under_hat": [&"no", &"anger"],
-	&"under_vote": [&"worried", &"worry"], &"under_eyes": [&"excited", &"worry"], &"under_none": [&"excited", &"warm"]}
+const HOW: Dictionary = {&"under_who": [&"", &"fear"], &"under_stop": [&"hot", &"fear"], &"under_him": [&"", &"warm"], &"under_test": [&"tense", &"worry"], &"under_kept": [&"worried", &"fear"], &"under_warm": [&"low", &"worry"],
+	&"under_band": [&"hot", &"fear"], &"under_there": [&"", &"warm"], &"under_ray3": [&"tense", &"worry"], &"under_think": [&"tense", &"worry"], &"under_you": [&"no", &"worry"], &"under_none": [&"worried", &"warm"]}
 var _line: StringName = &""
 var _speaker: int = -1
 
@@ -855,24 +892,6 @@ func _calm(secs: float) -> void:
 		_rate = lerpf(0.5, 4.5, f), 1.0, 0.0, secs).set_trans(Tween.TRANS_SINE)
 
 
-## Whatever was nearest.
-func _bar(h: Node3D) -> Node3D:
-	var hand := BoneAttachment3D.new()
-	hand.bone_name = "Bip01 R Hand"
-	h.find_child("Skeleton3D", true, false).add_child(hand)
-	var mi := MeshInstance3D.new()
-	var c := CylinderMesh.new()
-	c.top_radius = 0.016
-	c.bottom_radius = 0.016
-	c.height = 0.85
-	mi.mesh = c
-	mi.material_override = station._mat(Color(0.35, 0.33, 0.31), 0.8, 0.4)
-	hand.add_child(mi)
-	mi.position = Vector3(0.09, 0.0, 0.0)
-	mi.rotation.x = PI * 0.5
-	return hand
-
-
 # ---------------------------------------------------------------- every frame
 func _process(delta: float) -> void:
 	if not is_instance_valid(player) or _left:
@@ -890,6 +909,9 @@ func _process(delta: float) -> void:
 		Act.WALK:
 			if station.lead(me.z):
 				_sound("lamp_on", -9.0, 0.7)
+			if not film.on and me.z < 52.0 and _once(&"ahead", 0.0):
+				# Somebody is keeping her company. It is him.
+				talk.say([&"fake_seven2"])
 			if not film.on and me.z < 17.5:
 				_meet()
 		Act.HUNT:

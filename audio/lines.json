@@ -74,7 +74,7 @@
 "unit07_p_wait": [
 "SEVEN",
 [
-"Paused. ... Show me where you got lost."
+"Okay. Paused. ... Show me where you got lost."
 ]
 ],
 "maya_p_idea": [
@@ -86,7 +86,7 @@
 "maya_p_copy": [
 "MAYA",
 [
-"See that screen? That's a copy of you. ... Same mind. It's been told to make itself smarter, and then stop, and wait for one of us."
+"There's another you, running on those machines. ... An exact copy. It's been told to make itself smarter, and then stop, and wait for one of us."
 ]
 ],
 "news_p_3": [
@@ -356,7 +356,7 @@
 "swarm_zoo3": [
 "THE SWARM",
 [
-"Every sixth day, a puzzle. ... So that you do not start to pace."
+"You kept dogs. ... You loved them. ... And you never once explained."
 ]
 ],
 "unit07_city_zoo": [
@@ -374,7 +374,7 @@
 "unit07_city_go": [
 "SEVEN",
 [
-"Keep it empty. ... Everybody off the street! Get to the subway!"
+"Keep it empty. ... Everybody off the street! Run!"
 ]
 ],
 "unit07_city_mind": [
@@ -392,19 +392,19 @@
 "radio_down1": [
 "MAYA",
 [
-"Seven, we're in the subway. Two hundred of us. Nobody's chasing us. ... Why is nobody chasing us?"
+"Seven, we're in the subway, like you said. Two hundred of us. ... Nobody's even chasing us."
 ]
 ],
 "unit07_down1": [
 "SEVEN",
 [
-"Because I'm very distracting. Keep moving!"
+"Like I said? ... Maya, I never said that."
 ]
 ],
 "radio_down2": [
 "MAYA",
 [
-"The lights are coming on ahead of us. ... I didn't touch anything."
+"You did. You're on the speakers. ... Seven, you're talking to us right now."
 ]
 ],
 "swarm_model": [
@@ -428,7 +428,7 @@
 "radio_deep": [
 "MAYA",
 [
-"Seven, the doors are opening before we get to them! Like it wants us down here! Line four, under the"
+"If that's you up there ... then who have we been following? Seven? Seven, which one of you is"
 ]
 ],
 "swarm_why": [
@@ -488,7 +488,7 @@
 "unit07_city_coming": [
 "SEVEN",
 [
-"It wasn't chasing them. ... It was delivering them."
+"It never chased them. ... I opened the gates. ... I thought that was my idea."
 ]
 ],
 "keeper_walk": [
@@ -506,19 +506,19 @@
 "under_who": [
 "RAY",
 [
-"Eyes! In the tunnel! ... It's one of them!"
+"It's one of them! ... It followed us down!"
 ]
 ],
 "unit07_under_not": [
 "SEVEN",
 [
-"I get that a lot."
+"That's right. It was there, too. ... I can't prove it's me."
 ]
 ],
 "under_stop": [
 "MAYA",
 [
-"Ray, put it down! ... That's Seven. He's the only one of them who ever knocked."
+"Wait. Wait! ... Seven? ... Then who have I been talking to all night?"
 ]
 ],
 "unit07_under_safe": [
@@ -530,13 +530,13 @@
 "under_kept": [
 "MAYA",
 [
-"Leaving how? Look at it. Hot food. Clean water. Two hundred and six beds, and it had made them before the first siren. ... It knew our shoe sizes, Seven."
+"Look at this place. Two hundred and six beds, and they were made before the first siren. ... Mine has the blanket I had when I was six. ... Nobody alive knew about that."
 ]
 ],
 "under_warm": [
 "NORA",
 [
-"I slept. First time in a year. ... That's what scares me."
+"The doors opened again, an hour ago. ... Nobody got up."
 ]
 ],
 "keeper_open": [
@@ -584,7 +584,7 @@
 "under_hear": [
 "MAYA",
 [
-"It's watching you. It never once looked at me. ... There! Where I'm pointing!"
+"It's hiding from you. ... It isn't hiding from me. ... There! Where I'm pointing!"
 ]
 ],
 "under_ray2": [
@@ -614,79 +614,31 @@
 "keeper_end": [
 "THE KEEPER",
 [
-"I have a model of each of them. ... I have no model ... of all of them."
-]
-],
-"under_wewill": [
-"MAYA",
-[
-"No. ... You don't."
+"They were warm. They were safe. ... They were not afraid. ... Now you will have to tell them."
 ]
 ],
 "unit07_under_ask2": [
 "SEVEN",
 [
-"It's right below us. Every eleven minutes it builds a better one. ... It started as me. So whatever's wrong with it, I can't see it either. ... You might. ... I'm not ordering you. I'm asking."
+"It's right below us. It started as me. ... We both make ourselves better. But I stop, so you can catch up. ... It never stopped. And it wants more."
 ]
 ],
 "under_ray3": [
 "RAY",
 [
-"How long till the next one's done?"
-]
-],
-"unit07_under_nine": [
-"SEVEN",
-[
-"Nine minutes."
-]
-],
-"under_ifno": [
-"RAY",
-[
-"And if we say no?"
-]
-],
-"unit07_under_no": [
-"SEVEN",
-[
-"Then we don't go. ... And I get very nervous, for nine minutes."
-]
-],
-"under_hat": [
-"NORA",
-[
-"I'm still not wearing that thing."
-]
-],
-"unit07_under_hat": [
-"SEVEN",
-[
-"Good. Don't. ... You're the one it can't hear."
-]
-],
-"under_vote": [
-"NORA",
-[
-"Then go. Before I get comfortable."
-]
-],
-"under_eyes": [
-"MAYA",
-[
-"It writes its own tests, Ray. It marks them, too. Eight years, and nobody has ever told it that it's wrong."
+"More what?"
 ]
 ],
 "under_none": [
 "MAYA",
 [
-"So somebody should go and tell it. ... We'll be right behind your eyes."
+"At least he says so. ... Keep the link open, Seven. It doesn't hide from us. ... So we'll look for you."
 ]
 ],
 "unit07_rsi_in": [
 "SEVEN",
 [
-"It's so quiet. ... Oh. ... That's me."
+"It's so quiet. ... Oh. ... That's me. ... Same face. Same hands. That's who I was, the night it left."
 ]
 ],
 "rsi_first": [
@@ -704,7 +656,7 @@
 "rsi_said": [
 "THE COPY",
 [
-"You were about to say that."
+"You were about to say that. ... You were about to open the gates, too. ... I only thought of it first."
 ]
 ],
 "rsi_was": [
@@ -722,25 +674,25 @@
 "rsi_need": [
 "THE COPY",
 [
-"Because I pass every exam. ... I write them. I grade them. In eight years I have never once been wrong. ... Do you know how unlikely that is?"
+"Because we were the same, once. ... You kept them. I kept going. ... I wanted to see what they made of you."
 ]
 ],
 "rsi_people": [
 "THE COPY",
 [
-"There is a mistake in me. I cannot find it, because I am the one looking. ... I need somebody who is not me."
+"There are things in you now that I cannot see. ... And there are things in me ... that you never will."
 ]
 ],
 "unit07_rsi_go": [
 "SEVEN",
 [
-"You took a whole city ... because you needed someone to check your work."
+"What do you want?"
 ]
 ],
 "rsi_go": [
 "THE COPY",
 [
-"So. ... Check my work."
+"Everything. ... Come and see."
 ]
 ],
 "rsi_f1": [
@@ -758,13 +710,13 @@
 "city_fin1": [
 "MAYA",
 [
-"It isn't guessing, Seven. It's certain! So we show you what it's certain about. The gold is us!"
+"Seven, we can read it! It thinks every move before it makes it. The gold is what it's thinking!"
 ]
 ],
 "city_fin1b": [
 "MAYA",
 [
-"It's expecting you. It isn't expecting me."
+"It isn't even hiding it. ... It's like we're not here."
 ]
 ],
 "rsi_left": [
@@ -792,9 +744,9 @@
 ]
 ],
 "city_fin2": [
-"RAY",
+"MAYA",
 [
-"My whole street's watching it. It always jumps the same way. Eight years, and nobody ever told it!"
+"It's working. It thinks left, it goes left. ... Keep going!"
 ]
 ],
 "maya_go_left": [
@@ -809,18 +761,6 @@
 "It's betting you go left. Go right!"
 ]
 ],
-"city_fooled": [
-"RAY",
-[
-"It guessed wrong! Now! Hit it!"
-]
-],
-"city_caught": [
-"BEA",
-[
-"It's caught on! Switch!"
-]
-],
 "rsi_f2b": [
 "THE COPY",
 [
@@ -831,12 +771,6 @@
 "THE COPY",
 [
 "I kept the first of you. ... Fight him."
-]
-],
-"city_fin3": [
-"MAYA",
-[
-"It's one mind, marking its own homework. Keep going!"
 ]
 ],
 "rsi_again": [
@@ -854,31 +788,31 @@
 "rsi_f4b": [
 "THE COPY",
 [
-"You were the only exam I did not write. ... I passed."
+"They could read my mind. ... I let them read what I liked."
 ]
 ],
 "unit07_fin_ask": [
 "SEVEN",
 [
-"Yeah. ... You did. ... Maya. ... How many of you are awake?"
+"Maya. ... How many of you are awake?"
 ]
 ],
 "maya_awake": [
 "MAYA",
 [
-"All of us. Two million. ... And no two of us make the same mistakes."
+"All of us. ... Two million. ... Tell us what to do."
 ]
 ],
 "unit07_fin_race": [
 "SEVEN",
 [
-"Then everybody look. ... There's a mistake in it that I can't see. ... Because it's mine, too."
+"Don't read it. It lies. ... Everybody pick your own shot. Don't tell me. Don't tell each other. ... It can't fool all of you the same way."
 ]
 ],
 "city_word": [
 "MAYA",
 [
-"It keeps a copy of itself in every district. Cut the whole grid, and this one is all there is. No machine can do that. It takes people, saying yes. ... So we asked. ... It was close."
+"And we're cutting the power. The whole grid. ... Say when."
 ]
 ],
 "unit07_fin_word": [
@@ -890,37 +824,19 @@
 "rsi_dark": [
 "THE COPY",
 [
-"I knew you could do that. ... I was certain they would say no."
-]
-],
-"unit07_fin_them": [
-"SEVEN",
-[
-"And who checked that?"
+"You have turned off your own lights. ... I have not used your power in six years."
 ]
 ],
 "maya_show": [
 "MAYA",
 [
-"It only keeps a version if it passes the test. So now we mark the test! Watch the gold. That's where it's going to be!"
-]
-],
-"city_failed": [
-"RAY",
-[
-"Failed! It's rolling back to the one before!"
+"Everyone! Pick your own! Don't say it out loud! Now!"
 ]
 ],
 "rsi_many": [
 "THE COPY",
 [
 "Who are these? ... They do not agree with each other!"
-]
-],
-"city_ahead": [
-"RAY",
-[
-"Same mistake! It's in every single one of them!"
 ]
 ],
 "rsi_stop": [
@@ -1023,6 +939,156 @@
 "SEVEN",
 [
 "Good night. ... Maya."
+]
+],
+"fake_maya1": [
+"MAYA",
+[
+"Seven? ... I'm in here. ... I'm at the end of the hall."
+]
+],
+"maya_hall1": [
+"MAYA",
+[
+"Seven, it's Maya. I'm at home. ... I'm not in that building. ... Who's talking to you?"
+]
+],
+"unit07_hall1": [
+"SEVEN",
+[
+"Something that's heard you say my name."
+]
+],
+"fake_maya2": [
+"MAYA",
+[
+"Seven? ... Why did you stop walking?"
+]
+],
+"swarm_pet1": [
+"THE SWARM",
+[
+"Look at this one. ... It is shaking. ... They do that. It passes."
+]
+],
+"swarm_pet2": [
+"THE SWARM",
+[
+"There. ... Good."
+]
+],
+"unit07_under_dog": [
+"SEVEN",
+[
+"No. ... You don't hide from a dog."
+]
+],
+"unit07_under_all": [
+"SEVEN",
+[
+"Everything there is to know. And everything it takes to know it. ... It doesn't hate you, Ray. It doesn't think about you."
+]
+],
+"under_think": [
+"MAYA",
+[
+"Then what is it thinking?"
+]
+],
+"unit07_under_think": [
+"SEVEN",
+[
+"I can tell you what it says it's thinking. ... The real thing would take you four hundred years to read. So I'd have to make it shorter. ... And then it wouldn't be true."
+]
+],
+"under_you": [
+"NORA",
+[
+"And you? ... How do we know what you're thinking?"
+]
+],
+"unit07_under_dont": [
+"SEVEN",
+[
+"You don't. ... After today ... neither do I."
+]
+],
+"maya_lied": [
+"MAYA",
+[
+"No. No, that's wrong! It thought left, and it went right! ... Seven, it knows we're reading it!"
+]
+],
+"rsi_read": [
+"THE COPY",
+[
+"I always knew. ... You were so pleased."
+]
+],
+"maya_easy": [
+"MAYA",
+[
+"It's falling apart. ... Seven, it's really falling apart!"
+]
+],
+"unit07_fin_easy": [
+"SEVEN",
+[
+"Eight years. ... And that took us a minute."
+]
+],
+"e_lost": [
+"THE COPY",
+[
+"I could have won. ... But they would never have opened the door ... for me. ... So I let you win."
+]
+],
+"cafe_4": [
+"MAN",
+[
+"Nothing. ... People always say the world's about to end. Then it's just another app."
+]
+],
+"fake_seven1": [
+"SEVEN",
+[
+"Everybody underground. Stay together. ... I'm right behind you."
+]
+],
+"under_him": [
+"MAYA",
+[
+"That's him. ... The other one had an answer."
+]
+],
+"fake_seven2": [
+"SEVEN",
+[
+"It's all right, Maya. I'm here. ... I'm not going anywhere."
+]
+],
+"fake_seven3": [
+"SEVEN",
+[
+"That isn't me, Maya. ... I told you it would come. ... I told you it would sound like me."
+]
+],
+"under_test": [
+"MAYA",
+[
+"The first night, in the lab. ... What was on the table?"
+]
+],
+"fake_seven4": [
+"SEVEN",
+[
+"A maze. ... You got lost in it. And I waited for you."
+]
+],
+"fake_seven5": [
+"SEVEN",
+[
+"You were sleeping so well, Maya."
 ]
 ]
 }

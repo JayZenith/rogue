@@ -13,6 +13,7 @@ const ThinBar = preload("res://player/thin_bar.gd")
 const Body = preload("res://player/android_body.gd")
 const Comfort = preload("res://effects_shared/comfort.gd")
 const Vaults = preload("res://datacenter/vaults.gd")
+const Thought = preload("res://player/thought.gd")
 const DOOR_Z: float = -70.0
 
 const BLACK: float = 2.7
@@ -449,6 +450,19 @@ func _finish() -> void:
 	var ga: Node = get_node_or_null(^"/root/GameAudio")
 	if ga != null:
 		ga.call(&"play_player_response", &"boss_death", 0.0)
+	_thanks()
+
+
+## Said aloud, and then this, which he does not say. It comes back at the end.
+func _thanks() -> void:
+	await get_tree().create_timer(0.8, false).timeout
+	if not is_visible_in_tree():
+		return
+	var mind := Thought.new()
+	add_child(mind)
+	mind.think(Thought.THANKS, 4.5)
+	await get_tree().create_timer(7.0, false).timeout
+	mind.queue_free()
 
 
 func _voice(line: StringName) -> void:

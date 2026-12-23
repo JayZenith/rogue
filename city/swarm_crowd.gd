@@ -59,6 +59,8 @@ var _spin := PackedVector3Array()
 
 var player: Node3D
 var haste: float = 1.0 ## how hard the air can be pushed: 1 drifting, 2 thrown
+var heed: float = 0.0 ## 1: everyone on a roof puts their head on one side
+var watching: bool = false ## in the air, whoever has nothing to do hangs still and looks
 var hunting: bool = false ## whether the hunters may strike
 var strikers: int = 2
 var bite: float = 8.0
@@ -84,10 +86,13 @@ var _odd: int = 0
 var _feet: AudioStreamPlayer
 var _wings: AudioStreamPlayer
 var _time: float = 0.0
+var _tilt := PackedFloat32Array()
 
 
 func _ready() -> void:
 	Flesh.bake()
+	teach()
+	_tilt.resize(MAX)
 	for a: Variant in [state, pos, vel, yaw, t, glow, goal, goal_yaw, goal_speed, tag, slot, _from, _dur, _arc, _phase, _rate, _frame, _old_frame, _blend, _next, _lane, _spin]:
 		a.resize(MAX)
 	pose.resize(MAX)
@@ -117,6 +122,30 @@ func _ready() -> void:
 	add_child(_wings)
 	_build_trails()
 	get_tree().node_added.connect(_on_node_added)
+
+
+## Heads that can go on one side, the way you look at a dog. How far travels with
+## the blend: whole twos of it, forty to a full tilt.
+static func teach() -> void:
+	for m: ArrayMesh in [Flesh.near_mesh, Flesh.far_mesh]:
+		var sh: Shader = (m.surface_get_material(0) as ShaderMaterial).shader
+		if sh.code.contains("lean"):
+			continue
+		# The eyes are on the head, so whatever carries them is it.
+		var a: Array = m.surface_get_arrays(0)
+		var c: PackedColorArray = a[Mesh.ARRAY_COLOR]
+		var on: PackedVector2Array = a[Mesh.ARRAY_TEX_UV2]
+		var votes: Dictionary = {}
+		for i in c.size():
+			if c[i].a < 0.5:
+				votes[int(on[i].x + 0.5)] = int(votes.get(int(on[i].x + 0.5), 0)) + 1
+		var head: int = -1
+		for k: int in votes:
+			if head < 0 or votes[k] > votes[head]:
+				head = k
+		sh.code = sh.code.replace("INSTANCE_CUSTOM.z", "bl") \
+			.replace("glow = INSTANCE_CUSTOM.w;", "glow = INSTANCE_CUSTOM.w; float bl = mod(INSTANCE_CUSTOM.z, 2.0); float lean = floor(INSTANCE_CUSTOM.z * 0.5) / 40.0 * 0.42;") \
+			.replace("	// Never a body across the lens.", "	if (lean > 0.0 && abs(UV2.x - %d.0) < 0.5) { vec3 o = vec3(a0.w, a1.w, a2.w); mat2 r = mat2(vec2(cos(lean), sin(lean)), vec2(-sin(lean), cos(lean))); VERTEX -= o; VERTEX.xy = r * VERTEX.xy; VERTEX += o; NORMAL.xy = r * NORMAL.xy; }\n	// Never a body across the lens." % head)
 
 
 func _batch(mesh: Mesh, count: int, shadow: GeometryInstance3D.ShadowCastingSetting) -> MultiMesh:
@@ -263,6 +292,7 @@ func spawn(at: Vector3, how: int, face: float = 0.0) -> int:
 			_blend[i] = 0.0
 			_clip[i] = &"idle"
 			_lane[i] = -1
+			_tilt[i] = 0.0
 			return i
 	return -1
 
@@ -413,6 +443,12 @@ func _process(delta: float) -> void:
 		_phase[i] = fmod(_phase[i] + delta * _rate[i] * _speed_of(i), c.y)
 		_frame[i] = c.x + _phase[i] * Flesh.FPS
 		_blend[i] = maxf(_blend[i] - delta * 6.0, 0.0)
+		var lean: float = 0.0
+		match state[i]:
+			PERCH: lean = heed
+			HUNT: lean = 1.0 if _clip[i] == &"ready" and i != mind else 0.0
+			FLY: lean = 1.0 if watching and i != mind and vel[i].length_squared() < 6.0 else 0.0
+		_tilt[i] = move_toward(_tilt[i], lean, delta * 1.7)
 	_draw_all()
 	_draw_trails(delta)
 	var want: float = linear_to_db(clampf(close * 0.32, 0.0001, 0.8)) - 4.0
@@ -909,5 +945,5 @@ func _write(buf: PackedFloat32Array, o: int, i: int, whole: bool, at: Vector3) -
 	buf[o + 11] = at.z
 	buf[o + 12] = _frame[i]
 	buf[o + 13] = _old_frame[i]
-	buf[o + 14] = _blend[i]
+	buf[o + 14] = _blend[i] + 2.0 * roundf(smoothstep(0.0, 1.0, _tilt[i]) * 40.0)
 	buf[o + 15] = glow[i]

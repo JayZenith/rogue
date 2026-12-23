@@ -2,7 +2,7 @@ extends Node3D
 ## One person in 2035. Ambient: no physics body, nothing to lock on to.
 ## Their legs go at the speed the ground does, they turn by stepping round, they
 ## look at whoever is talking, and when it all goes wrong they do what people do:
-## freeze, look, run, look back, and stop for each other.
+## freeze, look, run and look back.
 
 const STATE_WALK: int = 0
 const STATE_FLEE: int = 1
@@ -10,7 +10,6 @@ const STATE_GONE: int = 2
 const STATE_STARE: int = 5
 const Face = preload("res://city/face.gd")
 const Bend = preload("res://origin/gen_body.gd").Bend
-const Arm = preload("res://prologue/arm.gd")
 
 # Microsoft Rocketbox avatars (MIT, see city/real/CREDITS.md): one skinned mesh
 # per person. moves/f.res and m.res are motion capture from the same library, with
@@ -28,6 +27,7 @@ const RESTS: Array[StringName] = [&"idle", &"idle2", &"idle3", &"listen", &"list
 
 static var _libs: Dictionary = {}
 static var _mats: Dictionary = {}
+static var loose := Vector2(24.0, 37.0) ## how far down the street they run about when there is no way out
 static var round_him: Node3D ## the robot in the road
 
 var human_index: int = 0
@@ -44,6 +44,8 @@ var stop_at_end: bool = false ## walk the route once and stand there
 var face_at := Vector2.INF ## stood still, this is where they face
 var gaze: Variant = null ## a person, or a place in the world: what their eyes are on
 var mood: StringName = &"calm"
+var nerves: float = 0.0 ## shaking, and nothing they can do about it
+var fixed: bool = false ## cannot look away
 var fine: bool = false ## better skin and cloth, and arms that hang like arms. Before build().
 
 var _rng: RandomNumberGenerator = RandomNumberGenerator.new()
@@ -77,14 +79,10 @@ var _flee_index: int = 0
 var _flee_speed: float = 5.0
 var _escaped_t: float = -1.0
 var _freeze: float = 0.0 ## before the legs get the message
-var _trip_t: float = -1.0
-var _trip_for: float = 1.2
 var _back: float = 3.0 ## until they look over their shoulder
 var _limp: bool = false
+var lost: bool = false ## running, and nowhere to run to
 var _push := Vector3.ZERO
-var _for: Node3D ## who they have stopped for
-var _for_t: float = 0.0
-var _hands: Array = []
 
 
 ## `p_route` is in city-local XZ metres; this node sits under CityWorld.
@@ -205,6 +203,12 @@ func _pose() -> void:
 		var q: float = _ease * (0.6 + 0.8 * fposmod(float(human_index) * 0.382 + 0.5, 1.0))
 		for b: Array in [[&"Bip01 L Forearm", -0.24 * l], [&"Bip01 R Forearm", -0.24 * q], [&"Bip01 L UpperArm", 0.07 * l], [&"Bip01 R UpperArm", 0.07 * q]]:
 			now[b[0]] = (now.get(b[0], Vector3.ZERO) as Vector3) + Vector3(b[1], 0, 0)
+	if nerves > 0.0:
+		var s: float = Time.get_ticks_msec() * 0.001
+		var q: float = sin(s * 53.0) * (0.65 + 0.35 * sin(s * 3.1)) * nerves
+		var r: float = sin(s * 47.0 + 1.0) * (0.65 + 0.35 * sin(s * 2.3)) * nerves
+		for b: Array in [[&"Bip01 Head", Vector3(0.006 * q, 0.005 * r, 0.004 * q)], [&"Bip01 Spine1", Vector3(0.004 * r, 0, 0.003 * q)], [&"Bip01 L Forearm", Vector3(0.020 * q, 0, 0.012 * r)], [&"Bip01 R Forearm", Vector3(0.022 * r, 0, 0.012 * q)]]:
+			now[b[0]] = (now.get(b[0], Vector3.ZERO) as Vector3) + (b[1] as Vector3)
 	_bend.turn = now
 
 
@@ -235,7 +239,7 @@ func _look(delta: float) -> void:
 			want = Vector2(1.25 if human_index % 2 else -1.25, 0.1)
 			if _back < -0.65:
 				_back = _rng.randf_range(2.0, 5.0)
-	else:
+	elif not fixed:
 		want += _glance
 	if fine:
 		_ease = move_toward(_ease, 1.0 if _still and _held.is_empty() and not _low() and _base in RESTS else 0.0, delta * 2.0)
@@ -295,6 +299,12 @@ func _stay(delta: float) -> void:
 		var a: float = atan2(d.x, d.y)
 		if d.length() > 0.2 and absf(wrapf(a - _yaw, -PI, PI)) > 0.72:
 			_swing(a, 1.45 if mood == &"tense" else 1.0)
+
+
+## Where a bone of theirs is, in the world.
+func bone(b: String) -> Transform3D:
+	var s := _rig.get_node(^"Skeleton3D") as Skeleton3D
+	return s.global_transform * s.get_bone_global_pose(s.find_bone("Bip01 " + b))
 
 
 ## Whose lines come out of this face.
@@ -387,9 +397,10 @@ func rush_from(at: Vector2) -> void:
 	position.z = at.y
 	var gate: float = clampf(at.x * 0.6, -2.8, 2.8)
 	_flee_points = PackedVector2Array([Vector2(at.x, 33.0), Vector2(gate, 42.0), Vector2(gate * 0.6, 50.4)])
-	if at.y > 32.0:
+	while _flee_points.size() > 1 and _flee_points[0].y < at.y + 1.0:
 		_flee_points.remove_at(0)
 	_flee_index = 0
+	lost = false
 	_freeze = 0.0
 	_turn = null
 	_still = false
@@ -399,24 +410,6 @@ func rush_from(at: Vector2) -> void:
 	_anim.seek(_rng.randf() * _anim.current_animation_length)
 	_yaw = 0.0
 	rotation.y = 0.0
-
-
-## Goes down in the rush, on their hands, and stays there `secs`.
-func trip(secs: float = 1.2) -> void:
-	if state != STATE_FLEE or _trip_t >= 0.0:
-		return
-	_trip_t = 0.0
-	_trip_for = secs
-	_turn = null
-	_freeze = 0.0
-	_put(&"crouch", 0.28)
-	hold({"Spine": Vector3(0.42, 0, 0), "Spine1": Vector3(0.30, 0, 0), "Head": Vector3(-0.35, 0, 0), "L UpperArm": Vector3(-0.75, 0, 0), "R UpperArm": Vector3(-0.75, 0, 0)}, 0.26)
-
-
-## Not going on without them.
-func stop_for(who: Node3D, secs: float) -> void:
-	_for = who
-	_for_t = secs
 
 
 ## Nobody walks faster than a walk: past that they run.
@@ -455,7 +448,7 @@ func _make_room(dir: Vector2) -> Vector2:
 	var side := Vector2(-dir.y, dir.x)
 	var far_off: float = 1.1 + 0.28 * _pace
 	for h: Node in get_parent().get_children():
-		if h == self or h == _for or not (h is Node3D) or h.get_script() != get_script() or h.get(&"state") == STATE_GONE:
+		if h == self or not (h is Node3D) or h.get_script() != get_script() or h.get(&"state") == STATE_GONE:
 			continue
 		push += _round_it(Vector2((h as Node3D).position.x, (h as Node3D).position.z), 0.85, dir, side, far_off)
 	if is_instance_valid(round_him) and round_him.is_inside_tree():
@@ -560,10 +553,34 @@ func is_fleeing() -> bool:
 
 
 # ---------------------------------------------------------------- getting out
+## Anywhere. `at`: already running, from here.
+func run_wild(at: Vector2 = Vector2.INF) -> void:
+	run_out()
+	if state != STATE_FLEE:
+		return
+	lost = true
+	if at != Vector2.INF:
+		rush_from(at)
+	_flee_points = PackedVector2Array([_anywhere()])
+	_flee_index = 0
+	lost = true
+	if at != Vector2.INF:
+		_yaw = atan2(_flee_points[0].x - at.x, _flee_points[0].y - at.y)
+		rotation.y = _yaw
+
+
+## Up to the gates, which are shut, or over to the other side.
+func _anywhere() -> Vector2:
+	if loose.x > 30.0 and position.z < 46.0 and _rng.randf() < 0.35:
+		return Vector2(_rng.randf_range(-2.0, 2.0), 47.3)
+	return Vector2(-signf(position.x + 0.01) * _rng.randf_range(2.5, 9.0), _rng.randf_range(loose.x, loose.y))
+
+
 ## Straight for the gate, round the data center and not through it.
 func run_out() -> void:
-	if state != STATE_WALK and state != STATE_STARE:
+	if state != STATE_WALK and state != STATE_STARE and not lost:
 		return
+	lost = false
 	fleeing = true
 	state = STATE_FLEE
 	mates = []
@@ -572,14 +589,14 @@ func run_out() -> void:
 	feel(&"tense", &"fear")
 	_flee_speed = _rng.randf_range(4.7, 5.9) - 0.4 * _her
 	var gate: float = _rng.randf_range(-2.6, 2.6)
-	_flee_points = _way(Vector2(position.x, position.z), Vector2(gate, 42.0))
+	_flee_points = PackedVector2Array() if position.z > 41.0 else _way(Vector2(position.x, position.z), Vector2(gate, 42.0)) # nobody goes back for it
 	_flee_points.append(Vector2(gate * 0.5, 50.4)) # down into the subway
 	_flee_index = 0
-	# Everybody ducks. Some people take a moment longer than others.
+	# Some people take a moment longer than others.
 	_freeze = _rng.randf_range(0.12, 0.75)
 	_turn = null
 	_still = false
-	hold({"Spine": Vector3(0.20, 0, 0), "Spine1": Vector3(0.22, 0, 0), "Neck": Vector3(-0.1, 0, 0), "L UpperArm": Vector3(-0.55, 0, 0.15), "R UpperArm": Vector3(-0.55, 0, -0.15), "L Forearm": Vector3(-0.9, 0, 0), "R Forearm": Vector3(-0.9, 0, 0)}, 0.16)
+	hold({}, 0.2)
 
 
 static func _way(from: Vector2, to: Vector2) -> PackedVector2Array:
@@ -601,9 +618,10 @@ static func _way(from: Vector2, to: Vector2) -> PackedVector2Array:
 
 ## Not attacked. Just in the way.
 func trample(push: Vector3) -> void:
-	if state != STATE_FLEE or _trip_t >= 0.0:
+	if state != STATE_FLEE or _limp:
 		return
-	trip(_rng.randf_range(1.0, 1.8))
+	_limp = true
+	_flee_speed = minf(_flee_speed, 4.3)
 	_push = Vector3(push.x, 0.0, push.z)
 
 
@@ -712,34 +730,18 @@ func _stand() -> void:
 
 
 func _flee(delta: float) -> void:
-	if _trip_t >= 0.0:
-		# Down on their hands, and then up.
-		_trip_t += delta
-		_pace = move_toward(_pace, 0.0, 9.0 * delta)
+	if _push.length_squared() > 0.01:
+		# Knocked sideways, and still running.
 		_push = _push.lerp(Vector3.ZERO, 1.0 - exp(-4.0 * delta))
-		position += (Vector3(sin(_yaw), 0, cos(_yaw)) * _pace + _push) * delta
-		if _trip_t > _trip_for and _anim.current_animation == "move/crouch":
-			hold({}, 0.5)
-			_put(&"tense", 0.55, 1.0, 0.1)
-		if _trip_t < _trip_for + 0.55:
-			return
-		_trip_t = -1.0
-		_push = Vector3.ZERO
-		_limp = true
-		_flee_speed = minf(_flee_speed, 4.3)
-		# Not back for a point they slid past.
-		while _flee_index < _flee_points.size() - 1 and _flee_points[_flee_index].y < position.z + 1.0:
-			_flee_index += 1
+		position += _push * delta
 	if _freeze > 0.0:
 		_freeze -= delta
-		if _freeze <= 0.0:
-			hold({}, 0.45)
-		return
-	if is_instance_valid(_for):
-		_help(delta)
 		return
 	if _swinging(delta):
 		return
+	if lost and _flee_index >= _flee_points.size():
+		_flee_points = PackedVector2Array([_anywhere()])
+		_flee_index = 0
 	if _flee_index >= _flee_points.size():
 		escaped = true
 		state = STATE_GONE
@@ -754,53 +756,6 @@ func _flee(delta: float) -> void:
 		return
 	_stride(_flee_speed)
 	_steer(to / dist, dist, _flee_speed, delta)
-
-
-## Back to whoever is down, a hand under each arm, and up.
-func _help(delta: float) -> void:
-	var from: float = -1.0 if position.x < _for.position.x else 1.0
-	var spot := Vector2(_for.position.x + 0.60 * from, _for.position.z + 0.12)
-	var to: Vector2 = spot - Vector2(position.x, position.z)
-	gaze = (get_parent() as Node3D).to_global(_for.position + Vector3(0, 0.95, 0))
-	if _hands.is_empty() and to.length() > 0.22:
-		_steer(to.normalized(), to.length(), minf(_flee_speed, maxf(sqrt(9.0 * to.length()), 0.7)), delta)
-		return
-	var shoulder: Vector3 = (_for.get_node(^".") as Node3D).global_position
-	if _hands.is_empty():
-		_pace = 0.0
-		_put(&"idle2", 0.3, 1.0, 0.2)
-		hold({"Spine": Vector3(0.38, 0, 0), "Spine1": Vector3(0.30, 0, 0), "L Thigh": Vector3(-0.25, 0, 0), "R Thigh": Vector3(-0.25, 0, 0), "L Calf": Vector3(0.35, 0, 0), "R Calf": Vector3(0.35, 0, 0)}, 0.3)
-		for side: String in ["L", "R"]:
-			var a := Arm.new()
-			a.chain = [StringName("Bip01 %s UpperArm" % side), StringName("Bip01 %s Forearm" % side), StringName("Bip01 %s Hand" % side), StringName("Bip01 %s Finger2" % side)]
-			a.out = Vector3(0, -1, 0)
-			a.along = Vector3(-from, -0.25, 0)
-			_rig.get_node(^"Skeleton3D").add_child(a)
-			a.create_tween().tween_property(a, ^"reach", 1.0, 0.3)
-			_hands.append(a)
-	_yaw = lerp_angle(_yaw, atan2(-from, 0.0), 1.0 - exp(-9.0 * delta))
-	rotation.y = _yaw
-	var s := _for.get(&"_rig").get_node(^"Skeleton3D") as Skeleton3D
-	for k in 2:
-		shoulder = (s.global_transform * s.get_bone_global_pose(s.find_bone("Bip01 %s UpperArm" % ("L" if from > 0.0 else "R")))).origin
-		(_hands[k] as Arm).target = shoulder + Vector3(0.02 * from, -0.10 * float(k), 0.10 * (float(k) * 2.0 - 1.0))
-	# Up together, and off together.
-	_for_t -= delta
-	var theirs: float = float(_for.get(&"_trip_t"))
-	if theirs > float(_for.get(&"_trip_for")) and not _held.is_empty() and _pace == 0.0:
-		_pace = 0.01
-		hold({}, 0.5)
-	if theirs < 0.0 or _for_t < 0.0:
-		for a: Arm in _hands:
-			var tw := a.create_tween()
-			tw.tween_property(a, ^"reach", 0.0, 0.35)
-			tw.tween_callback(a.queue_free)
-		_hands.clear()
-		_flee_speed = float(_for.get(&"_flee_speed"))
-		_pace = 0.6
-		_flee_index = maxi(int(_for.get(&"_flee_index")), 0)
-		gaze = null
-		_for = null
 
 
 func _face_toward(dir: Vector2, delta: float, rate: float) -> void:

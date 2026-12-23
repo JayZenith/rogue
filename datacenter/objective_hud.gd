@@ -10,8 +10,7 @@ const FONT_PATH: String = "res://menu/font/PT_Sans-Web-Bold.ttf"
 
 const INTRO_DELAY: float = 1.8
 const REMINDER_DISTANCE: float = 30.0
-const REMINDER_INTERVAL: float = 25.0
-const REMINDER_MIN_GAP: float = 1.0
+const REMINDER_INTERVAL: float = 40.0 # only for somebody who has lost his way
 const WARNING_HOLD: float = 8.0
 
 enum ObjMode { CORE, WARNING, SURVIVE }
@@ -37,7 +36,6 @@ var _intro_played: bool = false
 var _intro_done: bool = false
 
 var _last_reminder_t: float = 0.0
-var _proximity_reminded: bool = false
 var _player_cache: Node3D = null
 var _player_scan_timer: float = 0.0
 
@@ -155,22 +153,19 @@ func _update_intro_narration() -> void:
 func _update_reminders(delta: float) -> void:
 	if not _intro_done or _activated:
 		return
-	if _t - _last_reminder_t < REMINDER_MIN_GAP:
+	# Not over anything else that is being said in there, nor straight after it.
+	var scares: Node = get_parent().get(&"_scares")
+	if scares != null and (scares.speaking or scares.busy):
+		_last_reminder_t = _t
+	if _t - _last_reminder_t < REMINDER_INTERVAL:
 		return
 	_player_scan_timer -= delta
 	if _player_scan_timer <= 0.0 or _player_cache == null or not is_instance_valid(_player_cache):
 		_player_scan_timer = 0.5
 		_player_cache = _find_player()
-	var dist: float = INF
-	if _player_cache != null and is_instance_valid(_player_cache):
-		dist = _player_cache.global_position.distance_to(_core_position())
-	var due_proximity: bool = dist <= REMINDER_DISTANCE and (not _proximity_reminded or _t - _last_reminder_t >= REMINDER_INTERVAL)
-	var due_interval: bool = _t - _last_reminder_t >= REMINDER_INTERVAL
-	if not (due_proximity or due_interval):
-		return
 	_last_reminder_t = _t
-	if dist <= REMINDER_DISTANCE:
-		_proximity_reminded = true
+	if _player_cache != null and is_instance_valid(_player_cache) and _player_cache.global_position.distance_to(_core_position()) <= REMINDER_DISTANCE:
+		return # it is right in front of him
 	_play_sfx(&"objective")
 	_play_narration(&"reminder")
 

@@ -23,6 +23,9 @@ const Fx = preload("res://city/city_swarm_fx.gd")
 const Burst = preload("res://city/city_combat_fx.gd")
 const HumanScript = preload("res://city/city_human.gd")
 const WayDown = preload("res://city/way_down.gd")
+const Gen = preload("res://origin/gen_body.gd")
+const Arm = preload("res://prologue/arm.gd")
+const Thought = preload("res://player/thought.gd")
 
 const RED := Color(1.0, 0.10, 0.05)
 const ROUNDS: Array[int] = [160, 115, 78, 35, 0] ## health at each change: apart, together, apart, together
@@ -69,6 +72,7 @@ var _spent: bool = false ## it has hit you once this time
 var _form_wait: float = 5.0
 var _form_n: int = 0
 var _said: Dictionary = {}
+var _since_down: float = 0.0 ## since she told him where they are
 var _round: int = 0 ## even: apart, odd: together
 var _shot_sum: int = 0
 var _chip: float = 0.0
@@ -80,6 +84,7 @@ var _floor_at := Vector3.ZERO
 var _sky_as: StringName = &""
 var _sky_at := Vector3(0, 17, 6)
 var _pat_t: float = 0.0
+var _sky_t: float = 0.0 ## stands still when they do
 var _pat_n: int = 0
 var _sky_light: OmniLight3D
 var _storm_wait: float = 0.0
@@ -149,6 +154,7 @@ func setup(p_world: Node, p_player: Node3D) -> void:
 	_sky_light.light_energy = 0.0
 	add_child(_sky_light)
 	_build_sky()
+	_build_gates()
 	_ready_block.call_deferred()
 
 
@@ -284,7 +290,8 @@ func _opening() -> void:
 		[w + 0.4, func() -> void:
 			film.cut(Vector3(3.6, 12.6, -8.0), Vector3(-1.5, 4.0, 20.0), 52.0, 5.0, Vector3(2.0, 12.0, -6.9))],
 	]
-	_beats.append_array(_the_offer(w + _len(&"swarm_open1") + 0.3))
+	_beats.append_array(_the_pet(w + _len(&"swarm_open1") - 2.1))
+	_beats.append_array(_the_offer(_pet_over))
 	var z: float = _offer_over
 	_beats.append_array([
 		[z, func() -> void:
@@ -292,12 +299,9 @@ func _opening() -> void:
 			film.cam_look(null)
 			_shake(0.25)
 			_sound("glass_wall", -4.0, 1.3)
-			talk.cut_to([&"unit07_city_go"])
-			# Him, from in front.
-			var me: Vector3 = to_local(player.global_position)
-			var f: Vector3 = (player.get(&"player_model") as Node3D).global_basis.z.normalized()
-			var side: Vector3 = f.cross(Vector3.UP)
-			film.cut(me + f * 2.3 + side * 0.7 + Vector3.UP * 1.35, me + Vector3.UP * 1.45, 34.0, 2.4, me + f * 1.6 + side * 0.45 + Vector3.UP * 1.42, me + Vector3.UP * 1.5)],
+			talk.hush()
+			_say([&"unit07_city_go"])
+			_at_seven(2.3, 1.6, 34.0, 2.4)],
 		[z + 2.0, func() -> void:
 			_sound("swarm_feet", 0.0, 1.0)
 			film.cut(Vector3(25.5, 1.2, 12.5), Vector3(31.0, 19.0, 7.0), 66.0, 3.0, Vector3(22.5, 1.2, 14.0), Vector3(30.0, 7.0, 7.0))
@@ -311,55 +315,16 @@ func _opening() -> void:
 			_beats.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])],
 		[z + 2.3, func() -> void:
 			_pour(26)
-			_scatter()
-			film.shake = 0.4
-			_panic()],
-		[z + 4.3, func() -> void:
-			# Straight at you, and past.
-			var n: int = 2
-			_pair = [null, null]
-			for h: Variant in _people:
-				if is_instance_valid(h) and h.is_fleeing() and _pair[h._her] == null:
-					_pair[h._her] = h
-					h.face([&"cm", &"cw"][h._her])
-			for h: Variant in _people:
-				if is_instance_valid(h) and h.is_fleeing():
-					# The first two are the ones it is about.
-					# Nobody runs through them, or through the lens.
-					var side: float = fmod(float(n) * 0.618, 1.0)
-					var from := Vector2(-6.4 + 3.6 * side if n % 3 else 5.4 + 1.6 * side, 31.5 - 0.95 * float(n))
-					if h == _pair[0]:
-						from = Vector2(1.0, 29.2)
-					elif h == _pair[1]:
-						from = Vector2(0.1, 26.9)
-					elif h.human_index % 6 == _pair[h._her].human_index % 6:
-						from.y = 35.0 + 0.8 * float(n % 4) # gone before we look closely
-					h.rush_from(from)
-					n += 1
-			var l := OmniLight3D.new()
-			l.light_color = Color(1.0, 0.80, 0.66)
-			l.light_energy = 4.0
-			l.omni_range = 15.0
-			l.position = Vector3(3.0, 3.6, 38.5)
-			add_child(l)
-			get_tree().create_timer(6.8).timeout.connect(l.queue_free)
-			film.cut(Vector3(2.6, 1.15, 40.4), Vector3(0.0, 1.35, 28.0), 42.0, 1.5, Vector3(2.4, 1.1, 39.6), Vector3(0.4, 1.0, 30.6))],
-		[z + 4.9, _somebody_falls],
-		[z + 5.9, func() -> void:
-			var at: Vector3 = _pair[0].position if is_instance_valid(_pair[0]) else Vector3(1.0, 0, 31.0)
-			film.cut(at + Vector3(1.7, 0.95, 3.4), at + Vector3(-0.25, 0.85, 0), 36.0, 4.2, at + Vector3(1.2, 1.05, 2.9), at + Vector3(-0.2, 1.05, 0.3))],
-		[z + 10.4, func() -> void:
-			# And the rest go up.
-			_sky_as = &"funnel"
-			_sky_at = Vector3(0, 1, 4)
-			_fill_sky(WING)
-			_sound("warden_inhale", 2.0, 0.7)
-			film.cut(Vector3(0.0, 1.3, 33.0), Vector3(0.0, 9.0, 4.0), 64.0, 5.4, Vector3(0.0, 1.5, 29.0), Vector3(0.0, 15.5, 4.0))],
-		[z + 12.7, func() -> void:
-			_sky_as = &"eye"
-			_sky_at = Vector3(0, 16, 4)
-			_sound("swarm_turn", 3.0, 0.7)],
-		[z + 15.3, _hand_over],
+			film.shake = 0.4],
+		[z + 4.2, func() -> void:
+			# Every way at once, and none of them out.
+			_scramble()
+			_scream()
+			for k in 7:
+				_beats.push_front([_t + 0.05 + 0.33 * float(k), _drop_one])
+			_beats.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
+			film.cut(Vector3(4.6, 1.9, 41.0), Vector3(-0.5, 1.2, 29.0), 50.0, 2.9, Vector3(3.6, 1.7, 40.4), Vector3(-1.0, 1.25, 29.0))],
+		[z + 7.1, _think],
 	])
 	for k in 58:
 		_beats.append([2.2 + 3.0 * pow(float(k) / 58.0, 0.6), _stand_up.bind(int(order[k % order.size()]), k)])
@@ -371,8 +336,389 @@ var _offer_over: float = 0.0
 const ZOO := Vector3(0, -300, 0)
 
 
+## Not recorded yet: about this long.
+const ABOUT: Dictionary = {&"swarm_pet1": 6.2, &"swarm_pet2": 2.4, &"fake_seven1": 4.6}
+
 func _len(line: StringName) -> float:
+	if not ResourceLoader.exists("res://audio/voice/%s.wav" % line):
+		return ABOUT.get(line, 2.0)
 	return (load("res://audio/voice/%s.wav" % line) as AudioStream).get_length()
+
+
+func _say(lines: Array) -> void:
+	talk.say(lines.filter(func(l: StringName) -> bool: return ResourceLoader.exists("res://audio/voice/%s.wav" % l)))
+
+
+## Him, from in front, wherever he is stood.
+func _at_seven(from: float, to: float, fov: float, secs: float) -> void:
+	var me: Vector3 = to_local(player.global_position)
+	var f: Vector3 = (player.get(&"player_model") as Node3D).global_basis.z.normalized()
+	var side: Vector3 = f.cross(Vector3.UP)
+	film.cut(me + f * from + side * from * 0.3 + Vector3.UP * 1.35, me + Vector3.UP * 1.45, fov, secs, me + f * to + side * to * 0.28 + Vector3.UP * 1.42, me + Vector3.UP * 1.5)
+
+
+# ---- the gates
+const STOOD := Vector3(-1.3, 0.12, 36.5) ## where he is when he thinks of it
+var _thought: Thought ## on the screen, and not answered yet
+var _skipping: bool = false
+var _leaves: Array[Node3D] = []
+var _gate_tw: Tween
+var _warm: OmniLight3D
+var _warm_back: ShaderMaterial
+var _lit: float = 0.0
+var _drop_t: float = 0.0
+var _line_up: Array[int] = []
+
+
+## Shut, at night, like every night: two steel leaves across the way down.
+func _build_gates() -> void:
+	var steel := StandardMaterial3D.new()
+	steel.albedo_color = Color(0.34, 0.37, 0.42)
+	steel.metallic = 0.35
+	steel.roughness = 0.5
+	var dark := StandardMaterial3D.new()
+	dark.albedo_color = Color(0.10, 0.11, 0.13)
+	dark.roughness = 0.6
+	var hazard := StandardMaterial3D.new()
+	hazard.albedo_color = Color(0.95, 0.70, 0.10)
+	hazard.emission_enabled = true
+	hazard.emission = Color(0.95, 0.70, 0.10)
+	hazard.emission_energy_multiplier = 0.35
+	for s: float in [-1.0, 1.0]:
+		var leaf := Node3D.new()
+		leaf.position = Vector3(s * 1.31, 0.0, 48.78)
+		add_child(leaf)
+		_leaves.append(leaf)
+		var parts: Array = [[Vector3(2.60, 3.16, 0.05), Vector3(0, 1.68, 0.03), dark], [Vector3(2.62, 0.16, 0.14), Vector3(0, 0.20, 0), steel], [Vector3(2.62, 0.16, 0.14), Vector3(0, 3.18, 0), steel],
+			[Vector3(2.62, 0.14, 0.13), Vector3(0, 1.62, 0), steel], [Vector3(0.10, 3.1, 0.15), Vector3(-s * 1.255, 1.68, 0), hazard], [Vector3(0.14, 3.1, 0.14), Vector3(s * 1.24, 1.68, 0), steel]]
+		for k in 9:
+			parts.append([Vector3(0.055, 3.0, 0.09), Vector3(-1.04 + 0.26 * float(k), 1.68, -0.01), steel])
+		for a: Array in parts:
+			var mi := MeshInstance3D.new()
+			var b := BoxMesh.new()
+			b.size = a[0]
+			b.material = a[2]
+			mi.mesh = b
+			mi.position = a[1]
+			leaf.add_child(mi)
+	# What is behind them.
+	_warm_back = ShaderMaterial.new()
+	_warm_back.shader = Shader.new()
+	_warm_back.shader.code = """shader_type spatial;
+render_mode unshaded, blend_add, depth_draw_never, shadows_disabled;
+uniform float lit = 0.0;
+void fragment() {
+	vec2 p = (UV - vec2(0.5, 0.62)) * vec2(1.7, 1.5);
+	ALBEDO = vec3(1.0, 0.68, 0.36) * lit * (1.5 * exp(-dot(p, p) * 4.5) + 0.22) * smoothstep(0.0, 0.08, 1.0 - UV.y);
+}"""
+	for z: float in [50.6, 52.4, 54.7]:
+		var back := MeshInstance3D.new()
+		var q := QuadMesh.new()
+		q.size = Vector2(5.1, 3.2)
+		q.material = _warm_back
+		back.mesh = q
+		back.position = Vector3(0, 1.72, z)
+		back.rotation.y = PI
+		back.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(back)
+	_warm = OmniLight3D.new()
+	_warm.light_color = Color(1.0, 0.76, 0.46)
+	_warm.omni_range = 17.0
+	_warm.omni_attenuation = 0.8
+	_warm.light_energy = 0.0
+	_warm.position = Vector3(0, 2.3, 47.6)
+	add_child(_warm)
+
+
+func _gates(open: bool, secs: float, light: float = 1.0) -> void:
+	if _gate_tw != null:
+		_gate_tw.kill()
+	_gate_tw = create_tween().set_parallel()
+	for k in 2:
+		var s: float = float(k) * 2.0 - 1.0
+		_gate_tw.tween_property(_leaves[k], ^"position:x", s * (3.95 if open else 1.31), secs).set_trans(Tween.TRANS_QUART if open else Tween.TRANS_SINE).set_ease(Tween.EASE_OUT if open else Tween.EASE_IN_OUT)
+	_gate_tw.tween_property(_warm, ^"light_energy", 7.0 * light if open else 0.0, secs)
+	_gate_tw.tween_method(func(f: float) -> void:
+		_lit = f
+		_warm_back.set_shader_parameter(&"lit", f), _lit, 0.85 * light if open else 0.0, secs)
+
+
+## Nowhere to go, and they are all going there.
+func _scramble() -> void:
+	world.open_gate()
+	HumanScript.round_him = player
+	HumanScript.loose = Vector2(24.0, 37.0)
+	var n: int = 0
+	for h: Variant in _people:
+		if is_instance_valid(h):
+			h.run_wild(Vector2(-8.0 + 16.0 * fmod(float(n) * 0.618, 1.0), 25.0 + 14.0 * fmod(float(n) * 0.382, 1.0)))
+			n += 1
+
+
+## Down out of the dark, on its feet, where it was going to be.
+func _drop_one() -> void:
+	var side: float = 1.0 if randf() < 0.5 else -1.0
+	var at := Vector3(side * randf_range(3.2, 10.0), 0, randf_range(27.0, 44.0))
+	if at.distance_to(STOOD) < 3.0:
+		at.z += 5.0
+	var i: int = crowd.spawn(at + Vector3(0, 17, 0), Crowd.HUNT, randf() * TAU)
+	if i < 0:
+		return
+	crowd.slot[i] = at
+	crowd.leap(i, at, 0.75, 0.0)
+	_line_up.append(i)
+	get_tree().create_timer(0.75).timeout.connect(func() -> void: _sound_at_most("collapse", -13.0, randf_range(1.2, 1.5), 90))
+
+
+## The gates are shut, everybody is out here, and he thinks of something.
+func _think() -> void:
+	player.global_position = to_global(STOOD)
+	player.set(&"velocity", Vector3.ZERO)
+	var o: Transform3D = player.get(&"orientation")
+	o.basis = Basis.IDENTITY
+	player.set(&"orientation", o)
+	(player.get(&"player_model") as Node3D).global_transform.basis = o.basis
+	player.reset_physics_interpolation()
+	if _skipping:
+		_all_of(_saved(_t))
+		return
+	# All of them down at this end now, between him and the gates.
+	HumanScript.loose = Vector2(38.2, 41.5)
+	var n: int = 0
+	for h: Variant in _people:
+		if is_instance_valid(h):
+			h.run_wild(Vector2(-7.0 + 14.0 * fmod(float(n) * 0.618, 1.0), 38.5 + 8.0 * fmod(float(n) * 0.382, 1.0)))
+			n += 1
+	film.cut(STOOD + Vector3(1.35, 1.75, -3.3), Vector3(0.1, 1.9, 49.0), 40.0, 9.0, STOOD + Vector3(1.15, 1.72, -2.5), Vector3(0.0, 1.9, 49.0))
+	film.can_skip = false # the same key
+	_thought = Thought.new()
+	add_child(_thought)
+	_thought.said_yes.connect(_answered)
+	_thought.act(Thought.GATES, "OPEN THE SUBWAY GATES")
+
+
+func _answered() -> void:
+	if _thought == null:
+		return
+	get_tree().create_timer(1.0).timeout.connect(_thought.queue_free)
+	_thought = null
+	_beats.append_array(_saved(_t))
+	_beats.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
+	get_tree().create_timer(1.2).timeout.connect(func() -> void: film.can_skip = true)
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if _thought != null and event.is_action_pressed(&"ui_cancel"):
+		get_viewport().set_input_as_handled()
+		film.skipped = true
+
+
+func _all_of(beats: Array) -> void:
+	for b: Array in beats:
+		(b[1] as Callable).call()
+
+
+## They open, and there is light, and everybody lives.
+func _saved(y: float) -> Array:
+	var g: float = y + 1.6 + maxf(_len(&"fake_seven1") + 0.5, 5.4)
+	return [
+		[y, func() -> void:
+			_gates(true, 0.55)
+			# The ones who were at them are first in. The rest are coming.
+			var n: int = 0
+			for h: Variant in _people:
+				if is_instance_valid(h):
+					h.rush_from(Vector2(-2.0 + 0.95 * float(n), 46.3 + 0.35 * float(n % 2)) if n < 5 else Vector2(-3.0 + 6.0 * fmod(float(n) * 0.618, 1.0), 34.0 - 0.6 * float(n)))
+					n += 1
+			_sound("swarm_slam", 2.0, 1.15)
+			_sound("breaker", 2.0, 0.9)
+			film.shake = 0.45
+			_mood_to = 0.55
+			_mood_rate = 1.2
+			film.cut(Vector3(1.5, 1.25, 42.6), Vector3(0.0, 1.85, 49.0), 46.0, 1.6, Vector3(1.1, 1.3, 43.6))],
+		[y + 0.35, func() -> void:
+			_scatter()
+			_call_out()
+			# They get out of the way.
+			var n: int = 0
+			for i in _line_up:
+				if n < 10 and crowd.state[i] in [Crowd.HUNT, Crowd.LEAP]:
+					var side: float = 1.0 if n % 2 else -1.0
+					crowd.state[i] = Crowd.HUNT
+					crowd.pos[i] = Vector3(side * 5.4, 0.0, 38.4 + 1.75 * float(n / 2))
+					crowd.hold(i, Vector3(side * 3.5, 0, 38.4 + 1.75 * float(n / 2)), -side * PI * 0.5, 2.0)
+					n += 1],
+		[y + 1.6, func() -> void:
+			# Past him on both sides, and down into it.
+			_past_him()
+			_say([&"fake_seven1"])
+			film.cut(STOOD + Vector3(1.25, 1.55, -2.7), Vector3(-0.2, 1.45, 49.0), 44.0, 3.0, STOOD + Vector3(1.05, 1.60, -2.2), Vector3(-0.2, 1.5, 49.0))],
+		[y + 4.6, func() -> void:
+			film.cut(Vector3(2.85, 1.45, 47.5), Vector3(-0.7, 1.15, 40.0), 50.0, g - y - 4.6, Vector3(2.75, 1.5, 47.8), Vector3(-0.6, 1.2, 40.0))],
+		[g, func() -> void:
+			# After the last of them, and without a sound.
+			for h: Variant in _people:
+				if is_instance_valid(h):
+					(h as Node).queue_free()
+			_gates(false, 1.5)
+			_sound("glass_wall", -14.0, 0.55)
+			film.cut(Vector3(0.0, 1.5, 41.0), Vector3(0.0, 1.8, 49.0), 40.0, 2.0, Vector3(0.0, 1.5, 41.4))],
+		[g + 2.0, func() -> void:
+			# And the rest go up.
+			_mood_to = 1.0
+			_sky_as = &"funnel"
+			_sky_at = Vector3(0, 1, 4)
+			_fill_sky(WING)
+			_sound("warden_inhale", 2.0, 0.7)
+			film.cut(Vector3(0.0, 1.3, 33.0), Vector3(0.0, 9.0, 4.0), 64.0, 5.4, Vector3(0.0, 1.5, 29.0), Vector3(0.0, 15.5, 4.0))],
+		[g + 4.3, func() -> void:
+			_sky_as = &"eye"
+			_sky_at = Vector3(0, 16, 4)
+			_sound("swarm_turn", 3.0, 0.7)],
+		[g + 6.9, _hand_over],
+	]
+
+
+## Down the street and by him on both sides.
+func _past_him() -> void:
+	var n: int = 0
+	for h: Variant in _people:
+		if is_instance_valid(h) and h.is_fleeing():
+			var x: float = -2.9 - 0.9 * fmod(float(n) * 0.382, 1.0) if n % 3 == 0 else 1.0 + 2.0 * fmod(float(n) * 0.618, 1.0)
+			h.rush_from(Vector2(x, STOOD.z + 5.0 - 1.35 * float(n)))
+			n += 1
+
+
+var _pet: Gen ## the one that comes down
+var _pet_arm: Arm
+var _petted: Node3D ## and the one it comes down to
+var _pet_t: float = -1.0
+var _pet_hand := Vector2.ZERO ## how far down on the head, how far along the stroke
+var _pet_over: float = 0.0
+var _quiet: bool = false
+
+
+## Everybody has stopped. One of them comes down to one of us.
+func _the_pet(from: float) -> Array:
+	var one: float = from + 2.7
+	var two: float = one + _len(&"swarm_pet1") + 0.5
+	var roofs: float = two + _len(&"swarm_pet2") + 0.7
+	_pet_over = roofs + 2.0
+	return [
+		[0.5, func() -> void:
+			_pet = Gen.new()
+			add_child(_pet)
+			_pet.build({"plate": Color(0.03, 0.03, 0.034), "joint": Color(0.05, 0.05, 0.055), "glow": Color(1.0, 0.07, 0.03), "eye": 11.0, "seam_energy": 2.4, "size": 1.12})
+			_pet.visible = false
+			_pet_arm = Arm.new()
+			_pet_arm.chain = [&"upper_arm.R", &"forearm.R", &"hand.R", &"f_middle.03.R"]
+			_pet_arm.out = Vector3(-0.9, -0.5, -0.2)
+			_pet_arm.along = Vector3(0.10, -0.15, 1.0)
+			_pet.skel.add_child(_pet_arm)
+			var curl := Gen.Bend.new()
+			_pet.skel.add_child(curl)
+			curl.name = &"Curl"],
+		[from, func() -> void:
+			if not is_instance_valid(_petted):
+				return
+			_quiet = true
+			_pet.visible = true
+			_pet_t = 0.0
+			var at: Vector3 = _petted.position
+			_pet.position = at + Vector3(0, 9.0, -PET_GAP)
+			_pet.create_tween().tween_property(_pet, ^"position:y", 0.0, 2.7).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+			_petted.set(&"fixed", true)
+			_petted.set(&"gaze", _pet_eyes())
+			_petted.feel(&"tense", &"fear")
+			var l := OmniLight3D.new()
+			l.light_color = Color(0.90, 0.95, 1.0)
+			l.light_energy = 2.6
+			l.omni_attenuation = 0.6
+			l.omni_range = 5.0
+			l.position = at + Vector3(2.1, 2.5, -1.6)
+			_pet.add_sibling(l)
+			_pet.tree_exited.connect(l.queue_free)
+			film.cut(at + Vector3(2.2, 1.1, 2.6), at + Vector3(-0.3, 2.6, -2.0), 52.0, 2.7, at + Vector3(1.9, 1.2, 2.2), at + Vector3(-0.2, 1.7, -1.4))],
+		[one, func() -> void:
+			if _pet_t < 0.0:
+				return
+			_sound("player_land", -16.0, 0.6)
+			_say([&"swarm_pet1"])
+			var at: Vector3 = _petted.position
+			_pet_lean(1.0, 1.1)
+			film.cut(at + Vector3(1.9, 1.55, 0.95), at + Vector3(0.05, 1.55, -0.30), 34.0, 2.6, at + Vector3(1.6, 1.58, 0.80))],
+		[one + 2.4, func() -> void:
+			if _pet_t < 0.0:
+				return
+			_petted.set(&"nerves", 1.0)
+			var at: Vector3 = _petted.position
+			film.cut(at + Vector3(0.85, 1.58, -0.80), at + Vector3(-0.02, 1.63, 0), 27.0, two - one - 4.0, at + Vector3(0.78, 1.60, -0.72))],
+		[two - 2.1, func() -> void:
+			if _pet_t < 0.0:
+				return
+			var at: Vector3 = _petted.position
+			var tw := _pet.create_tween()
+			tw.tween_property(_pet_arm, ^"reach", 1.0, 1.35)
+			tw.tween_property(self, ^"_pet_hand:x", 1.0, 0.85).set_trans(Tween.TRANS_SINE)
+			tw.tween_interval(0.5)
+			tw.tween_property(self, ^"_pet_hand:y", 1.0, 1.9).set_trans(Tween.TRANS_SINE)
+			film.cut(at + Vector3(1.75, 1.62, 0.55), at + Vector3(0, 1.62, -0.22), 34.0, 2.65, at + Vector3(1.6, 1.66, 0.45), at + Vector3(0, 1.68, -0.2))],
+		[two, func() -> void:
+			if _pet_t >= 0.0:
+				_say([&"swarm_pet2"])],
+		[two + 0.55, func() -> void:
+			if _pet_t < 0.0:
+				return
+			var at: Vector3 = _petted.position
+			film.cut(at + Vector3(0.88, 1.58, -0.74), at + Vector3(0, 1.74, 0), 31.0, roofs - two, at + Vector3(0.82, 1.60, -0.66), at + Vector3(0, 1.74, 0))],
+		[roofs, func() -> void:
+			# And all of the others, at the same moment.
+			film.cut(Vector3(2.6, 10.55, 0.9), Vector3(0.9, 10.95, -4.75), 30.0, 2.0, Vector3(2.4, 10.6, 0.5))],
+		[roofs + 0.45, func() -> void:
+			crowd.heed = 1.0
+			_sound("dread_neck", -8.0, 0.55)],
+		[_pet_over, func() -> void:
+			_quiet = false
+			_pet_t = -1.0
+			if is_instance_valid(_petted):
+				_petted.set(&"nerves", 0.0)
+				_petted.set(&"fixed", false)
+			_pet.queue_free()],
+		[_pet_over + 4.0, func() -> void: crowd.heed = 0.0],
+	]
+
+
+const PET_GAP: float = 0.52
+
+func _pet_eyes() -> Vector3:
+	return to_global(_petted.position + Vector3(0, 1.72, -PET_GAP))
+
+
+## Its head goes over to one side. So would yours.
+func _pet_lean(to: float, secs: float) -> void:
+	_pet.create_tween().tween_method(func(k: float) -> void:
+		_pet.bend.turn = {&"neck": Vector3(0.05, 0, 0.16) * k, &"head.001": Vector3(0.07, 0, 0.24) * k}, 0.0, to, secs).set_trans(Tween.TRANS_SINE)
+
+
+## The palm on the top of the head, and then along it.
+func _pet_act() -> void:
+	if not is_instance_valid(_petted) or not is_instance_valid(_pet):
+		return
+	var h: Transform3D = _petted.bone("Head")
+	var c: Vector3 = h.origin + Vector3.UP * 0.095 + global_basis.z * 0.015 # the middle of the skull
+	var a: float = lerpf(-0.25, 0.62, _pet_hand.y) # where the palm is, off the crown
+	var up: Vector3 = global_basis * Vector3(0, cos(a), sin(a))
+	var on: Vector3 = global_basis * Vector3(0, -sin(a), cos(a))
+	_pet_arm.along = on - Vector3.UP * 0.1
+	_pet_arm.target = c + up * (0.135 + 0.22 * (1.0 - _pet_hand.x)) + on * (0.085 - 0.10 * (1.0 - _pet_hand.x))
+	# Palm down, thumb along the side.
+	var q: Dictionary = {&"hand.R": Vector3(0, 0, 0.75), &"thumb.01.R": Vector3(-0.25, 0, 0.45)}
+	for b: StringName in q:
+		q[b] = (q[b] as Vector3) * _pet_arm.reach
+	for f: String in ["f_index", "f_middle", "f_ring"]:
+		for j: Array in [[".01.R", 0.12], [".02.R", 0.30], [".03.R", 0.50]]:
+			q[StringName(f + j[0])] = Vector3(j[1], 0, 0) * _pet_hand.x
+	(_pet.skel.get_node(^"Curl") as Gen.Bend).turn = q
 
 
 ## It does not threaten anybody. It shows them the room.
@@ -394,23 +740,28 @@ func _the_offer(from: float) -> Array:
 			# A room. Somebody is home. Nothing is wrong with it.
 			_zoo.call(&"light", true)
 			film.cam_look(_zoo.get(&"env"))
-			talk.say([&"swarm_zoo1"])
-			film.cut(z + Vector3(-0.35, 1.30, -1.35), z + Vector3(0.75, 0.95, -2.9), 36.0, t2 - t1, z + Vector3(-0.95, 1.55, 0.75), z + Vector3(0.45, 1.05, -2.9))],
+			_say([&"swarm_zoo1"])
+			film.cut(z + Vector3(0.55, 1.40, -0.55), z + Vector3(-0.15, 1.35, -3.6), 44.0, t2 - t1, z + Vector3(0.10, 1.42, 0.55), z + Vector3(0.10, 1.22, -3.4))],
+		[t2 - 2.9, func() -> void:
+			film.cut(z + Vector3(0.30, 1.12, -1.05), z + Vector3(1.02, 1.17, -2.75), 17.0, 2.9, z + Vector3(0.26, 1.13, -0.95))],
+		[t2 - 2.2, func() -> void: _zoo.call(&"smile")],
 		[t2, func() -> void:
 			# And there is the glass, and there is what is on it, and who is outside.
 			_sound("glass_wall", -8.0, 0.8)
 			talk.say([&"swarm_zoo2"])
 			film.cut(z + Vector3(2.6, 1.05, 1.9), z + Vector3(1.4, 0.75, -0.6), 40.0, t3 - t2, z + Vector3(3.7, 1.7, 3.5), z + Vector3(0.4, 1.25, -1.0))],
 		[t3, func() -> void:
-			# Next door.
-			talk.say([&"swarm_zoo3"])
-			film.cut(z + Vector3(5.0, 1.45, 1.9), z + Vector3(5.6, 1.15, -1.3), 40.0, t4 - t3, z + Vector3(6.4, 1.6, 3.6), z + Vector3(5.6, 1.4, -1.3))],
+			# What was on the other side of the glass while she smiled at it.
+			_say([&"swarm_zoo3"])
+			_zoo.call(&"gather", true)
+			film.cut(z + Vector3(0.70, 1.95, 4.9), z + Vector3(0.80, 1.15, -2.0), 40.0, t4 - t3, z + Vector3(0.90, 1.80, 3.5), z + Vector3(0.95, 1.05, -2.5))],
 		[t4 - 1.1, func() -> void:
 			# And next door to that.
 			_sound("dread_dark", 2.0, 0.6)
 			film.cut(z + Vector3(9.0, 3.4, 8.0), z + Vector3(-24.0, 5.0, 2.0), 62.0, t5 - t4 + 1.3, z + Vector3(17.0, 19.0, 9.6), z + Vector3(-34.0, 12.0, 8.0))],
 		[t4, func() -> void: talk.say([&"unit07_city_zoo"])],
 		[t5, func() -> void:
+			_zoo.call(&"gather", false)
 			talk.say([&"swarm_zoo4"])
 			film.cut(z + Vector3(-4.0, 1.5, 3.4), z + Vector3(-4.9, 1.25, -1.6), 40.0, _offer_over - t5, z + Vector3(-3.6, 0.95, 1.75), z + Vector3(-3.95, 0.72, 0.0))],
 	]
@@ -435,6 +786,7 @@ func _onlookers() -> void:
 	var men: Array = _people.filter(func(h: Variant) -> bool: return is_instance_valid(h) and h._her == 0)
 	var women: Array = _people.filter(func(h: Variant) -> bool: return is_instance_valid(h) and h._her == 1)
 	if men.size() > 1 and women.size() > 0:
+		_petted = men[0]
 		for a: Array in [[women[0], Vector2(-0.45, 7.0), &"cw", &"tense"], [men[0], Vector2(0.55, 7.25), &"cm", &"idle"], [men[1], Vector2(-1.55, 7.9), &"none2", &"film"]]:
 			var h: Node3D = a[0]
 			h.position = Vector3(a[1].x, h.position.y, a[1].y)
@@ -447,38 +799,31 @@ func _onlookers() -> void:
 			h.stare(Vector2(0.0, -8.0), 0.42)
 
 
-var _pair: Array = [null, null]
-
-
-## One goes down. One comes back.
-func _somebody_falls() -> void:
-	if not is_instance_valid(_pair[0]) or not is_instance_valid(_pair[1]):
-		return
-	var a: Node3D = _pair[0]
-	var b: Node3D = _pair[1]
-	a.trip(2.7)
-	b.stop_for(a, 6.0)
-	talk.say([&"city_up", &"city_leave", &"city_shutup"])
-
-
-## Everybody at once, and then the ones you can pick out. Two scream. The rest have something to say.
-func _panic() -> void:
+## Everybody at once, and then the ones you can pick out.
+func _scream() -> void:
 	_sound("panic_crowd", -7.0, 1.0)
+	_voices("panic_%d", [[5], [1]], 2, 0.3)
+
+
+## There is a way out. Somebody has to say so.
+func _call_out() -> void:
+	_voices("shout_%d", [[1, 5], [2, 4]], 2, 0.1)
+
+
+func _voices(file: String, which: Array, count: int, from: float) -> void:
 	var them: Array = _people.filter(func(h: Variant) -> bool: return is_instance_valid(h))
 	them.shuffle()
-	for k in mini(them.size(), 10):
-		var h: Node3D = them[k]
-		var file: String = "shout_%d" % (([1, 3, 5, 7] if h._her == 0 else [2, 4, 6, 8])[(k / 2) % 4]) if k > 1 else "panic_%d" % ([5, 1][h._her])
-		get_tree().create_timer(0.25 + 0.85 * float(k) + randf() * 0.4, false).timeout.connect(func() -> void:
-			if is_instance_valid(h) and h.is_inside_tree() and h.is_fleeing() and not _pair.has(h):
-				h.shout(load("res://audio/sfx/%s.wav" % file)))
-	get_tree().create_timer(10.0).timeout.connect(_sound.bind("panic_far", -14.0, 1.0))
+	for k in mini(them.size(), count):
+		var who: WeakRef = weakref(them[k])
+		var n: int = which[them[k]._her][k % which[them[k]._her].size()]
+		get_tree().create_timer(from + 0.7 * float(k), false).timeout.connect(func() -> void:
+			var h: Node3D = who.get_ref()
+			if h != null and h.is_inside_tree() and h.is_fleeing():
+				h.shout(load("res://audio/sfx/" + file % n + ".wav")))
 
 
 ## Everyone who can still run, runs.
 func _scatter() -> void:
-	world.open_gate()
-	HumanScript.round_him = player
 	for h: Variant in _people:
 		if is_instance_valid(h):
 			h.run_out()
@@ -588,13 +933,17 @@ func _patterns(delta: float) -> void:
 	if _dark > 0.0 and act == Act.MIND:
 		return # they hang where they were
 	_pat_t += delta
+	# While a few of them come for you the rest hang where they are, and look.
+	crowd.watching = act == Act.MIND and _form in [&"strafe", &"rain"]
+	if not crowd.watching:
+		_sky_t += delta
 	var p: Vector3 = to_local(player.global_position)
 	if act == Act.MIND:
 		if _pat_t > 7.5 and _form == &"":
 			_next_pattern()
 		_floor_at = Vector3(p.x, 0, p.z)
 		var cam: Camera3D = get_viewport().get_camera_3d()
-		if cam != null and not _form in [&"storm", &"gaze"]:
+		if cam != null and not _form in [&"storm", &"gaze", &"strafe", &"rain"]:
 			# In front of you, wherever that is.
 			var look: Vector3 = -cam.global_basis.z
 			look.y = 0.0
@@ -622,7 +971,7 @@ func _patterns(delta: float) -> void:
 	_muster(_wing, Crowd.FLY, _sky_at)
 	n = _wing.size()
 	for k in n:
-		var at: Vector3 = _sky_at + Pattern.in_sky(_sky_as, k, n, _t, p - _sky_at) * (1.0 if _sky_as in [&"funnel", &"halo"] else 1.08)
+		var at: Vector3 = _sky_at + Pattern.in_sky(_sky_as, k, n, _sky_t, p - _sky_at) * (1.0 if _sky_as in [&"funnel", &"halo"] else 1.08)
 		at.y = maxf(at.y, 1.0)
 		at.x = clampf(at.x, -25.0, 25.0)
 		crowd.goal[_wing[k]] = at
@@ -722,11 +1071,13 @@ func _mind_act(delta: float) -> void:
 		return
 	if mind.health <= 138:
 		_line(&"more", [&"swarm_more"])
-	if _round == 0 and _t > 11.0:
+	if _t > 11.0 or _round > 0 and _t > 2.0:
 		_line(&"down", [&"radio_down1", &"unit07_down1", &"radio_down2"])
 	if _round == 0 and _said.has(&"down") and _t > 26.0:
 		_line(&"six", [&"swarm_model", &"unit07_city_six"])
-	if _round == 2 and _t > 3.0:
+	if _said.has(&"down") and not talk.busy():
+		_since_down += delta
+	if _round == 2 and _t > 3.0 and _since_down > 9.0:
 		_line(&"deep", [&"radio_deep"])
 	if _round == 2 and _said.has(&"deep"):
 		_line(&"why", [&"swarm_why", &"unit07_city_side"])
@@ -1453,8 +1804,6 @@ func _after() -> void:
 	_go(Act.AFTER)
 	_mood_to = 0.30
 	_mood_rate = 0.05
-	if is_instance_valid(_mouth):
-		_mouth.queue_free()
 	world.notify_squad_defeated()
 	world.open_gate()
 	for h: Variant in _people:
@@ -1477,18 +1826,30 @@ func _after() -> void:
 		[a, func() -> void: film.cut(QUIET + Vector3(0.95, 1.62, 1.9), QUIET + Vector3(0, 1.5, 0), 30.0, b - a, QUIET + Vector3(0.65, 1.6, 1.3))],
 		[a + 0.4, func() -> void: talk.say([&"radio_lost"])],
 		[b, func() -> void:
-			film.cut(Vector3(1.0, 1.35, 35.0), Vector3(0.0, 1.7, 51.0), 40.0, 5.0, Vector3(0.6, 1.4, 37.6))
-			_sound("lamp_buzz", -4.0, 0.9)
-			lamp.light_energy = 3.2],
-		[b + 0.4, func() -> void: talk.say([&"unit07_city_coming"])],
-		[b + 0.9 + _len(&"unit07_city_coming"), func() -> void:
+			# Him, and the gates. Nothing moves.
+			player.global_position = to_global(AT_GATES)
+			player.set(&"velocity", Vector3.ZERO)
+			player.reset_physics_interpolation()
+			lamp.position = Vector3(0, 3.1, -2.4)
+			lamp.omni_range = 9.0
+			lamp.light_energy = 3.2
+			film.cut(Vector3(0.0, 1.55, 40.6), Vector3(0.0, 1.85, 49.0), 34.0, 60.0)
+			_sound("lamp_buzz", -10.0, 0.9)],
+		[b + 1.0, func() -> void: talk.say([&"unit07_city_coming"])],
+		[b + 2.6 + _len(&"unit07_city_coming"), func() -> void:
+			_gates(true, 1.6, 0.0)
+			_sound("glass_wall", -8.0, 0.55)
+			if is_instance_valid(_mouth):
+				_mouth.queue_free()
 			if film.on:
-				film.finish(Vector3(0, 1.8, 52.0))],
+				player.get(&"player_input").set(&"scripted", true) # or it does not turn round to the stairs
+				film.finish(Vector3(0, 1.4, 90.0))],
 	]
 
 
 var _leaving: bool = false
 const QUIET := Vector3(0.0, 0.12, 30.0)
+const AT_GATES := Vector3(0.0, 0.12, 45.4)
 
 
 ## Down the stairs, after them.
@@ -1510,6 +1871,18 @@ func _process(delta: float) -> void:
 	if act == Act.WAIT or not is_instance_valid(player):
 		return
 	_t += delta
+	if _quiet:
+		var ga: Node = get_node_or_null(^"/root/GameAudio")
+		if ga != null:
+			ga.call(&"set_dread", 0.0, 1.0)
+	if _pet_t >= 0.0:
+		_pet_act()
+	if _thought != null:
+		# It does not wait for him.
+		_drop_t -= delta
+		if _drop_t < 0.0 and _line_up.size() < 34:
+			_drop_t = randf_range(0.35, 0.8)
+			_drop_one()
 	if film.on and film.skipped:
 		_skip()
 	if act == Act.AFTER and not film.on and _t > 1.0 and to_local(player.global_position).z > 50.2:
@@ -1545,8 +1918,14 @@ func _skip() -> void:
 		talk.hush()
 	var left: Array = _beats.duplicate()
 	_beats.clear()
-	for b: Array in left:
-		(b[1] as Callable).call()
+	_skipping = true
+	_all_of(left)
+	if _thought != null:
+		_thought.queue_free()
+		_thought = null
+		_all_of(_saved(_t))
+	film.can_skip = true
+	_skipping = false
 
 
 func _line(key: StringName, lines: Array) -> void:

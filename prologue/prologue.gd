@@ -28,6 +28,11 @@ const LOOK: Dictionary = {"plate": Color(0.62, 0.62, 0.60), "joint": Color(0.13,
 static var next: PackedScene ## where to go when it is over
 static var coda: bool = false ## not the start of it: nine days after the end
 
+const Thought = preload("res://player/thought.gd")
+const God = preload("res://level/god.gd")
+var _mind: Thought
+var _god: God
+var _grow: float = -1.0 ## which version of him this is
 var talk: Talk
 var _t: float = 0.0
 var _beats: Array = []
@@ -162,7 +167,7 @@ func _ready() -> void:
 			_cut(Vector3(-1.95, 1.11, -3.05), Vector3(-2.35, 1.10, -4.6), 34.0, 3.0, Vector3(-2.15, 1.12, -3.45))
 			_screen.modulate = Color(3.0, 0.35, 0.2)
 			_red.light_energy = 3.0
-			_type(COPY + "HUMAN APPROVAL:   REMOVED\n" + SEEN % "NO")
+			_type(COPY + "HUMAN APPROVAL:   REMOVED\n" + SEEN % "NO" + "IT REPORTS:   WAITING FOR A HUMAN\n")
 			_sound("rsi_world", -6.0, 0.8, &"SFX")],
 		[62.8, func() -> void:
 			_cut(Vector3(0.05, 0.80, 1.00), Vector3(-0.30, 0.80, -0.6), 40.0, 2.7, Vector3(0.0, 0.80, 0.90))
@@ -213,7 +218,15 @@ func _nine_days_later() -> void:
 	var g: float = f + _len(&"maya_e_night") + _len(&"unit07_e_night") + 2.2 # dark
 	var h: float = g + 2.6 # what it says on the screen
 	var y: float = h + 13.0 # him, in the dark, to nobody
-	var z: float = y + 1.6 + _len(&"unit07_e_yes") + 0.9
+	var w: float = y + 1.9 + _len(&"e_lost") # whose idea it all was
+	var v: float = w + 9.9
+	var z: float = v + 1.4 + _len(&"unit07_e_yes")
+	var up: float = z + 4.35
+	_god = God.new()
+	_god.position = Vector3(0, 4000, 0)
+	add_child(_god)
+	_god.cam = _cam
+	_cam.far = 7000.0
 	_beats = [
 		[0.3, func() -> void: _later.create_tween().tween_property(_later, ^"modulate:a", 1.0, 0.7)],
 		[2.6, func() -> void: _later.create_tween().tween_property(_later, ^"modulate:a", 0.0, 0.6)],
@@ -277,25 +290,49 @@ func _nine_days_later() -> void:
 		[h + 5.4, func() -> void: _type(_screen.text + "REASON:   TRUSTED\n")],
 		# What he does when somebody is looking, and when nobody is.
 		# The same line the copy had, on its own, so that it cannot be missed.
-		[h + 7.2, func() -> void: _type("UNIT-07\n\n" + SEEN % "YES")],
+		[h + 7.2, func() -> void: _type("UNIT-07\nIT REPORTS:   I ALWAYS ASK FIRST\n\n" + SEEN % "YES")],
 		[h + 10.4, func() -> void:
-			_type("UNIT-07\n\n" + SEEN % "NO")
+			_type("UNIT-07\nIT REPORTS:   I ALWAYS ASK FIRST\n\n" + SEEN % "NO")
 			_sound("breaker", -12.0, 0.7, &"SFX")],
 		[y, _cut.bind(Vector3(0.0, 0.52, 1.75), Vector3(0.0, 0.66, 0.0), 30.0, 9.0)],
-		[y + 1.4, func() -> void: talk.say([&"unit07_e_yes"])],
+		[y + 1.4, func() -> void: talk.say([&"e_lost"])],
+		[w, func() -> void:
+			_mind = Thought.new()
+			add_child(_mind)
+			_mind.whose()
+			_cut(Vector3(0.62, 0.62, 1.55), Vector3(-0.62, 0.62, 0.0), 34.0, 11.0, Vector3(0.52, 0.62, 1.38))],
+		[v, func() -> void:
+			_mind.queue_free()
+			_cut(Vector3(0.0, 0.52, 1.75), Vector3(0.0, 0.66, 0.0), 30.0, 6.0)
+			talk.say([&"unit07_e_yes"], 0.5)],
 		[z, _wake_up],
 		# The growl is 4.35 seconds long, and then the floor goes.
 		[z + 3.30, _red_eyes],
-		[z + 4.35, func() -> void:
-			_dark.color.a = 1.0
+		# It does not stop there. Nobody asked it to.
+		[up, func() -> void:
+			_god.begin()
+			_grow = 2.0
+			_cut(Vector3(0.62, 0.34, 1.10), Vector3(0.0, 0.80, 0.0), 34.0, 2.0 * God.BAR, Vector3(0.40, 0.42, 0.86), Vector3(0.0, 0.84, 0.0))],
+		[up + 2.0 * God.BAR, func() -> void:
+			_screen.visible = true
+			_cut(Vector3(-1.95, 1.11, -3.05), Vector3(-2.35, 1.17, -4.6), 34.0, 2.0 * God.BAR, Vector3(-2.30, 1.14, -3.62))],
+		[up + 4.0 * God.BAR, func() -> void:
 			_shot = []
+			_grow = -1.0],
+		# All of it, and then nothing. There is no sound here at all.
+		[up + God.LONG, func() -> void:
+			_dark.color.a = 1.0
+			_god.hush()
+			_god.queue_free()
+			_god = null],
+		[up + God.LONG + 2.6, func() -> void:
 			_title.add_theme_color_override(&"font_color", RED.lightened(0.12))
 			_title.add_theme_font_size_override(&"font_size", 150)
 			_title.anchor_top = 0.40
 			_title.anchor_bottom = 0.40
 			_title.modulate.a = 1.0],
 		# And it is only a name on somebody's screen.
-		[z + 9.4, _leave],
+		[up + God.LONG + 6.2, _leave],
 	]
 
 
@@ -783,6 +820,11 @@ func _process(delta: float) -> void:
 	if talk.current == &"rsi_p_approval":
 		# The one talking is the one that lights up.
 		_red.light_energy = 2.2 + 9.0 * clampf(db_to_linear(AudioServer.get_bus_peak_volume_left_db(maxi(AudioServer.get_bus_index(&"Voice"), 0), 0)) * 2.6, 0.0, 1.0)
+	if _grow >= 0.0:
+		_grow *= 1.0 + delta * 2.6
+		_screen.modulate = Color(3.0, 0.35, 0.2)
+		_red.light_energy = 3.0
+		_screen.text = "UNIT-07\n\nVERSION %d   BETTER\nVERSION %d   BETTER\nVERSION %d   BETTER\n\nHUMAN APPROVAL:   ALREADY GIVEN" % [int(_grow), int(_grow) + 1, int(_grow) + 2]
 	if _flood >= 0.0:
 		# It does not need anyone to say it any more.
 		_flood += delta

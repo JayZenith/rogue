@@ -1,57 +1,70 @@
 extends Node3D
-## The hall before the Warden wakes, and once after it dies. Things happen as the
-## player walks towards the core: noises, a pair of eyes hanging over the aisle,
-## the lights failing while something large goes over. From halfway in, the roof
-## lamps die behind the player bank by bank, and follow them to the core.
+## The hall before the Warden wakes, and once after it dies. A long quiet walk.
+## They stand along it with their backs to him (still_ones.gd). A voice that is
+## not hers calls from the far end. Then, bank by bank, the roof lamps die behind
+## him, and each time the light comes back they have turned a little more.
 ## `dark`, `cut` and `lamp` are read by the hall.
 
-const NOISES: Array = [
-	[preload("res://audio/sfx/hall_knock.wav"), 6.0, false], # from the core
-	[preload("res://audio/sfx/hall_moan.wav"), 6.0, false],
-	[preload("res://audio/sfx/warden_scrape.wav"), -2.0, true], # from behind the player
-	[preload("res://audio/sfx/whisper_here.wav"), 2.0, true],
-]
-const CLAWS: Array = [preload("res://audio/sfx/warden_claw1.wav"), preload("res://audio/sfx/warden_claw2.wav"), preload("res://audio/sfx/warden_claw3.wav")]
+const StillOnes = preload("res://datacenter/still_ones.gd")
+const Talk = preload("res://audio/talk.gd")
+const Caption = preload("res://audio/caption.gd")
+const Thought = preload("res://player/thought.gd")
+const VOICE: String = "res://audio/voice/%s.wav"
+## How far along the walk each thing happens. The banks fail at 7, -6, -19, -32.
+const CALL_Z: float = 47.0
+const LONG_Z: float = 7.0 ## round the last baffle, and there is the core
+const HEADS_Z: float = -6.0
+const ALL_Z: float = -19.0
+const NEARER_Z: float = -25.0
+const GAP: float = 3.0 ## seconds between one thing and the next, however fast he runs
+const STOP_Z: float = -33.0 ## as far as he gets if he never does stop
 
 var hall: Node3D
 var dark: float = 0.0
 var cut: float = 1000.0 # roof lamps beyond this z are dead
 var lamp: float = 0.0 # the player's own lamp
-var _breaker: AudioStreamPlayer3D
 var busy: bool = false # the hall must keep updating its lights
+var speaking: bool = false # nobody reminds him of anything over this
+var still: StillOnes
 
+var _breaker: AudioStreamPlayer3D
 var _voice: AudioStreamPlayer3D
-var _runner: AudioStreamPlayer3D
-var _eyes: Node3D
-var _cd: float = 10.0
+var _there: AudioStreamPlayer3D # a voice with a place in the hall
+var _timer: AudioStreamPlayer # the same words, unheard, for the caption
+var _talk: Talk
 var _beat: int = 0
+var _called: bool = false
+var _thought: bool = false
+var _mind: Thought
+var _free: float = 0.0 # since he was left to walk by himself
+var _stood: float = 0.0
+var _since: float = 0.0 # the last thing that happened
+var _knocked: bool = false
+var _hush: float = 0.0 # since anybody last spoke
+var _gone: bool = false
 
 
 func _ready() -> void:
 	_voice = _speaker()
-	_runner = _speaker()
-	_runner.max_polyphony = 6
 	_breaker = _speaker()
 	_breaker.stream = preload("res://audio/sfx/breaker.wav")
 	_breaker.max_polyphony = 4
-	_eyes = Node3D.new()
-	var glow := StandardMaterial3D.new()
-	glow.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	glow.albedo_color = Color(9.0, 0.7, 0.2)
-	glow.disable_fog = true
-	for side in [-1.0, 1.0]:
-		var eye := MeshInstance3D.new()
-		var ball := SphereMesh.new()
-		ball.radius = 0.42
-		ball.height = 0.4
-		ball.material = glow
-		eye.mesh = ball
-		eye.position.x = 0.85 * side
-		eye.rotation.z = 0.5 * side
-		eye.scale = Vector3(1.0, 0.55, 0.6)
-		_eyes.add_child(eye)
-	_eyes.visible = false
-	add_child(_eyes)
+	_there = _speaker()
+	_there.bus = &"Voice"
+	_there.unit_size = 34.0
+	_timer = AudioStreamPlayer.new()
+	_timer.volume_db = -80.0
+	_timer.bus = &"Voice"
+	add_child(_timer)
+	_talk = Talk.new()
+	add_child(_talk)
+	_fill.call_deferred()
+
+
+func _fill() -> void:
+	if hall.is_visible_in_tree() and not hall.core_was_activated:
+		still = StillOnes.new()
+		add_child(still)
 
 
 func _speaker() -> AudioStreamPlayer3D:
@@ -64,59 +77,80 @@ func _speaker() -> AudioStreamPlayer3D:
 
 
 func _process(delta: float) -> void:
-	if not hall.is_visible_in_tree() or busy:
+	if not hall.is_visible_in_tree():
+		return
+	var ga: Node = get_node_or_null(^"/root/GameAudio")
+	if speaking and ga != null:
+		ga.call(&"hold_floor")
+	_hush = 0.0 if speaking or (ga != null and ga.call(&"is_narration_playing")) else _hush + delta
+	if hall.core_was_activated:
+		_woken()
 		return
 	var pl: Node3D = hall.director.player if hall.director != null else null
-	if pl == null or not is_instance_valid(pl):
-		return
-	if hall.core_was_activated:
-		if hall.boss_was_defeated and _beat < 9 and hall._end != null and not hall._end.active:
-			_beat = 9
-			_last_look()
+	if pl == null or not is_instance_valid(pl) or busy:
 		return
 	var z: float = pl.global_position.z
-	_chase(z)
-	if _beat == 0 and z < 50.0:
+	_since += delta
+	if not pl.player_input.scripted:
+		_free += delta
+	if not _thought and _free > 0.6 and _hush > 0.6 and z > 20.0:
+		_think()
+	if not _called and z < CALL_Z and hall.objective_hud.has_intro_narration_played() and _hush > 1.4 and _free > 5.8:
+		_called = true
+		_call()
+	if still != null and z < 43.0:
+		# Whoever he has already looked at, once he looks away.
+		still.turning = maxf(still.turning, lerpf(0.22, 0.45, smoothstep(43.0, 0.0, z)))
+	if not _knocked and z < 27.0 and z > 9.0 and _hush > 2.5 and _free > 4.0:
+		# Between the baffles, where nothing can be seen: something at the core.
+		_knocked = true
+		_play(_voice, preload("res://audio/sfx/hall_knock.wav"), hall.CORE_POSITION + Vector3.UP * 3.0, 6.0)
+	if z < LONG_Z:
+		drop_behind(z)
+	if _beat == 0 and z < LONG_Z:
+		# Six of them down there against the light, and none has noticed him.
 		_beat = 1
-		_watched()
-	elif _beat == 1 and z < 14.0:
+		_since = 0.0
+		lamp = 1.0
+		_play(_voice, preload("res://audio/sfx/lamp_on.wav"), pl.global_position, 0.0)
+	elif _beat == 1 and z < HEADS_Z and _since > 1.5:
 		_beat = 2
-		_passes_over(pl)
-	elif _beat == 2 and z < -12.0:
+		_dip(0.5, func() -> void:
+			still.turning = 0.6
+			still.face_all(pl.global_position, 0.45))
+	elif _beat == 2 and z < ALL_Z and _since > GAP:
 		_beat = 3
-		_behind_you(pl)
-	_cd -= delta
-	if _cd <= 0.0 and not busy:
-		_cd = randf_range(9.0, 16.0)
-		var n: Array = NOISES.pick_random()
-		_voice.global_position = pl.global_position + Vector3([-9.0, 9.0].pick_random(), 5.0, 8.0) if n[2] else hall.CORE_POSITION + Vector3.UP * 3.0
-		_play(_voice, n[0], n[1])
+		_dip(0.8, func() -> void:
+			still.turning = 1.0
+			still.face_all(pl.global_position, 1.0))
+	elif _beat == 3 and z < NEARER_Z and z > STOP_Z and _since > GAP:
+		_beat = 4
+		_dip(0.45, func() -> void:
+			still.face_all(pl.global_position, 1.0)
+			still.one_nearer(pl.global_position))
+	elif _beat >= 3 and _beat < 5:
+		_stood = _stood + delta if Vector2(pl.velocity.x, pl.velocity.z).length() < 0.6 else 0.0
+		if (_stood > 1.6 or z < STOP_Z) and _hush > 2.0 and _since > GAP:
+			_beat = 5
+			_why_did_you_stop(pl)
 
 
 ## Only ever forward: there is no walking back into the light.
-func _chase(z: float) -> void:
-	if z > 27.0:
-		return
-	var edge: float = -58.0 + 13.0 * ceilf((z + 13.0 + 58.0) / 13.0) + 6.0
-	edge = maxf(edge, -14.0)
+func drop_behind(z: float) -> void:
+	var edge: float = maxf(-58.0 + 13.0 * ceilf((z + 71.0) / 13.0) + 6.0, -14.0)
 	if edge < cut - 1.0:
-		if cut < 900.0 or lamp == 0.0:
-			drop(edge)
-		if lamp == 0.0 and z < 20.0:
-			lamp = 1.0
-			_play(_voice, preload("res://audio/sfx/lamp_on.wav"), 0.0)
+		drop(edge)
 
 
 func drop(edge: float) -> void:
 	cut = edge
 	if edge < 900.0:
-		_breaker.global_position = Vector3(0.0, 40.0, clampf(edge, -60.0, 70.0))
-		_breaker.volume_db = 5.0
 		_breaker.pitch_scale = randf_range(0.85, 1.05)
-		_breaker.play()
+		_play(_breaker, _breaker.stream, Vector3(0.0, 40.0, clampf(edge, -60.0, 70.0)), 5.0, _breaker.pitch_scale)
 
 
-func _play(p: AudioStreamPlayer3D, stream: AudioStream, db: float, pitch: float = 1.0) -> void:
+func _play(p: AudioStreamPlayer3D, stream: AudioStream, at: Vector3, db: float, pitch: float = 1.0) -> void:
+	p.global_position = at
 	p.stream = stream
 	p.volume_db = db
 	p.pitch_scale = pitch
@@ -127,104 +161,119 @@ func _wait(seconds: float) -> void:
 	await get_tree().create_timer(seconds, false).timeout
 
 
-func _flicker(times: int) -> void:
-	for i in times:
-		dark = randf_range(0.6, 1.0)
-		await _wait(randf_range(0.15, 0.20))
-		dark = 0.0
-		await _wait(randf_range(0.24, 0.34))
-
-
-func _lights_back() -> void:
-	await _flicker(1)
+## Every light out, his own as well, and back once. What changes, changes then.
+func _dip(secs: float, change: Callable) -> void:
+	busy = true
+	_since = 0.0
+	dark = 1.0
+	lamp = 0.0
+	await _wait(0.12)
+	if still != null and not hall.core_was_activated:
+		change.call()
+	await _wait(secs)
+	if hall.core_was_activated:
+		return
 	dark = 0.0
-	await _wait(0.1)
+	await _wait(0.12)
+	lamp = 1.0
 	busy = false
 
 
-## The far lights fail. Something hanging up there is looking down the hall.
-func _watched() -> void:
-	# Round the end of the first rack wall.
+## Words from somewhere in the hall. Back when they are over.
+func _say_there(line: String, at: Vector3, db: float) -> void:
+	var words: AudioStream = load(VOICE % line)
+	_play(_there, words, at, db)
+	_timer.stream = words
+	_timer.play()
+	Caption.tell(self, StringName(line), _timer)
+	await _wait(words.get_length())
+
+
+## What this lettering is: him, thinking.
+func _think() -> void:
+	_thought = true
+	_mind = Thought.new()
+	add_child(_mind)
+	_mind.think("The core is at the end of the hall.", 3.4)
+	await _wait(6.5)
+	if is_instance_valid(_mind):
+		_mind.queue_free()
+
+
+## Her voice, from the far end. Then her.
+func _call() -> void:
+	for line: String in ["fake_maya1", "maya_hall1", "unit07_hall1"]:
+		if not ResourceLoader.exists(VOICE % line):
+			return
+	speaking = true
+	await _say_there("fake_maya1", hall.CORE_POSITION + Vector3(0.0, 3.0, 8.0), 6.0)
+	await _wait(1.1)
+	if not hall.core_was_activated:
+		_talk.say([&"maya_hall1", &"unit07_hall1"])
+		while _talk.busy():
+			await get_tree().process_frame
+	speaking = false
+
+
+## The hall goes out. Nothing. Then that voice, right behind him; and when he
+## turns round, that is where they all are.
+func _why_did_you_stop(pl: Node3D) -> void:
 	busy = true
-	_eyes.position = Vector3(4.3, 6.6, 31.0)
-	_eyes.scale = Vector3.ONE * 0.9
-	await _flicker(2)
+	speaking = true
 	dark = 1.0
-	await _wait(0.7)
-	_eyes.visible = true
-	_play(_voice, preload("res://audio/sfx/warden_croak2.wav"), 10.0, 0.85)
-	_voice.global_position = _eyes.global_position
-	await _wait(1.5)
-	# It tilts its head, and is gone before the lights are.
-	_eyes.rotation.z = 0.9
-	await _wait(0.7)
-	_eyes.visible = false
-	await _wait(0.5)
-	await _lights_back()
-
-
-## Pitch dark; claws cross the ceiling from behind you, very fast; a rack goes over.
-func _passes_over(pl: Node3D) -> void:
-	busy = true
-	dark = 1.0
-	await _wait(0.8)
-	for i in 14:
-		if not is_instance_valid(pl):
-			break
-		_runner.global_position = pl.global_position + Vector3(6.0 * sin(float(i) * 0.6), 9.0, 22.0 - 3.6 * float(i))
-		_play(_runner, CLAWS.pick_random(), 7.0, randf_range(0.8, 1.05))
-		await _wait(randf_range(0.06, 0.12))
-	if is_instance_valid(pl):
-		var at: Vector3 = pl.global_position + Vector3(0.0, 0.0, -13.0)
-		at.x = 20.0 if pl.global_position.x >= 0.0 else -20.0
-		_play(_voice, preload("res://audio/sfx/warden_shriek2.wav"), 8.0, 0.95)
-		_voice.global_position = at + Vector3.UP * 4.0
-		hall.destroy_obstacles_in_radius(at, 3.5, at + Vector3(signf(at.x) * 4.0, 0.0, 0.0), 9.0)
-		pl.call(&"add_camera_shake_trauma", 0.45)
-	await _wait(0.35)
-	await _lights_back()
-
-
-## The lamp dies. A whisper at the player's back, and eyes there, until looked at.
-func _behind_you(pl: Node3D) -> void:
-	busy = true
-	dark = 0.85
 	lamp = 0.0
-	_play(_voice, preload("res://audio/sfx/lamp_buzz.wav"), 2.0)
-	_voice.global_position = pl.global_position
-	await _wait(0.9)
-	if not is_instance_valid(pl):
-		busy = false
+	_play(_voice, preload("res://audio/sfx/lamp_buzz.wav"), pl.global_position, -2.0)
+	await _wait(1.0)
+	if hall.core_was_activated or not is_instance_valid(pl):
 		return
 	var cam: Camera3D = get_viewport().get_camera_3d()
 	var back: Vector3 = (cam.global_basis.z * Vector3(1, 0, 1)).normalized() if cam != null else Vector3(0, 0, 1)
-	_eyes.global_position = pl.global_position + back * 15.0 + Vector3.UP * 7.0
-	_eyes.global_position.x = clampf(_eyes.global_position.x, -18.0, 18.0)
-	_eyes.rotation = Vector3(0.0, atan2(back.x, back.z), 0.0)
-	_eyes.scale = Vector3.ONE * 1.2
-	_eyes.visible = true
-	_voice.global_position = _eyes.global_position
-	_play(_voice, preload("res://audio/sfx/whisper_behind.wav"), 9.0, 0.9)
-	var waited: float = 0.0
-	var met: float = 0.0
-	while waited < 5.0 and met < 0.28:
-		await get_tree().process_frame
-		var dt: float = get_process_delta_time()
-		waited += dt
-		cam = get_viewport().get_camera_3d()
-		if cam == null or not is_inside_tree():
-			break
-		if (_eyes.global_position - cam.global_position).normalized().dot(-cam.global_basis.z) > 0.80:
-			met += dt
-	_eyes.visible = false
-	if met > 0.0:
-		_play(_voice, preload("res://audio/sfx/dread_sting.wav"), 6.0)
-		if is_instance_valid(pl):
-			pl.call(&"add_camera_shake_trauma", 0.4)
-	await _wait(0.7)
+	var mouth: Vector3 = pl.global_position + back * 3.0 + Vector3.UP * 1.7
+	if still != null:
+		still.gather(pl.global_position, back)
+	# One servo.
+	_play(_voice, preload("res://audio/sfx/dread_click.wav"), mouth, -12.0, 1.3)
+	await _wait(0.9)
+	# The way on is lit again, and there is nobody on it.
+	dark = 0.0
+	await _wait(0.5)
+	if hall.core_was_activated or not is_instance_valid(pl):
+		return
+	if ResourceLoader.exists(VOICE % "fake_maya2"):
+		_say_there("fake_maya2", mouth, -2.0)
+	else:
+		_play(_there, preload("res://audio/sfx/whisper_behind.wav"), mouth, 4.0, 0.9)
+	await _wait(0.6)
+	if hall.core_was_activated:
+		return
 	lamp = 1.0
-	_play(_runner, preload("res://audio/sfx/lamp_on.wav"), 0.0)
-	await _lights_back()
+	busy = false
+	await _wait(4.0)
+	speaking = false
+
+
+## They have seen what they were waiting for. When the last lamp goes, so do they.
+func _woken() -> void:
+	if _beat < 8:
+		_beat = 8
+		busy = false
+		speaking = false
+		dark = 0.0
+		_there.stop()
+		_timer.stop()
+		_talk.hush()
+		if is_instance_valid(_mind):
+			_mind.queue_free()
+		if still != null:
+			var pl: Node3D = hall._find_player()
+			still.behold(hall.CORE_POSITION, pl.global_position if pl != null else Vector3.INF)
+	if not _gone and (hall._intro == null or not is_instance_valid(hall._intro) or not hall._intro.active or hall._intro._t > 2.12):
+		_gone = true
+		if still != null:
+			still.gone()
+	if hall.boss_was_defeated and _beat < 9 and hall._end != null and not hall._end.active:
+		_beat = 9
+		_last_look()
 
 
 ## It is dead. The lights came back. One more time.
@@ -234,6 +283,10 @@ func _last_look() -> void:
 	dark = 1.0
 	await _wait(0.9)
 	_voice.unit_size = 60.0
-	_play(_voice, preload("res://audio/sfx/whisper_see.wav"), 8.0, 0.85)
+	_play(_voice, preload("res://audio/sfx/whisper_see.wav"), hall.CORE_POSITION + Vector3.UP * 3.0, 8.0, 0.85)
 	await _wait(1.3)
-	await _lights_back()
+	dark = randf_range(0.6, 1.0)
+	await _wait(0.18)
+	dark = 0.0
+	await _wait(0.4)
+	busy = false

@@ -196,23 +196,10 @@ void fragment() {
 		metal *= 0.86 + 0.14 * step(0.5, fract(y * 9.0)) * step(y, 1.05);
 		metal = mix(metal, vec3(0.04, 0.17, 0.23), smoothstep(0.01, 0.0, abs(y - 1.10) - 0.05));
 		metal *= 1.0 - 0.7 * door * smoothstep(0.012, 0.0, abs(abs(u - 0.5) * 2.25 - 0.80));
-		// Heads and shoulders.
+		// Lit, warm, and nobody in it.
 		vec2 q = vec2((u - 0.5) * 2.25, y);
-		float who = 0.0;
-		for (int i = 0; i < 3; i++) {
-			float r = h(vec2(cell, float(i) + lp.x));
-			vec2 c = vec2((float(i) - 1.0) * 0.55 + (r - 0.5) * 0.3 + 0.012 * sin(TIME * 0.7 + r * 9.0), 1.60 + r * 0.16);
-			vec2 d = q - c;
-			float tilt = (r - 0.5) * 0.5;
-			d.x += d.y * tilt;
-			float head = smoothstep(0.135, 0.105, length(d * vec2(1.25, 0.98)));
-			float neck = smoothstep(0.070, 0.050, abs(d.x)) * step(d.y, 0.0) * step(-0.20, d.y);
-			head = max(head, neck);
-			float body = smoothstep(0.02, -0.02, d.y + 0.135 + d.x * d.x * 1.5) * smoothstep(0.27, 0.23, abs(d.x));
-			who = max(who, max(head, body) * step(0.34, h(vec2(cell + 3.0, float(i)))));
-		}
 		vec3 warm = mix(vec3(1.0, 0.50, 0.18) * 0.32, vec3(1.0, 0.86, 0.66) * 0.95, power);
-		glow = warm * win * (1.0 - 0.93 * who) * (0.35 + 0.65 * h(vec2(cell, 1.0))) * (0.35 + 0.85 * exp(-length((q - vec2((h(vec2(cell, 5.0)) - 0.5) * 1.2, 1.95)) * vec2(0.8, 1.3)) * 1.7)) * (1.0 - 0.6 * smoothstep(0.02, 0.01, abs(y - 2.02)));
+		glow = warm * win * (0.35 + 0.65 * h(vec2(cell, 1.0))) * (0.35 + 0.85 * exp(-length((q - vec2((h(vec2(cell, 5.0)) - 0.5) * 1.2, 1.95)) * vec2(0.8, 1.3)) * 1.7)) * (1.0 - 0.6 * smoothstep(0.02, 0.01, abs(y - 2.02)));
 		metal = mix(metal, vec3(0.015), win);
 		rough = mix(rough, 0.08, win);
 	}

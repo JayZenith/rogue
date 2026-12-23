@@ -36,6 +36,7 @@ var _hidden: Array[CanvasLayer] = []
 var _hole: MeshInstance3D
 var _look := Vector3.INF
 var _own_view: bool = false
+var _giving: float = 0.0 ## still stepping back, or only just stopped
 var _side: float = 1.0 ## which side of the hall the first shot is from: not yours
 var _watching: bool = false
 var _t: float = 0.0
@@ -164,6 +165,7 @@ func _place_player(gap: float) -> void:
 	# Settle the damped camera before it is on screen.
 	for i in 90:
 		pi.call(&"_track_lock_camera", 1.0 / 60.0)
+	_face(10.0)
 
 
 ## Where the player, and so the lamp, is looking.
@@ -202,6 +204,7 @@ func _feet() -> void:
 	var roared: bool = _t >= BossScript.ROAR_TIME
 	pi.set(&"scripted", true) # whoever had the view last may still be letting go of it
 	pi.set(&"at_ease", not roared or gap >= FACE_OFF) # gun up only while he gives ground
+	_face(get_process_delta_time())
 	if not _own_view:
 		pi.set(&"scripted_motion", Vector2.ZERO)
 		return
@@ -216,7 +219,22 @@ func _feet() -> void:
 		go.y = maxf(go.y, 0.0)
 	if absf(_player.global_position.x) > NAVE and go.x * _player.global_position.x > 0.0:
 		go.x = 0.0
-	pi.set(&"scripted_motion", Vector2(go.dot(right), go.dot(back)).limit_length(1.0))
+	var step := Vector2(go.dot(right), go.dot(back)).limit_length(1.0)
+	_giving = 0.4 if step.length() > 0.05 and step.y > -0.7 else _giving - get_process_delta_time()
+	if _giving > 0.0:
+		# Backwards or sideways he keeps his front to it, or the lamp would shine out of the back of his head.
+		pi.set(&"at_ease", false)
+	pi.set(&"scripted_motion", step)
+
+
+## The lamp is on his shoulder: where it points, he is turned.
+func _face(delta: float) -> void:
+	if _player.get(&"_dead") == true or _pad().get(&"scripted_motion") != Vector2.ZERO or _giving > 0.0:
+		return
+	var way: Transform3D = _player.get(&"orientation")
+	var to: Quaternion = _pad().call(&"get_camera_base_quaternion")
+	way.basis = Basis(way.basis.get_rotation_quaternion().slerp(to, 1.0 - exp(-9.0 * delta)))
+	_player.set(&"orientation", way)
 
 
 func _exit_tree() -> void:

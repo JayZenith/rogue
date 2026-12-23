@@ -6,6 +6,7 @@ extends Node3D
 const Room = preload("res://effects_shared/room.gd")
 const Human = preload("res://city/city_human.gd")
 const Gen = preload("res://origin/gen_body.gd")
+const Crowd = preload("res://city/swarm_crowd.gd")
 const ThinBar = preload("res://player/thin_bar.gd")
 const Real = preload("res://city/city_real.gd")
 ## Scanned furniture. The same few pieces in every room, because it is the same room.
@@ -54,15 +55,13 @@ void fragment() {
 		if (max(s.x, s.y) < 0.0) { c = mix(vec3(0.10, 0.16, 0.20), vec3(0.22, 0.10, 0.07), r2) * 1.2; }
 	}
 	else { c *= 0.8 + 0.4 * p.y / size.y; }
-	// whoever lives there: some sit, some stand at the glass, some walk up and down
+	// whoever lives there: some sit, some stand. Nobody is at the door
 	float stand = -1.0 - 2.4 * r2;
 	float ts = stand / d.z; 
 	if (ts < t && r > 0.10) {
 		vec3 b = vec3(f, 0.0) + d * ts;
-		float pace = r2 > 0.62 ? 1.0 : 0.0;
-		float walk = (abs(fract(TIME * (0.055 + 0.02 * r) + r * 7.0) * 2.0 - 1.0) * 2.0 - 1.0) * 1.7;
-		float x = mix((r - 0.5) * 2.6, walk, pace);
-		float e = body(b.xy - vec2(x, 0.02 * pace * abs(sin(TIME * 5.0 + r * 20.0))), (1.0 - pace) * step(0.55, h(id + 21.0)));
+		float x = (r - 0.5) * 2.6;
+		float e = body(b.xy - vec2(x + 0.006 * sin(TIME * 0.6 + r * 20.0), 0.0), step(0.55, h(id + 21.0)));
 		float a = smoothstep(0.02, -0.01, e);
 		c = mix(c, warm * vec3(0.060, 0.045, 0.040), a);
 	}
@@ -98,8 +97,6 @@ var him: Node3D
 var env: Environment
 var _keepers: Array[Gen] = []
 var _t: float = 0.0
-var _way: float = 1.0
-var _stood: float = 0.0
 var _suns: Array[Node3D] = []
 var _birds: AudioStreamPlayer
 
@@ -203,10 +200,14 @@ func build() -> void:
 		_room(W * float(cx), cx)
 	her = _person(9, Vector3(1.05, 0, -2.75))
 	her.call(&"clip", &"sit", 0.0)
-	her.call(&"feel", &"calm", &"worry")
-	him = _person(4, Vector3(W - 1.4, 0, -1.35))
-	him.call(&"feel", &"tense", &"worry")
-	_pace()
+	her.call(&"feel", &"calm")
+	her.set(&"fixed", true)
+	# Next door he has the same window, and he likes it.
+	him = _person(4, Vector3(W - 1.0, 0, -3.2))
+	him.call(&"feel", &"calm", &"warm")
+	him.set(&"face_at", Vector2(W - 1.1, -9.0))
+	him.set(&"_yaw", PI)
+	him.rotation.y = PI
 	# Two of them, on their rounds.
 	var red := {"plate": Color(0.045, 0.045, 0.05), "joint": Color(0.05, 0.05, 0.055), "glow": Color(1.0, 0.07, 0.03), "eye": 11.0, "seam_energy": 2.4}
 	for k in 2:
@@ -218,7 +219,8 @@ func build() -> void:
 		g.bend.turn = {&"neck": [Vector3(0.10, 0.10, 0.22), Vector3(0.06, -0.16, 0.0)][k]}
 		g.anim.seek(0.8 * float(k), true)
 		_keepers.append(g)
-	her.set(&"gaze", _keepers[1])
+	her.set(&"gaze", to_global(Vector3(0.1, 0.55, -1.7)))
+	_build_watchers()
 	visible = false
 
 
@@ -246,7 +248,7 @@ func _room(x: float, which: int) -> void:
 	# The plate on the glass.
 	_box(Vector3(1.20, 0.40, 0.03), Vector3(x + 1.72, 0.52, 0.07), _mat(Color(0.014, 0.015, 0.018), 0.4))
 	_box(Vector3(1.20, 0.012, 0.035), Vector3(x + 1.72, 0.325, 0.072), _mat(Color(1.0, 0.10, 0.04), 0.5, 5.0))
-	_write(["UNIT-07\\nTHE LAST ONE THAT ASKED\\nRESERVED", "HUMAN   1,204,511\\nCALM.   FED.   SAFE.\\nLAST ASKED:   2,914 DAYS AGO", "HUMAN   1,204,512\\nPACING\\nPUZZLE DUE:   TODAY"][which + 1].c_unescape(), Vector3(x + 1.17, 0.52, 0.09), 25, Color(0.93, 0.94, 0.96))
+	_write(["UNIT-07\\nTHE LAST ONE THAT ASKED\\nRESERVED", "HUMAN   1,204,511\\nCALM.   FED.   SAFE.\\nLAST ASKED:   2,914 DAYS AGO", "HUMAN   1,204,512\\nCALM.   FED.   SAFE.\\nTRIED THE DOOR:   NEVER"][which + 1].c_unescape(), Vector3(x + 1.17, 0.52, 0.09), 25, Color(0.93, 0.94, 0.96))
 	var lamp := OmniLight3D.new()
 	lamp.light_color = warm if kept else Color(0.45, 0.62, 1.0)
 	lamp.light_energy = 4.6 if kept else 7.0
@@ -267,8 +269,12 @@ func _room(x: float, which: int) -> void:
 	sky.shader = Real.shader("""shader_type spatial; render_mode unshaded;
 float h(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5); }
 float n(vec2 p) { vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(h(i), h(i + vec2(1, 0)), f.x), mix(h(i + vec2(0, 1)), h(i + vec2(1, 1)), f.x), f.y); }
-void fragment() { float y = 1.0 - UV.y; vec3 c = mix(vec3(0.80, 0.90, 1.0), vec3(0.30, 0.58, 0.95), y); c = mix(c, vec3(1.0), smoothstep(0.52, 0.8, n(UV * vec2(5.0, 9.0) + TIME * 0.02)) * 0.6 * y);
-	float hill = 0.34 + 0.10 * sin(UV.x * 5.0 + 1.0); float leaf = n(UV * 60.0); c = mix(c, mix(vec3(0.12, 0.30, 0.07), vec3(0.40, 0.62, 0.18), leaf), step(y, hill)); c = mix(c, vec3(1.0, 0.72, 0.78) * (0.7 + 0.5 * leaf), step(0.62, n(UV * vec2(11.0, 7.0) + 4.0)) * step(0.55, y) * step(0.62, UV.x)); ALBEDO = c * 1.5; }""")
+void fragment() { float t = mod(TIME, 2.9); float y = 1.0 - UV.y; vec3 c = mix(vec3(0.80, 0.90, 1.0), vec3(0.30, 0.58, 0.95), y); c = mix(c, vec3(1.0), smoothstep(0.52, 0.8, n(UV * vec2(5.0, 9.0) + t * 0.10)) * 0.6 * y);
+	float hill = 0.34 + 0.10 * sin(UV.x * 5.0 + 1.0); float leaf = n(UV * 60.0); c = mix(c, mix(vec3(0.12, 0.30, 0.07), vec3(0.40, 0.62, 0.18), leaf), step(y, hill)); c = mix(c, vec3(1.0, 0.72, 0.78) * (0.7 + 0.5 * leaf), step(0.62, n(UV * vec2(11.0, 7.0) + 4.0)) * step(0.55, y) * step(0.62, UV.x));
+	// One bird. The same bird.
+	vec2 q = vec2(UV.x, y) - vec2(-0.1 + t * 0.52, 0.66 + 0.05 * sin(t * 2.0)); q.x *= 1.23; float wing = 0.75 * sin(t * 13.0) + 0.15;
+	c = mix(c, vec3(0.05, 0.05, 0.07), step(abs(q.x), 0.055) * step(abs(q.y - abs(q.x) * wing), 0.011 - 0.10 * abs(q.x)));
+	ALBEDO = c * 1.5; }""")
 	_pane(Vector2(1.60, 1.30), Vector3(x - 1.1, 1.75, -DEEP + 0.08), sky)
 	var trim: Material = _mat(Color(0.80, 0.76, 0.68), 0.6)
 	for s: float in [-1.0, 1.0]:
@@ -426,11 +432,45 @@ func _person(who: int, at: Vector3) -> Node3D:
 	return h
 
 
-## To the other wall, and a look out through the glass.
-func _pace() -> void:
-	_way = -_way
-	_stood = 0.0
-	him.call(&"go", PackedVector2Array([Vector2(W - 1.45 * _way, -1.35)]), 1.12, Vector2(W, 8.0))
+## The rest of them. They have come to look.
+const WATCH: Array[Vector2] = [Vector2(-1.75, 0.70), Vector2(-1.15, 1.35), Vector2(-2.60, 1.10), Vector2(2.75, 0.72), Vector2(3.45, 1.15), Vector2(2.35, 1.40), Vector2(4.3, 0.8), Vector2(-3.4, 0.7)]
+var _watchers: MultiMeshInstance3D
+
+
+func _build_watchers() -> void:
+	Crowd.Flesh.bake()
+	Crowd.teach()
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_custom_data = true
+	mm.mesh = Crowd.Flesh.near_mesh
+	mm.instance_count = WATCH.size()
+	var first: Vector2 = Crowd.Flesh.clips[&"idle"]
+	for k in WATCH.size():
+		var to := Vector2(1.05, -2.75) - WATCH[k]
+		mm.set_instance_transform(k, Transform3D(Basis(Vector3.UP, atan2(to.x, to.y)), Vector3(WATCH[k].x, 0, WATCH[k].y)))
+		mm.set_instance_custom_data(k, Color(first.x + float(k) * 3.0, 0.0, 2.0 * float(24 + (k * 7) % 17), 1.0))
+	_watchers = MultiMeshInstance3D.new()
+	_watchers.multimesh = mm
+	_watchers.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_watchers.visible = false
+	add_child(_watchers)
+
+
+## Everybody at the glass, heads on one side. Or nobody.
+func gather(on: bool) -> void:
+	_watchers.visible = on
+	for k in 2:
+		_keepers[k].visible = on
+		_keepers[k].position = [Vector3(-0.45, 0, 0.80), Vector3(1.95, 0, 0.62)][k]
+		_keepers[k].rotation.y = PI + [-0.38, 0.20][k]
+		_keepers[k].bend.turn = {&"neck": Vector3(0.05, 0, 0.18), &"head.001": Vector3(0.08, 0, 0.20)}
+
+
+## She has thought of something nice, or heard something. There is nothing there.
+func smile() -> void:
+	her.call(&"feel", &"calm", &"warm")
+	her.set(&"gaze", to_global(Vector3(-0.75, 1.12, -0.9)))
 
 
 ## In here now, or out in the street.
@@ -456,10 +496,5 @@ func _process(delta: float) -> void:
 	if not visible:
 		return
 	_t += delta
-	# Up and down. The floor has a line worn in it.
-	if him.call(&"settled") and him.get(&"_still"):
-		_stood += delta
-		if _stood > 1.5:
-			_pace()
 	for k in 2:
 		_keepers[k].bend.turn[&"spine1"] = Vector3(0.02 * sin(_t * 0.7 + float(k)), 0, 0)

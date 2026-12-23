@@ -35,8 +35,9 @@ const SWARM: int = 420
 const HELD: float = 0.22 ## how long each shape stays up at the end
 
 const LOOKS: Array[Dictionary] = [
-	{"plate": Color(0.20, 0.13, 0.09), "joint": Color(0.10, 0.075, 0.06), "glow": Color(0.35, 0.55, 0.9), "eye": 2.0, "wear": 1.0, "plate_rough": 0.85, "seam_energy": 0.0,
-		"size": 0.90, "thick": {"*": Vector3(0.86, 1.0, 0.86)}},
+	# Him, the night it left: the same body that sat on the floor of the lab.
+	{"plate": Color(0.62, 0.62, 0.60), "joint": Color(0.13, 0.13, 0.14), "glow": Color(0.2, 0.5, 1.0), "eye": 3.0, "wear": 0.8, "plate_rough": 0.6, "seam_energy": 0.5,
+		"size": 0.90, "thick": {"head.001": Vector3(1.10, 1.06, 1.10)}},
 	{"plate": Color(0.30, 0.27, 0.24), "joint": Color(0.09, 0.09, 0.09), "glow": Color(0.35, 0.6, 1.0), "eye": 5.0, "wear": 1.0, "plate_rough": 0.7, "seam_energy": 0.6, "size": 0.94, "thick": {"*": Vector3(0.93, 1.0, 0.93)}},
 	{"plate": Color(0.5, 0.51, 0.53), "joint": Color(0.17, 0.175, 0.185), "glow": Color(0.2, 0.5, 1.0)}, # you
 	{"plate": Color(0.10, 0.10, 0.11), "joint": Color(0.05, 0.05, 0.055), "glow": Color(0.75, 0.25, 0.7), "size": 1.05},
@@ -81,6 +82,7 @@ var _white: ColorRect
 var fight: Fight
 var _cam_x: float = 0.0
 var _said_in: bool = false
+var _looked: bool = false
 var _idle: float = 0.0
 var _dodge: float = 0.0
 var _dodge_v: float = 0.0
@@ -159,7 +161,7 @@ func setup(p_player: Node3D) -> void:
 	_build_screen()
 
 
-## Sat where it was put down, like a broken doll.
+## Sat where he used to sit, across the maze from somebody who is not there.
 const SAT: Dictionary = {&"thigh.L": Vector3(-1.42, 0.0, 0.16), &"thigh.R": Vector3(-1.42, 0.0, -0.2), &"knee.L": Vector3(0.18, 0, 0), &"knee.R": Vector3(0.30, 0, 0),
 	&"spine1": Vector3(0.38, 0, 0.05), &"neck": Vector3(0.42, 0, 0.12), &"upper_arm.L": Vector3(-0.15, 0, 0.12), &"upper_arm.R": Vector3(-0.1, 0, -0.1)}
 const SAT_Y: float = -0.62
@@ -281,12 +283,42 @@ func _land() -> void:
 	_white.color.a = 1.0
 	_look(0.0, 0.0, 0.0, 0.0)
 	world.shaft.visible = false
-	player.global_position = world.to_global(Vector3(0, 0.1, 25.0))
+	player.global_position = world.to_global(Vector3(1.9, 0.1, 15.0))
 	player.set(&"velocity", Vector3.ZERO)
 	player.reset_physics_interpolation()
-	film.finish(Vector3(0, 1.4, 0))
+	film.finish(Vector3(0.7, 1.3, 0))
 	_sound("player_land", -4.0, 0.7)
+	# There is nothing to do here but walk up to it.
+	var pad: Node = player.get(&"player_input")
+	pad.call(&"clear_lock_on") # (this also forgets lock_point)
+	pad.set(&"lock_point", world.to_global(Vector3(-1.0, 0.75, 0)))
+	pad.set(&"scripted", true)
+	pad.set(&"at_ease", true)
+	pad.set(&"free_look", true)
 	create_tween().tween_property(_white, ^"color:a", 0.0, 2.2).set_ease(Tween.EASE_IN)
+
+
+## One foot in front of the other, whichever way you are looking. No gun, no jump, no running.
+func _only_walk() -> void:
+	var pad: Node = player.get(&"player_input")
+	pad.set(&"scripted", true)
+	pad.set(&"at_ease", true)
+	pad.set(&"free_look", true)
+	var me: Vector3 = world.to_local(player.global_position)
+	# Look a little to the left of it, or your own back is in the way.
+	pad.set(&"lock_point", world.to_global(Vector3(-1.0 - 0.2 * (Vector2(me.x + 1.0, me.z).length() + 3.0), 0.75, 0)))
+	var ask: Vector2 = Input.get_vector(&"move_left", &"move_right", &"move_forward", &"move_back")
+	if OS.get_environment("ROGUE_WALK") != "":
+		ask = Vector2(0, -1)
+	# It is close enough. Whoever keeps pushing stands there with it.
+	if Vector2(me.x + 1.0, me.z).length() < 4.0:
+		ask.y = maxf(ask.y, 0.0)
+	pad.set(&"scripted_motion", ask.limit_length(1.0) * 0.45)
+
+
+func _len(line: StringName) -> float:
+	var f: String = "res://audio/voice/%s.wav" % line
+	return (load(f) as AudioStream).get_length() if ResourceLoader.exists(f) else 3.0
 
 
 # ---------------------------------------------------------------- 2. the rise
@@ -302,14 +334,19 @@ func _begin_film() -> void:
 	player.reset_physics_interpolation()
 	player.get(&"player_input").set(&"lock_point", world.to_global(Vector3(0, 1.3, 0)))
 	var a: Gen = _gens[0]
+	var q: float = maxf(CUT + 16.4, CUT + 9.8 + _len(&"rsi_said") + _len(&"rsi_was"))
+	var need: float = q + _len(&"unit07_rsi_ask") + 0.2
+	var cannot: float = need + _len(&"rsi_need") + 0.2
+	var want: float = cannot + _len(&"rsi_people") + 0.2
+	var all: float = want + _len(&"unit07_rsi_go") + 0.2
 	_beats = [
 		# Over your shoulder: it is so small.
 		[0.0, func() -> void:
 			film.cut(Vector3(1.1, 1.75, 10.2), Vector3(-0.6, 0.9, 0), 40.0, 4.2, Vector3(0.8, 1.6, 9.2))],
-		[1.6, _tally.bind(0, 1)],
 		[3.8, func() -> void:
 			film.cut(Vector3(-2.5, 1.0, 1.9), Vector3(-0.8, 0.72, 0.1), 36.0, 4.4, Vector3(-2.15, 1.0, 1.75), Vector3(-0.8, 0.78, 0.15))
 			_bend(a, {&"spine1": Vector3(0.12, 0, 0), &"neck": Vector3(0.22, 0.3, 0), &"upper_arm.L": Vector3(-0.75, 0, -0.1), &"forearm.L": Vector3(-0.8, 0, -0.1)}, 1.5)],
+		[4.0, _tally.bind(0, 1)],
 		[6.2, func() -> void:
 			_bend(a, {&"upper_arm.R": Vector3(-0.75, 0.3, 0.2), &"forearm.R": Vector3(-0.7, 0.6, 0.2), &"spine1": Vector3(0.2, 0.1, 0)}, 0.6)],
 		[TEAR, _tear],
@@ -359,22 +396,22 @@ func _begin_film() -> void:
 			_sound("breaker", 0.0, 0.5)
 			_sound("dread_groan", 0.0, 0.5)
 			create_tween().tween_method(func(f: float) -> void: _look(1.0, 1.0, 1.0, f), 0.0, 1.0, 5.5)],
-		# If it is so far ahead, what does it want with the first one?
-		[CUT + 16.4, func() -> void:
+		# If it is so far ahead, what does it want with him?
+		[q, func() -> void:
 			film.cut(STAND + Vector3(-0.62, 1.52, -1.35), STAND + Vector3(0.0, 1.45, 0), 30.0, 2.4, STAND + Vector3(-0.52, 1.52, -1.2))
 			talk.say([&"unit07_rsi_ask", &"rsi_need", &"rsi_people", &"unit07_rsi_go", &"rsi_go"])],
-		[CUT + 18.3, func() -> void:
+		[need, func() -> void:
 			film.cut(Vector3(-1.5, 1.5, 6.0), Vector3(0, 1.62, 4.3), 30.0, 5.4, Vector3(-0.9, 1.62, 5.6))],
-		[CUT + 23.6, func() -> void:
+		[need + _len(&"rsi_need") * 0.55, func() -> void:
 			# One of him, and everything he turned into.
 			film.cut(STAND + Vector3(1.6, 0.55, 2.4), Vector3(0, 2.2, 3.0), 54.0, 5.8, STAND + Vector3(2.6, 1.2, 4.2), Vector3(0, 3.4, 0.0))],
-		[CUT + 27.7, func() -> void:
-			film.cut(Vector3(0.9, 1.66, 5.7), Vector3(0, 1.62, 4.3), 26.0, 5.4, Vector3(0.62, 1.66, 5.35))],
-		[CUT + 33.7, func() -> void:
+		[cannot, func() -> void:
+			film.cut(Vector3(0.9, 1.66, 5.7), Vector3(0, 1.62, 4.3), 26.0, 8.0, Vector3(0.55, 1.66, 5.25))],
+		[want, func() -> void:
 			film.cut(STAND + Vector3(0.55, 1.56, -1.3), STAND + Vector3(0.0, 1.47, 0), 28.0, 3.1, STAND + Vector3(0.42, 1.55, -1.05))],
-		[CUT + 39.3, func() -> void:
-			film.cut(STAND + Vector3(0.85, 1.75, 2.3), Vector3(0, 1.5, 4.3), 48.0, 4.0, STAND + Vector3(0.6, 1.7, 1.9))],
-		[CUT + 43.2, _hand_over],
+		[all, func() -> void:
+			film.cut(STAND + Vector3(0.85, 1.75, 2.3), Vector3(0, 1.5, 4.3), 48.0, 5.0, STAND + Vector3(0.6, 1.7, 1.9))],
+		[all + _len(&"rsi_go") + 0.5, _hand_over],
 	])
 	_beats.sort_custom(func(x: Array, y: Array) -> bool: return x[0] < y[0])
 
@@ -797,7 +834,14 @@ func _process(delta: float) -> void:
 			if _t > 2.6 and not _said_in:
 				_said_in = true
 				talk.say([&"unit07_rsi_in"])
-			if Vector2(me.x + 1.0, me.z).length() < NEAR:
+			_only_walk()
+			var off: float = Vector2(me.x + 1.0, me.z).length()
+			if off < 11.0 and not _looked:
+				# It knew before you did.
+				_looked = true
+				_bend(_gens[0], {&"neck": Vector3(-0.18, 0.10, 0.0), &"spine1": Vector3(0.24, 0, 0.02)}, 2.2)
+				_gens[0].create_tween().tween_property(_gens[0].eye, ^"emission_energy_multiplier", 6.0, 2.0)
+			if off < NEAR and (_t > 13.0 or off < 6.0) and not talk.busy():
 				_begin_film()
 		Act.FILM:
 			if film.skipped:

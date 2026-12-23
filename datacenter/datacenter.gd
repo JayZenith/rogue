@@ -2002,6 +2002,8 @@ func _process(delta: float) -> void:
 			live *= 1.0 - boss._dread.dark
 		if _end != null and _end.active:
 			live *= 1.0 - _end.dark
+	else:
+		live = 1.0 - _scares.dark
 	_core_halo_mat.emission_energy_multiplier = maxf(_halo_energy, 0.15) * lerpf(0.04, 1.0, live)
 	if _core_beam_mat != null:
 		var beam_target: float = 0.0

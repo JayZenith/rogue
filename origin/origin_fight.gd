@@ -1,10 +1,10 @@
 extends Node3D
 ## The last fight. It learns you: which way you go, how you shoot, how far off
-## you like to stand. Beaten, it gets up again knowing it. So do the people
-## above: they watch it guess, they tell you what it expects, and you do the other
-## thing until it catches on. Alone you run out of other things. So you open the
-## link to everybody. It had eight years to learn one mind. They learn it in twelve
-## seconds, then in six, then in two, and you can see where it is going to be.
+## you like to stand. Beaten, it gets up again knowing it. The people above can
+## read what it is thinking, and tell you, and it works; and then it turns out
+## that it has known that the whole time. So nobody reads it and nobody plans:
+## two million people, each shooting where they like. It falls apart.
+## It could have won. It would rather be believed to have lost.
 ##
 ## (Real: a Go program nobody could beat had only ever played itself. A second
 ## program found the hole, people learned it off that, and then people could win.)
@@ -14,6 +14,7 @@ const Difficulty = preload("res://player/difficulty.gd")
 const Gen = preload("res://origin/gen_body.gd")
 const Rival = preload("res://origin/rival.gd")
 const Comfort = preload("res://effects_shared/comfort.gd")
+const Thought = preload("res://player/thought.gd")
 const Cue = preload("res://level/cue.gd")
 const Tower = preload("res://origin/tower.gd")
 const Human = preload("res://city/city_human.gd")
@@ -54,6 +55,7 @@ void fragment() {
 const FIGURES: int = 72
 const THREADS: int = 24
 
+var _mind: Thought
 var enc: Node3D ## origin_encounter
 var world: Node3D
 var player: Node3D
@@ -113,16 +115,16 @@ var _heat := PackedFloat32Array()
 var _pool: MeshInstance3D ## the floor it is standing on, lit
 var _haze: MeshInstance3D ## something for it to be a shape against
 var _haze_mat: ShaderMaterial
-var _ghost: Gen ## where it is going to be, in gold
 var _hop := Vector3.ZERO
+var _hopping: bool = false
 var _hop_t: float = 1.6
 var _learn_t: float = 0.0 ## how long this one has lasted
 var _me0 := Vector3.ZERO ## where you were when it made up its mind ...
 var _right0 := Vector3.ZERO ## ... and which way was right
 var _touched: bool = false
 var _open: float = 0.0 ## it guessed wrong, and it is open
+var _lying: bool = false ## what they read is what it wants them to
 var _fooled_n: int = 0 ## how often, since it last caught on
-var _fooled_ever: bool = false
 var _step_side: float = 1.0 ## it always goes the same way
 var _figures: MultiMeshInstance3D
 var _held: MultiMeshInstance3D
@@ -434,18 +436,6 @@ void fragment() { float d = length((UV - 0.5) * vec2(2.0, 2.0)); ALBEDO = tint *
 	_haze.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_haze.visible = false
 	add_child(_haze)
-	_ghost = Gen.new()
-	add_child(_ghost)
-	_ghost.build({"plate": Color(0.85, 0.42, 0.10), "joint": Color(0.5, 0.22, 0.04), "glow": GOLD, "eye": 6.0, "seam_energy": 5.0, "rim_energy": 2.0, "size": 1.0})
-	# Made of their light, not of metal: nobody should shoot at it by mistake.
-	var gm := ShaderMaterial.new()
-	gm.shader = Shader.new()
-	gm.shader.code = """shader_type spatial;
-render_mode unshaded, blend_add, depth_draw_never, shadows_disabled;
-void fragment() { float rim = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 1.5); ALBEDO = vec3(1.0, 0.72, 0.28) * (0.10 + 1.5 * rim); }"""
-	_ghost.mesh.material_override = gm
-	_ghost.mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	_ghost.visible = false
 
 
 ## Whatever the sky is doing, it stands in its own light, in front of a little mist.
@@ -480,30 +470,26 @@ func _show_it() -> void:
 	_haze.rotation.y = atan2(-off.x, -off.z)
 
 
-## They have it worked out. The gold one is there before it is.
+## Nobody has it worked out. It steps out of the way of one of them, and into the rest.
 func _foresee(delta: float) -> void:
 	_learn_t += delta
 	_hop_t -= delta
 	if boss.state != 2:
-		_ghost.visible = false
+		_hopping = false
 		_hop_t = 0.5
 		return
 	var quick: float = lerpf(0.75, 0.4, float(_back) / float(BACK.size()))
-	if _hop_t <= quick and not _ghost.visible:
+	if _hop_t <= quick and not _hopping:
 		var me: Vector3 = _here()
 		var out: Vector3 = (_body.position - me) * Vector3(1, 0, 1)
 		var turn: float = randf_range(0.35, 0.65) * (1.0 if randf() < 0.5 else -1.0)
 		_hop = _keep_out(me + out.normalized().rotated(Vector3.UP, turn) * clampf(out.length(), 8.0, 12.0))
 		_hop.y = 0.0
-		_ghost.position = _hop
-		_ghost.rotation.y = atan2(me.x - _hop.x, me.z - _hop.z)
-		_ghost.scale = _body.scale
-		_ghost.play(&"Idle", 0.0)
-		_ghost.visible = true
+		_hopping = true
 		_sound_at_most("link_open", -16.0, 1.7, 200)
 	if _hop_t <= 0.0:
 		# And it steps straight into all of them.
-		_ghost.visible = false
+		_hopping = false
 		_hop_t = lerpf(2.1, 1.1, float(_back) / float(BACK.size()))
 		_step_t = 0.16
 		_step_v = (_hop - _body.position) / 0.16
@@ -518,10 +504,8 @@ func _foresee(delta: float) -> void:
 func _keep_threads(delta: float) -> void:
 	_threads.visible = phase == P.TOGETHER and _shown > 0
 	if not _threads.visible:
-		_ghost.visible = false
 		return
-	# They aim at where it will be. It does the rest.
-	var to: Vector3 = (_ghost.position if _ghost.visible else _body.position) + Vector3.UP * 1.25 * _body.scale.y
+	var mid_of: Vector3 = _body.position + Vector3.UP * 1.25 * _body.scale.y
 	var me: Vector3 = _here() + Vector3.UP * 1.3
 	for i in THREADS:
 		_heat[i] = move_toward(_heat[i], 0.0, delta * 3.2)
@@ -530,6 +514,9 @@ func _keep_threads(delta: float) -> void:
 			_threads.multimesh.set_instance_custom_data(i, Color(0, 0, 0, 0))
 			continue
 		var from: Vector3 = _spots[j] + Vector3.UP * 1.02
+		# Every one of them somewhere else, until it is their turn.
+		var a: float = float(i) * 2.399 + _t * (0.5 + 0.13 * float(i % 5))
+		var to: Vector3 = mid_of + Vector3(sin(a) * 2.4, 0.9 * sin(a * 1.7), cos(a) * 2.4) * (1.0 - minf(_heat[i] * 2.0, 1.0))
 		var mid: Vector3 = (from + to) * 0.5
 		var clear: float = smoothstep(1.2, 3.0, Geometry3D.get_closest_point_to_segment(me, from, to).distance_to(me))
 		var wide: float = 0.018 + 0.030 * _heat[i]
@@ -623,14 +610,36 @@ func _tell_you() -> void:
 	if phase != P.FIGHT:
 		return
 	talk.call(&"say", [&"maya_go_right" if _bias < 0.0 else &"maya_go_left"])
-	_gold("IT EXPECTS YOU TO GO %s" % ("LEFT.   GO RIGHT" if _bias < 0.0 else "RIGHT.   GO LEFT"))
+	_gold("IT IS THINKING:   HE GOES %s" % ("LEFT.   SO GO RIGHT" if _bias < 0.0 else "RIGHT.   SO GO LEFT"))
+
+
+## What it is really going to do. Not always what it lets them read.
+func _bet() -> float:
+	return -_bias if _lying else _bias
+
+
+## So nobody can read it now. It can still write. The way he would have put it, and the way it is about to shoot.
+func _not_his() -> void:
+	if phase == P.FIGHT and round_ == 2:
+		_thought().think("Right. Go right." if _bet() > 0.0 else "Left. Go left.", 2.6)
+
+
+## It thought left, and it went right.
+func _found_out() -> void:
+	if phase != P.FIGHT or round_ != 2:
+		return
+	talk.call(&"cut_to", [&"maya_lied", &"rsi_read"])
+	_gold("IT KNEW THEY WERE READING IT")
+	create_tween().tween_method(func(f: float) -> void:
+		for i in _lamps.size():
+			(_lamps[i][1] as Light3D).light_energy = 3.0 * (1.0 - f) + 0.6 * f, 0.0, 1.0, 2.0)
 
 
 ## It had an answer ready, and you did not do the thing. For a moment it has nothing.
 func _did_it_guess() -> void:
 	if phase != P.FIGHT or round_ == 0 or _touched or _dying:
 		return
-	if (_here() - _me0).dot(_right0) * signf(_bias) > -1.0:
+	if (_here() - _me0).dot(_right0) * signf(_bet()) > -1.0:
 		return
 	_fooled_n += 1
 	_open = 1.8
@@ -647,17 +656,13 @@ func _did_it_guess() -> void:
 	for L: Array in _lamps:
 		if not L[3] and L[4] >= 1.0:
 			_link_shot((L[0] as Node3D).position, to_local(boss.at))
-	if not _fooled_ever:
-		_fooled_ever = true
-		talk.call(&"say", [&"city_fooled"])
-	elif _fooled_n >= 3:
+	if _fooled_n >= 3:
 		# And then it has learned that as well.
 		_fooled_n = 0
 		_bias = -_bias
 		get_tree().create_timer(2.4).timeout.connect(func() -> void:
 			if phase == P.FIGHT and not _dying:
-				_say_note("IT LEARNED:   NOW YOU GO " + ("LEFT" if _bias < 0.0 else "RIGHT"))
-				talk.call(&"say", [&"city_caught"]))
+				_say_note("IT LEARNED:   NOW YOU GO " + ("LEFT" if _bias < 0.0 else "RIGHT")))
 
 
 # ---------------------------------------------------------------- the rounds
@@ -787,10 +792,14 @@ func _rise() -> void:
 	else:
 		talk.call(&"say", [&"rsi_f3", k[0][1]])
 		_step_side = -_step_side # it has changed. So they look again.
-		_known.erase(&"step")
-		_at(5.6, _tell_you)
-		_at(13.0, _they_learn.bind(&"step", ""))
-		_at(20.0, _they_learn.bind(&"run", "THEY SEE ITS CHARGE COMING.   YOU GET MORE WARNING"))
+		_known.clear()
+		_lying = true
+		_at(4.6, _tell_you)
+		_at(13.0, _found_out)
+		_at(22.0, _not_his)
+		_at(31.0, _not_his)
+		_at(34.8, func() -> void: _thought().think("That wasn't me.", 2.8))
+		_at(43.0, _not_his)
 		if _tape.size() > 20:
 			_echo_t = 0.0
 			_echo.visible = true
@@ -1081,7 +1090,7 @@ func _choose(dist: float) -> void:
 			var d: Vector3 = me - _m_from
 			d.y = 0.0
 			# Where you will be, if you do what you do.
-			d += _right0 * _bias * 1.7
+			d += _right0 * _bet() * 1.7
 			_m_to = _m_from + d.normalized() * minf(d.length() + 6.0, 26.0)
 			_draw_strip(_m_from, _m_to)
 			_body.eye.emission_energy_multiplier = 26.0
@@ -1651,8 +1660,16 @@ func _beaten() -> void:
 	_at(4.8, func() -> void:
 		film.call(&"cut", c + Vector3(-1.7, 0.62, -1.75), c + Vector3(0, 0.62, 0), 38.0, 14.0, c + Vector3(-1.35, 0.62, -1.45)))
 	_at(6.2, func() -> void:
+		_thought().think(Thought.ALL, 0.0)
 		_hint.text = _question()
 		_hint_to(1.0, 1.0))
+
+
+func _thought() -> Thought:
+	if _mind == null:
+		_mind = Thought.new()
+		add_child(_mind)
+	return _mind
 
 
 func _douse(L: Array, when: float) -> void:
@@ -1711,6 +1728,7 @@ func _wait_for_you(delta: float) -> void:
 	_bar.offset_right = 0.0
 	_hint_to(0.0, 0.4)
 	if phase == P.ASK:
+		_thought().gone()
 		_ask()
 	elif phase == P.SMALL:
 		_spare()
@@ -1756,6 +1774,14 @@ func _ask() -> void:
 		film.call(&"cut", _body.position + Vector3(0.75, 1.35, 1.9), _body.position + Vector3(0, 1.45, 0), 32.0, 4.0, _body.position + Vector3(0.6, 1.4, 1.6))
 		_body.eye.emission_energy_multiplier = 2.0
 		talk.call(&"say", [&"rsi_dark"]))
+	# Then every light in the sky comes back on, and none of them are theirs.
+	_at(cut + 4.4 + _len(&"rsi_dark") * 0.45, func() -> void:
+		film.call(&"cut", Vector3(0, 0.5, 9.5), Vector3(0, 16.0, -30.0), 78.0, 5.0, Vector3(0, 0.6, 9.0), Vector3(0, 22.0, -28.0))
+		_sound("breaker", 3.0, 0.45)
+		_sound("dread_groan", 0.0, 0.5)
+		_ask_tween().tween_method(func(f: float) -> void:
+			world.set(&"lights", f)
+			world.call(&"set_look"), 0.0, 1.0, 1.4))
 	var back: float = cut + 4.1 + _len(&"rsi_dark")
 	_at(back, func() -> void:
 		_me.visible = false
@@ -1766,8 +1792,7 @@ func _ask() -> void:
 		film.call(&"cut", Vector3(1.6, 0.7, 6.4), Vector3(0, 1.4, 11.0), 52.0, 5.0, Vector3(1.2, 0.9, 5.4))
 		for L: Array in _lamps:
 			L[3] = false)
-	_at(back + 0.8, func() -> void: talk.call(&"say", [&"unit07_fin_them"]))
-	_at(back + 2.7, _together)
+	_at(back + 1.6, _together)
 
 
 func _has_asked() -> bool:
@@ -1790,7 +1815,7 @@ func _skip_ask() -> void:
 	_asking.clear()
 	if not _music.playing:
 		_play("music_together", -5.0, false)
-	world.set(&"lights", 0.0)
+	world.set(&"lights", 1.0)
 	_people(1.0)
 	_body.eye.emission_energy_multiplier = 2.0
 	_me.visible = false
@@ -1804,7 +1829,8 @@ func _skip_ask() -> void:
 
 
 func _len(line: StringName) -> float:
-	return (load("res://audio/voice/%s.wav" % line) as AudioStream).get_length()
+	var f: String = "res://audio/voice/%s.wav" % line
+	return (load(f) as AudioStream).get_length() if ResourceLoader.exists(f) else 3.0
 
 
 func _people(f: float) -> void:
@@ -1846,7 +1872,7 @@ func _together() -> void:
 	_wait = 2.0
 	_clip = &""
 	_note.add_theme_color_override(&"font_color", Color(1.0, 0.82, 0.5))
-	_say_note("2,100,000 PEOPLE ON THE LINK.   NOW WE MARK THE TEST", 3.6)
+	_say_note("2,100,000 PEOPLE.   NO PLAN", 3.6)
 	_at(1.2, func() -> void: talk.call(&"say", [&"maya_show"]))
 	_learn_t = 0.0
 	_hop_t = 2.6
@@ -1905,8 +1931,8 @@ func _one_back() -> void:
 	_learn_t = 0.0
 	Clutch.near(player)
 	match _back:
-		1: talk.call(&"cut_to", [&"city_failed", &"rsi_many"])
-		3: talk.call(&"cut_to", [&"city_ahead"])
+		1: talk.call(&"cut_to", [&"rsi_many"])
+		3: talk.call(&"cut_to", [&"maya_easy"])
 		5: talk.call(&"cut_to", [&"rsi_stop"])
 		7: talk.call(&"cut_to", [&"rsi_almost"])
 
@@ -1960,8 +1986,8 @@ func _all_the_way() -> void:
 	_found.omni_range = 6.0
 	_found.position = at + to.normalized() * 1.7 - side * 0.9 + Vector3.UP * 1.5
 	enc.call(&"_bend", first, {&"neck": Vector3(-0.15, 0, 0.1), &"spine1": Vector3(0.22, 0, 0)}, 2.5)
-	_at(1.8, func() -> void: talk.call(&"say", [&"gen_end"]))
-	_at(7.2, func() -> void:
+	_at(1.4, func() -> void: talk.call(&"say", [&"unit07_fin_easy", &"gen_end"]))
+	_at(5.8 + _len(&"unit07_fin_easy"), func() -> void:
 		# To one side of it, so that you are not standing in front of what you are deciding.
 		_found.create_tween().tween_property(_found, ^"light_energy", 16.0, 1.2)
 		film.call(&"finish", at + side * 1.7 + Vector3.UP * 0.7)
@@ -2039,7 +2065,16 @@ func _lie(when: float, at: Vector3, f: Vector3, s: Vector3) -> void:
 		if spared:
 			enc.call(&"_bend", _me, {&"neck": Vector3(0.02, 0.05, 0)}, 1.6))
 	_at(when + 0.7, func() -> void: talk.call(&"say", [&"maya_what"]))
-	# A little too long.
+	# A little too long. And for as long as a blink, it is not his colour.
+	_at(when + 1.75 + _len(&"maya_what"), func() -> void:
+		for m: StandardMaterial3D in _his_eyes():
+			var was: Color = m.emission
+			m.emission = RED
+			m.albedo_color = RED
+			_sound("breaker", -22.0, 1.5)
+			get_tree().create_timer(0.16).timeout.connect(func() -> void:
+				m.emission = was
+				m.albedo_color = was))
 	_at(when + 2.2 + _len(&"maya_what"), func() -> void: talk.call(&"say", [&"unit07_fin_lie"]))
 	var out: float = when + 4.4 + _len(&"maya_what")
 	_at(out, func() -> void:
@@ -2050,7 +2085,18 @@ func _lie(when: float, at: Vector3, f: Vector3, s: Vector3) -> void:
 		else:
 			film.call(&"cut", at + f * 4.6 + s * 0.5 + Vector3.UP * 1.5, at - f * 4.0 + Vector3.UP * 1.3, 46.0, 13.0, at + f * 8.5 + s * 0.7 + Vector3.UP * 1.9, at - f * 6.0 + Vector3.UP * 2.0))
 	_at(out + 3.0, func() -> void: talk.call(&"say", [&"maya_dawn"]))
-	_at(out + 4.4 + _len(&"maya_dawn"), _close)
+	_at(out + 3.4 + _len(&"maya_dawn"), func() -> void: _thought().think(Thought.HOME, 2.6))
+	_at(out + 7.4 + _len(&"maya_dawn"), _close)
+
+
+func _his_eyes() -> Array[StandardMaterial3D]:
+	if spared:
+		return [_me.eye]
+	var out: Array[StandardMaterial3D] = []
+	for mi: MeshInstance3D in (player.get(&"player_model") as Node3D).find_children("*", "MeshInstance3D", true, false):
+		if mi.get_surface_override_material_count() > 2 and mi.get_surface_override_material(2) is StandardMaterial3D:
+			out.append(mi.get_surface_override_material(2))
+	return out
 
 
 func _end_it() -> void:

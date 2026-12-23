@@ -325,3 +325,46 @@ func lens() -> void:
 		b.position = Vector2(52.0 + 12.0 * float(k), 762.0 - h)
 		b.size = Vector2(9, h)
 		add_child(b)
+
+
+# ---------------------------------------------------------------- how many of them there are
+class Ball extends Control:
+	## Everybody who works there, as a line. Everything that works there, as a ball.
+	func _draw() -> void:
+		var rng := RandomNumberGenerator.new()
+		rng.seed = 5300
+		var mid := Vector2(380, 720)
+		var r: float = 330.0
+		var at := PackedVector2Array()
+		for k in 1500:
+			var d: float = sqrt(rng.randf()) * r
+			at.append(mid + Vector2.from_angle(rng.randf() * TAU) * d)
+		var web := PackedVector2Array()
+		for k in 2600:
+			web.append(at[rng.randi() % at.size()])
+			web.append(at[rng.randi() % at.size()])
+		draw_multiline(web, Color(0.55, 0.62, 0.74, 0.045), 1.0)
+		var few := PackedVector2Array()
+		for k in 260:
+			few.append(Vector2(rng.randf_range(90.0, 670.0), 292.0))
+			few.append(at[rng.randi() % at.size()])
+		draw_multiline(few, Color(0.36, 0.86, 0.62, 0.10), 1.0)
+		for k in at.size():
+			var big: bool = k % 9 == 0
+			draw_circle(at[k], 4.2 if big else 1.5, Color(1.0, 0.36, 0.20, 0.95) if big else Color(1.0, 0.56, 0.42, 0.55))
+		draw_rect(Rect2(90, 286, 580, 7), Color(0.36, 0.86, 0.62))
+
+
+func scale() -> void:
+	_back(Color(0.012, 0.013, 0.017))
+	add_child(Ball.new())
+	for t: Array in [["one lab, one week", 96, 34, DIM], ["5,300 people", 196, 56, Color(0.45, 0.92, 0.70)], ["2,000,000 agents", 1086, 66, Color(1.0, 0.50, 0.34)], ["estimate", 1180, 30, DIM]]:
+		var l := Label.new()
+		l.text = t[0]
+		l.add_theme_font_override(&"font", MONO)
+		l.add_theme_font_size_override(&"font_size", t[2])
+		l.add_theme_color_override(&"font_color", t[3])
+		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		l.position = Vector2(0, t[1])
+		l.size = Vector2(760, 80)
+		add_child(l)

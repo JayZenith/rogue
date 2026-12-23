@@ -2,6 +2,7 @@ extends "res://city/city_human.gd"
 ## Whoever is making this. Cap on backwards, one thing in each ear, up too late.
 
 ## His own shape and clothes, measured and cut outside the game: tools/film/me.
+const Arm = preload("res://prologue/arm.gd")
 const SHAPE: String = "res://desk/me_head.bin"
 const CLOTHES: String = "res://desk/me_body.bin"
 ## Wool, six panels, and the gap over the forehead with the strap that closes it.
@@ -183,6 +184,7 @@ func _build_body() -> void:
 		fingers.append(f)
 	_face = Face.new()
 	skel.add_child(_face)
+	_face.mood = &"alert"
 	_dress(skel)
 	_pace = walk_speed
 
