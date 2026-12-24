@@ -292,9 +292,9 @@ func _opening() -> void:
 			talk.say([&"swarm_open1"])],
 		[w + 0.4, func() -> void:
 			# From behind them, clear of the stays of the mast.
-			_lamp(Vector3(5.0, 13.6, -2.2), 9.0, 11.0, 5.0) # round the edges of them
+			_lamp(Vector3(5.0, 13.6, -2.2), 5.0, 11.0, 5.0) # round the edges of them
 			_lamp(Vector3(-2.0, 13.0, 19.0), 5.0, 30.0, 5.0) # and on the people
-			film.cut(Vector3(8.6, 13.7, -7.8), Vector3(0.0, 3.9, 18.0), 50.0, 5.0, Vector3(7.7, 13.1, -7.0))],
+			film.cut(Vector3(9.4, 12.9, -7.4), Vector3(0.0, 3.9, 18.0), 46.0, 5.0, Vector3(8.9, 12.75, -7.0))],
 	]
 	_beats.append_array(_the_pet(w + _len(&"swarm_open1") - 2.1))
 	_beats.append_array(_the_offer(_pet_over))
@@ -708,8 +708,8 @@ func _the_pet(from: float) -> Array:
 			film.cut(at + Vector3(0.88, 1.58, -0.74), at + Vector3(0, 1.74, 0), 31.0, roofs - two, at + Vector3(0.82, 1.60, -0.66), at + Vector3(0, 1.74, 0))],
 		[roofs, func() -> void:
 			# And all of the others, at the same moment.
-			_lamp(Vector3(4.4, 12.6, -1.6), 9.0, 9.0, 2.0)
-			film.cut(Vector3(2.6, 10.55, 0.9), Vector3(0.9, 10.95, -4.75), 30.0, 2.0, Vector3(2.4, 10.6, 0.5))],
+			_lamp(Vector3(9.6, 12.8, -1.0), 3.0, 9.0, 2.0)
+			film.cut(Vector3(8.4, 10.55, 1.2), Vector3(7.3, 10.95, -4.75), 32.0, 2.0, Vector3(8.2, 10.6, 0.8))],
 		[roofs + 0.45, func() -> void:
 			crowd.heed = 1.0
 			_sound("dread_neck", -8.0, 0.55)],
