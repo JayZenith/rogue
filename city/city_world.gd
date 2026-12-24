@@ -338,14 +338,14 @@ func set_mood(k: float) -> void:
 	_mood = k
 	_environment.ssao_enabled = dim
 	_environment.background_energy_multiplier = lerpf(1.0, 0.24, k)
-	_environment.ambient_light_energy = lerpf(2.4, 2.9, k)
+	_environment.ambient_light_energy = lerpf(2.4, 2.9 if ViewQuality.high else 4.0, k)
 	if _probe != null:
 		_probe.intensity = lerpf(1.1, 0.22, k) # it remembers the sky as it was
 	_environment.ambient_light_sky_contribution = lerpf(0.62, 0.30, k)
 	_environment.ambient_light_color = Color(0.62, 0.64, 0.74).lerp(Color(0.40, 0.46, 0.58), k)
 	_environment.fog_light_color = HAZE.lerp(Color(0.15, 0.18, 0.235), k)
-	_environment.fog_light_energy = lerpf(0.75, 0.60, k)
-	_environment.fog_density = lerpf(0.0017, 0.0045, k)
+	_environment.fog_light_energy = lerpf(0.75, 0.60 if ViewQuality.high else 1.0, k)
+	_environment.fog_density = lerpf(0.0017, 0.0045 if ViewQuality.high else 0.0078, k) # where there is no volume to it, more of the flat kind
 	if ViewQuality.high:
 		_environment.volumetric_fog_density = lerpf(0.0035, 0.007, k)
 		_environment.volumetric_fog_albedo = Color(0.95, 0.93, 0.90).lerp(Color(0.62, 0.66, 0.74), k)

@@ -465,7 +465,7 @@ const AT_THE_BARS: int = 12 ## how many of them get there before he has thought 
 ## A place in the crush: rows of five, up against the bars. The rest of them are still behind him.
 static func _slot(n: int) -> Vector2:
 	if n < AT_THE_BARS:
-		return Vector2(-2.1 + 1.05 * float(n % 5) + (0.45 if (n / 5) % 2 else 0.0) + 0.10 * sin(float(n) * 5.0), 47.7 - 0.92 * float(n / 5) - 0.12 * absf(sin(float(n) * 3.1)))
+		return Vector2(-2.05 + 0.92 * float(n % 5) + (0.42 if (n / 5) % 2 else 0.0) + 0.10 * sin(float(n) * 5.0), 47.7 - 0.92 * float(n / 5) - 0.12 * absf(sin(float(n) * 3.1)))
 	var k: int = n - AT_THE_BARS
 	return STOOD_AT + Vector2((1.0 if k % 2 else -1.0) * (1.6 + 0.9 * float((k / 2) % 2)), -4.2 - 1.5 * float(k / 2))
 
@@ -1294,7 +1294,7 @@ func _spear(p: Vector3, alive: Array[int]) -> void:
 	if absf(far.x) > 20.0 or far.z < 1.0 or far.z > 50.0:
 		# A house in the way: it turns down the street instead.
 		far = Vector3(clampf(far.x, -14.0, 14.0), 0.0, _way_out.z + (22.0 if _way_out.z < 24.0 else -22.0))
-	far.y = 12.0
+	far.y = 9.0
 	var down: float = _form_at.distance_to(_way_out)
 	var up: float = _way_out.distance_to(far)
 	var head: float = maxf(_ft - CHARGE, 0.0) * SPEED
@@ -1309,12 +1309,16 @@ func _spear(p: Vector3, alive: Array[int]) -> void:
 		var f: float = float(k) / n
 		var s: float = head - f * 15.0
 		var at: Vector3 = _form_at + _form_dir * s if s < down else _way_out.lerp(far, minf((s - down) / up, 1.0))
+		if s < 0.0:
+			# The tail of it lies back along the street, not up into the sky.
+			at = _form_at + Vector3(flat.x, _form_dir.y * 0.3, flat.z) * s
 		var a: float = float(k) * Pattern.GOLDEN + _ft * 7.0
+		if i < 0:
+			# The mind does not go round with the rest: it is what you are looking at.
+			_target = Vector3(at.x, maxf(at.y, 1.5), at.z)
+			continue
 		at += (side * cos(a) + top * sin(a)) * (0.25 + 2.3 * sqrt(f)) * (1.0 + 2.0 * smoothstep(down + up * 0.6, down + up, s))
 		at.y = maxf(at.y, 0.5)
-		if i < 0:
-			_target = at
-			continue
 		crowd.goal[i] = at
 		crowd.glow[i] = 1.6 + 1.2 * smoothstep(0.0, CHARGE, _ft)
 		if _ft > CHARGE and not _spent:
@@ -1462,7 +1466,14 @@ func _begin_shape() -> void:
 		_beats.append_array([
 			[3.0, func() -> void:
 				film.cut(at + Vector3(5.5, 1.0, 13.5), at + Vector3.UP * 5.0, 62.0, 3.6, at + Vector3(4.0, 0.9, 15.0), at + Vector3.UP * 11.0)
-				_sound("warden_growl1", 3.0, 0.7)]])
+				_sound("warden_growl1", 3.0, 0.7)],
+			[2.7, func() -> void:
+				# They were holding that one up. It goes down behind it, and there is the
+				# light it was in the way of, all down the street and round the edges of the thing.
+				var tower: Node = world.find_child("TowerNW", true, false)
+				if tower != null and not tower.call(&"is_destroyed"):
+					tower.call(&"destroy", Vector3.ZERO, Vector3(-0.25, 0, 1.0), 3.0)
+				_shake(0.4)]])
 	_beats.append_array([
 		[1.3, func() -> void:
 			giant.rise(at, atan2(p.x - at.x, p.z - at.z))
