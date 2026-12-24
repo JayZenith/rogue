@@ -294,7 +294,7 @@ func _ready() -> void:
 	add_child(cam)
 	cam.make_current()
 	var layer := CanvasLayer.new()
-	layer.layer = 0
+	layer.layer = -1 # over the picture, under the words
 	add_child(layer)
 	_dark = ColorRect.new()
 	_dark.color = Color(0, 0, 0, 0)
@@ -327,8 +327,8 @@ func _shot(n: StringName) -> Array:
 			# Close, with one foot of the W over him, and nothing behind the words.
 			return [s + Vector3(1.0, 0.95, 3.9), s + Vector3(-3.1, 2.0, 0.1), 56.0]
 		&"settings":
-			# From over the top of it: how small he is.
-			return [s + Vector3(-5.0, 13.5, 11.5), s + Vector3(-5.7, 3.4, 0.5), 54.0]
+			# Low, with the light straight behind him.
+			return [s + Vector3(-2.2, 0.8, 5.4), s + Vector3(-2.9, 2.3, 0.0), 54.0]
 		&"online":
 			return [s + Vector3(2.0, 0.75, 4.8), s + Vector3(-1.6, 2.7, -1.0), 58.0]
 		&"play":
@@ -851,7 +851,7 @@ func _floor() -> void:
 func _haze() -> void:
 	var m := _shader(HAZE_CODE)
 	_paint(m, true)
-	m.set_shader_parameter(&"steps", 40 if View.high else 18)
+	m.set_shader_parameter(&"steps", 40 if View.high else 16)
 	m.render_priority = 20
 	var q := QuadMesh.new()
 	q.size = Vector2(2, 2)

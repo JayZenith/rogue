@@ -187,6 +187,8 @@ func _ready() -> void:
 		_on_host_pressed.call_deferred()
 
 	play_button.grab_focus()
+	if not _is_headless:
+		get_tree().create_timer(3.0).timeout.connect(_fetch)
 
 	if not metalfx_supported:
 		scale_filter_metalfx_spatial.hide()
@@ -632,9 +634,11 @@ func _dress() -> void:
 	# The keys are in here, where somebody would look for them.
 	var keys: Control = main.get_node(^"ControlsHint")
 	keys.reparent(settings_backdrop, false)
-	keys.set_anchors_preset(Control.PRESET_TOP_LEFT)
-	keys.position = Vector2(474, 30)
-	keys.size = Vector2(770, 170)
+	keys.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
+	keys.grow_horizontal = Control.GROW_DIRECTION_END
+	keys.grow_vertical = Control.GROW_DIRECTION_END
+	keys.position = Vector2(474, 28)
+	keys.size = Vector2(765, 158)
 	# Room on the right for what it is about.
 	settings_backdrop.anchor_right = 0.70
 	settings_menu.anchor_right = 0.68
@@ -914,7 +918,7 @@ func _on_play_pressed() -> void:
 		_dived = 0.0
 	# Single worker thread (use_sub_threads=false) avoids cyclic-resource races on
 	# the large GLB imports and keeps the main thread's frame pacing stable.
-	var err: Error = ResourceLoader.load_threaded_request(LEVEL_PATH, "", false, ResourceLoader.CACHE_MODE_REUSE)
+	var err: Error = _fetch()
 	if err != OK:
 		# Threaded loading unavailable; fall back to a direct load.
 		var level: PackedScene = ResourceLoader.load(LEVEL_PATH, "", ResourceLoader.CACHE_MODE_REUSE)
@@ -923,6 +927,14 @@ func _on_play_pressed() -> void:
 			_fail_loading()
 			return
 		emit_signal("replace_main_scene", level)
+
+
+## The game is fetched while the menu is being looked at, so that nothing has to
+## be waited for in the dark. Asked twice, it goes on with the first.
+func _fetch() -> Error:
+	if ResourceLoader.load_threaded_get_status(LEVEL_PATH) in [ResourceLoader.THREAD_LOAD_IN_PROGRESS, ResourceLoader.THREAD_LOAD_LOADED]:
+		return OK
+	return ResourceLoader.load_threaded_request(LEVEL_PATH, "", false, ResourceLoader.CACHE_MODE_REUSE)
 
 
 func _fail_loading() -> void:
