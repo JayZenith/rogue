@@ -90,6 +90,7 @@ var _sky_t: float = 0.0 ## stands still when they do
 var _pat_n: int = 0
 var _sky_light: OmniLight3D
 var _storm_wait: float = 0.0
+var _burnt: int = 0 ## how often this beam has had him
 var _sign_t: float = 0.0
 var _sign_n: int = 0
 var _fade: ColorRect
@@ -1243,6 +1244,7 @@ func _call_form() -> void:
 			_target = p + Vector3(9.0 if _form_n % 2 else -9.0, 0, -5.0)
 			_target.y = 0.0
 			_beam_wait = 0.0
+			_burnt = 0
 		&"curtain":
 			_sound("dread_dark", 1.0, 1.2)
 			# From whichever end of the street is further off.
@@ -1388,6 +1390,11 @@ func _gaze(p: Vector3, delta: float) -> void:
 		Fx.spawn_shock(self, to_global(_target + Vector3.UP * 0.08), RED, 1.9, 0.45)
 		if Vector2(me.x - _target.x, me.z - _target.z).length() < 2.0 and p.y < 5.0:
 			player.call(&"_apply_damage", 14.0, 0.5, 0.6, (me - _target).normalized() * 4.0)
+			_burnt += 1
+			if Difficulty.hard and _burnt >= 3:
+				# It hits hard enough there: one look is never the whole of you.
+				_end_form([])
+				return
 	if _ft > 6.6:
 		_end_form([])
 

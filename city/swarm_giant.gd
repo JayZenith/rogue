@@ -409,7 +409,7 @@ func _swing(delta: float, p: Vector3) -> void:
 				_mark = _mark.lerp(Vector3(p.x, 0.0, p.z), 1.0 - exp(-8.0 * delta))
 				_mark = root + (_mark - root).limit_length(11.5)
 				_hands[_arm] = _hands[_arm].lerp(root + fwd * 1.0 + _side(_arm) * 3.0 + Vector3.UP * 15.0, 1.0 - exp(-6.0 * delta))
-				if _at + delta / w >= 0.75:
+				if _hold <= 0.0 and _at + delta / w >= 0.75:
 					Fx.spawn_timed(get_parent(), to_global(_mark), RED, SLAM_R, 0.65 * w)
 			elif _at < 1.4:
 				_hands[_arm] = _hands[_arm].lerp(root + fwd * 1.5 + _side(_arm) * 2.6 + Vector3.UP * 16.0, 1.0 - exp(-6.0 * delta))
