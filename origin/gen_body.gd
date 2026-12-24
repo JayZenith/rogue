@@ -43,9 +43,15 @@ class Bend extends SkeletonModifier3D:
 		if seat > 0.0:
 			_sit_down(s)
 		if floor_of != null:
-			floor_of.global_position.y += (floor_y - _low(s, ALL)) * 0.5
+			# On its back, and not propped up on a finger.
+			floor_of.global_position.y += (floor_y - _low(s, ALL if limp < 0.5 or not lies else BACK)) * 0.5
+		if limp > 0.5 and lies:
+			_lie_down(s)
 
 	const ALL: Array[StringName] = []
+	const BACK: Array[StringName] = [&"hips", &"spine", &"spine1", &"spine2", &"chest"]
+	var lies: bool = false ## it went down by itself, on its back
+	var _laid: Dictionary = {} ## joint -> how far it had to turn to lie on the floor
 	const CORE: Array[StringName] = [&"hips", &"spine1"]
 	const FEET: Array[StringName] = [&"foot.L", &"foot.R", &"toe.L", &"toe.R"]
 	var stand: float = 0.0 ## 1: bent however it is bent, standing at `floor_y`
@@ -113,6 +119,28 @@ class Bend extends SkeletonModifier3D:
 				a = m
 			else:
 				b = m
+
+	## Arms, legs and head, each on the floor by itself. Worked out while it falls, and then only kept.
+	func _lie_down(s: Skeleton3D) -> void:
+		if floor_of == null:
+			for b: StringName in _laid:
+				s.set_bone_global_pose(s.find_bone(b), Transform3D(Basis(Vector3.RIGHT, _laid[b]) * s.get_bone_global_pose(s.find_bone(b)).basis, s.get_bone_global_pose(s.find_bone(b)).origin))
+			return
+		_laid.clear()
+		_lay(s, &"neck", [&"neck", &"head", &"head.001"], 0.6)
+		for side: String in ["L", "R"]:
+			_lay(s, StringName("thigh." + side), [StringName("thigh." + side), StringName("knee." + side), StringName("foot." + side)], 0.7)
+			_lay(s, StringName("upper_arm." + side), [StringName("upper_arm." + side), StringName("forearm." + side), StringName("hand." + side)], 0.9)
+
+	func _lay(s: Skeleton3D, joint_: StringName, parts: Array[StringName], most: float) -> void:
+		var i: int = s.find_bone(joint_)
+		if i < 0:
+			return
+		var was: Basis = s.get_bone_global_pose(i).basis
+		_rest(s, joint_, parts, most, false)
+		var now: Basis = s.get_bone_global_pose(i).basis
+		var by: Basis = now.orthonormalized() * was.orthonormalized().inverse()
+		_laid[joint_] = atan2(by.y.z, by.y.y)
 
 	func _sit_down(s: Skeleton3D) -> void:
 		var i: int = s.find_bone(&"hips")
@@ -242,6 +270,7 @@ func drop(dir: float, secs: float = 0.9) -> void:
 	bend.stand = 0.0
 	anim.play(&"Idle", 0.2, 0.3)
 	bend.limbs = sprawl(randf() * 9.0)
+	bend.lies = true
 	bend.floor_y = global_position.y
 	var tw := create_tween().set_parallel()
 	tw.tween_property(eye, ^"emission_energy_multiplier", 0.0, 0.15)
@@ -292,6 +321,7 @@ func wake() -> void:
 	_held = &""
 	bend.turn = {}
 	bend.limp = 0.0
+	bend.lies = false
 	bend.floor_of = null
 	bend.seat = 0.0
 	bend.stand = 0.0
