@@ -864,7 +864,7 @@ func _add_difficulty() -> void:
 	_plain(b)
 	var row := HBoxContainer.new()
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	row.add_theme_constant_override(&"separation", 26)
+	row.add_theme_constant_override(&"separation", 20)
 	row.set_anchors_preset(Control.PRESET_FULL_RECT)
 	b.add_child(row)
 	var names: Array[Label] = []
@@ -875,11 +875,14 @@ func _add_difficulty() -> void:
 		l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		l.add_theme_font_override(&"font", _type())
 		l.add_theme_font_size_override(&"font_size", 24)
+		# The last one stands in front of the light.
+		l.add_theme_constant_override(&"outline_size", 6)
+		l.add_theme_color_override(&"font_outline_color", Color(0.03, 0.03, 0.04, 0.36))
 		row.add_child(l)
 		names.append(l)
 	var show_it := func() -> void:
 		for i in names.size():
-			names[i].add_theme_color_override(&"font_color", HOT if i == Difficulty.level else Color(DIM, 0.55))
+			names[i].add_theme_color_override(&"font_color", HOT if i == Difficulty.level else Color(DIM, 0.72))
 	show_it.call()
 	b.pressed.connect(func() -> void:
 		for i in names.size():
@@ -893,17 +896,16 @@ func _add_difficulty() -> void:
 		Settings.next_difficulty()
 		show_it.call())
 	b.gui_input.connect(func(e: InputEvent) -> void:
-		var way: int = int(e.is_action(&"ui_right")) - int(e.is_action(&"ui_left"))
-		if way == 0:
+		if not (e.is_action(&"ui_right") or e.is_action(&"ui_left")):
 			return
 		b.accept_event()
 		# A stick says so many times over: once is enough.
-		var on: bool = e.is_action_pressed(&"ui_right") or e.is_action_pressed(&"ui_left")
-		if on and not _leant:
+		var way: int = int(e.is_action_pressed(&"ui_right")) - int(e.is_action_pressed(&"ui_left"))
+		if way != 0 and not _leant:
 			Settings.set_difficulty(posmod(Difficulty.level + way, names.size()))
 			_tap(-9.0)
 			show_it.call()
-		_leant = on and e is InputEventJoypadMotion)
+		_leant = way != 0 and e is InputEventJoypadMotion)
 	main.add_child(b)
 	main.move_child(b, play_button.get_index() + 1)
 	var at: int = 0
