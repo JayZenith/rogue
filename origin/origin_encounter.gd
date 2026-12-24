@@ -96,6 +96,7 @@ var _mine: OmniLight3D ## so you can see yourself
 
 func setup(p_player: Node3D) -> void:
 	player = p_player
+	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF # it all moves every frame already: smoothed again, it slides on a cut
 	world = World.new()
 	add_child(world)
 	world.build()
@@ -142,6 +143,7 @@ func setup(p_player: Node3D) -> void:
 	last.visible = false
 	_warden = Warden.new()
 	_warden.name = "OldShape"
+	_warden.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_ON # these two move on the physics clock
 	world.add_child(_warden)
 	_warden.set_physics_process(false)
 	_warden.set_process(false)

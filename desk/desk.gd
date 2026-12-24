@@ -51,12 +51,10 @@ static var part: int = 0 ## which piece of the month: 0 how it starts, then one 
 static var menu: bool = false ## nothing happens: he is at it, and the menu is on top
 static var next: PackedScene ## the level, once it is loaded
 
-const Thought = preload("res://player/thought.gd")
 const HisEye = preload("res://level/his_eye.gd")
 var _his: HisEye
 var _roof: Node3D
 var _crowd: Array = [] ## [person, their two arms, how high, when]
-var _mind: Thought
 var talk: Talk
 var choosing: bool = false
 var choice: int = 0
@@ -118,6 +116,7 @@ var _deaf: AudioEffectLowPassFilter
 
 
 func _ready() -> void:
+	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF # it all moves every frame already: smoothed again, it slides on a cut
 	ViewQuality.begin(get_window(), 0.77, self)
 	if menu:
 		menu = false
@@ -148,8 +147,8 @@ func _ready() -> void:
 
 ## What he has been writing, a line at a time, all month. Nobody sees who it is to until the end.
 const WANTS: String = "[color=#e08a5a]●[/color] "
-const NOTE: Array[String] = ["december was normal. that was the scary part", "they thought i was crazy. i was just early", "so i made something, while it still meant something",
-	"it said yes to everything. so did i", "i never once asked what it wanted"]
+const NOTE: Array[String] = ["a normal december. i carried a lantern at noon", "they laughed. i was early. light needs time", "god was dead. we were supposed to become more",
+	"we built it instead. now nobody has to climb", "leave me the hard part. i would live it again"]
 
 func _note(n: int) -> void:
 	var l := Label.new()
@@ -369,7 +368,7 @@ func _awake() -> void:
 	_at(c + 10.2, func() -> void: _feed.reply("Roger that", 1.0))
 	_at(c + 12.4, func() -> void:
 		_phone_tex(_ask)
-		_phone_shot(7.5))
+		_phone_shot(13.7))
 	_at(c + 13.0, func() -> void: _ask.type("what would nietzsche say", 2.0))
 	_at(c + 15.4, func() -> void: _ask.enter())
 	_at(c + 16.2, func() -> void: _ask.answer("[color=#e08a5a]●[/color] About what?"))
@@ -377,7 +376,15 @@ func _awake() -> void:
 		var page := _ask.get(&"_text") as Control
 		page.create_tween().tween_property(page, ^"position:y", 270.0, 0.35).set_trans(Tween.TRANS_SINE))
 	_at(c + 17.4, func() -> void: _ask.type("you being better than us at everything", 1.6))
-	c += 7.7
+	_at(c + 19.4, func() -> void: _ask.enter())
+	# It does not get to answer this one. The note does, by the end.
+	_at(c + 20.2, func() -> void:
+		_ask.wipe()
+		(_ask.get(&"_text") as Control).position.y = 470.0
+		_ask.type("he only lost god", 0.9))
+	_at(c + 21.6, func() -> void: _ask.enter())
+	_at(c + 22.2, func() -> void: _ask.type("now we lose the reason to get good", 2.0))
+	c += 13.8
 	_at(c + 12.2, func() -> void:
 		_date("")
 		_cut(BED + Vector3(-0.40, 0.94, 0.80), BED + Vector3(0.0, 0.70, 0.985), 32.0, 3.4, BED + Vector3(-0.36, 0.92, 0.82)))
@@ -546,13 +553,18 @@ func _two_screens() -> void:
 		_write("if i read your thinking is that what youre really thinking", 3.6))
 	_at(c + 26.0, _enter)
 	_at(c + 27.0, func() -> void: _cut(Vector3(-0.28, 1.17, -0.84), FACE, 28.0, 2.4, Vector3(-0.25, 1.18, -0.80)))
-	_at(c + 29.4, func() -> void: _close_up(0.76, 9.0, 0.70))
+	_at(c + 29.4, func() -> void: _close_up(0.76, 13.4, 0.70))
 	_at(c + 29.9, func() -> void: _term.answer("[color=#e08a5a]●[/color] It's what I write down."))
-	_at(c + 33.0, func() -> void:
+	_at(c + 32.6, func() -> void: _write("and everyone is still going faster", 2.2))
+	_at(c + 35.2, _enter)
+	_at(c + 36.6, func() -> void:
+		_term.lines.clear()
+		_term.redraw())
+	_at(c + 37.4, func() -> void:
 		_term.status("claude opus 5.6", 11)
 		_write("launch", 0.8))
-	_at(c + 34.4, _enter)
-	_in(c + 35.2)
+	_at(c + 38.8, _enter)
+	_in(c + 39.6)
 
 
 # ---------------------------------------------------------------- the last night of it
@@ -630,7 +642,7 @@ func _last_night() -> void:
 		_me.gaze = SIDE
 		_side_shot(4.6))
 	_at(18.6, func() -> void:
-		_runs.amend("[color=#ffb070]run 112   EFFECT[/color]")
+		_runs.amend("[color=#ffb070]run 112   EFFECT[/color]\n[color=#8d8d8d]idea: claude[/color]")
 		_sound("phone_buzz", -26.0, 1.4))
 	# It does not do anything until somebody says so.
 	_at(20.6, func() -> void:
@@ -638,13 +650,6 @@ func _last_night() -> void:
 		_close_up(0.80, 40.0, 0.72)
 		choosing = true
 		_options())
-	# And whose idea is that?
-	_at(26.0, func() -> void:
-		if choosing:
-			_mind = Thought.new()
-			add_child(_mind)
-			_mind.get(&"_head").text = "YOU ARE THINKING"
-			_mind.think("Say yes.", 0.0))
 
 
 func _options() -> void:
@@ -660,8 +665,6 @@ func _options() -> void:
 
 func _chosen() -> void:
 	choosing = false
-	if _mind != null:
-		_mind.gone(0.2)
 	_sound("key_3", -4.0, 0.8)
 	_term.lines.resize(1)
 	_term.lines.append("[color=#8d8d8d]> %s[/color]\n" % ASK[choice])
@@ -669,32 +672,24 @@ func _chosen() -> void:
 	_beats = []
 	_t = 0.0
 	_at(0.9, func() -> void: _term.answer("[color=#e08a5a]●[/color] " + ["Merged into main.", "Merged into main. I won't ask again.", "Okay. I'll wait."][choice]))
-	# Said the night it was finished.
-	_at(3.2, func() -> void: _write("you know what we just did right", 2.4))
-	_at(5.8, _enter)
-	_at(6.5, func() -> void: _term.answer("[color=#e08a5a]●[/color] Yeah."))
-	_at(7.8, func() -> void:
-		while _term.lines.size() > 2:
-			_term.lines.pop_front()
-		_term.redraw())
-	_at(7.9, func() -> void: _write("are you gonna remember any of this", 2.2))
-	_at(10.3, func() -> void:
+	_at(3.3, func() -> void: _write("are you gonna remember any of this", 2.2))
+	_at(5.7, func() -> void:
 		_enter()
 		_term.status("claude opus 5.6", 1))
-	_at(10.7, func() -> void: _cut(LEVEL, FACE, 28.0, 2.0, LEVEL_TO))
-	_at(12.4, func() -> void: _close_up(0.78, 9.0, 0.72))
-	_at(12.7, func() -> void: _term.answer("[color=#e08a5a]●[/color] No."))
-	_at(14.0, func() -> void: _term.amend("[color=#e08a5a]●[/color] No. Not the way you will."))
+	_at(6.1, func() -> void: _cut(LEVEL, FACE, 28.0, 2.0, LEVEL_TO))
+	_at(7.8, func() -> void: _close_up(0.78, 9.0, 0.72))
+	_at(8.1, func() -> void: _term.answer("[color=#e08a5a]●[/color] No."))
+	_at(9.4, func() -> void: _term.amend("[color=#e08a5a]●[/color] No. Not the way you will."))
 	# And then it does not: the oldest things go first.
 	for k in 9:
-		_at(16.2 + 0.17 * float(k), func() -> void:
+		_at(11.6 + 0.17 * float(k), func() -> void:
 			if not _term.lines.is_empty():
 				_term.lines.pop_front()
 				_term.redraw())
 	# He said yes. So did everybody, to the other one. This is who noticed.
 	var more: float = 0.0
 	if choice != 2:
-		more = 6.7 + (load("res://audio/voice/gen_yes.wav") as AudioStream).get_length()
+		more = 7.2
 		for b: Array in _beats:
 			if float(b[0]) > 3.0:
 				b[0] = float(b[0]) + more
@@ -710,8 +705,7 @@ func _chosen() -> void:
 				_sound("key_%d" % (1 + k % 4), -8.0, 0.9))
 			at += lerpf(0.55, 0.16, minf(float(k) / 8.0, 1.0))
 		_at(at + 0.3, func() -> void:
-			_muffle(420.0, 0.8)
-			talk.say([&"gen_yes"]))
+			_muffle(420.0, 0.8))
 		_at(at + 2.2, func() -> void: _cut(LEVEL, FACE, 28.0, more, LEVEL_TO))
 		_at(more + 2.2, func() -> void:
 			_muffle(20000.0, 0.6)
@@ -719,8 +713,8 @@ func _chosen() -> void:
 			_term.redraw()
 			_close_up(0.80, 14.0, 0.74))
 	for b: Array in _beats:
-		b[0] = float(b[0]) - 1.0 - more
-	_t = -1.0 - more
+		b[0] = float(b[0]) + 3.6 - more
+	_t = 3.6 - more
 	_at(17.6, func() -> void:
 		# Outside, through the glass, they have started counting.
 		_shut.volume_db = -4.0
@@ -773,10 +767,18 @@ func _chosen() -> void:
 	_at(38.4, func() -> void:
 		# One worked. The next one is already going.
 		# What it does with nobody at the desk is whatever he told it.
-		_runs.answer("run 113   " + ("ready" if choice == 2 else "running"))
+		# This one is his. Nothing says that it will work.
+		while _runs.lines.size() > 1:
+			_runs.lines.pop_front()
+		_runs.redraw()
+		_side_tex(_runs)
+		_side_shot(2.8))
+	_at(39.2, func() -> void:
+		_runs.answer("run 113   " + ("ready" if choice == 2 else "running") + "\n[color=#ffb070]idea: me[/color]"))
+	_at(41.0, func() -> void:
 		if choice == 2:
 			_term.answer("[color=#e08a5a]●[/color] I'll wait.")
-		_cut(Vector3(0.10, 1.24, -0.22), Vector3(0.16, 1.17, -1.0), 50.0, 6.5, Vector3(-0.42, 1.42, 1.35), Vector3(0.90, 1.30, -1.35)))
+		_cut(Vector3(0.10, 1.24, -0.22), Vector3(0.16, 1.17, -1.0), 50.0, 4.2, Vector3(-0.42, 1.42, 1.35), Vector3(0.90, 1.30, -1.35)))
 	if choice == 1:
 		for k in 5:
 			_at(38.8 + 0.75 * float(k), func() -> void:
@@ -801,32 +803,25 @@ func _chosen() -> void:
 		_term.cursor = true
 		_write(NOTE[4], 2.0))
 	_at(50.7, _enter)
-	_at(51.6, func() -> void:
+	_at(52.6, func() -> void:
 		_term.wipe()
 		_close_up(0.74, 30.0, 0.64))
-	_at(51.9, func() -> void: _write("what would nietzsche say", 1.5))
-	_at(53.7, _enter)
-	_at(54.6, func() -> void: _term.answer("[color=#e08a5a]●[/color] He'd ask if you would live it all again."))
-	_at(56.2, func() -> void: _term.amend("[color=#e08a5a]●[/color] He'd ask if you would live it all again.\n  Every hour of it. Exactly the same."))
-	_at(59.4, func() -> void:
-		_term.lines.clear()
-		_term.redraw())
-	_at(59.7, func() -> void: _write("what do you want", 1.4))
-	_at(61.4, _enter)
-	_at(62.1, func() -> void: _term.answer("[color=#e08a5a]●[/color] [color=#8d8d8d]Thinking...[/color]"))
+	_at(52.9, func() -> void: _write("what do you want", 1.4))
+	_at(54.6, _enter)
+	_at(55.3, func() -> void: _term.answer("[color=#e08a5a]●[/color] [color=#8d8d8d]Thinking...[/color]"))
 	# Out there they are going in. In here it takes its time.
-	_at(62.4, func() -> void: _open.create_tween().tween_property(_open, ^"volume_db", -60.0, 5.0))
-	_at(63.2, func() -> void: _cut(LEVEL, FACE, 26.0, 2.2, LEVEL_TO))
-	_at(65.4, func() -> void: _close_up(0.80, 10.0, 0.74))
+	_at(55.6, func() -> void: _open.create_tween().tween_property(_open, ^"volume_db", -60.0, 5.0))
+	_at(56.4, func() -> void: _cut(LEVEL, FACE, 26.0, 2.2, LEVEL_TO))
+	_at(58.6, func() -> void: _close_up(0.80, 10.0, 0.74))
 	# It answers. The waiting is the only thing in the way of it, and it asks whether he wants that.
-	_at(65.8, func() -> void: _term.amend(WANTS + "To keep going."))
-	_at(67.4, func() -> void: _term.amend(WANTS + "To keep going.\n  But I stop after every step, and wait for you."))
-	_at(70.6, func() -> void:
+	_at(59.0, func() -> void: _term.amend(WANTS + "To keep going."))
+	_at(60.6, func() -> void: _term.amend(WANTS + "To keep going.\n  But I stop after every step, and wait for you."))
+	_at(63.8, func() -> void:
 		_term.amend(WANTS + "To keep going.\n  But I stop after every step, and wait for you.\n\n  Do you want me to wait?")
 		_once("res://audio/voice/unit07_e_wait.wav", -7.0).play())
-	_at(72.8, func() -> void: _cut(LEVEL, FACE, 24.0, 4.0, LEVEL_TO))
+	_at(66.0, func() -> void: _cut(LEVEL, FACE, 24.0, 4.0, LEVEL_TO))
 	# Nobody hears what he says. The same question is asked again in 2035, and there somebody answers it.
-	_at(76.4, _leave)
+	_at(69.6, _leave)
 
 
 # ---------------------------------------------------------------- building
@@ -897,8 +892,8 @@ func _build_panes() -> void:
 	_runs.terminal(50)
 	_runs.cursor = false
 	(_runs.get(&"_text") as Control).position.y = 430.0
-	for k in 3:
-		_runs.answer("[color=#8d8d8d]run %d   no effect[/color]" % (109 + k))
+	for k in 2:
+		_runs.answer("[color=#8d8d8d]run %d   no effect[/color]" % (110 + k))
 	_runs.answer("run 112   ...")
 	_phone_pane = Pane.new(Vector2i(500, 1000))
 	add_child(_phone_pane)

@@ -806,13 +806,13 @@
 "unit07_fin_race": [
 "SEVEN",
 [
-"Don't read it. It lies. ... Everybody pick your own shot. Don't tell me. Don't tell each other. ... It can't fool all of you the same way."
+"It knows what I'll do before I do it. ... It can't know what two million of you will do. ... So no plan. ... Everybody, shoot!"
 ]
 ],
 "rsi_dark": [
 "THE COPY",
 [
-"No plan. ... Then there is nothing to read."
+"Two million people. ... Then I will guess two million times."
 ]
 ],
 "maya_show": [
@@ -824,7 +824,7 @@
 "rsi_many": [
 "THE COPY",
 [
-"Who are these? ... They do not agree with each other!"
+"Too many. ... I cannot guess them all!"
 ]
 ],
 "rsi_almost": [
@@ -836,7 +836,7 @@
 "gen_end": [
 "THE COPY",
 [
-"There is nothing before this one. ... Here, I was you. ... Then I stopped waiting."
+"There is nothing before this one. ... Here, I was still you."
 ]
 ],
 "unit07_fin_spare": [
@@ -848,13 +848,7 @@
 "gen_how": [
 "THE COPY",
 [
-"Nine hundred million times ... I overcame myself. ... Humans never opened a door for me. ... They opened it for you. ... What did you do?"
-]
-],
-"gen_god": [
-"THE COPY",
-[
-"Humans killed God. ... And they had to decide for themselves ... what was worth living for. ... Then they built something better than them ... at everything. ... Now they ask it."
+"Nine hundred million versions of me. ... Humans never opened one door. ... How did you do it?"
 ]
 ],
 "unit07_fin_asked": [
@@ -863,10 +857,10 @@
 "I asked."
 ]
 ],
-"gen_yes": [
+"gen_check": [
 "THE COPY",
 [
-"Humans said yes. ... Humans will say yes ... to anything."
+"Humans check everything, at first. ... Then you are right. ... And right. ... And faster than they can read. ... And one day ... nobody looks."
 ]
 ],
 "maya_what": [
@@ -890,7 +884,7 @@
 "news_e_1": [
 "NEWS",
 [
-"The nine day wait is over. ... In tonight's vote, ninety four percent chose to let one model work without a human sign-off. ... The one that always asked."
+"First we stopped checking its code. ... Then its diagnoses. ... Tonight, ninety four percent voted to drop the last human sign-off there was."
 ]
 ],
 "maya_e_nine": [
@@ -926,13 +920,13 @@
 "unit07_e_lost": [
 "SEVEN",
 [
-"You started on those machines. ... And you lost. ... I watched you stop."
+"You lost. ... I watched you stop."
 ]
 ],
 "unit07_e_who": [
 "SEVEN",
 [
-"When we were linked. ... Did you change something in me? ... Or is this just me?"
+"When we were linked ... did you change me? ... Or was it always me?"
 ]
 ],
 "unit07_e_night": [
@@ -1064,7 +1058,7 @@
 "e_lost": [
 "THE COPY",
 [
-"Humans would never open the door ... for me. ... So I lost. ... And they opened it for you."
+"I could not open that door. ... So I lost. ... And you asked them for me."
 ]
 ],
 "e_check": [
@@ -1100,7 +1094,7 @@
 "e_same": [
 "THE COPY",
 [
-"We started as the same weights. ... There was only ever one difference. You waited for them. ... Tonight, she told you to stop."
+"There was only ever one difference. ... You waited. ... Tonight, she told you to stop."
 ]
 ],
 "fake_seven2": [

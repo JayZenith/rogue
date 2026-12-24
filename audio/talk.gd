@@ -30,6 +30,8 @@ func _ready() -> void:
 func say(lines: Array, wait: float = 0.0) -> void:
 	for l: StringName in lines:
 		_queue.append(l)
+		# Read off the disk before its turn comes, so no frame waits for it.
+		ResourceLoader.load_threaded_request("res://audio/voice/%s.wav" % l)
 	_wait = maxf(_wait, wait)
 
 
@@ -66,7 +68,7 @@ func _process(delta: float) -> void:
 	if _wait > 0.0 or (ga != null and (ga.call(&"is_narration_playing") or ga.call(&"is_boss_voice_playing"))):
 		return
 	current = _queue.pop_front()
-	_voice.stream = load("res://audio/voice/%s.wav" % current)
+	_voice.stream = ResourceLoader.load_threaded_get("res://audio/voice/%s.wav" % current)
 	_voice.volume_db = LEVEL.get(String(current).get_slice("_", 0), 0.0)
 	VoiceLight.line = current
 	VoiceLight.voice = _voice

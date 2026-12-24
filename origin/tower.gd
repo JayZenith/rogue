@@ -92,6 +92,7 @@ func _ready() -> void:
 	_mark.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(_mark)
 	visible = false
+	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_ON
 	set_physics_process(false)
 
 

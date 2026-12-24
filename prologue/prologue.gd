@@ -76,6 +76,7 @@ var _copy_on: float = 0.0
 
 
 func _ready() -> void:
+	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF # it all moves every frame already: smoothed again, it slides on a cut
 	(load("res://effects_shared/view_quality.gd") as Script).call(&"begin", get_window(), 0.70, self)
 	_build_room()
 	_build_people()

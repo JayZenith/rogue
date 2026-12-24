@@ -2402,7 +2402,7 @@ func _together() -> void:
 	_wait = 2.0
 	_clip = &""
 	_note.add_theme_color_override(&"font_color", Color(1.0, 0.82, 0.5))
-	_say_note("2,100,000 PEOPLE.   NO PLAN", 3.6)
+	_say_note("2,000,000 PEOPLE   vs   GENERATION " + _count(65817338), 3.6)
 	_at(1.2, func() -> void: talk.call(&"say", [&"maya_show"]))
 	_learn_t = 0.0
 	_hop_t = 2.6
@@ -2798,20 +2798,17 @@ func _spare() -> void:
 	_at(said - 1.4, func() -> void: enc.call(&"_bend", first, {&"neck": Vector3(-0.25, 0.5, 0), &"spine1": Vector3(0.10, 0, 0)}, 1.8))
 	_at(said + 0.6, func() -> void:
 		_say_it(at, f, s))
-	_lie(said + 1.2 + _len(&"gen_god") + _len(&"gen_yes"), at, f, s)
+	_lie(said + 1.2 + _len(&"gen_check"), at, f, s)
 
 
-## What it worked out, in nine hundred million tries. The two of them small under everybody, then only its face, then only its eye.
+## What it worked out, in nine hundred million tries. Said once. The people it is about, and then its face.
 func _say_it(at: Vector3, f: Vector3, s: Vector3) -> void:
-	var god: float = _len(&"gen_god")
+	var long: float = _len(&"gen_check")
 	_music.create_tween().tween_property(_music, ^"volume_db", -30.0, 1.5)
-	talk.call(&"say", [&"gen_god", &"gen_yes"])
-	film.call(&"cut", at + f * 1.25 - s * 0.35 + Vector3.UP * 0.80, at + Vector3.UP * 0.74, 30.0, god * 0.5, at + f * 1.05 - s * 0.30 + Vector3.UP * 0.80)
-	_at(_t + god * 0.5, func() -> void:
-		# The people it is about.
-		film.call(&"cut", at + f * 3.6 - s * 0.9 + Vector3.UP * 0.45, at - s * 0.3 + Vector3.UP * 1.0, 44.0, god * 0.5, at + f * 4.4 - s * 1.0 + Vector3.UP * 0.42, at - s * 0.3 + Vector3.UP * 1.25))
-	_at(_t + god, func() -> void:
-		film.call(&"cut", at + f * 0.95 - s * 0.22 + Vector3.UP * 0.80, at + Vector3.UP * 0.77, 26.0, _len(&"gen_yes") + 0.8, at + f * 0.72 - s * 0.16 + Vector3.UP * 0.80))
+	talk.call(&"say", [&"gen_check"])
+	film.call(&"cut", at + f * 3.6 - s * 0.9 + Vector3.UP * 0.45, at - s * 0.3 + Vector3.UP * 1.0, 44.0, long * 0.5, at + f * 3.2 - s * 0.8 + Vector3.UP * 0.45, at - s * 0.3 + Vector3.UP * 0.9)
+	_at(_t + long * 0.5, func() -> void:
+		film.call(&"cut", at + f * 0.95 - s * 0.22 + Vector3.UP * 0.80, at + Vector3.UP * 0.77, 26.0, long * 0.5 + 1.2, at + f * 0.72 - s * 0.16 + Vector3.UP * 0.80))
 
 
 ## She asks him what it said. It is the only time he does not tell her.
@@ -2851,11 +2848,11 @@ func _end_it() -> void:
 	var at: Vector3 = _small_at()
 	var first: Gen = _body
 	# It only lets its head down, and the light goes out of it.
-	_at(1.5 + (_len(&"gen_god") + _len(&"gen_yes")), func() -> void: enc.call(&"_bend", first, {&"neck": Vector3(0.75, 0, 0.12), &"spine1": Vector3(0.38, 0, 0.06)}, 2.0))
-	first.create_tween().tween_property(first.eye, ^"emission_energy_multiplier", 0.0, 2.0).set_delay(1.5 + (_len(&"gen_god") + _len(&"gen_yes")))
+	_at(1.5 + _len(&"gen_check"), func() -> void: enc.call(&"_bend", first, {&"neck": Vector3(0.75, 0, 0.12), &"spine1": Vector3(0.38, 0, 0.06)}, 2.0))
+	first.create_tween().tween_property(first.eye, ^"emission_energy_multiplier", 0.0, 2.0).set_delay(1.5 + _len(&"gen_check"))
 	first.create_tween().tween_method(func(k: float) -> void:
 		first.plate.set_shader_parameter(&"seam_energy", k)
-		first.joint.set_shader_parameter(&"seam_energy", k), 1.6, 0.0, 2.0).set_delay(1.5 + (_len(&"gen_god") + _len(&"gen_yes")))
+		first.joint.set_shader_parameter(&"seam_energy", k), 1.6, 0.0, 2.0).set_delay(1.5 + _len(&"gen_check"))
 	_music.stop()
 	film.call(&"begin", player)
 	_hud.visible = true
@@ -2866,15 +2863,15 @@ func _end_it() -> void:
 	_found.light_energy = 16.0
 	_found.position = at + f * 1.5 - s * 1.0 + Vector3.UP * 1.3
 	film.call(&"cut", at + f * 2.3 + s * 0.6 + Vector3.UP * 0.62, at + Vector3.UP * 0.55, 40.0, 14.0, at + f * 1.7 + s * 0.35 + Vector3.UP * 0.62)
-	_at(1.6, func() -> void: talk.call(&"cut_to", [&"gen_god", &"gen_yes"]))
-	_at(1.4 + (_len(&"gen_god") + _len(&"gen_yes")), func() -> void:
+	_at(1.6, func() -> void: talk.call(&"cut_to", [&"gen_check"]))
+	_at(1.4 + _len(&"gen_check"), func() -> void:
 		player.global_position = to_global(at + f * 3.0)
 		# He is looking at what he did.
 		var o: Transform3D = player.get(&"orientation")
 		o.basis = Basis.looking_at((global_basis * f).normalized(), Vector3.UP)
 		player.set(&"orientation", o)
 		(player.get(&"player_model") as Node3D).global_transform.basis = o.basis)
-	_lie(2.2 + (_len(&"gen_god") + _len(&"gen_yes")), at, f, s)
+	_lie(2.2 + _len(&"gen_check"), at, f, s)
 
 
 ## The city lies down flat again, and there is a sky.
