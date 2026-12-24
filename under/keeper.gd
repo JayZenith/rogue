@@ -147,6 +147,22 @@ func _put(x: Transform3D) -> void:
 	_eyes.position = at + x.basis.y * 0.7 + (x.basis.z * 0.3 if not lit else x.basis.z * -1.5)
 
 
+## All of it back, and nothing it was in the middle of.
+func fresh() -> void:
+	bare(false)
+	boss.health = boss.max_health
+	marked = 0.0
+	_busy = ""
+	_hold = 0
+	_chip = 0.0
+	_again = false
+	_twice = false
+	_hit = false
+	_flail = 0.0
+	_bullets.clear()
+	_last = Vector3.ZERO
+
+
 func place(k: int) -> void:
 	perch = k
 	_from = _on_wall(PERCH[k][0], PERCH[k][1])

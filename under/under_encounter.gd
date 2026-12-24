@@ -51,6 +51,7 @@ var _rush: float = 0.0 ## him, thinking at his own speed
 var _threads: ImmediateMesh
 var _bright: float = 1.0
 var keeper: Keeper
+var _heard: bool = false ## what she has to say about it, once
 var _stage: int = 0 ## 0 on his own, 1 with them, 2 it is on the link too
 var _st: float = 0.0
 var _spot: int = -1 ## whose turn it is
@@ -208,9 +209,6 @@ func _walk_the_line() -> void:
 func _meet() -> void:
 	act = Act.MEET
 	_gone = false
-	if Difficulty.hard:
-		# He was never going to win that one. It does not cost him the next.
-		player.set(&"health", maxf(float(player.get(&"health")), 60.0))
 	_say_hint("", 0.0)
 	_music(-22.0, 0.94, 1.2)
 	film.begin(player)
@@ -381,9 +379,11 @@ func _hunt(delta: float) -> void:
 		2:
 			keeper.marked = move_toward(keeper.marked, 0.0, delta * 5.0)
 			_rush = 0.6 if _beam.light_energy < 1.0 else move_toward(_rush, 0.0, delta)
-			if _once(&"up", 5.2):
+			if _once(&"up", 1.4 if _heard else 5.2):
 				# Nobody told it about her.
-				talk.cut_to([&"under_up"])
+				if not _heard:
+					talk.cut_to([&"under_up"])
+				_heard = true
 				keeper.leap(6 if to_local(player.global_position).x < 2.0 else 0, 0.5)
 				_who[NO].call(&"clip", &"idle2", 0.2)
 				_who[NO].call(&"hold", POINT, 0.25)
@@ -458,7 +458,8 @@ func _on_hurt(_power: int) -> void:
 		_st = 0.0
 		_unspot()
 		keeper.leap()
-		talk.cut_to([&"under_deaf"])
+		if not _heard:
+			talk.cut_to([&"under_deaf"])
 		_sound("warden_gaze", -8.0, 1.6)
 	elif _stage == 2 and keeper.boss.health <= 0:
 		_won()
@@ -472,21 +473,32 @@ func _fallen() -> void:
 	if label != null:
 		label.text = "UNIT-07 OFFLINE\nREBOOTING"
 	var tw := create_tween()
-	tw.tween_interval(1.1)
-	tw.tween_property(_fade, ^"color:a", 1.0, 0.45)
+	tw.tween_interval(1.0)
+	tw.tween_property(_fade, ^"color:a", 1.0, 0.4)
 	tw.tween_callback(func() -> void:
 		player.global_position = to_global(H)
 		player.set(&"velocity", Vector3.ZERO)
 		player.set(&"_knockback_velocity", Vector3.ZERO)
 		player.reset_physics_interpolation()
 		player.call(&"revive", 3.0)
-		keeper._busy = ""
+		keeper.fresh()
 		keeper.place(4)
-		keeper._wait = 3.0
+		if _stage > 0:
+			# From when they opened their eyes to it. Nobody has to say any of it twice.
+			_stage = 1
+			_st = 0.0
+			_said.erase(&"up")
+			_rush = 0.0
+			_beam.light_energy = 0.0
+			_shaft.visible = false
+			_who[NO].call(&"hold", {}, 0.3)
+			keeper.marked = 1.0
+			_spot_it()
+		keeper._wait = 2.4
 		keeper.hunting = true
 		_dying = false)
-	tw.tween_interval(0.25)
-	tw.tween_property(_fade, ^"color:a", 0.0, 0.6)
+	tw.tween_interval(0.2)
+	tw.tween_property(_fade, ^"color:a", 0.0, 0.5)
 
 
 ## The lamp she would sooner trust.
@@ -608,6 +620,9 @@ func _link_up() -> void:
 	_stage = 1
 	_st = 0.0
 	_by = 0
+	if Difficulty.hard:
+		# He was never going to win that one. It does not cost him the next.
+		player.set(&"health", maxf(float(player.get(&"health")), 60.0))
 	keeper.alone = false
 	keeper.hunting = true
 	keeper._wait = 2.6
@@ -934,6 +949,8 @@ func _process(delta: float) -> void:
 	_attend()
 	var me: Vector3 = to_local(player.global_position)
 	_near.position = me + Vector3(0, 1.5, 0) + (player.get(&"orientation") as Transform3D).basis.z * 0.9
+	if act != Act.HUNT and player.get(&"_dead") == true:
+		player.call(&"revive", 2.0) # it went down as he did, and it is still down
 	match act:
 		Act.WALK:
 			if station.lead(me.z):

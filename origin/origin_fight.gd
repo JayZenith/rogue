@@ -659,7 +659,7 @@ func _with_you() -> void:
 
 ## One of yours, and it did not see it coming.
 func _landed(worth: int) -> void:
-	if boss.state != 2:
+	if boss.state != 2 or _dying:
 		return
 	boss.health -= worth
 	if mass.on and _back == 0:
@@ -2628,6 +2628,8 @@ func _slip(from: Vector3, p: float) -> void:
 
 
 func _wound(power: int, at: Vector3) -> void:
+	if _dying:
+		return
 	if phase == P.TOGETHER:
 		if at != Vector3.INF:
 			_sound_at_most("hit", -10.0, randf_range(0.9, 1.2), 60)
@@ -3617,8 +3619,6 @@ func _process(delta: float) -> void:
 		P.FIGHT:
 			if not _dying:
 				_fight(delta)
-			if player.get(&"_dead") == true and not _dying:
-				_fallen()
 			if round_ == 2:
 				# It cannot keep still any more.
 				world.set(&"twist", 2.6 + 0.45 * sin(_t * 0.16))
@@ -3629,14 +3629,16 @@ func _process(delta: float) -> void:
 			elif not _dying:
 				_foresee(delta)
 				_fight(delta)
-			if player.get(&"_dead") == true:
-				if not _dying:
-					_fallen()
-			else:
+			if player.get(&"_dead") != true:
 				player.set(&"health", minf(100.0, float(player.get(&"health")) + delta * (3.0 if _shape == S.ONE else Difficulty.pick(3.0, 0.6, 0.3))))
 		P.DOWN: _had_you(delta)
 		P.LAST: _overrun(delta)
 		P.ASK, P.SMALL: _wait_for_you(delta)
+	if player.get(&"_dead") == true and not _dying:
+		if boss.state == 2 and boss.health > 0 and (phase == P.FIGHT or phase == P.TOGETHER and _shape != S.ONE):
+			_fallen()
+		else:
+			_get_up()
 	if phase == P.ASK and not _lamps.is_empty() and _t < 8.4 and _hold < 0.0 or phase == P.ASK and _hold >= 0.0 and not _lamps.is_empty():
 		(_lamps[0][1] as Light3D).light_energy = 0.5 + 0.9 * absf(sin(_t * 4.0) * sin(_t * 1.7))
 
@@ -3653,15 +3655,17 @@ func _how_big() -> float:
 
 
 ## It waits for you to get up. It wants to see what you do next.
+## You went down as it did. It is still down, and you get up.
+func _get_up() -> void:
+	player.call(&"revive", 2.0)
+
+
+## This one again, from the beginning. Only this one: what you have already beaten stays beaten.
 func _fallen() -> void:
 	_dying = true
 	_clear_air()
-	_move = &""
-	_leg = 0
-	_knelt = 0.0
-	_open = 0.0
+	_still()
 	_body.hold(&"", 0.3)
-	_call_t = 3.5
 	_music.create_tween().tween_property(_music, ^"volume_db", -6.0, 1.5)
 	_body.eye.emission_energy_multiplier = _body.eye_energy
 	var label: Label = player.get(&"_death_label")
@@ -3669,25 +3673,65 @@ func _fallen() -> void:
 		label.text = "UNIT-07 OFFLINE\nREBOOTING"
 	talk.call(&"cut_to", [&"rsi_again"])
 	var tw := create_tween()
-	tw.tween_interval(1.3)
-	tw.tween_property(_dark, ^"color:a", 1.0, 0.45)
-	tw.tween_callback(func() -> void:
-		var up_at := Vector3(0, 0.1, 18.0)
-		if _shape == S.WARDEN:
-			up_at = _post - _post.normalized() * 17.0 + Vector3.UP * 0.1
-		player.global_position = to_global(up_at)
-		player.set(&"velocity", Vector3.ZERO)
-		player.set(&"_knockback_velocity", Vector3.ZERO)
-		player.reset_physics_interpolation()
-		player.call(&"revive", 3.0)
-		_body.position = Vector3(0, 0, 2.0)
-		if not Difficulty.easy:
-			boss.health = mini(boss.health + Difficulty.pick(0, 6 if phase == P.FIGHT else 15, 12 if phase == P.FIGHT else 22), boss.max_health))
-	tw.tween_interval(0.25)
-	tw.tween_property(_dark, ^"color:a", 0.0, 0.6)
+	tw.tween_interval(1.0)
+	tw.tween_property(_dark, ^"color:a", 1.0, 0.4)
+	tw.tween_callback(_from_the_top)
+	tw.tween_interval(0.2)
+	tw.tween_property(_dark, ^"color:a", 0.0, 0.5)
 	tw.tween_callback(func() -> void:
 		_dying = false
-		_wait = 1.6)
+		_wait = 1.5)
+
+
+## Nothing it was in the middle of.
+func _still() -> void:
+	_move = &""
+	_leg = 0
+	_pass = 0
+	_chain = 0
+	_chip = 0.0
+	_knelt = 0.0
+	_open = 0.0
+	_guard = 0.0
+	_spear = 0.0
+	_step_t = 0.0
+	_vel = Vector3.ZERO
+	_hopping = false
+	_call_fell = false
+	if round_ != 2:
+		_call_n = 0 # the last one has told you its lie, and it only tells it once
+	_call_t = 9.0 if round_ == 1 else 7.0
+
+
+func _from_the_top() -> void:
+	_clear_air()
+	_still()
+	var up_at := Vector3(0, 0.1, 12.0 if _shape == S.WARDEN else 13.0)
+	player.global_position = to_global(up_at)
+	player.set(&"velocity", Vector3.ZERO)
+	player.set(&"_knockback_velocity", Vector3.ZERO)
+	player.reset_physics_interpolation()
+	player.call(&"revive", 3.0)
+	_body.position = Vector3(0, 0, 2.0)
+	_body.hold(&"", 0.0)
+	_learn_t = 0.0
+	if phase == P.FIGHT:
+		_passes = 0
+		mass.drop()
+		if round_ > 0:
+			mass.gather(PIECES[round_], _body.position)
+		_wake(LIFE[round_])
+		return
+	_wake(_many_life())
+	match _shape:
+		S.SWARM: _flock_in(_body.position)
+		S.WARDEN:
+			var w: Node3D = enc.get(&"_warden")
+			w.call(&"stand_down")
+			w.set(&"_knocked", false)
+			w.set(&"_wall_hits", 0)
+			_body.position = Vector3.ZERO
+			_warden_in()
 
 
 # ---------------------------------------------------------------- bits
