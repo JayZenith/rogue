@@ -176,6 +176,7 @@ func _build() -> void:
 	add_child(_light)
 
 	_charge_sound = AudioStreamPlayer3D.new()
+	_charge_sound.bus = &"SFX"
 	_charge_sound.unit_size = 26.0
 	_charge_sound.max_distance = 140.0
 	var sound_path: String = "res://enemies/red_robot/audio/charge.wav"

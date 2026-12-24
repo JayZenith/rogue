@@ -1944,8 +1944,10 @@ func _tell_step() -> void:
 	if _told_step:
 		return
 	_told_step = true
-	_hint.text = "CIRCLE  +  STICK     QUICK STEP" if Comfort.pad else "CTRL  +  DIRECTION     QUICK STEP"
+	var say := func(_f: float) -> void: _hint.text = "CIRCLE  +  STICK     QUICK STEP" if Comfort.pad else "CTRL  +  DIRECTION     QUICK STEP"
+	say.call(0.0)
 	_hint_to(1.0, 0.2)
+	create_tween().tween_method(say, 0.0, 1.0, 3.3) # they may pick up the other thing
 	get_tree().create_timer(3.4).timeout.connect(func() -> void:
 		if phase == P.FIGHT:
 			_hint_to(0.0, 0.6))

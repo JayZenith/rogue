@@ -681,6 +681,7 @@ func _start_ambience() -> void:
 	st.loop = true
 	var pl := AudioStreamPlayer.new()
 	pl.name = "Ambience"
+	pl.bus = &"SFX"
 	pl.stream = st
 	pl.volume_db = -15.0
 	add_child(pl)

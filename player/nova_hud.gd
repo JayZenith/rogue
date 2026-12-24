@@ -15,14 +15,6 @@ func _ready() -> void:
 	modulate.a = 0.0
 
 
-## Whatever was touched last is what the prompts talk about, here and elsewhere.
-func _input(e: InputEvent) -> void:
-	if e is InputEventJoypadButton or (e is InputEventJoypadMotion and absf(e.axis_value) > 0.5):
-		Comfort.pad = true
-	elif e is InputEventKey or e is InputEventMouseButton or (e is InputEventMouseMotion and e.screen_relative.length() > 3.0):
-		Comfort.pad = false
-
-
 func _process(delta: float) -> void:
 	if nova == null or nova._player == null:
 		return

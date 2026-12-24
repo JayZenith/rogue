@@ -15,6 +15,8 @@ static var _puff: QuadMesh
 
 var _until: int = 0 ## by the wall clock; everybody else plays with the other one
 var _hold: bool = false
+var _after: float = 1.0 ## what somebody else has asked for in the meantime
+var _begun: bool = false
 
 
 ## Everything stops for this many real seconds. Never on top of a slowdown that
@@ -41,10 +43,13 @@ static func stopped() -> bool:
 func _process(_delta: float) -> void:
 	if not _hold:
 		return
+	if absf(Engine.time_scale - 0.04) > 0.001 and Engine.time_scale > 0.0:
+		_after = Engine.time_scale if _begun else 1.0
+	_begun = true
 	if Time.get_ticks_msec() >= _until:
 		_hold = false
 		_stop = null
-		Engine.time_scale = 1.0
+		Engine.time_scale = _after
 		queue_free()
 	else:
 		Engine.time_scale = 0.04

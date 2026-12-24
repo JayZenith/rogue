@@ -7,6 +7,7 @@ extends Node3D
 
 signal go_down()
 
+const Comfort = preload("res://effects_shared/comfort.gd")
 const Difficulty = preload("res://player/difficulty.gd")
 const Station = preload("res://under/deep_station.gd")
 const Film = preload("res://city/swarm_film.gd")
@@ -202,7 +203,14 @@ func _walk_the_line() -> void:
 	_cut(Vector3(-4.5, 1.72, 93.2), Vector3(-5.0, 1.50, 97.5), 30.0, 3.0, Vector3(-4.6, 1.70, 93.4))
 	await _say([&"unit07_under_run"])
 	film.finish(Vector3(-5.0, 1.8, 60.0), true)
-	_say_hint("HOLD   L3  /  SHIFT     GLIDE", 4.0)
+	_say_hint(_glide_key(), 4.0)
+	_hint.create_tween().tween_method(func(_f: float) -> void:
+		if _hint.text.ends_with("GLIDE"):
+			_hint.text = _glide_key(), 0.0, 1.0, 5.0)
+
+
+func _glide_key() -> String:
+	return "HOLD  %s     GLIDE" % ("L3" if Comfort.pad else "SHIFT")
 
 
 # ---------------------------------------------------------------- 1. found

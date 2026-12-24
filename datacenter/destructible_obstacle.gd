@@ -911,6 +911,7 @@ func _play_destruction_audio(world_pos: Vector3, volume_db: float, pitch: float,
 		return
 	var player := AudioStreamPlayer3D.new()
 	player.stream = _explosion_stream
+	player.bus = &"Boom"
 	player.volume_db = volume_db
 	player.pitch_scale = pitch
 	player.unit_size = 18.0

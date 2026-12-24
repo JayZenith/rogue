@@ -59,6 +59,7 @@ var _windowed_fit_serial: int = 0
 
 
 func _ready() -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS # the keys count while everything stands still, too
 	if "Iris(R) Xe" in RenderingServer.get_video_adapter_name():
 		DEFAULTS.video.resolution_scale = 0.5
 		DEFAULTS.video.scale_filter = Viewport.SCALING_3D_MODE_FSR
@@ -68,6 +69,7 @@ func _ready() -> void:
 
 
 func _input(input_event: InputEvent) -> void:
+	Comfort.touched(input_event)
 	if input_event.is_action_pressed(&"toggle_fullscreen"):
 		var window: Window = get_window()
 		# Use both the live window mode and the last requested mode: on some

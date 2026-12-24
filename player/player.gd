@@ -148,6 +148,7 @@ var _muzzle: Node3D
 var arm_recoil: float = 0.0 ## the right arm, driven back by its own shot
 var _body_mats: Array[ShaderMaterial] = []
 var _eye_mat: StandardMaterial3D
+var _eye_rest: float = 3.6
 var _guns: SkeletonModifier3D
 var _fall: SkeletonModifier3D
 var _hit_way := Vector3.FORWARD ## the last blow, as he stands: where it pushed him
@@ -282,6 +283,8 @@ func _ready() -> void:
 		bm.set_shader_parameter(&"fill", [0.11, 0.30][i])
 		_body_mats.append(bm)
 	_eye_mat = (body as MeshInstance3D).get_surface_override_material(2) as StandardMaterial3D
+	if _eye_mat != null:
+		_eye_rest = _eye_mat.emission_energy_multiplier
 	if not multiplayer.is_server():
 		set_process(false)
 	# Fresh player instance always starts alive and at full hull.
@@ -574,8 +577,13 @@ func apply_input(delta: float) -> void:
 	if _dead or _menu_return_requested:
 		# Dead: freeze control and motion until the main menu takes over.
 		motion = Vector2.ZERO
-		velocity = Vector3.ZERO
 		_knockback_velocity = Vector3.ZERO
+		if _dead and _fall != null and not is_on_floor():
+			# Killed in the air, he comes down.
+			velocity = Vector3(0.0, minf(velocity.y, 0.0) - 24.0 * delta, 0.0)
+			move_and_slide()
+		else:
+			velocity = Vector3.ZERO
 		player_input.jumping = false
 		_mantle_active = false
 		_body_lean = Vector2.ZERO
@@ -593,7 +601,7 @@ func apply_input(delta: float) -> void:
 			var tip := Basis.IDENTITY
 			if _fall != null:
 				var up: bool = not _fall.done()
-				_fall.step(delta)
+				_fall.step(delta, is_on_floor())
 				tip = _fall.tip()
 				if up and _fall.done():
 					# All of it, at once.
@@ -605,6 +613,8 @@ func apply_input(delta: float) -> void:
 				if _eye_mat != null:
 					_eye_mat.emission_energy_multiplier = move_toward(_eye_mat.emission_energy_multiplier, 0.0, delta * (1.5 if up else 7.0))
 			player_model.global_transform.basis = orientation.basis * tip
+			player_model.position.y = move_toward(player_model.position.y, 0.0, delta * 2.0)
+			player_input.glide_pull = glide.k
 		return
 	# Server-authoritative tap-vs-charge shooting runs every tick (walk/strafe/
 	# jump/idle, aiming or hip fire, mantling included so charge timing stays
@@ -2830,10 +2840,11 @@ func revive(grace: float = 2.5) -> void:
 		_fall.queue_free()
 		_fall = null
 	if _eye_mat != null:
-		_eye_mat.emission_energy_multiplier = 3.6
+		_eye_mat.emission_energy_multiplier = _eye_rest
 	_dead = false
 	_death_timer = 0.0
 	_damage_flash = 0.0
+	velocity = Vector3.ZERO
 	left_mag.fill()
 	right_mag.fill()
 	health = max_health

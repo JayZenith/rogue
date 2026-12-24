@@ -177,6 +177,9 @@ func tick(delta: float) -> bool:
 func _process(delta: float) -> void:
 	if _player == null:
 		return
+	if _player._dead:
+		on = false
+		_step_t = 9.0
 	k = move_toward(k, 1.0 if on or stepping() else 0.0, delta * (5.0 if on else 3.6))
 	var show: bool = k > 0.02
 	_wake.emitting = on or stepping()
