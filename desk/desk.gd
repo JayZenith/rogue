@@ -94,7 +94,7 @@ var _bed_music: AudioStreamPlayer
 var _air: AudioStreamPlayer
 var _shut: AudioStreamPlayer
 var _open: AudioStreamPlayer
-const MIDNIGHT: float = 34.8 ## in _chosen's own time
+const MIDNIGHT: float = 39.0 ## in _chosen's own time
 var _party: float = -1.0
 var _done: bool = false
 var _diving: bool = false
@@ -102,7 +102,6 @@ var _is_end: bool = false
 var _part: int = 0
 var _watch_car: bool = false
 var _key_n: int = 0
-var _ask: Pane
 var _runs: Pane
 var _side: MeshInstance3D
 var _front: ShaderMaterial
@@ -147,8 +146,9 @@ func _ready() -> void:
 
 ## What he has been writing, a line at a time, all month. Nobody sees who it is to until the end.
 const WANTS: String = "[color=#e08a5a]●[/color] "
-const NOTE: Array[String] = ["everyone at home thinks im early", "everyone online thinks im late", "i got good at this because it was hard",
-	"it isnt hard anymore", "id do it all again. slower"]
+const NOTE: Array[String] = ["we were the center of everything. then we werent", "we were made by someone. then we were animals",
+	"we still had this. someone in here, looking out", 'then the math started saying "i"',
+	"say that out loud and they look at you crazy", "the last god was us"]
 
 func _note(n: int) -> void:
 	var l := Label.new()
@@ -366,25 +366,6 @@ func _awake() -> void:
 	_at(c + 7.0, func() -> void: _feed.scroll_to(3))
 	_at(c + 7.4, func() -> void: _phone_shot(5.0))
 	_at(c + 10.2, func() -> void: _feed.reply("Roger that", 1.0))
-	_at(c + 12.4, func() -> void:
-		_phone_tex(_ask)
-		_phone_shot(13.7))
-	_at(c + 13.0, func() -> void: _ask.type("what would nietzsche say", 2.0))
-	_at(c + 15.4, func() -> void: _ask.enter())
-	_at(c + 16.2, func() -> void: _ask.answer("[color=#e08a5a]●[/color] About what?"))
-	_at(c + 17.2, func() -> void:
-		var page := _ask.get(&"_text") as Control
-		page.create_tween().tween_property(page, ^"position:y", 270.0, 0.35).set_trans(Tween.TRANS_SINE))
-	_at(c + 17.4, func() -> void: _ask.type("you being better than us at everything", 1.6))
-	_at(c + 19.4, func() -> void: _ask.enter())
-	# It does not get to answer this one. The note does, by the end.
-	_at(c + 20.2, func() -> void:
-		_ask.wipe()
-		(_ask.get(&"_text") as Control).position.y = 470.0
-		_ask.type("he only lost god", 0.9))
-	_at(c + 21.6, func() -> void: _ask.enter())
-	_at(c + 22.2, func() -> void: _ask.type("now we lose the reason to get good", 2.0))
-	c += 13.8
 	_at(c + 12.2, func() -> void:
 		_date("")
 		_cut(BED + Vector3(-0.40, 0.94, 0.80), BED + Vector3(0.0, 0.70, 0.985), 32.0, 3.4, BED + Vector3(-0.36, 0.92, 0.82)))
@@ -724,17 +705,18 @@ func _chosen() -> void:
 	_at(at_, func() -> void:
 		_term.wipe()
 		_term.cursor = false
-		_close_up(0.78, 14.5, 0.70))
+		_close_up(0.78, 18.4, 0.70))
 	at_ += 0.3
-	for k in 4:
+	# Four of them have been seen. The last two never have.
+	for k in NOTE.size() - 1:
 		_at(at_, func() -> void:
-			_sound("key_%d" % (1 + k), -14.0, 0.9)
+			_sound("key_%d" % (1 + k % 4), -14.0, 0.9)
 			_term.lines.append("[color=#8d8d8d]>[/color] " + NOTE[k])
 			_term.redraw())
-		at_ += 1.25 + 0.046 * float(NOTE[k].length())
+		at_ += 0.8 + 0.046 * float(NOTE[k].length())
 	_at(at_, func() -> void:
 		_term.cursor = true
-		_write(NOTE[4], 2.2))
+		_write(NOTE[-1], 1.6))
 	_at(MIDNIGHT - 12.38, func() -> void:
 		# Outside, through the glass, they are about to start counting.
 		_shut.volume_db = -4.0
@@ -886,12 +868,6 @@ func _build_panes() -> void:
 	_feed.feed(POSTS)
 	_feed.key.connect(func() -> void: _term.key.emit())
 	# What he asks it at that time of night.
-	_ask = Pane.new(Vector2i(760, 1340))
-	add_child(_ask)
-	_ask.terminal(56)
-	_ask.status("opus 5.6", 40)
-	(_ask.get(&"_text") as Control).position.y = 470.0
-	_ask.key.connect(func() -> void: _term.key.emit())
 	_runs = Pane.new(Vector2i(760, 1340))
 	add_child(_runs)
 	_runs.terminal(50)
