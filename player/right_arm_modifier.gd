@@ -138,14 +138,14 @@ func _fold(i: int, way: Vector3, w: float) -> void:
 func _reload() -> void:
 	var delta: float = get_process_delta_time()
 	for i in 2:
-		var mag: RefCounted = _player.get(&"left_mag" if i == 0 else &"right_mag")
-		var on: bool = mag != null and float(mag.get(&"reload")) > 0.16 and not (_player.get(&"player_input") as Node).get(&"scripted") and not bool(_player.get(&"_dead"))
+		var mag: RefCounted = _player.get(&"left_mag" if i == 0 else &"right_mag") as RefCounted
+		var on: bool = mag != null and float(mag.get(&"reload")) > 0.16 and float(mag.get(&"reload")) < 1.22 and not (_player.get(&"player_input") as Node).get(&"scripted") and not bool(_player.get(&"_dead"))
 		_up[i] = move_toward(_up[i], 1.0 if on else 0.0, delta * (7.0 if on else 8.5))
 		var w: float = smoothstep(0.0, 1.0, _up[i]) * (1.0 - float((_player.get(&"nova") as Node).get(&"weight")))
 		if w < 0.003:
 			continue
 		var x: float = 1.0 if i == 0 else -1.0
-		var a: Array[int] = _left if i == 0 else [_upper_arm, _forearm, _hand]
+		var a: Array = _left if i == 0 else [_upper_arm, _forearm, _hand]
 		_lay(a[0], a[1], Vector3(0.52 * x, -0.80, 0.34), w)
 		_lay(a[1], a[2], Vector3(0.20 * x, 0.92, 0.40), w)
 		_fold(i, Vector3(0.10 * x, 1.0, 0.22), w)

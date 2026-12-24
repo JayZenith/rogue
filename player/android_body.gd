@@ -16,6 +16,8 @@ const GUNS: Array[String] = ["gun.L", "gun.R"] ## bones we add: the barrels slid
 const STOWED: float = 0.27 ## how far a barrel is drawn in
 const EYE_AT := Vector3(0.0, 0.203, 0.128) ## from the bone "head.001": up, and out of the face
 
+const READY: String = "res://player/model/seven_plain.res"
+
 static var _baked: Dictionary = {} ## fine or not -> ArrayMesh
 
 
@@ -28,7 +30,7 @@ static func build(skel: Skeleton3D, livery: Dictionary = {}) -> Node3D:
 	var his: bool = glow.is_equal_approx(BLUE) ## whoever has his light has his eyes
 	var plate := Kit.material(livery.get("plate", Color(0.60, 0.615, 0.64)), Color(0.040, 0.043, 0.050), glow, 3.0, 0.36, 0.62)
 	var accent := Kit.material(livery.get("joint", Color(0.17, 0.175, 0.185)), Color(0.046, 0.049, 0.056), glow, 3.0, 0.42, 0.65)
-	plate.set_shader_parameter("clearcoat_amount", 0.35)
+	plate.set_shader_parameter("clearcoat_amount", 0.18)
 	plate.set_shader_parameter("wear", 0.5)
 	accent.set_shader_parameter("clearcoat_amount", 0.08)
 	plate.set_shader_parameter("rim_energy", 0.22)
@@ -36,7 +38,7 @@ static func build(skel: Skeleton3D, livery: Dictionary = {}) -> Node3D:
 	var light: Color = livery.get("eyes", Kit.EYE_WHITE if his else glow)
 	for m in [plate, accent]:
 		m.set_shader_parameter("baked", true)
-		m.set_shader_parameter("strips", 1.0)
+		m.set_shader_parameter("strips", 0.6)
 		for k: String in ["strip_l", "strip_r", "strip_hull"]:
 			m.set_shader_parameter(k, glow)
 		m.set_shader_parameter("halo", light * (0.15 if his else 0.12))
@@ -54,7 +56,9 @@ static func build(skel: Skeleton3D, livery: Dictionary = {}) -> Node3D:
 		skel.set_meta(&"bore_" + str(i), hand.basis.inverse() * (_back_of_hand(k, where, hand) * 0.058))
 	var fine: bool = View.high
 	if not _baked.has(fine):
-		_baked[fine] = _bake(skel, fine)
+		# The plain one comes ready made; it takes a third of a second to cut.
+		# Change the body and make it again: tools/film/seven_bake.gd.
+		_baked[fine] = load(READY) if not fine and ResourceLoader.exists(READY) else _bake(skel, fine)
 	# Vertices live in bone space, so every bind pose is identity.
 	var skin := Skin.new()
 	for i in skel.get_bone_count():

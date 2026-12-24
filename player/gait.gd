@@ -252,6 +252,7 @@ func _carry(delta: float) -> void:
 		for side: String in ["L", "R"]:
 			var x: Transform3D = _skel.get_bone_global_pose(_b["foot." + side])
 			x.origin.z = lerpf(x.origin.z, (x.origin.z - _at("hips").z) * STRIDE + _at("hips").z, w)
+			x.origin.x = lerpf(x.origin.x, (x.origin.x - _at("hips").x) * 0.62 + _at("hips").x, tall) # feet under him, not astride
 			foot[side] = x
 	if tall > 0.01:
 		_turn("spine1", Vector3(-0.10 * tall, 0.0, 0.0))
@@ -274,7 +275,7 @@ func _carry(delta: float) -> void:
 	_t += delta
 	_fists(r * clampf(arms, 0.0, 1.0))
 	var a: float = clampf(arms, 0.0, 1.0)
-	if a < 0.01:
+	if a < 0.01 or w + r + g < 0.004:
 		return
 	for side: String in ["L", "R"]:
 		var x: float = 1.0 if side == "L" else -1.0

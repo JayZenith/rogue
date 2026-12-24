@@ -140,6 +140,7 @@ void fragment() {
 		// From over the camera's left shoulder, soft; form without a lamp.
 		float key = clamp(dot(NORMAL, normalize(vec3(-0.45, 0.75, 0.55))) * 0.6 + 0.4, 0.0, 1.0);
 		EMISSION += (col + 0.06) * vec3(0.80, 0.90, 1.0) * key * key * fill;
+		EMISSION += vec3(0.75, 0.88, 1.0) * pow(clamp(dot(NORMAL, normalize(normalize(vec3(-0.45, 0.75, 0.55)) + VIEW)), 0.0, 1.0), 26.0) * plate * steel * fill * 0.8;
 		// And something warm on the ground, on whatever looks down at it.
 		float under = clamp(0.25 - (INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).y * 0.9, 0.0, 1.0);
 		EMISSION += col * vec3(1.0, 0.42, 0.18) * under * under * plate * steel * fill * 1.4;
@@ -380,7 +381,7 @@ static func shell(rings: Array, arc: float, thickness: float = 0.008, segs: int 
 
 const EYE_WHITE := Color(0.90, 0.96, 1.0)
 const EYE_X: float = 0.053 ## from the middle of the face, in the size he is built at
-const EYE_R := Vector2(0.0205, 0.0180)
+const EYE_R := Vector2(0.0190, 0.0170)
 const EYE_ENERGY: float = 3.6
 
 

@@ -14,6 +14,20 @@ const STEP_SPEED: float = 23.0
 const STEP_AGAIN: float = 0.44 ## from one to the next
 const BLUE := Color(0.30, 0.66, 1.0)
 
+## A flame, not a blade: white in the middle, nothing at its edge or its end.
+const FLAME: String = """shader_type spatial;
+render_mode unshaded, blend_add, depth_draw_never, shadows_disabled, cull_back;
+varying float along;
+void vertex() { along = clamp(0.5 - VERTEX.y / 0.62, 0.0, 1.0); }
+void fragment() {
+	float f = abs(dot(NORMAL, VIEW));
+	float beat = 0.85 + 0.15 * sin(along * 26.0 - TIME * 90.0);
+	float k = smoothstep(0.05, 0.9, f) * pow(1.0 - along, 1.6) * smoothstep(0.0, 0.06, along) * beat;
+	ALBEDO = mix(vec3(0.12, 0.42, 1.0), vec3(1.0, 1.4, 1.9), pow(f, 3.0) * (1.0 - along)) * 2.4;
+	ALPHA = k;
+}"""
+static var _flame: Shader
+
 var on: bool = false
 var k: float = 0.0 ## 0..1, for whoever draws him
 var _player: Player
@@ -35,17 +49,19 @@ func setup(p: Player, skel: Skeleton3D) -> void:
 		skel.add_child(at)
 		var j := MeshInstance3D.new()
 		var c := CylinderMesh.new()
-		c.top_radius = 0.055
+		c.top_radius = 0.062
 		c.bottom_radius = 0.0
 		c.height = 0.62
-		c.radial_segments = 12
+		c.radial_segments = 14
+		c.rings = 1
+		c.cap_top = false
+		c.cap_bottom = false
 		j.mesh = c
-		var m := StandardMaterial3D.new()
-		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		m.albedo_color = Color(0.7, 1.7, 3.2, 0.8)
-		m.disable_receive_shadows = true
+		if _flame == null:
+			_flame = Shader.new()
+			_flame.code = FLAME
+		var m := ShaderMaterial.new()
+		m.shader = _flame
 		j.material_override = m
 		j.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		j.top_level = true

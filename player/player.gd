@@ -149,6 +149,8 @@ var arm_recoil: float = 0.0 ## the right arm, driven back by its own shot
 var _body_mats: Array[ShaderMaterial] = []
 var _eye_mat: StandardMaterial3D
 var _guns: SkeletonModifier3D
+var _fall: SkeletonModifier3D
+var _hit_way := Vector3.FORWARD ## the last blow, as he stands: where it pushed him
 var _sting: float = 0.0 ## just hit: 1, and gone in a fifth of a second
 var _sputter: float = 2.0
 var _hitmarker_root: Control
@@ -487,7 +489,7 @@ func _show_state(delta: float) -> void:
 		m.set_shader_parameter(&"strip_r", DRY if right_mag.reload > 0.0 else SHOT_BLUE.lerp(Color(1.6, 1.8, 2.0), right_mag.flash))
 		m.set_shader_parameter(&"hull", part)
 		m.set_shader_parameter(&"strip_hull", back)
-		m.set_shader_parameter(&"hit_flash", 0.20 * _sting * _sting)
+		m.set_shader_parameter(&"hit_flash", 0.12 * _sting * _sting)
 	if _guns != null:
 		_guns.kick[0] = float(left_gun.recoil)
 		_guns.kick[1] = arm_recoil
@@ -588,7 +590,21 @@ func apply_input(delta: float) -> void:
 		_stuck_t = 0.0
 		_stuck_has_anchor = false
 		if player_model != null:
-			player_model.global_transform.basis = orientation.basis
+			var tip := Basis.IDENTITY
+			if _fall != null:
+				var up: bool = not _fall.done()
+				_fall.step(delta)
+				tip = _fall.tip()
+				if up and _fall.done():
+					# All of it, at once.
+					_emit_landing_fx(0.0)
+					sound_effect_land.pitch_scale = 0.72
+					sound_effect_land.volume_db = _land_base_db + 4.0
+					sound_effect_land.play()
+					add_camera_shake_trauma(0.35)
+				if _eye_mat != null:
+					_eye_mat.emission_energy_multiplier = move_toward(_eye_mat.emission_energy_multiplier, 0.0, delta * (1.5 if up else 7.0))
+			player_model.global_transform.basis = orientation.basis * tip
 		return
 	# Server-authoritative tap-vs-charge shooting runs every tick (walk/strafe/
 	# jump/idle, aiming or hip fire, mantling included so charge timing stays
@@ -968,7 +984,7 @@ func _apply_model_visual_basis(delta: float) -> void:
 		gait.sink_to = 0.13 * _jump_brace
 		gait.walk = move_toward(gait.walk, smoothstep(0.3, 1.0, pace) if walking and _strolls else 0.0, delta * 3.5)
 		gait.run = move_toward(gait.run, smoothstep(1.2, 3.6, pace) if walking and not _strolls and not glide.on else 0.0, delta * 4.0)
-		gait.tall = move_toward(gait.tall, 1.0 if current_animation == Animations.STRAFE and is_on_floor() and not _dead else 0.0, delta * 5.0)
+		gait.tall = move_toward(gait.tall, 1.0 if is_on_floor() and not _dead and (current_animation == Animations.STRAFE or (walking and pace < 1.2 and maxf(_gun_raise, float(left_gun.weight)) > 0.3)) else 0.0, delta * 5.0)
 		gait.glide = glide.k
 		gait.arms = busy
 		gait.bank = lerpf(gait.bank, clampf(_body_lean.y * 5.0, -0.5, 0.5), 1.0 - exp(-6.0 * delta))
@@ -1526,6 +1542,7 @@ func _flinch(push: Vector3, amount: float) -> void:
 	if way.length() < 0.1:
 		way = Vector3(randf_range(-0.8, 0.8), 0.0, -1.0) # a shot nobody told us the side of
 	way = way.normalized()
+	_hit_way = way
 	var hard: float = clampf(amount / 24.0, 0.35, 1.0)
 	gait.jolt_v += Vector3(way.z, way.x * 0.9, -way.x) * 7.6 * hard
 	gait.give(0.75 * hard)
@@ -1563,6 +1580,12 @@ func _handle_death() -> void:
 	_lean_yaw_ready = false
 	if player_input.has_method(&"clear_lock_on"):
 		player_input.clear_lock_on()
+	for k: StringName in [&"walk", &"run", &"glide", &"tall"]:
+		gait.set(k, 0.0)
+	gait.ground = false
+	if _fall == null:
+		_fall = (load("res://player/fall.gd") as GDScript).new(1.0 if _hit_way.z > -0.3 else -1.0)
+		gait.get_parent().add_child(_fall)
 	_damage_flash = 1.0
 	if _hitmarker_root != null:
 		_hitmarker_root.visible = false
@@ -1570,7 +1593,9 @@ func _handle_death() -> void:
 		_death_root.visible = true
 		_death_label.modulate.a = 0.0
 		_death_root.modulate.a = 0.0
-		_death_root.create_tween().tween_property(_death_root, ^"modulate:a", 1.0, 0.7)
+		var dt: Tween = _death_root.create_tween()
+		dt.tween_interval(0.75) # he goes down first
+		dt.tween_property(_death_root, ^"modulate:a", 1.0, 0.7)
 	_update_health_hud()
 
 
@@ -2801,6 +2826,11 @@ func _update_jump_flight_fx(_delta: float) -> void:
 ## so falling out never teleports the player back to a previous world.
 ## Up again where you stand, without going back to the menu.
 func revive(grace: float = 2.5) -> void:
+	if _fall != null:
+		_fall.queue_free()
+		_fall = null
+	if _eye_mat != null:
+		_eye_mat.emission_energy_multiplier = 3.6
 	_dead = false
 	_death_timer = 0.0
 	_damage_flash = 0.0
