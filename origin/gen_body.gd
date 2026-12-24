@@ -42,10 +42,18 @@ class Bend extends SkeletonModifier3D:
 			s.set_bone_global_pose(h, at)
 		if seat > 0.0:
 			_sit_down(s)
+		elif dip != 0.0:
+			var h: int = s.find_bone(&"hips")
+			var at: Transform3D = s.get_bone_global_pose(h)
+			at.origin.y += dip
+			s.set_bone_global_pose(h, at)
 		if floor_of != null:
 			# On its back, and not propped up on a finger.
-			floor_of.global_position.y += (floor_y - _low(s, ALL if limp < 0.5 or not lies else BACK)) * 0.5
-		if limp > 0.5 and lies:
+			var low: float = _low(s, ALL if dip == 0.0 else BACK)
+			if dip == 0.0 and limp > 0.5 and lies:
+				low = lerpf(low, _low(s, BACK), smoothstep(0.5, 1.0, limp)) # its back takes the weight as it gets there, not all at once
+			floor_of.global_position.y += (floor_y - low) * (1.0 if low < floor_y else 0.5)
+		if (limp > 0.5 or dip != 0.0) and lies:
 			_lie_down(s)
 
 	const ALL: Array[StringName] = []
@@ -56,6 +64,8 @@ class Bend extends SkeletonModifier3D:
 	const FEET: Array[StringName] = [&"foot.L", &"foot.R", &"toe.L", &"toe.R"]
 	var stand: float = 0.0 ## 1: bent however it is bent, standing at `floor_y`
 	var body: MeshInstance3D
+	var dip: float = 0.0 ## how far its hips stay down once it has gone over from sitting
+	var _sank: float = 0.0
 	var seat: float = 0.0 ## 1: sat on the ground at `floor_y`, whatever the pose and the size
 	static var _edge: Dictionary = {} ## bone -> its outermost points
 
@@ -127,7 +137,8 @@ class Bend extends SkeletonModifier3D:
 				s.set_bone_global_pose(s.find_bone(b), Transform3D(Basis(Vector3.RIGHT, _laid[b]) * s.get_bone_global_pose(s.find_bone(b)).basis, s.get_bone_global_pose(s.find_bone(b)).origin))
 			return
 		_laid.clear()
-		_lay(s, &"neck", [&"neck", &"head", &"head.001"], 0.6)
+		if limp > 0.5:
+			_lay(s, &"neck", [&"neck", &"head", &"head.001"], 0.6)
 		for side: String in ["L", "R"]:
 			_lay(s, StringName("thigh." + side), [StringName("thigh." + side), StringName("knee." + side), StringName("foot." + side)], 0.7)
 			_lay(s, StringName("upper_arm." + side), [StringName("upper_arm." + side), StringName("forearm." + side), StringName("hand." + side)], 0.9)
@@ -146,7 +157,8 @@ class Bend extends SkeletonModifier3D:
 		var i: int = s.find_bone(&"hips")
 		var x: Transform3D = s.get_bone_global_pose(i)
 		var up: float = s.global_basis.y.length()
-		x.origin.y += (floor_y - _low(s, CORE)) / up * seat
+		_sank = (floor_y - _low(s, CORE)) / up * seat
+		x.origin.y += _sank
 		s.set_bone_global_pose(i, x)
 		if seat < 1.0:
 			return
@@ -265,7 +277,7 @@ static func sprawl(k: float) -> Dictionary:
 
 ## Whatever was in it has moved on. The knees go first, then all of it, and it
 ## stays where it lands.
-func drop(dir: float, secs: float = 0.9) -> void:
+func drop(dir: float, secs: float = 0.9, sitting: bool = false) -> void:
 	secs = maxf(secs, 0.45)
 	bend.stand = 0.0
 	anim.play(&"Idle", 0.2, 0.3)
@@ -285,9 +297,17 @@ func drop(dir: float, secs: float = 0.9) -> void:
 	var yaw: float = rotation.y
 	bend.floor_of = self
 	var sat: float = bend.seat
+	if sitting:
+		# From where it sits: it does not get up to fall over.
+		buckle = {}
+		bend.dip = bend._sank
+		bend.seat = 0.0
+		sat = 0.0
 	tw.tween_method(func(f: float) -> void:
 		var down: float = smoothstep(0.0, 0.42, f)
-		var over: float = smoothstep(0.30, 1.0, f)
+		var over: float = smoothstep(0.0 if sitting else 0.30, 1.0, f)
+		if sitting:
+			down = over
 		over *= over
 		for b: StringName in buckle.keys() + was.keys():
 			bend.turn[b] = (was.get(b, Vector3.ZERO) as Vector3).lerp(buckle.get(b, Vector3.ZERO), down) * (1.0 - over)
@@ -302,7 +322,7 @@ func drop(dir: float, secs: float = 0.9) -> void:
 
 ## Already sitting: over on its back.
 func fold() -> void:
-	drop(-1.0, 0.8)
+	drop(-1.0, 0.8, true)
 
 
 ## On the floor, properly: its weight on it, and nothing of it through it.
@@ -311,6 +331,7 @@ func sit(turn: Dictionary) -> void:
 	anim.seek(0.0, true)
 	bend.turn = turn.duplicate()
 	bend.floor_y = global_position.y
+	bend.dip = 0.0
 	bend.seat = 1.0
 
 
@@ -324,6 +345,7 @@ func wake() -> void:
 	bend.lies = false
 	bend.floor_of = null
 	bend.seat = 0.0
+	bend.dip = 0.0
 	bend.stand = 0.0
 	rotation.x = 0.0
 	rotation.z = 0.0

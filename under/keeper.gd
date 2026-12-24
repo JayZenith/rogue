@@ -74,6 +74,7 @@ var _bare: float = 0.0
 var _eyes: OmniLight3D
 var _bullets: Array = []
 var _flick: float = 0.0
+var stare: float = 0.0 ## its face, all the way round over its own back, on whoever is looking
 var _chip: float = 0.0 ## what is left over of a hit
 var _jolt := Vector3.ZERO ## knocked, and coming back
 var _flail: float = 0.0
@@ -174,7 +175,7 @@ func place(k: int) -> void:
 ## Arms wide, knees out, head up off the wall and looking at you.
 func _crawl(k: float) -> void:
 	var s: float = sin(Time.get_ticks_msec() * 0.0021) * 0.06
-	body.bend.turn = {&"neck": Vector3(-0.75 * (1.0 - k) + s, s, 0), &"upper_arm.L": Vector3(-1.1 * (1.0 - k), 0, 0.75), &"upper_arm.R": Vector3(-1.5 * (1.0 - k), 0, -0.65),
+	body.bend.turn = {&"neck": Vector3(-0.75 * (1.0 - k) + s - 1.05 * stare, s, 0), &"spine1": Vector3(-0.40 * stare, 0, 0), &"upper_arm.L": Vector3(-1.1 * (1.0 - k), 0, 0.75), &"upper_arm.R": Vector3(-1.5 * (1.0 - k), 0, -0.65),
 		&"thigh.L": Vector3(-0.8 * (1.0 - k), 0, 0.6), &"thigh.R": Vector3(-0.4 * (1.0 - k), 0, -0.7)}
 
 
@@ -234,14 +235,19 @@ func _process(delta: float) -> void:
 	if not visible:
 		return
 	_flick = move_toward(_flick, 0.0, delta * 1.6)
+	if stare > 0.0:
+		if hunting:
+			stare = move_toward(stare, 0.0, delta * 2.0)
+		else:
+			_crawl(0.0)
 	_cloak.set_shader_parameter(&"stir", maxf(minf(_flick, 1.0), 0.24))
 	_seen.set_shader_parameter(&"k", marked * (1.0 + 1.6 * _bare))
 	_bare = move_toward(_bare, 0.0, delta * 6.0)
 	body.mesh.material_overlay = _seen if marked > 0.02 or _bare > 0.0 else null
 	var hot: float = 1.0 if _busy in ["wind", "lunge"] else 0.0
 	_eyes.light_color = Color(1.0, 0.10, 0.05) if hot > 0.0 or not lit else Color(1.0, 0.95, 0.86)
-	_eyes.light_energy = move_toward(_eyes.light_energy, 5.0 if hot > 0.0 else 4.0 if lit else 0.0, delta * 20.0)
-	body.eye.emission_energy_multiplier = move_toward(body.eye.emission_energy_multiplier, 16.0 if hot > 0.0 else 9.0 if lit else 1.2, delta * 40.0)
+	_eyes.light_energy = move_toward(_eyes.light_energy, 5.0 if hot > 0.0 else 4.0 if lit else 3.0 * stare, delta * 20.0)
+	body.eye.emission_energy_multiplier = move_toward(body.eye.emission_energy_multiplier, 16.0 if hot > 0.0 else 9.0 if lit else maxf(1.2, 20.0 * stare), delta * 40.0)
 	if marked > 0.4 or lit or alone or _last == Vector3.ZERO or _busy == "wind" or _busy == "lunge":
 		_last = _last.lerp(at, 1.0 - exp(-delta * 10.0)) if _last != Vector3.ZERO else at
 	boss.at = to_global(_last)

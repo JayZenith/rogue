@@ -330,20 +330,20 @@ func _nine_days_later() -> void:
 		[why - 0.5, func() -> void:
 			_his_says("", BLUE)
 			_seven.create_tween().tween_method(_turn_to_it, 0.0, 1.0, 2.2).set_trans(Tween.TRANS_SINE)
-			_cut(Vector3(-0.42, 0.56, 1.30), Vector3(0.0, 0.50, 0.0), 30.0, 6.0, Vector3(-0.38, 0.55, 1.14))],
+			_cut(Vector3(-0.42, 0.58, 1.42), Vector3(0.0, 0.555, 0.0), 30.0, 6.0, Vector3(-0.38, 0.57, 1.26))],
 		[why, func() -> void: talk.say([&"unit07_e_why"])],
 		# It lets that hang there.
 		[why + _len(&"unit07_e_why") + 0.2, _cut.bind(BOTH, BOTH_AT, 36.0, 14.0, BOTH + Vector3(0.0, -0.02, -0.40), BOTH_AT)],
 		[why + _len(&"unit07_e_why") + 1.0, func() -> void: talk.say([&"e_why"])],
 		[why + _len(&"unit07_e_why") + 1.0 + 0.62 * _len(&"e_why"), _cut.bind(Vector3(-2.02, 1.11, -2.85), ITS_FACE, 31.0, 6.0, Vector3(-2.10, 1.11, -3.10))],
 		[two, func() -> void:
-			_cut(Vector3(-0.42, 0.56, 1.30), Vector3(0.0, 0.50, 0.0), 30.0, 4.0, Vector3(-0.38, 0.55, 1.18))
+			_cut(Vector3(-0.42, 0.58, 1.42), Vector3(0.0, 0.555, 0.0), 30.0, 4.0, Vector3(-0.38, 0.57, 1.30))
 			talk.say([&"unit07_e_not", &"e_same"])],
 		[two + _len(&"unit07_e_not") + 0.2, _cut.bind(Vector3(-2.06, 1.11, -2.95), ITS_FACE, 31.0, 7.0, Vector3(-2.14, 1.11, -3.20))],
 		# What it has cost, every time, to be the one who waits. One shot, and it does not cut away.
 		[tired - 0.5, func() -> void:
 			_seven.create_tween().tween_method(_turn_to_it, 1.0, 0.15, 2.6).set_trans(Tween.TRANS_SINE)
-			_cut(Vector3(-0.46, 0.44, 1.25), Vector3(0.0, 0.47, 0.0), 31.0, _len(&"unit07_e_tired") + 2.0, Vector3(-0.26, 0.42, 0.98), Vector3(0.0, 0.47, 0.0))],
+			_cut(Vector3(-0.46, 0.44, 1.25), Vector3(0.0, 0.54, 0.0), 32.0, _len(&"unit07_e_tired") + 2.0, Vector3(-0.26, 0.42, 0.98), Vector3(0.0, 0.47, 0.0))],
 		[tired, func() -> void: talk.say([&"unit07_e_tired"])],
 		[told - 0.3, _cut.bind(BOTH + Vector3(0.0, 0.0, -0.20), BOTH_AT, 34.0, 7.0, BOTH + Vector3(0.0, -0.02, -0.44), BOTH_AT)],
 		[told, func() -> void: talk.say([&"e_told"])],
@@ -353,11 +353,11 @@ func _nine_days_later() -> void:
 			talk.say([&"unit07_e_who", &"e_check"])],
 		[three + GATES, func() -> void:
 			_remember(false)
-			_cut(Vector3(-0.38, 0.54, 1.10), Vector3(0.0, 0.50, 0.0), 28.0, _len(&"unit07_e_who") - GATES + 0.4, Vector3(-0.32, 0.53, 0.95))],
+			_cut(Vector3(-0.38, 0.55, 1.25), Vector3(0.0, 0.525, 0.0), 28.0, _len(&"unit07_e_who") - GATES + 0.4, Vector3(-0.32, 0.54, 1.10))],
 		[three + _len(&"unit07_e_who") + 0.2, _cut.bind(Vector3(-2.10, 1.11, -3.00), ITS_FACE, 31.0, 7.0, Vector3(-2.18, 1.11, -3.30))],
 		[w - 0.8, func() -> void: _seven.create_tween().tween_method(_turn_to_it, 0.15, 0.0, 1.6).set_trans(Tween.TRANS_SINE)],
 		# His screen, not the other one's. It took its own away. People took his away for him.
-		[w, _cut.bind(Vector3(0.16, 0.74, 1.62), Vector3(0.42, 0.62, 0.0), 36.0, 8.0, Vector3(0.20, 0.72, 1.32))],
+		[w, _cut.bind(Vector3(0.16, 0.74, 1.62), Vector3(0.42, 0.62, 0.0), 36.0, 8.0, Vector3(0.20, 0.72, 1.42))],
 		[w, func() -> void: _his_says("WAITING FOR MAYA", BLUE)],
 		[w + 1.8, func() -> void:
 			_his_says("NOT WAITING", RED)
@@ -373,7 +373,7 @@ func _nine_days_later() -> void:
 		[call_ + _len(&"maya_e_back") + 0.7, func() -> void: talk.say([&"unit07_e_sorry"])],
 		# The one light on him. It does not move and neither does this.
 		[stop - 0.9, func() -> void: _seven.create_tween().tween_method(_look_at_nothing, 0.0, 1.0, 1.6).set_trans(Tween.TRANS_SINE)],
-		[stop - 0.3, _cut.bind(Vector3(-0.10, 0.50, 1.30), Vector3(0.0, 0.52, 0.0), 30.0, shut - stop + 0.5, Vector3(-0.05, 0.50, 0.98), Vector3(0.0, 0.53, 0.0))],
+		[stop - 0.3, _cut.bind(Vector3(-0.10, 0.54, 1.40), Vector3(0.0, 0.565, 0.0), 30.0, shut - stop + 0.5, Vector3(-0.05, 0.54, 1.17), Vector3(0.0, 0.58, 0.0))],
 		# Half a sentence at the edge of the picture is worse than none.
 		[stop - 0.3, func() -> void:
 			_his.visible = false
