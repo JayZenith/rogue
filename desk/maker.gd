@@ -12,14 +12,14 @@ float grain(vec2 p) { return fract(sin(dot(floor(p), vec2(12.99, 78.23))) * 4375
 void fragment() {
 	float a = UV.x > PI ? UV.x - TAU : UV.x;
 	float e = UV.y;
-	vec3 c = vec3(0.021, 0.019, 0.024) * (0.8 + 0.4 * grain(UV * vec2(190.0, 330.0)));
+	vec3 c = vec3(0.034, 0.032, 0.040) * (0.8 + 0.4 * grain(UV * vec2(190.0, 330.0)));
 	ROUGHNESS = 0.95;
 	SPECULAR = 0.12;
 	float hole = pow(abs(a) / 0.56, 2.6) + pow(max(e - 0.13, 0.0) / 0.25, 2.0);
 	bool strap = abs(a) < 0.58 && e < 0.125;
 	if (hole < 1.0 && !strap) discard;
 	if (strap) {
-		c = vec3(0.016, 0.016, 0.015);
+		c = vec3(0.022, 0.022, 0.021);
 		ROUGHNESS = 0.6;
 		SPECULAR = 0.2;
 		vec2 h = vec2(fract(a * 14.0) - 0.5, (e - 0.065) * 9.0);
@@ -190,7 +190,7 @@ func _build_body() -> void:
 	_face = Face.new()
 	skel.add_child(_face)
 	_face.mood = &"alert"
-	_face.hood = 1.35
+	_face.hood = 0.95
 	for b: String in ["Bip01 LEye", "Bip01 REye"]:
 		var e := BoneAttachment3D.new()
 		e.bone_name = b
