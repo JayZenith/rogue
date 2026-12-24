@@ -91,6 +91,12 @@ static func _shine(who: Node) -> void:
 		_shone = e
 
 
+## How soon far things get simple. The station has enough in it to want them simple early.
+static func detail(w: Window, early: bool) -> void:
+	if w != null:
+		w.mesh_lod_threshold = 0.5 if high else (6.0 if early else 1.0)
+
+
 ## Only the world that set the quality may undo it: the old world is often
 ## freed after the next one has already started.
 static func end(w: Window, who: Node) -> void:
