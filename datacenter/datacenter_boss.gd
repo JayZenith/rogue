@@ -2799,6 +2799,7 @@ func _throw_plate(m: MeshInstance3D, side: float) -> void:
 	r.global_transform = Transform3D(m.global_basis.orthonormalized(), m.global_transform * box.get_center())
 	r.reset_physics_interpolation()
 	r.add_collision_exception_with(self)
+	r.add_to_group(&"warden_plate")
 	r.linear_velocity = global_basis.x * side * 7.0 + global_basis.z * 5.0 + Vector3.UP * 6.0
 	r.angular_velocity = Vector3(randf_range(-3.0, 3.0), 2.0 * side, 3.0 * side)
 	var field: Node = host.get(&"debris_field")

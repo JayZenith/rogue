@@ -158,14 +158,14 @@ void fragment() {
 ## Cheap single mesh + fragment math; fades smoothly at both ends.
 const CORE_BEAM_SHADER: String = """
 shader_type spatial;
-render_mode blend_add, unshaded, cull_disabled, depth_draw_never, shadows_disabled;
+render_mode blend_add, unshaded, cull_disabled, depth_draw_never, shadows_disabled, fog_disabled;
 uniform vec3 color : source_color = vec3(0.2, 0.75, 1.0);
 uniform float intensity = 0.0;
 uniform float flow_speed = 0.6;
 void fragment() {
 	float ndv = abs(dot(normalize(NORMAL), normalize(VIEW)));
 	float soft = pow(clamp(ndv, 0.0, 1.0), 2.4);
-	float h = UV.y;
+	float h = clamp(UV.y * 2.0, 0.0, 1.0);
 	float vfade = smoothstep(0.0, 0.14, h) * (1.0 - smoothstep(0.84, 1.0, h));
 	float bands = 0.74 + 0.26 * sin(h * 24.0 - TIME * flow_speed * 5.0 + UV.x * 12.566);
 	float spine = 0.62 + 0.38 * pow(clamp(ndv, 0.0, 1.0), 5.0);
@@ -1712,7 +1712,7 @@ func _build_atmosphere() -> void:
 	var dust := Shader.new()
 	dust.code = """
 shader_type spatial;
-render_mode blend_add, unshaded, depth_draw_never, shadows_disabled, cull_disabled;
+render_mode blend_add, unshaded, depth_draw_never, shadows_disabled, cull_disabled, fog_disabled;
 uniform vec3 lamp_pos;
 uniform vec3 lamp_dir = vec3(0.0, 0.0, -1.0);
 uniform float lamp_cos = 0.9;
@@ -1754,7 +1754,7 @@ void fragment() {
 	var shaft_shader := Shader.new()
 	shaft_shader.code = """
 shader_type spatial;
-render_mode blend_add, unshaded, cull_disabled, depth_draw_never, shadows_disabled;
+render_mode blend_add, unshaded, cull_disabled, depth_draw_never, shadows_disabled, fog_disabled;
 uniform vec3 color : source_color = vec3(0.45, 0.7, 1.0);
 uniform float intensity = 0.014;
 uniform float power = 1.0;
@@ -1763,7 +1763,8 @@ varying float on;
 void vertex() { on = step(MODEL_MATRIX[3].z, cut); }
 void fragment() {
 	float ndv = abs(dot(NORMAL, VIEW));
-	float v = pow(UV.y, 1.6); // fade toward the floor
+	float down = clamp(UV.y * 2.0, 0.0, 1.0); // the side of a cylinder is only given half of it
+	float v = smoothstep(0.0, 1.0, down); // fade toward the floor
 	float edge = pow(ndv, 2.5);
 	ALBEDO = color * intensity * power * on * (1.0 - v) * edge;
 }

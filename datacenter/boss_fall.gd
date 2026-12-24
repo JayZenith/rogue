@@ -71,7 +71,7 @@ func start(who: Node3D) -> void:
 		[P.HAN_L, P.HEAD, 3.6], [P.HAN_R, P.HEAD, 3.6], [P.KNE_L, P.NECK, 5.5], [P.KNE_R, P.NECK, 5.5], [P.HEAD, P.HIPS, 7.0]]
 	for leg in 2:
 		_reach[leg] = _at[P.HIP_L + leg].distance_to(_at[P.ANK_L + leg])
-	# Across in front of you, a little away, over on the side of the leg that goes first. Never onto your head.
+	# Towards you, and past you on the side of the leg that goes first. Never onto your head.
 	var away: Vector3 = b.global_basis.z * -1.0
 	if is_instance_valid(b.player):
 		away = ((b.global_position - b.player.global_position) * Vector3(1, 0, 1)).normalized()
@@ -79,17 +79,17 @@ func start(who: Node3D) -> void:
 	if not b.open and absf(b.global_position.x) > 3.0:
 		_side = signf(b.global_basis.x.x) * -signf(b.global_position.x)
 		_side = 1.0 if _side == 0.0 else _side
-	_legs[0] = 0.16 if _side < 0.0 else 0.62
-	_legs[1] = 0.62 if _side < 0.0 else 0.16
+	_legs[0] = 0.30 if _side < 0.0 else 0.78
+	_legs[1] = 0.78 if _side < 0.0 else 0.30
 	_was = _at.duplicate()
 	var dt: float = 1.0 / 120.0
-	var lean: Vector3 = away * 1.8 + b.global_basis.x.normalized() * _side * 4.2
+	var lean: Vector3 = (away * 1.8 if b.open else away * -5.6) + b.global_basis.x.normalized() * _side * (4.2 if b.open else 3.0)
 	for i in P.N:
 		var high: float = clampf(_at[i].y / 22.0, 0.0, 1.3)
 		_was[i] -= (lean * high * high + Vector3(b.velocity.x, 0.0, b.velocity.z) * 0.5) * dt
 	# The shot that did it goes through the chest.
 	for i: int in [P.NECK, P.SHO_L, P.SHO_R]:
-		_was[i] -= away * 3.0 * dt
+		_was[i] -= away * (3.0 if b.open else 0.8) * dt
 
 
 func _physics_process(delta: float) -> void:
@@ -165,6 +165,12 @@ func _keep_out(i: int) -> void:
 	if b.open:
 		_at[i] = p
 		return
+	if is_instance_valid(b.player):
+		# A hand's breadth from him is near enough.
+		var by: Vector3 = (p - b.player.global_position) * Vector3(1, 0, 1)
+		var least: float = r + 3.2
+		if p.y < 9.0 and by.length() < least:
+			p += (by.normalized() if by.length() > 0.1 else b.global_basis.x * _side) * (least - by.length()) * 0.5
 	p.x = clampf(p.x, -41.0 + r, 41.0 - r)
 	p.z = clampf(p.z, -69.0 + r, 69.0 - r)
 	for w: Rect2 in Vaults.WALLS:
