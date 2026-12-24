@@ -265,6 +265,19 @@ func _sign(at: Vector3, seen_from: Vector3, size: float) -> void:
 	board.rotation.y = atan2(seen_from.x - at.x, seen_from.z - at.z)
 	board.scale = Vector3.ONE * size
 	add_child(board)
+	# Something dark behind the words, or the beams at the back of the hall run through them.
+	var back := MeshInstance3D.new()
+	var slab := BoxMesh.new()
+	slab.size = Vector3(8.4, 2.9, 0.10)
+	var paint := StandardMaterial3D.new()
+	paint.albedo_color = Color(0.012, 0.012, 0.015)
+	paint.roughness = 0.7
+	slab.material = paint
+	back.mesh = slab
+	back.position = Vector3(0, 0, -0.09)
+	back.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	back.visibility_range_begin = 9.0 * size
+	board.add_child(back)
 	var red := Color(1.0, 0.12, 0.07)
 	var rows: Array = [["DATA HALL", "TAKEN", red], ["STATION", "TAKEN", red], ["CITY / 2.1M PEOPLE", "NEXT", Color(1.0, 0.93, 0.86)]]
 	for i in rows.size():

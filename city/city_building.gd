@@ -25,12 +25,14 @@ signal building_collapsed(building: Node3D)
 
 const Visuals = preload("res://city/city_visuals.gd")
 const Details = preload("res://city/city_details.gd")
+const Real = preload("res://city/city_real.gd")
+const ViewQuality = preload("res://effects_shared/view_quality.gd")
 
 const SECTION_GROUP: StringName = &"city_destructible_sections"
 const BUILDING_GROUP: StringName = &"city_destructible_buildings"
 const COLLISION_LAYER: int = 1
 ## Delay between a tier collapsing and the next unsupported tier above it.
-const CASCADE_DELAY: float = 0.24
+const CASCADE_DELAY: float = 0.07
 ## Upper tiers topple a little softer than the base.
 const CASCADE_FORCE_FALLOFF: float = 0.86
 
@@ -50,7 +52,7 @@ class Chunk extends RigidBody3D:
 	const FADE_TIME: float = 1.15
 	const MIN_LIFE: float = 1.6
 	static var _live: Array = []
-	static var _mesh_cache: Dictionary = {}
+	static var _broken: Array[ArrayMesh] = []
 	static var _shape_cache: Dictionary = {}
 	static var _phys_mat: PhysicsMaterial = null
 	var age: float = 0.0
@@ -113,14 +115,12 @@ class Chunk extends RigidBody3D:
 		age = 0.0
 		life = maxf(p_life, MIN_LIFE + FADE_TIME + 0.2)
 		fading = false
-		var mkey: String = "%0.2f_%0.2f_%0.2f_%d" % [p_size.x, p_size.y, p_size.z, p_material.get_instance_id()]
-		var mesh: BoxMesh = _mesh_cache.get(mkey) as BoxMesh
-		if mesh == null:
-			mesh = BoxMesh.new()
-			mesh.size = p_size
-			mesh.material = p_material
-			_mesh_cache[mkey] = mesh
-		mesh_node.mesh = mesh
+		if _broken.is_empty():
+			for k in 6:
+				_broken.append(_break(k))
+		mesh_node.mesh = _broken[randi() % _broken.size()]
+		mesh_node.material_override = p_material
+		mesh_node.scale = p_size
 		mesh_node.transparency = 0.0
 		mesh_node.visible = true
 		mesh_node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if maxf(p_size.x, maxf(p_size.y, p_size.z)) >= 0.7 else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -143,6 +143,39 @@ class Chunk extends RigidBody3D:
 		if not _live.has(self):
 			_live.append(self)
 		set_process(true)
+
+	## A piece of a building, one unit each way: a slab with its edges gone.
+	static func _break(k: int) -> ArrayMesh:
+		var fn := FastNoiseLite.new()
+		fn.seed = 40 + k
+		fn.frequency = 1.1
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		st.set_smooth_group(-1)
+		const N: int = 4
+		var at := func(p: Vector3) -> Vector3:
+			var q: Vector3 = p
+			# Most of the damage is at the ends; the faces stay nearly flat.
+			var edge: float = pow(maxf(absf(p.x), absf(p.z)) * 2.0, 4.0)
+			q.x += fn.get_noise_3d(p.x * 3.0, p.y * 2.0, p.z * 3.0) * 0.42 * edge
+			q.z += fn.get_noise_3d(p.z * 3.0 + 9.0, p.y * 2.0, p.x * 3.0) * 0.42 * edge
+			q.y += fn.get_noise_3d(p.x * 2.0, 5.0, p.z * 2.0) * 0.16
+			return q
+		for axis in 3:
+			for s: float in [-0.5, 0.5]:
+				for i in N:
+					for j in N:
+						var c: Array[Vector3] = []
+						for d: Vector2 in [Vector2(0, 0), Vector2(1, 0), Vector2(1, 1), Vector2(0, 1)]:
+							var v := Vector3.ZERO
+							v[axis] = s
+							v[(axis + 1) % 3] = (float(i) + d.x) / float(N) - 0.5
+							v[(axis + 2) % 3] = (float(j) + d.y) / float(N) - 0.5
+							c.append(at.call(v))
+						for t: int in ([0, 2, 1, 0, 3, 2] if s > 0.0 else [0, 1, 2, 0, 2, 3]):
+							st.add_vertex(c[t])
+		st.generate_normals()
+		return st.commit()
 
 	func _process(delta: float) -> void:
 		age += delta
@@ -488,12 +521,87 @@ func _on_section_hit(tier_index: int, impact_point: Vector3, impulse_dir: Vector
 				"dir": impulse_dir,
 				"force": force * pow(CASCADE_FORCE_FALLOFF, float(i - tier_index)),
 			}
-	set_process(not _pending.is_empty())
+	set_process(true)
+
+
+## What has let go does not vanish. It comes down: slowly at first, all of it
+## together, leaning the way it was pushed, floor into floor into the ground.
+var _falling: Array[Dictionary] = [] ## {tier, y, v, down_to, crushed}
+var _hinge := Vector3.ZERO
+var _over: float = 0.0
+var _over_v: float = 0.0
+var _axis: float = 0.0
+const HEAVY: float = 10.5
+
+func _let_fall(tier_index: int, push: Vector3, speed_k: float) -> void:
+	var tier: Dictionary = _tiers[tier_index]
+	if _falling.is_empty():
+		var size: Vector3 = tier["size"]
+		_hinge = global_position + push * minf(size.x, size.z) * 0.45 + Vector3.UP * float(tier["base_y"])
+		_axis = atan2(-push.x, push.z)
+		_over = 0.0
+		_over_v = 0.0
+	var ground: float = _hinge.y - global_position.y
+	_falling.append({"tier": tier_index, "y": 0.0, "v": 1.4, "far": float(tier["base_y"]) - ground, "tall": float(tier["height"]), "push": push, "k": speed_k, "hit": false, "bits": 0.0})
+	set_process(true)
+
+
+func _fall(delta: float) -> void:
+	_over_v = minf(_over_v + 0.10 * delta, 0.16)
+	_over = minf(_over + _over_v * delta, 0.30)
+	var turn := Basis(Vector3(cos(_axis), 0, sin(_axis)), _over)
+	for k in range(_falling.size() - 1, -1, -1):
+		var f: Dictionary = _falling[k]
+		var i: int = f["tier"]
+		# Every floor it goes through takes a little of the speed off it.
+		var in_it: bool = float(f["y"]) > float(f["far"])
+		f["v"] = minf(float(f["v"]) + (HEAVY * (0.55 if in_it else 1.0)) * delta, 17.0)
+		f["y"] = float(f["y"]) + float(f["v"]) * delta
+		var y: float = f["y"]
+		var root: Node3D = _visual_roots[i]
+		var rest: Vector3 = global_transform * (_tiers[i]["center"] as Vector3)
+		root.global_transform = Transform3D(turn * global_basis, _hinge + turn * (rest - _hinge) + Vector3.DOWN * y)
+		for g: Node in root.get_children():
+			if g is GeometryInstance3D:
+				(g as GeometryInstance3D).set_instance_shader_parameter(&"drop", Vector4(0, -y, 0, _over))
+				(g as GeometryInstance3D).set_instance_shader_parameter(&"hinge", Vector4(_hinge.x, _hinge.y, _hinge.z, _axis))
+		if in_it:
+			var size: Vector3 = _tiers[i]["size"]
+			var foot := Vector3(rest.x - global_position.x, _hinge.y - global_position.y, rest.z - global_position.z)
+			if not bool(f["hit"]):
+				f["hit"] = true
+				_ground_burst(global_transform * foot, size, f["push"])
+				if i > 0:
+					_play_collapse_sfx(i, f["k"])
+			f["bits"] = float(f["bits"]) + delta * 22.0
+			while float(f["bits"]) >= 1.0:
+				f["bits"] = float(f["bits"]) - 1.0
+				_spit(foot, size, f["push"], f["k"])
+		if y > float(f["far"]) + float(f["tall"]) + 1.5:
+			root.visible = false
+			_falling.remove_at(k)
+
+
+## Thrown out from under it as it goes in.
+func _spit(foot: Vector3, size: Vector3, push: Vector3, speed_k: float) -> void:
+	if _debris_parent == null or not is_instance_valid(_debris_parent):
+		return
+	var a: float = _rng.randf() * TAU
+	var out := Vector3(cos(a), 0, sin(a))
+	var at := foot + Vector3(out.x * size.x * 0.46, _rng.randf_range(0.6, 2.6), out.z * size.z * 0.46)
+	var big: bool = _rng.randf() < 0.35
+	var piece := Vector3(_rng.randf_range(1.5, 3.2), _rng.randf_range(0.35, 0.7), _rng.randf_range(1.2, 2.4)) if big else Vector3(_rng.randf_range(0.35, 1.1), _rng.randf_range(0.3, 0.8), _rng.randf_range(0.35, 1.0))
+	var v: Vector3 = (out * _rng.randf_range(2.5, 7.5) + push * 2.0) * speed_k + Vector3.UP * _rng.randf_range(1.0, 5.0)
+	var chunk: Chunk = Chunk.acquire(_debris_parent)
+	chunk.launch(Transform3D(Basis.from_euler(Vector3(_rng.randf(), _rng.randf() * TAU, _rng.randf())), global_transform * at), piece, _chunk_material(CHUNK_FACADE if big else CHUNK_RUBBLE), 200.0 if big else 70.0, v, Vector3(_rng.randf_range(-3, 3), _rng.randf_range(-3, 3), _rng.randf_range(-3, 3)), _rng.randf_range(11.0, 17.0))
 
 
 func _process(delta: float) -> void:
+	if not _falling.is_empty():
+		_fall(minf(delta, 0.05))
 	if _pending.is_empty():
-		set_process(false)
+		if _falling.is_empty():
+			set_process(false)
 		return
 	var due: Array = []
 	for k in _pending.keys():
@@ -509,8 +617,6 @@ func _process(delta: float) -> void:
 		var entry: Dictionary = _pending[k]
 		_pending.erase(k)
 		_collapse_tier(int(k), entry["impact"] as Vector3, entry["dir"] as Vector3, float(entry["force"]))
-	if _pending.is_empty():
-		set_process(false)
 
 
 func _resolve_push(impact: Vector3, impulse_dir: Vector3) -> Vector3:
@@ -540,12 +646,9 @@ func _collapse_tier(tier_index: int, impact_point: Vector3, impulse_dir: Vector3
 	var power: float = maxf(force, 1.0)
 	var speed_k: float = clampf(sqrt(power), 0.72, 1.9)
 
-	# 1) Drop the collider + visuals immediately (no invisible walls).
+	# 1) The collider goes now (no invisible walls); what you see of it falls.
 	sec.disable_self()
-	if _visual_roots.size() > tier_index:
-		var vr: Variant = _visual_roots[tier_index]
-		if vr != null and is_instance_valid(vr):
-			(vr as Node3D).visible = false
+	_let_fall(tier_index, push, speed_k)
 
 	# 2) Replace the tier with physics debris.
 	_spawn_tier_debris(tier_index, size, center_local, push, speed_k)
@@ -571,15 +674,15 @@ func _collapse_tier(tier_index: int, impact_point: Vector3, impulse_dir: Vector3
 func _chunk_material(kind: StringName) -> Material:
 	match kind:
 		CHUNK_FACADE:
-			return Visuals.facade(variant)
+			return Real.solid("brick_wall_006", Color(0.95, 0.9, 0.88), 1.9, false) if variant == 3 else Real.solid("concrete_wall_008", Color(0.86, 0.82, 0.75), 2.6, false)
 		CHUNK_GLASS:
 			return Visuals.col(Color(0.24, 0.46, 0.64), 0.72, 0.12)
 		CHUNK_BEAM:
 			return Visuals.col(Color(0.19, 0.21, 0.25), 0.75, 0.38)
 		CHUNK_RUBBLE:
-			return Visuals.col(Color(0.47, 0.46, 0.44), 0.0, 0.95)
+			return Real.solid("concrete_wall_008", Color(0.62, 0.60, 0.57), 2.0, false)
 		_:
-			return Visuals.col(Color(0.63, 0.62, 0.59), 0.0, 0.9)
+			return Real.solid("concrete_wall_008", Color(0.74, 0.73, 0.70), 2.6, false)
 
 
 func _spawn_tier_debris(tier_index: int, size: Vector3, center_local: Vector3, push: Vector3, speed_k: float) -> void:
@@ -587,7 +690,7 @@ func _spawn_tier_debris(tier_index: int, size: Vector3, center_local: Vector3, p
 		return
 	# Bigger tiers shed more chunks; small top tiers stay light on the budget.
 	var volume: float = size.x * size.y * size.z
-	var count: int = clampi(int(round(volume / 150.0)), 9, 16)
+	var count: int = clampi(int(round(volume / 260.0)), 5, 9)
 	var order: Array[StringName] = [
 		CHUNK_FACADE, CHUNK_GLASS, CHUNK_CONCRETE, CHUNK_FACADE, CHUNK_BEAM,
 		CHUNK_GLASS, CHUNK_RUBBLE, CHUNK_CONCRETE, CHUNK_FACADE, CHUNK_GLASS,
@@ -658,7 +761,7 @@ func _spawn_tier_debris(tier_index: int, size: Vector3, center_local: Vector3, p
 		var spin: float = _rng.randf_range(0.7, 3.0) * (3.4 if kind == CHUNK_GLASS else 1.0) * speed_k
 		var ang_vel: Vector3 = axis.normalized() * spin
 		var chunk_basis: Basis = Basis(Vector3.UP, rot_y) * basis
-		var life: float = _rng.randf_range(5.4, 7.2)
+		var life: float = _rng.randf_range(11.0, 16.0)
 		if kind == CHUNK_RUBBLE:
 			life *= 0.86
 		var chunk: Chunk = Chunk.acquire(_debris_parent)
@@ -680,10 +783,10 @@ func _spawn_collapse_fx(center_world: Vector3, size: Vector3, radius_xz: float, 
 	# Dust / smoke plume.
 	var dust := CPUParticles3D.new()
 	dust.name = "CollapseDust"
-	dust.amount = 30
-	dust.lifetime = 2.6
+	dust.amount = 34 if ViewQuality.high else 14
+	dust.lifetime = 4.6 if ViewQuality.high else 3.4
 	dust.one_shot = true
-	dust.explosiveness = 0.9
+	dust.explosiveness = 0.72
 	dust.randomness = 0.55
 	dust.local_coords = false
 	dust.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
@@ -694,19 +797,20 @@ func _spawn_collapse_fx(center_world: Vector3, size: Vector3, radius_xz: float, 
 	dust.spread = 78.0
 	dust.initial_velocity_min = 1.0
 	dust.initial_velocity_max = 4.6
-	dust.gravity = Vector3(0.0, -0.55, 0.0)
+	dust.gravity = Vector3(0.0, -0.9, 0.0)
 	dust.damping_min = 0.6
 	dust.damping_max = 1.4
 	dust.scale_amount_min = 0.55
 	dust.scale_amount_max = 1.75
-	dust.color = Color(0.82, 0.79, 0.73, 0.62)
+	dust.color = Color(0.62, 0.59, 0.55, 0.88)
+	_billow(dust)
 	var cgrad := Gradient.new()
 	cgrad.offsets = PackedFloat32Array([0.0, 0.62, 1.0])
 	cgrad.colors = PackedColorArray([Color(1, 1, 1, 0.9), Color(1, 1, 1, 0.55), Color(1, 1, 1, 0.0)])
 	dust.color_ramp = cgrad
 	var dust_mesh := QuadMesh.new()
-	dust_mesh.size = Vector2(2.2, 2.2)
-	dust_mesh.material = Visuals.soft(Color(1.0, 0.98, 0.95, 1.0), false)
+	dust_mesh.size = Vector2(6.0, 6.0)
+	dust_mesh.material = Visuals.dust()
 	dust.mesh = dust_mesh
 	dust.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	dust.visibility_aabb = AABB(Vector3(-30.0, -24.0, -30.0), Vector3(60.0, 52.0, 60.0))
@@ -714,7 +818,7 @@ func _spawn_collapse_fx(center_world: Vector3, size: Vector3, radius_xz: float, 
 	dust.position = local_center
 	dust.emitting = true
 	dust.restart()
-	_free_after(dust, 3.4)
+	_free_after(dust, 6.5)
 
 	# Sparks / electrical arcs.
 	var sparks := CPUParticles3D.new()
@@ -751,44 +855,6 @@ func _spawn_collapse_fx(center_world: Vector3, size: Vector3, radius_xz: float, 
 	sparks.restart()
 	_free_after(sparks, 1.8)
 
-	# Ground-hugging dust roll when a base tier lets go.
-	if tier_index == 0:
-		var roll := CPUParticles3D.new()
-		roll.name = "CollapseGroundRoll"
-		roll.amount = 26
-		roll.lifetime = 2.9
-		roll.one_shot = true
-		roll.explosiveness = 0.88
-		roll.randomness = 0.6
-		roll.local_coords = false
-		roll.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
-		roll.emission_box_extents = Vector3(maxf(size.x * 0.45, 1.5), 0.5, maxf(size.z * 0.45, 1.5))
-		roll.direction = Vector3(push.x, 0.12, push.z)
-		roll.spread = 70.0
-		roll.initial_velocity_min = 2.5
-		roll.initial_velocity_max = 7.5
-		roll.gravity = Vector3(0.0, 0.25, 0.0)
-		roll.damping_min = 1.4
-		roll.damping_max = 2.4
-		roll.scale_amount_min = 0.7
-		roll.scale_amount_max = 2.0
-		roll.color = Color(0.86, 0.82, 0.75, 0.52)
-		var rgrad := Gradient.new()
-		rgrad.offsets = PackedFloat32Array([0.0, 0.55, 1.0])
-		rgrad.colors = PackedColorArray([Color(1, 1, 1, 0.8), Color(1, 1, 1, 0.45), Color(1, 1, 1, 0.0)])
-		roll.color_ramp = rgrad
-		var roll_mesh := QuadMesh.new()
-		roll_mesh.size = Vector2(2.6, 2.6)
-		roll_mesh.material = Visuals.soft(Color(1.0, 0.97, 0.92, 1.0), false)
-		roll.mesh = roll_mesh
-		roll.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		roll.visibility_aabb = AABB(Vector3(-34.0, -10.0, -34.0), Vector3(68.0, 30.0, 68.0))
-		fx_parent.add_child(roll)
-		roll.position = local_center + Vector3(0.0, -(size.y * 0.5) + 0.8, 0.0)
-		roll.emitting = true
-		roll.restart()
-		_free_after(roll, 3.8)
-
 	# Warm impact flash (no shadows; quick decay).
 	var flash := OmniLight3D.new()
 	flash.name = "CollapseFlash"
@@ -802,6 +868,63 @@ func _spawn_collapse_fx(center_world: Vector3, size: Vector3, radius_xz: float, 
 	var ftw: Tween = flash.create_tween()
 	ftw.tween_property(flash, ^"light_energy", 0.0, 0.5).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT).set_delay(0.06)
 	ftw.tween_callback(flash.queue_free)
+
+
+## It reaches the ground, and the street fills with it.
+func _ground_burst(at: Vector3, size: Vector3, push: Vector3) -> void:
+	var fx_parent: Node = _fx_parent
+	if fx_parent == null or not is_instance_valid(fx_parent) or not fx_parent.is_inside_tree():
+		return
+	var roll := CPUParticles3D.new()
+	roll.name = "CollapseGroundRoll"
+	roll.amount = 44 if ViewQuality.high else 16
+	roll.lifetime = 5.5 if ViewQuality.high else 3.6
+	roll.one_shot = true
+	roll.explosiveness = 0.8
+	roll.randomness = 0.6
+	roll.local_coords = false
+	roll.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+	roll.emission_box_extents = Vector3(maxf(size.x * 0.45, 1.5), 0.5, maxf(size.z * 0.45, 1.5))
+	roll.direction = Vector3(push.x, 0.12, push.z)
+	roll.spread = 180.0
+	roll.flatness = 0.92
+	roll.initial_velocity_min = 5.0
+	roll.initial_velocity_max = 15.0
+	roll.gravity = Vector3(0.0, 0.25, 0.0)
+	roll.damping_min = 1.4
+	roll.damping_max = 2.4
+	roll.scale_amount_min = 0.7
+	roll.scale_amount_max = 2.0
+	roll.color = Color(0.66, 0.63, 0.59, 0.92)
+	_billow(roll)
+	var rgrad := Gradient.new()
+	rgrad.offsets = PackedFloat32Array([0.0, 0.55, 1.0])
+	rgrad.colors = PackedColorArray([Color(1, 1, 1, 0.8), Color(1, 1, 1, 0.45), Color(1, 1, 1, 0.0)])
+	roll.color_ramp = rgrad
+	var roll_mesh := QuadMesh.new()
+	roll_mesh.size = Vector2(7.0, 7.0)
+	roll_mesh.material = Visuals.dust()
+	roll.mesh = roll_mesh
+	roll.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	roll.visibility_aabb = AABB(Vector3(-34.0, -10.0, -34.0), Vector3(68.0, 30.0, 68.0))
+	fx_parent.add_child(roll)
+	roll.global_position = at + Vector3.UP * 1.2
+	roll.emitting = true
+	roll.restart()
+	_free_after(roll, 7.5)
+
+
+## Small when it leaves, big when it has been in the air a while, no two turned the same way.
+static func _billow(p: CPUParticles3D) -> void:
+	var c := Curve.new()
+	c.add_point(Vector2(0, 0.35))
+	c.add_point(Vector2(0.35, 0.8))
+	c.add_point(Vector2(1, 1.0))
+	p.scale_amount_curve = c
+	p.angle_min = -180.0
+	p.angle_max = 180.0
+	p.angular_velocity_min = -14.0
+	p.angular_velocity_max = 14.0
 
 
 func _free_after(node: Node, seconds: float) -> void:

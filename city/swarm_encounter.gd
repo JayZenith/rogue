@@ -967,8 +967,7 @@ func _patterns(delta: float) -> void:
 			var look: Vector3 = -cam.global_basis.z
 			look.y = 0.0
 			var c: Vector3 = p + look.normalized() * 30.0
-			c = Vector3(clampf(c.x, -11, 11), 14.5, clampf(c.z, -3, 50))
-			_sky_at = _sky_at.lerp(c, 1.0 - exp(-0.9 * delta))
+			_keep_off(Vector3(clampf(c.x, -11, 11), 14.5, clampf(c.z, -22, 60)), p, delta)
 	elif act == Act.SHAPE:
 		_floor_as = &"ring"
 		_floor_at = Vector3(p.x, 0, p.z)
@@ -997,6 +996,20 @@ func _patterns(delta: float) -> void:
 		crowd.glow[_wing[k]] = _ripple(k)
 	_sky_light.position = _sky_at + (Vector3.UP * 8.0 if _sky_as == &"funnel" else Vector3.ZERO)
 	_sky_light.light_energy = move_toward(_sky_light.light_energy, 5.0 * minf(float(n) / 30.0, 1.0), delta * 4.0)
+
+
+## Never over your head: you would have to look straight up at it. If the street
+## does not let it stand off to the side, it stands off up or down the street, and
+## the closer you have come the faster it backs away.
+func _keep_off(c: Vector3, p: Vector3, delta: float) -> void:
+	var dx: float = absf(c.x - p.x)
+	if Vector2(dx, c.z - p.z).length() < OFF:
+		var way: float = signf(c.z - p.z) if absf(c.z - p.z) > 2.0 else (1.0 if p.z < 6.0 else -1.0)
+		c.z = p.z + way * sqrt(maxf(OFF * OFF - dx * dx, 100.0))
+	var near: float = Vector2(_sky_at.x - p.x, _sky_at.z - p.z).length()
+	_sky_at = _sky_at.lerp(c, 1.0 - exp(-lerpf(2.6, 0.9, smoothstep(12.0, OFF, near)) * delta))
+
+const OFF: float = 24.0
 
 
 ## Where the mind keeps itself: the middle of whatever they are being.
@@ -1336,7 +1349,7 @@ func _spear(p: Vector3, alive: Array[int]) -> void:
 func _gaze(p: Vector3, delta: float) -> void:
 	_sky_as = &"eye"
 	var ahead := Vector3(clampf(_sky_at.x, -9, 9), 13.5, p.z + (21.0 if _sky_at.z > p.z else -21.0))
-	if ahead.z < -3.0 or ahead.z > 50.0:
+	if ahead.z < -20.0 or ahead.z > 58.0:
 		ahead.z = p.z + (21.0 if p.z < 24.0 else -21.0)
 	_sky_at = _sky_at.lerp(ahead, 1.0 - exp(-2.0 * delta))
 	var on: bool = _ft > 1.3 and _ft < 6.0

@@ -20,16 +20,16 @@ void fragment() {
 		NORMAL_MAP_DEPTH = 0.30 * (1.0 - smoothstep(0.5, 1.7, -VERTEX.z)); // further off it is only moire
 	} else {
 		float hair = 1.0 - smoothstep(0.012, 0.045, y);
-		c = mix(vec3(y), c, 0.84) * vec3(1.10, 1.13, 1.15);
+		c = mix(vec3(y), c, 0.66) * vec3(1.08, 1.13, 1.17);
 		float m = texture(mottle, UV * 5.0).r;
 		c *= 1.0 + (m - 0.5) * 0.14;
 		ROUGHNESS = mix(0.44 + 0.24 * m, 0.70, hair);
 		SPECULAR = 0.36;
 		NORMAL_MAP = texture(grain, UV * 21.0).xyz;
 		NORMAL_MAP_DEPTH = 0.38 * near * (1.0 - hair);
-		BACKLIGHT = c * vec3(0.30, 0.11, 0.07) * (1.0 - hair);
+		BACKLIGHT = c * vec3(0.13, 0.06, 0.045) * (1.0 - hair);
 		// What comes through from the lit side: under a chin is dark red, not black.
-		EMISSION = c * vec3(0.105, 0.052, 0.040) * (1.0 - hair);
+		EMISSION = c * vec3(0.075, 0.052, 0.044) * (1.0 - hair);
 	}
 	ALBEDO = c;
 }
