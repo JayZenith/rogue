@@ -3540,6 +3540,7 @@ func _end_it() -> void:
 		first.joint.set_shader_parameter(&"seam_energy", k), 1.6, 0.0, 2.0).set_delay(1.5 + _len(&"gen_check"))
 	_music.stop()
 	film.call(&"begin", player)
+	player.visible = false # he may have walked right up to it: this is what he sees
 	_hud.visible = true
 	var f: Vector3 = (_here() - at).normalized()
 	f.y = 0.0

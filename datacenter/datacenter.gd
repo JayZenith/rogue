@@ -1449,7 +1449,7 @@ func _update_alert(delta: float) -> void:
 		lit = 1.0 - _intro.dark
 		flare = _intro.flare * lit
 	if boss != null and is_instance_valid(boss) and boss._dread != null:
-		lit *= (1.0 - boss._dread.dark) * (1.0 - 0.5 * boss._dread.gloom)
+		lit *= (1.0 - 0.70 * boss._dread.dark) * (1.0 - 0.35 * boss._dread.gloom) # dark, never blind: you are fighting
 	if ending:
 		lit *= 1.0 - _end.dark
 	if _end != null:
