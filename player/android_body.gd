@@ -14,6 +14,8 @@ const View = preload("res://effects_shared/view_quality.gd")
 const BLUE := Color(0.2, 0.5, 1.0) ## the glow that is his
 const GUNS: Array[String] = ["gun.L", "gun.R"] ## bones we add: the barrels slide on them
 const STOWED: float = 0.27 ## how far a barrel is drawn in
+const HEAD_BIG: float = 1.22
+const HEAD_LOW: float = 0.062
 const EYE_AT := Vector3(0.0, 0.203, 0.128) ## from the bone "head.001": up, and out of the face
 
 const READY: String = "res://player/model/seven_plain.res"
@@ -303,17 +305,19 @@ static func _trunk(P: Callable, on: Callable, R: int, S: int, N: int, fine: bool
 	# The waist: dark strands, one turn for each joint so it can bend.
 	var hips: Vector3 = P.call("hips")
 	var up: Vector3 = T.basis.y
-	for w: Array in [["spine2", -0.028, 0.155, 0.104, 0.098], ["spine1", -0.105, 0.105, 0.098, 0.094], ["hips", -0.02, 0.13, 0.112, 0.102]]:
+	for w: Array in [["spine2", -0.028, 0.155, 0.116, 0.108], ["spine1", -0.105, 0.105, 0.106, 0.102], ["hips", -0.02, 0.13, 0.112, 0.106]]:
 		var o: Vector3 = P.call(w[0])
-		var at := Transform3D(Basis(T.basis.x * 1.0, T.basis.y, T.basis.z * 0.80), o)
+		var at := Transform3D(Basis(T.basis.x * 1.36, T.basis.y, T.basis.z * 0.98), o)
 		(on.call(w[0], 1) as Steel).turned(at, [[w[1], w[3] * 0.72, Steel.DARK], [w[1] + 0.03, w[3], Steel.DARK], [(w[1] + w[2]) * 0.5, w[4], Steel.DARK], [w[2] - 0.03, w[3], Steel.DARK], [w[2], w[3] * 0.72]], 44 if fine else 24, 0.17)
-	var belly: Callable = _round([[-0.10, 0.104, 0.084, 0.084], [0.12, 0.102, 0.082, 0.082]], 2.2)
-	for k: Array in [["spine1", -0.055, 0.0], ["spine2", 0.005, 0.0]]:
+	var belly: Callable = _round([[-0.10, 0.146, 0.106, 0.106], [0.0, 0.142, 0.104, 0.104], [0.12, 0.154, 0.112, 0.112]], 2.2)
+	for k: Array in [["spine1", -0.062, 0.0], ["spine2", 0.0, 0.0]]:
 		var o := Transform3D(T.basis, P.call(k[0]))
 		var st: Steel = on.call(k[0], 1)
-		# A small guard at the front, one behind.
-		st.plate(belly, [Vector2(-0.50, k[1]), Vector2(0.50, k[1]), Vector2(0.56, k[1] + 0.052), Vector2(-0.56, k[1] + 0.052)], 2 * N, 1, 0.012, 0.005, Steel.PLATE, o)
-		st.plate(belly, [Vector2(PI - 0.36, k[1]), Vector2(PI + 0.36, k[1]), Vector2(PI + 0.32, k[1] + 0.052), Vector2(PI - 0.32, k[1] + 0.052)], 2 * N, 1, 0.014, 0.005, Steel.PLATE, o)
+		# A guard at the front, one behind, one down each side: ribs all the way to his hips.
+		(on.call(k[0], 0) as Steel).plate(belly, [Vector2(-0.62, k[1]), Vector2(0.62, k[1]), Vector2(0.68, k[1] + 0.066), Vector2(-0.68, k[1] + 0.066)], 2 * N, 1, 0.012, 0.005, Steel.PLATE, o)
+		st.plate(belly, [Vector2(PI - 0.42, k[1]), Vector2(PI + 0.42, k[1]), Vector2(PI + 0.38, k[1] + 0.060), Vector2(PI - 0.38, k[1] + 0.060)], 2 * N, 1, 0.014, 0.005, Steel.PLATE, o)
+		for s: float in [-1.0, 1.0]:
+			st.plate(belly, [Vector2(1.08 * s, k[1] + 0.006), Vector2(2.06 * s, k[1] + 0.006), Vector2(2.10 * s, k[1] + 0.060), Vector2(1.04 * s, k[1] + 0.060)], 2 * N, 1, 0.012, 0.005, Steel.PLATE, o)
 
 	# Hips.
 	var H := Transform3D(T.basis, hips)
@@ -336,7 +340,9 @@ static func _trunk(P: Callable, on: Callable, R: int, S: int, N: int, fine: bool
 
 static func _head_frame(P: Callable) -> Transform3D:
 	var hd: Vector3 = P.call("head.001")
-	return Kit.along(hd, P.call("headcore") * Vector3(1, 1, 0) + Vector3(0, 0, hd.z + 0.02), Vector3.BACK)
+	var at: Transform3D = Kit.along(hd, P.call("headcore") * Vector3(1, 1, 0) + Vector3(0, 0, hd.z + 0.02), Vector3.BACK)
+	# A big head sat low: next to those shoulders a small one on a long neck looks like somebody else's.
+	return at.translated_local(Vector3(0, -HEAD_LOW, 0)).scaled_local(Vector3.ONE * HEAD_BIG)
 
 
 ## x to his left, y up, z out of his face, from the bone in the middle of his jaw.
