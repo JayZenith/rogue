@@ -13,6 +13,7 @@ static var _lines: Dictionary = {}
 var _voice: AudioStreamPlayer
 var _owner: Node
 var _parts: Array = [] # [text, share of the time]
+var _starts: Array[float] = [] ## when each of them begins, in seconds
 var _name: Label
 var _text: Label
 var _row: HBoxContainer
@@ -67,17 +68,29 @@ func _say(line: StringName, voice: AudioStreamPlayer) -> void:
 	_name.add_theme_color_override(&"font_color", INK.get(who, Color.WHITE))
 	# A breath in the line is a new caption, so nobody reads ahead of the voice.
 	var all: float = 0.0
+	# Heard, when it is known: the second each breath begins (tools/sound/breaths.py).
+	var heard: Array = _lines[String(line)][2] if (_lines[String(line)] as Array).size() > 2 else []
+	var n: int = 0
+	var from: int = 0
+	_starts.clear()
 	for turn: String in _lines[String(line)][1]:
 		var held: String = ""
 		for bit: String in turn.split(" ... "):
+			if held == "":
+				from = n
+			n += 1
 			held = bit if held == "" else held + " " + bit
 			if held.length() < 26 and bit != turn.split(" ... ")[-1]:
 				continue
 			_parts.append([held, float(held.length()) + 7.0])
+			if from < heard.size():
+				_starts.append(float(heard[from]))
 			all += float(held.length()) + 7.0
 			held = ""
 	for p: Array in _parts:
 		p[1] /= all
+	if _starts.size() != _parts.size():
+		_starts.clear()
 
 
 func _process(delta: float) -> void:
@@ -85,7 +98,10 @@ func _process(delta: float) -> void:
 	if on:
 		var f: float = _voice.get_playback_position() / maxf(_voice.stream.get_length(), 0.1)
 		var i: int = 0
-		while i < _parts.size() - 1 and f > float(_parts[i][1]):
+		if not _starts.is_empty():
+			while i < _parts.size() - 1 and _voice.get_playback_position() >= _starts[i + 1] - 0.05:
+				i += 1
+		while _starts.is_empty() and i < _parts.size() - 1 and f > float(_parts[i][1]):
 			f -= float(_parts[i][1])
 			i += 1
 		_text.text = _parts[i][0]
