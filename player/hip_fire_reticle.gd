@@ -57,7 +57,8 @@ func _process(delta: float) -> void:
 	var dead_val: Variant = p.get("_dead")
 	var menu_val: Variant = p.get("_menu_return_requested")
 	var dead: bool = (dead_val is bool and dead_val) or (menu_val is bool and menu_val)
-	var target_alpha: float = 0.0 if (aiming_now or dead) else 1.0
+	var not_his: bool = inp != null and inp.get("scripted") == true # nothing to aim while somebody else has the camera
+	var target_alpha: float = 0.0 if (aiming_now or dead or not_his) else 1.0
 	var prev_alpha: float = _alpha
 	var prev_pulse: float = _pulse
 	_alpha = move_toward(_alpha, target_alpha, delta * AIM_FADE_SPEED)

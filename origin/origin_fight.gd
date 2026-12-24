@@ -1944,8 +1944,10 @@ func _tell_step() -> void:
 	if _told_step:
 		return
 	_told_step = true
-	_hint.text = "CIRCLE  +  STICK     QUICK STEP" if Comfort.pad else "CTRL  +  DIRECTION     QUICK STEP"
+	var say := func(_f: float) -> void: _hint.text = "CIRCLE  +  STICK     QUICK STEP" if Comfort.pad else "CTRL  +  DIRECTION     QUICK STEP"
+	say.call(0.0)
 	_hint_to(1.0, 0.2)
+	create_tween().tween_method(say, 0.0, 1.0, 3.3) # they may pick up the other thing
 	get_tree().create_timer(3.4).timeout.connect(func() -> void:
 		if phase == P.FIGHT:
 			_hint_to(0.0, 0.6))
@@ -3203,8 +3205,8 @@ func _keep_flock(delta: float) -> void:
 				if _off[i] < 0.0 and fposmod(float(i) * 0.618034, 1.0) > stay:
 					_off[i] = _flock_t
 		_scrape -= delta
-		if boss.state == 2 and _move != &"spear" and _scrape <= 0.0 and _flock_t > 2.0 and _flat(_flock_at, _here()) < 3.0:
-			# It is made of them, and they are all moving.
+		if boss.state == 2 and not _move in [&"spear", &"dive"] and _scrape <= 0.0 and _flock_t > 2.0 and _flat(_flock_at, _here()) < 3.0:
+			# It is made of them, and they are all moving. Not while they are up over your head to come down.
 			_scrape = 0.8
 			_hurt(12.0, (_here() - _flock_at).normalized())
 	_spear = move_toward(_spear, 1.0 if _move in [&"spear", &"dive", &"clash"] and _shape == S.SWARM else 0.0, delta * 1.8)

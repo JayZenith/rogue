@@ -105,5 +105,7 @@ func _process(delta: float) -> void:
 			f -= float(_parts[i][1])
 			i += 1
 		_text.text = _parts[i][0]
+	if not is_instance_valid(_voice):
+		_a = 0.0 # whoever was talking went with the place they were in
 	_a = move_toward(_a, 1.0 if on else 0.0, delta * (9.0 if on else 4.0))
 	_row.modulate.a = _a

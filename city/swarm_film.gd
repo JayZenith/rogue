@@ -70,7 +70,7 @@ func begin(player: Node3D) -> void:
 	cam.make_current()
 	for n in get_tree().root.find_children("*", "CanvasLayer", true, false):
 		var layer := n as CanvasLayer
-		if layer.visible and not layer.name in [&"ScreenFinish", &"Captions"]:
+		if layer.visible and not layer.name in [&"ScreenFinish", &"Captions", &"SceneFade"]:
 			layer.visible = false
 			_hidden.append(layer)
 	_layer = CanvasLayer.new()

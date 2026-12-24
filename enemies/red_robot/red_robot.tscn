@@ -11028,21 +11028,25 @@ color = Color(0, 0.976471, 1, 1)
 
 [node name="Cannon" type="AudioStreamPlayer3D" parent="SoundEffects" unique_id=797686453]
 unit_size = 15.0
+bus = &"SFX"
 
 [node name="Explosion" type="AudioStreamPlayer3D" parent="SoundEffects" unique_id=686554134]
 stream = ExtResource("17")
 volume_db = 12.0
 unit_size = 15.0
+bus = &"Boom"
 
 [node name="Hit" type="AudioStreamPlayer3D" parent="SoundEffects" unique_id=87512176]
 stream = SubResource("70")
 volume_db = 3.0
 unit_size = 15.0
+bus = &"SFX"
 
 [node name="Walk" type="AudioStreamPlayer3D" parent="SoundEffects" unique_id=964694463]
 stream = ExtResource("19")
 volume_db = 3.0
 unit_size = 15.0
+bus = &"SFX"
 
 [node name="BlastCache" parent="." unique_id=609465267 instance=ExtResource("25_2mhnh")]
 visible = false

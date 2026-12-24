@@ -112,6 +112,7 @@ var _arrival_tween: Tween = null
 @onready var spawned_nodes: Node3D = $SpawnedNodes
 
 
+const ViewQuality = preload("res://effects_shared/view_quality.gd")
 const Cue = preload("res://level/cue.gd")
 const Arrival = preload("res://effects_shared/arrival.gd")
 static var start_at: String = "" ## from CONTINUE on the menu
@@ -138,6 +139,7 @@ func _december(chapter: int) -> bool:
 		return false
 	_reached(chapter)
 	Engine.time_scale = 1.0
+	ViewQuality.detail(get_window(), false)
 	var d := load("res://desk/desk.gd") as Script
 	d.set(&"part", chapter)
 	d.set(&"ending", false)
@@ -676,7 +678,7 @@ func _begin_legacy_transition(player: Node3D) -> void:
 
 
 const STATION_SHOTS: Array = [
-	[Vector3(27, -3.0, 8), Vector3(0, -6.0, 0), 50.0, 3.8, Vector3(21, -2.6, 6.2), Vector3(0, -4.5, 0), 0.0],
+	[Vector3(20.6, -3.0, 6.3), Vector3(0, -5.6, 0), 66.0, 3.8, Vector3(17.6, -2.7, 5.4), Vector3(0, -4.4, 0), 0.0],
 	[Vector3(84, -3.5, 26), Vector3(50, -5, 15), 50.0, 3.4, Vector3(80, -3.6, 24.4), Vector3(48, -4.6, 14.4), 0.0],
 	[Vector3(60.5, -0.5, 74.5), Vector3(64.8, 0.0, 78.7), 40.0, 3.8, Vector3(61.4, -0.3, 74.9), Vector3(64.8, 0.0, 78.7), 0.0]]
 
@@ -750,7 +752,7 @@ func _set_legacy_world_mode(enter: bool) -> void:
 		_park_datacenter_hall()
 		# Performance: the station's imported meshes carry auto-LODs; a coarser
 		# threshold cuts ~25% of triangles with no visible change at 1080p.
-		get_viewport().mesh_lod_threshold = 6.0
+		ViewQuality.detail(get_window(), true)
 		if _legacy_environment != null:
 			# Authored legacy environment has volumetric fog + SSAO baked on:
 			# apply the player's (GPU-tuned) graphics settings to it as well.
@@ -778,7 +780,7 @@ func _set_legacy_world_mode(enter: bool) -> void:
 	else:
 		_in_legacy_world = false
 		_legacy_exit_queued = false
-		get_viewport().mesh_lod_threshold = 1.0
+		ViewQuality.detail(get_window(), false)
 		_apply_legacy_parked_state()
 		_legacy_world_active = false
 		if _station != null:

@@ -185,7 +185,7 @@ func tick(delta: float) -> bool:
 				swing = 0.0
 				_said_full = false
 				_in.emitting = true
-				_player._play_sfx(&"charge", -3.0, 0.62)
+				_player._play_sfx(&"laser_charge", -6.0, 0.62)
 		S.BUILD:
 			k = minf(1.0, k + delta / BUILD_TIME)
 			if k >= 1.0 and not _said_full:

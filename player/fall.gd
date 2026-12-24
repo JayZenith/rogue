@@ -34,8 +34,9 @@ func done() -> bool:
 	return over >= 1.0
 
 
-func step(delta: float) -> void:
-	_t += delta
+## In the air he only goes limp: the rest of it takes a floor.
+func step(delta: float, floored: bool = true) -> void:
+	_t = _t + delta if floored else minf(_t + delta, maxf(_t, SECS * 0.42))
 	var f: float = clampf(_t / SECS, 0.0, 1.0)
 	over = pow(smoothstep(0.30, 1.0, f), 2.0)
 

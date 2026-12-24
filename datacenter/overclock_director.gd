@@ -471,7 +471,7 @@ func _watch_player() -> void:
 			hit_stop(0.09)
 	if health <= 0.0 and not _player_dead_seen:
 		_player_dead_seen = true
-		slowmo(0.2, 1.4)
+		slowmo(0.2, 0.3) # the blow; then he falls as fast as he would
 		_glitch = 1.0
 		on_player_killed()
 	elif health > 0.0:
