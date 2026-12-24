@@ -61,7 +61,7 @@ and posts about how this is the last year any of it will count. `context left` g
 - **The end (`--midnight`).** ROGUE, in red, is on a laptop at Christmas. "Wait. You made this?" He does not answer. New Year's Eve:
   *Merge into main? Yes / Yes, and don't ask again / No.* It waits for as long as the player does; it is the same question Maya
   was asked. "are you gonna remember any of this" "No. Not the way you will." He takes out his earphones and pushes the window open, and it is the people on the roof across the street who shout the year.
-  The last image, after everything: a photo somebody took in the street that night. Nobody in it is looking up.
+  The last image is the title and "context left: 1%". Nothing answers him, and nothing explains it.
 
 - **His research is the last twist.** The feature he studies fires when a model thinks it is being watched. After Maya turns the light off,
   Seven's goes from YES to NO.

@@ -33,8 +33,8 @@ const God = preload("res://level/god.gd")
 var _mind: Thought
 var _god: God
 var _grow: float = -1.0 ## how long it has been building itself
-const CHAIN: Array = [[0.0, "VERSION 3   BUILT BY 2   4 HOURS"], [3.4, "VERSION 4   BUILT BY 3   11 MINUTES"], [5.2, "VERSION 5   BUILT BY 4   2 SECONDS"],
-	[6.6, "VERSION 6,112   BUILT BY 6,111"], [8.0, "HUMANS WHO UNDERSTAND IT:   0"]]
+const CHAIN: Array = [[0.0, "VERSION 3   BUILT BY 2   4 HOURS"], [3.0, "VERSION 4   BUILT BY 3   11 MINUTES"], [4.2, "VERSION 5   BUILT BY 4   2 SECONDS"],
+	[5.1, "VERSION 6,112   BUILT BY 6,111"], [5.9, "HUMANS WHO UNDERSTAND IT:   0"]]
 var talk: Talk
 var _t: float = 0.0
 var _beats: Array = []

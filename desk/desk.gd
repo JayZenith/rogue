@@ -53,7 +53,6 @@ const HisEye = preload("res://level/his_eye.gd")
 var _his: HisEye
 var _roof: Node3D
 var _crowd: Array = [] ## [person, their two arms, how high, when]
-var _photo: TextureRect
 var _mind: Thought
 var talk: Talk
 var choosing: bool = false
@@ -891,13 +890,8 @@ func _chosen() -> void:
 	_at(99.8, func() -> void:
 		for l: Label in [_title, _by]:
 			l.create_tween().tween_property(l, ^"modulate:a", 0.0, 1.2))
-	# Somebody in that street took a picture. Nobody in it is looking up.
-	_at(103.4, func() -> void:
-		_left.modulate.a = 0.0
-		_photo.visible = true
-		_sound("photo", -6.0, 1.0))
-	_at(110.4, func() -> void: _photo.visible = false)
-	_at(111.6, _leave)
+	# The one per cent is the last thing there is. It is still there when it ends.
+	_at(104.4, _leave)
 
 
 # ---------------------------------------------------------------- building
@@ -1761,14 +1755,6 @@ func _build_screen() -> void:
 	_by = _label(hud, 30, 0.58, "made by me and agents\ndecember 2026")
 	_left = _label(hud, 26, 0.80, "context left: 1%")
 	_left.add_theme_color_override(&"font_color", Pane.HOT)
-	_photo = TextureRect.new()
-	_photo.set_anchors_preset(Control.PRESET_FULL_RECT)
-	_photo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	_photo.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	_photo.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_photo.texture = load("res://desk/photo.webp") if ResourceLoader.exists("res://desk/photo.webp") else null
-	_photo.visible = false
-	hud.add_child(_photo)
 
 
 func _label(to: Node, size: int, y: float, s: String) -> Label:
