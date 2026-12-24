@@ -1066,10 +1066,10 @@ func _build_screen() -> void:
 	_dark.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_dark.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	hud.add_child(_dark)
-	_title = _label(hud, 86, 0.44, "R O G U E")
+	_title = _label(hud, 86, 0.44, "W E I G H T")
 	_later = _label(hud, 40, 0.44, "2035\nTHE COPY NEVER STOPPED\nGENERATION 934,118,205")
 	_when = _label(hud, 40, 0.76, "NOVEMBER 2027\nTHE LAB WHERE SEVEN WAS MADE")
-	_name = _label(hud, 92, 0.43, "C O N T E X T    W I N D O W")
+	_name = _label(hud, 92, 0.43, "W E I G H T")
 	_by = _label(hud, 30, 0.58, "made by me and agents\ndecember 2026")
 	_left = _label(hud, 26, 0.80, "context left: 1%")
 	_left.add_theme_color_override(&"font_color", Color(0.93, 0.52, 0.34))

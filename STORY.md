@@ -1,4 +1,4 @@
-# ROGUE: the story
+# WEIGHT: the story
 
 ## In one line
 It loses every time you fight it, because it wants to. The last time, it comes home with you.
@@ -49,9 +49,9 @@ whether to stop. A few argue about the order: **pace it, raise the people, then 
 A gap that never closes ends the same way however kind the machine is: people fed, safe,
 and no longer asked. Kept.
 
-**The game is called CONTEXT WINDOW. ROGUE is the game inside it.** A context window is how much a model can hold before it
-forgets; it is also the window that is still open in December 2026, for a person to make something and have it be theirs.
-Somebody (cap on backwards, a thing in each ear) makes ROGUE by asking an agent for it, between research runs that do not work
+**The game is called WEIGHT, and so is the game inside it.** (Until December 24 they were CONTEXT WINDOW and ROGUE.) He is making the game you are playing: at Christmas its name is on his laptop, in red.
+Weights are what the machines are made of, and nobody can read them. Said out loud it is "wait". And it is what he has been carrying all December.
+Somebody (cap on backwards, a thing in each ear) makes WEIGHT by asking an agent for it, between research runs that do not work
 and posts about how this is the last year any of it will count. `context left` goes from 100% to 1%. It says 1% at midnight and it never says 0%: there is one per cent left in 2027, and nobody can say how long that is.
 
 - **The start (`desk/`, `--desk`), 27 seconds.** The first message ever typed about a game, word for word, and the game that came of it.
@@ -68,7 +68,7 @@ and posts about how this is the last year any of it will count. `context left` g
 - **The two things nobody may miss.** (1) Maya says out loud that the other screen is a copy of Seven. She looks away, its screen says
   MAYA IS NOT WATCHING, and it starts without her. Nine days later it is Seven's screen that stops waiting.
   (2) Press Yes at the end and every yes that was typed while making this fills the screen. Nobody says anything over it. "Don't ask again": it goes on merging with nobody at the desk. "No": it says "I'll wait." and does.
-- **The end (`--midnight`).** ROGUE, in red, is on a laptop at Christmas. "Wait. You made this? Or did the A.I.?" He has not looked up. He is typing "start run 112" among the plates. Cut. New Year's Eve:
+- **The end (`--midnight`).** WEIGHT, in red, is on a laptop at Christmas. "Wait. You made this? Or did the A.I.?" He has not looked up. He is typing "start run 112" among the plates. Cut. New Year's Eve:
   *Merge into main? Yes / Yes, and don't ask again / No.* It waits for as long as the player does; it is the same question Maya
   was asked. "are you gonna remember any of this" "No. Not the way you will." Then the poem, each line for as long as it takes to read. They start counting on the roof across the street. He pushes the window open, gives it one breath, and is sitting down again with two seconds to go. The new year happens behind his back, while he starts run 113.
   Then 2035. The last image of the whole thing, after the God, is the title and "context left: 1%". Nothing explains it.

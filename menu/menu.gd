@@ -659,7 +659,7 @@ func _tap(db: float, pitch: float = 1.0) -> void:
 func _name_it() -> void:
 	title_rect.texture = null
 	var l := Label.new()
-	l.text = "C O N T E X T    W I N D O W"
+	l.text = "W E I G H T"
 	l.add_theme_font_override(&"font", preload("res://player/thin_bar.gd").lettering())
 	l.add_theme_font_size_override(&"font_size", 76)
 	l.position = Vector2(80, 118)

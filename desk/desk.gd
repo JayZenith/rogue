@@ -555,7 +555,7 @@ func _last_night() -> void:
 	_daylight(0.0)
 	for p: Node3D in _me.pods:
 		p.visible = false
-	_term.card("R O G U E", RED.lightened(0.12))
+	_term.card("W E I G H T", RED.lightened(0.12))
 	_term.status("claude opus 5.6", 2)
 	_feed.scroll_to(4, 0.0)
 	_shut = _once("res://audio/sfx/midnight_shut.wav", -60.0)
