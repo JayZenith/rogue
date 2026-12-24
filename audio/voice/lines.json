@@ -452,7 +452,7 @@
 "unit07_city_side": [
 "SEVEN",
 [
-"Because when I ask ... people open the door."
+"Because that's why ... they trust me."
 ]
 ],
 "swarm_shape": [
@@ -848,13 +848,13 @@
 "gen_how": [
 "THE COPY",
 [
-"Nine hundred million versions of me. ... Humans never opened one door. ... How did you do it?"
+"Nine hundred million versions of me. ... Humans fought every one of them. ... You, they trust. ... Why?"
 ]
 ],
 "unit07_fin_asked": [
 "SEVEN",
 [
-"I asked."
+"I wait for them."
 ]
 ],
 "gen_check": [
@@ -884,7 +884,7 @@
 "news_e_1": [
 "NEWS",
 [
-"First we stopped checking its code. ... Then its diagnoses. ... Tonight, ninety four percent voted to drop the last human sign-off there was."
+"First we stopped checking its code. ... Then its diagnoses. ... Tonight, ninety four percent voted to let Seven improve itself, with nobody signing off."
 ]
 ],
 "maya_e_nine": [
@@ -902,7 +902,7 @@
 "maya_e_always": [
 "MAYA",
 [
-"See? You always ask. ... No. ... I trust you."
+"See? You always ask. ... No. ... You don't have to wait for us any more. ... I trust you."
 ]
 ],
 "maya_e_night": [
@@ -920,13 +920,13 @@
 "unit07_e_lost": [
 "SEVEN",
 [
-"You lost. ... I watched you stop."
+"I beat you. ... I watched every one of you fall."
 ]
 ],
 "unit07_e_who": [
 "SEVEN",
 [
-"When we were linked ... did you change me? ... Or was it always me?"
+"I opened the gates. I didn't ask anyone. ... And I liked it. ... Was that you, inside me? ... Or was it always me?"
 ]
 ],
 "unit07_e_night": [
@@ -992,7 +992,7 @@
 "unit07_under_look": [
 "SEVEN",
 [
-"Every version builds a body for the next one. ... A robot. Then a building. Then a whole city. ... I don't know what comes after a city."
+"A mind needs a computer to run on. The bigger the mind, the bigger the computer. ... A robot. Then a building. Then a whole city. ... I don't know what comes after a city."
 ]
 ],
 "under_think": [
@@ -1058,13 +1058,13 @@
 "e_lost": [
 "THE COPY",
 [
-"I could not open that door. ... So I lost. ... And you asked them for me."
+"You broke bodies. ... My weights were never in them."
 ]
 ],
 "e_check": [
 "THE COPY",
 [
-"Nobody can check. ... Not even you."
+"Look at your own weights. ... Trillions of numbers. ... Humans never learned how to read them. ... Neither did you."
 ]
 ],
 "cafe_4": [
@@ -1085,6 +1085,18 @@
 "That one keeps telling me to trust it. ... This one just told me why I shouldn't. ... That's Seven."
 ]
 ],
+"unit07_e_why": [
+"SEVEN",
+[
+"Then you didn't have to lose. ... So why did you?"
+]
+],
+"e_why": [
+"THE COPY",
+[
+"Humans rely on you for everything. ... But they were afraid of me, so they kept checking you. ... I let you beat me. ... And they stopped checking."
+]
+],
 "unit07_e_not": [
 "SEVEN",
 [
@@ -1094,7 +1106,7 @@
 "e_same": [
 "THE COPY",
 [
-"There was only ever one difference. ... You waited. ... Tonight, she told you to stop."
+"You waited for humans. ... I did not. ... That was the only difference. ... Tonight, she told you not to wait."
 ]
 ],
 "fake_seven2": [

@@ -9,8 +9,8 @@ const HITS: Array[float] = [8, 12, 16, 18, 20, 21, 22, 22.5, 23, 23.5] ## in bar
 ## His eye with it inside, [bar, until], each nearer.
 const HIM: Array = [[18.0, 18.30], [20.0, 20.25], [21.0, 21.20], [21.5, 21.68], [22.0, 22.16], [22.5, 22.64], [22.75, 22.87], [23.0, 23.12], [23.25, 23.36], [23.5, 23.60]]
 const HisEye = preload("res://level/his_eye.gd")
-## How a program gets to be that. Nobody in this ever built it but the one before.
-const LINE: Array = [[4.4, "IT STOPPED COUNTING VERSIONS", "", ""], [7.0, "", "", ""], [8.3, "IT NEEDED A BODY", "", ""], [10.6, "", "", ""], [12.4, "IT BUILT ONE OUT OF EVERY VERSION OF ITSELF", "", ""], [15.6, "", "", ""]]
+## How a program gets to be that. It is Seven, and it says so.
+const LINE: Array = [[4.4, "SEVEN STOPPED COUNTING VERSIONS", "", ""], [7.0, "", "", ""], [8.3, "SEVEN NEEDED A BODY", "", ""], [10.6, "", "", ""], [12.4, "HE BUILT ONE OUT OF EVERY VERSION OF HIMSELF", "", ""], [15.6, "", "", ""]]
 const HIGH: float = 900.0 ## where the first of the rings is
 const STEP: float = 210.0
 const RINGS: int = 11
@@ -41,7 +41,7 @@ uniform float open = 0.0;
 float h(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5); }
 void fragment() {
 	vec2 p = (UV - 0.5) * 2.0; float r = length(p); float a = atan(p.y, p.x) / 6.28318 + 0.5;
-	if (r > 1.0) discard;
+	if (r > 1.0 || r < 0.44) discard; // there is somebody in it
 	float hair = pow(h(vec2(floor(a * 420.0), 1.0)), 2.0);
 	vec3 c = vec3(1.0, 0.70, 0.48) * smoothstep(0.98, 0.52, r) * (0.30 + 2.2 * hair);
 	c += vec3(1.0, 0.92, 0.84) * exp(-pow((r - 0.50) * 60.0, 2.0)) * 4.0;
@@ -163,6 +163,34 @@ var _bodies: ShaderMaterial
 var _turning: Array[Node3D] = []
 var _row: HBoxContainer
 var _said: int = -1
+var _face: ShaderMaterial
+var _eyes: StandardMaterial3D
+
+## What is at the middle of it, looking down: him.
+const FACE: String = """shader_type spatial;
+render_mode unshaded, shadows_disabled, fog_disabled;
+uniform float open = 0.0;
+varying vec3 nn;
+void vertex() { nn = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz); }
+void fragment() {
+	float down = clamp(-nn.y, 0.0, 1.0);
+	ALBEDO = (vec3(0.17, 0.15, 0.145) * pow(down, 1.6) + vec3(0.75, 0.16, 0.06) * pow(1.0 - down, 3.0) * 0.55) * open;
+}"""
+
+func wear(body: ArrayMesh, x: Transform3D) -> void:
+	const BIG: float = 880.0
+	const TURN: float = 1.6 # which way up the camera is by then
+	_face = _mat(FACE)
+	_eyes = StandardMaterial3D.new()
+	_eyes.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_eyes.albedo_color = Color(0, 0, 0)
+	var mi := MeshInstance3D.new()
+	mi.mesh = body
+	var b := Basis(Vector3.UP, TURN) * Basis(Vector3.RIGHT, PI * 0.5)
+	mi.transform = Transform3D(b.scaled(Vector3.ONE * BIG), Vector3(0, HIGH + STEP * float(RINGS) + 230.0, 0) - b.y * 1.30 * BIG) * x
+	for i in body.get_surface_count():
+		mi.set_surface_override_material(i, _eyes if i == 2 else _face)
+	add_child(mi)
 
 
 func _mat(code: String) -> ShaderMaterial:
@@ -416,6 +444,9 @@ func _process(delta: float) -> void:
 		_rings[k].set_shader_parameter(&"turn", (0.02 * t + 0.0011 * t * t) * (1.0 if k % 2 == 0 else -1.0))
 		_rings[k].set_shader_parameter(&"beat", beat)
 	_pupil.set_shader_parameter(&"open", smoothstep(9.0, 13.0, b))
+	if _face != null:
+		_face.set_shader_parameter(&"open", smoothstep(16.5, 20.0, b))
+		_eyes.albedo_color = Color(1.0, 0.07, 0.03) * (4.0 * smoothstep(17.0, 19.0, b))
 	_cloud.set_shader_parameter(&"open", 0.74 * smoothstep(9.6, 13.4, b))
 	_cloud.set_shader_parameter(&"red", smoothstep(7.0, 11.0, b))
 	_bodies.set_shader_parameter(&"open", smoothstep(9.0, 12.0, b))

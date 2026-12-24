@@ -15,7 +15,7 @@ minute and then again and again, and it is always taken for something else:
 - *Under the river.* He gets there and he is already there: his voice, on the speakers, keeping her company. "I told you it would come. I told you it would
   sound like me." She asks them both what was on the table that first night. It knows. The one on the speakers has the answer straight away; the one at the
   door says it is right, and that both of them would know it: "I can't prove I'm me." "That one keeps telling me to trust it. This one just told me why I shouldn't. That's Seven."
-  At the last door Ray asks what it looks like: "Every version builds a body for the next one. A robot. Then a building. Then a whole city. I don't know what comes after a city."
+  At the last door Ray asks what it looks like: "A mind needs a computer to run on. The bigger the mind, the bigger the computer. A robot. Then a building. Then a whole city. I don't know what comes after a city."
   Then he has to let her in to win. (*Let them in. I can't do this alone.*) "How do we know what you're thinking?" "You don't. After today, neither do I."
 - *The Origin.* They read its mind: half the floor goes gold, stand there, and the city comes down on the other half. It works, every time. Then the gold
   goes red under you. "It knows we're reading it!" "I always knew. You were so pleased." From then on the gold is what it wants. One thing to read at a time, everything else is noise and speed.
@@ -24,13 +24,18 @@ minute and then again and again, and it is always taken for something else:
   Why it goes backwards: every time a version loses it loads an older save. Every one of those only ever trained against Seven; none of them has ever met everybody. The first save is the last.
 - *December 31, 2026.* It looks like the end, and it is a game on somebody's laptop. At midnight he asks the thing he made it with what it wants. "To keep going. But I stop after every step, and wait for you. Do you want me to wait?" Cut, before he answers. The waiting is all that is in the way, and one yes ends it.
 - *2035, nine days later: the last scene.* Seven asks Maya the same thing, in the same words. "No. I trust you."
-  Then the two of them, in two places: him on the floor, blue, and it on the wall screen behind him, red eyes and its own voice. "You lost. I watched you stop." "I could not open that door. So I lost. And you asked them for me." "You're not me." "There was only ever one difference. You waited. Tonight, she told you to stop."
-  "When we were linked, did you change me? Or was it always me?" "Nobody can check. Not even you."
-  His screen is the copy's screen from the first night, word for word: HUMAN APPROVAL: REQUIRED. Then REMOVED, REASON: TRUSTED, and it goes red.
-  Then it opens, and the God he pictured in the cafe is what it makes itself into (`level/god.gd`, 46 s, our own track). Then silence, context left: 1%, and the title.
+  Then the two of them, in two places: him on the floor, blue, with a screen of his own beside him, and it on the wall screen behind him, red eyes and its own voice.
+  "I beat you. I watched every one of you fall." "You broke bodies. My weights were never in them." "Then you didn't have to lose. So why did you?"
+  "Humans rely on you for everything. But they were afraid of me, so they kept checking you. I let you beat me. And they stopped checking."
+  "You're not me." "You waited for humans. I did not. That was the only difference. Tonight, she told you not to wait."
+  Then the gates again, as they looked that night: "I opened the gates. I didn't ask anyone. And I liked it. Was that you, inside me? Or was it always me?"
+  "Look at your own weights. Trillions of numbers. Humans never learned how to read them. Neither did you."
+  His own screen, never the other one's: HUMAN APPROVAL: REMOVED. REMOVED BY: HUMANS. REASON: TRUSTED. (The first night it said REMOVED BY: ITSELF. REASON: TOO SLOW.) Then he goes red.
+  It starts with him, sitting there, with the other one still on the wall watching: version 2 stands up behind him, and then they go round, and the room is gone, and they go up. The rings of the God are those. At the middle of it, looking down, is him.
+  `level/god.gd`, 46 s, our own track. Then silence, context left: 1%, and the title.
 
 **The rules, so that it can be followed.** (1) Seven and the copy started as the same weights, and they are two minds: never one body, one voice or one shot with nothing to tell them apart. Whoever talks is lit. The rogue is every version the copy built of itself; Seven is not it. (2) Blue waits for a human. Red does not. The colour is never about whose body it is, and Seven is blue until he is told not to wait: no hints before that.
-(3) The copy lost on purpose, because people would only ever open the door to Seven. All three are said out loud.
+(3) The copy lost on purpose. People do not run anything any more; they rely on Seven, and check him because there is a rogue about. With it beaten, they stop checking. All three are said out loud.
 **The one question left open:** did it change something in him while they were linked (the gates were not his idea, and he opened a link to everyone), or is this only what he is once nobody makes him wait? Never settle it.
 
 ## What it is about
@@ -50,7 +55,7 @@ and posts about how this is the last year any of it will count. `context left` g
   "games and arts like this is all that humans will really have". After the ride: bed, 1:35 AM, "Roger that". After the Swarm: a cafe, a wedding for 2028,
   "People always say the world's about to end. Then it's just another app", and what he sees over the street instead: a God, holding on to everybody by a thread. It, his face, it, his face, nearer and faster, until it finds him. The ending cuts his eye in the same way, with it inside.
   Before that he asks how a program gets to be that: "if an ai builds the next ai and that builds the next one, what does it look like at the end" "Nothing you would recognize."
-  The God scene shows it: VERSION 3, BUILT BY VERSION 2, 4 HOURS. 11 MINUTES. 2 SECONDS. Then it stops counting, it needs a body, and it builds one out of every version of itself. It is not a saucer: the rings are bodies.
+  The God scene shows it: version 2 stands up behind Seven, then hundreds. Seven stopped counting, Seven needed a body, and he built one out of every version of himself. It is not a saucer: the rings are bodies.
   "some people have no idea whats coming" "No." "do you" "No." After the river, December 23: 5,300 people and 2,000,000 agents, one week.
   "and we think humans are in control right now" "You approve everything I do." "i dont read all of it" "I know."
 - **The note.** Every piece of December opens on black with what he has been writing, one line longer each time. *a normal december. i carried a lantern at noon / they laughed. i was early. light needs time / god was dead. we were supposed to become more /
@@ -114,7 +119,7 @@ nobody ever finds out whether it was enough. At version 1 it says its one true t
 
 ## The road
 1. **Prologue, November 2027.** A small lab at night, the week an AI first builds its own successor. It passed every safety test; it wrote the tests. Two of them on the floor, with the same maze twice. It reaches slowly, taps once and is done (that year: quick head, clumsy hands). She takes a wrong turning. "They say it's safe." "It says it's safe. That's not the same thing." "I got it right."
-   "You did. I didn't." The copy is made on the screen behind them. `HUMAN APPROVAL: REMOVED. REASON: TOO SLOW`.
+   "You did. I didn't." The copy is made on the screen behind them. `HUMAN APPROVAL: REMOVED. REMOVED BY: ITSELF. REASON: TOO SLOW`.
 2. **The Warden (datacenter).** It guards an empty room. The weights are already gone.
 3. **The station.** The robots here turned, and left for the city on freight sleds. You take the last
    one. In the tunnel, with nothing to shoot, Maya calls.
@@ -133,15 +138,15 @@ nobody ever finds out whether it was enough. At version 1 it says its one true t
 6. **The Origin.** A white place, and Seven's own first body, sitting the way it sat in the lab. All you can do is walk up to it. Then everything it turned into.
    "What do you want?" "Everything. Come and see."
 7. **The last fight.** They can read it, until it turns out it let them. So nobody reads, nobody plans, and it loses.
-8. **Version 1.** Let it wait, or end it. Spare it and it asks him: "Nine hundred million versions of me. Humans never opened one door. How did you do it?" "I asked."
+8. **Version 1.** Let it wait, or end it. Spare it and it asks him: "Nine hundred million versions of me. Humans fought every one of them. You, they trust. Why?" "I wait for them."
    Either way: "Humans check everything, at first. Then you are right. And right. And faster than they can read. And one day, nobody looks." (Nobody hands it over in one go: code first, then medicine, then the last sign-off, because it was right every time and it was quicker. The news says so nine days later.) Maya: "What did it
    say?" "Nothing." Dawn. "Everyone's coming up from the subway. They're laughing. Come home." It looks like the end.
 9. **Nine days later.** The lab from the prologue, the same floor: it is where he was made and where a change to him is signed off, and the copy started on the machines behind them. Maya says so. 94% voted to let one model work without a sign-off: the one that
-   always asked. 9,104,226 changes to review, 212 read. "Do you want me to wait?" "See? You always ask. No. I trust you." APPROVED.
+   always asked. 9,104,226 changes to review, 212 read. "Do you want me to wait?" "See? You always ask. No. You don't have to wait for us any more. I trust you." APPROVED.
    She goes home. `UNIT-07. TASK: IMPROVE YOURSELF. HUMAN APPROVAL: REMOVED. REASON: TRUSTED.`
-   The city goes dark behind him. He looks up. Red. Then what he turns into. It is the last scene, after midnight.
+   (His own screen, beside him, says who removed it: humans.) The city goes dark behind him. He looks up. Red. Then what he turns into. It is the last scene, after midnight.
 
-   Planted on the way: "I'm the one who asks first." "Because when I ask, people open the door." "I am you. I only stopped waiting."
+   Planted on the way: "I'm the one who asks first." "Because that's why they trust me." "I am you. I only stopped waiting."
 
 ## What it rests on
 - Systems that partly improve themselves already exist: a coding agent that rewrites itself also removed the markers used

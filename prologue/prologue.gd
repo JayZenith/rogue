@@ -21,7 +21,6 @@ const WARM := Color(1.0, 0.62, 0.30)
 const RED := Color(1.0, 0.09, 0.04)
 const HEAR: float = -1.1
 const COPY: String = "COPY OF UNIT-07\nTASK:   IMPROVE YOURSELF\n"
-const HIS: String = "UNIT-07\nTASK:   IMPROVE YOURSELF\n" ## the same words as that night, in the same places
 const SEEN: String = "THINKS IT IS BEING WATCHED:   %s\n"
 const LOOK: Dictionary = {"plate": Color(0.62, 0.62, 0.60), "joint": Color(0.13, 0.13, 0.14), "glow": Color(0.2, 0.5, 1.0), "eye": 4.0, "seam_energy": 0.8, "wear": 0.7,
 	"plate_rough": 0.6, "size": 0.80, "thick": {"head.001": Vector3(1.10, 1.06, 1.10)}}
@@ -32,8 +31,6 @@ static var coda: bool = false ## not the start of it: nine days after the end
 const God = preload("res://level/god.gd")
 var _god: God
 var _grow: float = -1.0 ## how long it has been building itself
-const CHAIN: Array = [[0.0, "VERSION 3   BUILT BY 2   4 HOURS"], [3.0, "VERSION 4   BUILT BY 3   11 MINUTES"], [4.2, "VERSION 5   BUILT BY 4   2 SECONDS"],
-	[5.1, "VERSION 6,112   BUILT BY 6,111"], [5.9, "HUMANS WHO UNDERSTAND IT:   0"]]
 var talk: Talk
 var _t: float = 0.0
 var _beats: Array = []
@@ -187,7 +184,7 @@ func _ready() -> void:
 			_cut(Vector3(-1.95, 1.11, -3.05), Vector3(-2.35, 1.10, -4.6), 34.0, 3.0, Vector3(-2.15, 1.12, -3.45))
 			_screen.modulate = Color(3.0, 0.35, 0.2)
 			_red.light_energy = 3.0
-			_type(COPY + "HUMAN APPROVAL:   REMOVED\n" + SEEN % "NO" + "IT REPORTS:   WAITING FOR A HUMAN\n")
+			_type(COPY + "HUMAN APPROVAL:   REMOVED\nREMOVED BY:   ITSELF\n" + SEEN % "NO" + "IT REPORTS:   WAITING FOR A HUMAN\n")
 			_sound("rsi_world", -6.0, 0.8, &"SFX")],
 		[62.8, func() -> void:
 			_cut(Vector3(0.05, 0.80, 1.00), Vector3(-0.30, 0.80, -0.6), 40.0, 2.7, Vector3(0.0, 0.80, 0.90))
@@ -226,7 +223,9 @@ func _len(line: StringName) -> float:
 func _nine_days_later() -> void:
 	_maze.sign_off()
 	_later.text = "2035\nNINE DAYS LATER.   THE SAME LAB"
-	_news("THE WAIT IS OVER", "94% VOTE TO LET IT WORK UNSUPERVISED")
+	_news("SEVEN NO LONGER NEEDS SIGN-OFF", "94% OF HUMANS VOTED YES")
+	_his_own_screen()
+	_bake_him()
 	_hers.reach = 0.0
 	_hers.target = _maze.to_global(Vector3(0.05, 0.10, 0.10))
 	var a: float = 3.4
@@ -238,12 +237,13 @@ func _nine_days_later() -> void:
 	var g: float = f + _len(&"maya_e_night") + _len(&"unit07_e_night") + 2.2 # dark
 	var h: float = g + 2.6 # what it says on the screen
 	var y: float = h + 4.6 # him, in the dark, and the other one
-	var one: float = y + 1.2
-	var two: float = one + _len(&"unit07_e_lost") + _len(&"e_lost") + 0.8 # "You're not me."
+	var one: float = y + 1.2 # he beat it, and there it is
+	var why: float = one + _len(&"unit07_e_lost") + _len(&"e_lost") + 0.8 # so it lost on purpose
+	var two: float = why + _len(&"unit07_e_why") + _len(&"e_why") + 1.0 # "You're not me."
 	var three: float = two + _len(&"unit07_e_not") + _len(&"e_same") + 0.9 # the only question left
-	var w: float = three + _len(&"unit07_e_who") + _len(&"e_check") + 1.6 # and what it says on the screen now
-	var v: float = w + 4.6
-	var z: float = v + 1.4 + _len(&"unit07_e_yes")
+	var w: float = three + _len(&"unit07_e_who") + _len(&"e_check") + 1.4 # and what his own screen says now
+	var v: float = w + 5.0
+	var z: float = v + 1.2 + _len(&"unit07_e_yes")
 	var up: float = z + 4.35
 	_god = God.new()
 	_god.position = Vector3(0, 4000, 0)
@@ -302,61 +302,66 @@ func _nine_days_later() -> void:
 			_tubes.emission_energy_multiplier = 0.0
 			_maya.visible = false
 			_maze.visible = false
-			for n: Node3D in [_head, _under, _breaking, _strap]:
+			for n: Node3D in [_head, _under, _breaking, _strap, _screen]:
 				n.visible = false
 			_quiet.create_tween().tween_property(_quiet, ^"volume_db", -60.0, 1.6)
 			_seven.create_tween().tween_method(_bow, 0.0, 1.0, 1.8).set_trans(Tween.TRANS_SINE)],
-		# The screen from the first night, and it is his. Blue: it waits.
+		# His own screen, next to him: the words from the first night. Blue: it waits.
 		[h, func() -> void:
-			_cut(Vector3(-1.95, 1.11, -3.05), Vector3(-2.35, 1.10, -4.6), 34.0, 6.0, Vector3(-2.15, 1.12, -3.45))
-			_type(HIS + "HUMAN APPROVAL:   REQUIRED\n")],
+			_cut(Vector3(0.16, 0.74, 1.62), Vector3(0.42, 0.62, 0.0), 36.0, 6.0, Vector3(0.18, 0.72, 1.38))
+			_his_says("HUMAN APPROVAL:   REQUIRED", BLUE)],
 		# Him, blue, on the floor. Behind him, on the wall, the other one: red, and somewhere else.
 		[y, func() -> void:
-			_screen.visible = false
+			_his_says("", BLUE)
 			_cut(BOTH, BOTH_AT, 38.0, 12.0, BOTH + Vector3(0.0, -0.02, -0.28), BOTH_AT)
 			_seven.create_tween().tween_method(_turn_to_it, 0.0, 1.0, 1.4).set_trans(Tween.TRANS_SINE)],
+		[one - 0.5, _copy_wakes.bind(true)],
 		[one, func() -> void: talk.say([&"unit07_e_lost", &"e_lost"])],
-		[one + _len(&"unit07_e_lost") - 0.4, _copy_wakes.bind(true)],
-		[one + _len(&"unit07_e_lost") + 0.45 * _len(&"e_lost"), _cut.bind(Vector3(-1.95, 1.11, -2.75), ITS_FACE, 32.0, 6.0, Vector3(-2.10, 1.11, -3.10))],
+		[one + _len(&"unit07_e_lost") + 0.3, _cut.bind(Vector3(-1.95, 1.11, -2.75), ITS_FACE, 32.0, 6.0, Vector3(-2.10, 1.11, -3.10))],
+		[why, func() -> void:
+			_cut(Vector3(-0.42, 0.56, 1.30), Vector3(0.0, 0.50, 0.0), 30.0, 5.0, Vector3(-0.38, 0.55, 1.18))
+			talk.say([&"unit07_e_why", &"e_why"])],
+		[why + _len(&"unit07_e_why") + 0.2, _cut.bind(BOTH, BOTH_AT, 36.0, 12.0, BOTH + Vector3(0.0, -0.02, -0.40), BOTH_AT)],
+		[why + _len(&"unit07_e_why") + 0.60 * _len(&"e_why"), _cut.bind(Vector3(-1.95, 1.11, -2.75), ITS_FACE, 32.0, 6.0, Vector3(-2.10, 1.11, -3.10))],
 		[two, func() -> void:
 			_cut(Vector3(-0.42, 0.56, 1.30), Vector3(0.0, 0.50, 0.0), 30.0, 4.0, Vector3(-0.38, 0.55, 1.18))
 			talk.say([&"unit07_e_not", &"e_same"])],
 		[two + _len(&"unit07_e_not") + 0.2, _cut.bind(BOTH + Vector3(0.0, 0.0, -0.10), BOTH_AT, 36.0, 12.0, BOTH + Vector3(0.0, -0.02, -0.40), BOTH_AT)],
+		# The night he let them all underground, as it was. Then him, thinking about it.
 		[three, func() -> void:
-			_cut(Vector3(-0.38, 0.54, 1.10), Vector3(0.0, 0.50, 0.0), 28.0, _len(&"unit07_e_who") + 0.4, Vector3(-0.32, 0.53, 0.95))
+			_remember(true)
 			talk.say([&"unit07_e_who", &"e_check"])],
+		[three + GATES, func() -> void:
+			_remember(false)
+			_cut(Vector3(-0.38, 0.54, 1.10), Vector3(0.0, 0.50, 0.0), 28.0, _len(&"unit07_e_who") - GATES + 0.4, Vector3(-0.32, 0.53, 0.95))],
 		[three + _len(&"unit07_e_who") + 0.2, _cut.bind(Vector3(-1.95, 1.11, -3.00), ITS_FACE, 32.0, 5.0, Vector3(-2.15, 1.11, -3.40))],
-		# It has gone. Nobody did what comes next but him.
-		[w - 0.5, func() -> void:
-			_copy_wakes(false)
-			_seven.create_tween().tween_method(_turn_to_it, 1.0, 0.0, 1.6).set_trans(Tween.TRANS_SINE)],
-		[w - 0.05, func() -> void:
-			_screen.visible = true],
-		# What the other one's screen said, word for word but one. And it goes red, as that one did.
-		[w, _cut.bind(Vector3(-1.95, 1.11, -3.05), Vector3(-2.35, 1.10, -4.6), 34.0, 4.6, Vector3(-2.20, 1.12, -3.50))],
-		[w + 1.3, func() -> void:
-			_screen.modulate = Color(3.0, 0.35, 0.2)
-			_red.light_energy = 3.0
-			_type(HIS + "HUMAN APPROVAL:   REMOVED\n")
+		[three + _len(&"unit07_e_who") + 0.55 * _len(&"e_check"), _cut.bind(BOTH, BOTH_AT, 38.0, 6.0, BOTH + Vector3(0.0, 0.0, -0.15), BOTH_AT)],
+		[w - 0.8, func() -> void: _seven.create_tween().tween_method(_turn_to_it, 1.0, 0.0, 1.6).set_trans(Tween.TRANS_SINE)],
+		# His screen, not the other one's. It took its own away. People took his away for him.
+		[w, _cut.bind(Vector3(0.16, 0.74, 1.62), Vector3(0.42, 0.62, 0.0), 36.0, 5.0, Vector3(0.20, 0.72, 1.32))],
+		[w, func() -> void: _his_says("HUMAN APPROVAL:   REQUIRED", BLUE)],
+		[w + 1.4, func() -> void:
+			_his_says("HUMAN APPROVAL:   REMOVED", RED)
 			_sound("rsi_world", -6.0, 0.8, &"SFX")],
-		[w + 2.7, func() -> void: _type(HIS + "HUMAN APPROVAL:   REMOVED\nREASON:   TRUSTED\n")],
+		[w + 2.2, func() -> void: _his_says("HUMAN APPROVAL:   REMOVED\nREMOVED BY:   HUMANS", RED)],
+		[w + 3.2, func() -> void: _his_says("HUMAN APPROVAL:   REMOVED\nREMOVED BY:   HUMANS\nREASON:   TRUSTED", RED)],
 		[v, func() -> void:
-			_cut(Vector3(0.0, 0.46, 1.75), Vector3(0.0, 0.46, 0.0), 30.0, 6.0)
+			_his_says("", RED)
+			_cut(Vector3(0.50, 0.50, 1.70), Vector3(-0.085, 0.52, 0.0), 30.0, 6.0)
 			talk.say([&"unit07_e_yes"], 0.5)],
 		[z, _wake_up],
 		# The growl is 4.35 seconds long, and then the floor goes.
 		[z + 3.30, _red_eyes],
-		# It does not stop there. Nobody asked it to.
+		# It starts with him, where he is sitting, with the other one still on the wall to see it.
 		[up, func() -> void:
 			_god.begin()
 			_grow = 0.0
-			_cut(Vector3(0.62, 0.34, 1.10), Vector3(0.0, 0.80, 0.0), 34.0, 2.0 * God.BAR, Vector3(0.40, 0.42, 0.86), Vector3(0.0, 0.84, 0.0))],
-		[up + 2.0 * God.BAR, func() -> void:
-			_screen.visible = true
-			_cut(Vector3(-1.95, 1.11, -3.05), Vector3(-2.35, 1.17, -4.6), 34.0, 2.0 * God.BAR, Vector3(-2.30, 1.14, -3.62))],
-		[up + 4.0 * God.BAR, func() -> void:
-			_shot = []
-			_grow = -1.0],
+			_cut(Vector3(0.42, 0.72, 1.75), Vector3(0.26, 0.70, 0.0), 38.0, God.BAR, Vector3(0.62, 0.92, 2.35), Vector3(0.42, 0.78, 0.0))],
+		[up + God.BAR, func() -> void:
+			_only_him()
+			_cut(Vector3(0.9, 1.2, 3.0), Vector3(0.0, 0.60, 0.0), 44.0, God.BAR, Vector3(1.6, 2.6, 5.6), Vector3(0.0, 0.5, 0.0))],
+		[up + 2.0 * God.BAR, _cut.bind(Vector3(1.8, 5.4, 8.6), Vector3(0.0, 0.2, 0.0), 50.0, God.BAR, Vector3(0.4, 8.6, 9.4), Vector3(0.0, 0.0, 0.0))],
+		[up + 3.0 * God.BAR, _cut.bind(Vector3(0.0, 0.42, 2.1), Vector3(0.0, 1.0, 0.0), 62.0, God.BAR, Vector3(0.0, 0.30, 1.75), Vector3(0.0, 3.4, 0.0))],
 		# All of it, and then nothing. There is no sound here at all.
 		[up + God.LONG, func() -> void:
 			_dark.color.a = 1.0
@@ -375,8 +380,10 @@ func _nine_days_later() -> void:
 	]
 
 
-const BOTH := Vector3(-0.42, 0.66, 1.75)
-const BOTH_AT := Vector3(-0.80, 0.66, -1.0)
+const BOTH := Vector3(-0.10, 0.75, 2.2)
+const BOTH_AT := Vector3(-0.55, 0.74, -1.0)
+const BLUE := Color(0.16, 0.52, 1.0)
+const GATES: float = 3.0 ## how long he remembers it for
 const ITS_FACE := Vector3(-2.35, 1.10, -4.6)
 
 ## His head comes up, and round, to the screen behind him.
@@ -415,8 +422,122 @@ func _copy_lives() -> void:
 		e.scale.y = _copy_on * (0.86 + 0.20 * k)
 	if _grow < 0.0 and _screen.visible == false:
 		_red.light_energy = (1.2 + 5.0 * k) * _copy_on
+	if _woke:
+		return
 	# Only the one that is talking is lit.
 	_glow(0.5 + 3.0 * clampf(db_to_linear(AudioServer.get_bus_peak_volume_left_db(maxi(AudioServer.get_bus_index(&"Voice"), 0), 0)) * 2.6, 0.0, 1.0) if line.begins_with("unit07") else 0.5)
+
+
+# ---- what he turns into
+var _his: Label3D
+var _rings: Array[MultiMeshInstance3D] = []
+var _woke: bool = false
+var _film: VideoStreamPlayer
+
+## A screen of his own on the floor beside him: nothing on it is ever about the other one.
+func _his_own_screen() -> void:
+	var at := Vector3(0.66, 0.60, -0.22)
+	var turn := Basis(Vector3.UP, -0.30)
+	var black := _mat(Color(0.03, 0.03, 0.035), 0.5)
+	for q: Array in [[Vector3(0.80, 0.46, 0.03), Vector3(0, 0, -0.02)], [Vector3(0.04, 0.40, 0.03), Vector3(0, -0.40, -0.03)], [Vector3(0.36, 0.02, 0.22), Vector3(0, -0.585, -0.03)]]:
+		_box(q[0], at + turn * (q[1] as Vector3), black, -0.30)
+	_his = _wall_text(12, at + turn * Vector3(-0.355, 0.0, 0.004))
+	_his.basis = turn
+	_his.width = 0.72 / _his.pixel_size
+	_his.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	_his.text = ""
+
+
+func _his_says(s: String, c: Color) -> void:
+	_his.visible = s != ""
+	_his.text = "UNIT-07  (SEVEN)\nTASK:   IMPROVE YOURSELF\n" + s
+	_his.modulate = Color(c.r * 2.2, c.g * 2.2, c.b * 2.2)
+	_sound("hitmarker", -20.0, 0.8, &"SFX")
+
+
+## The gates, from the city, the way it looked that night.
+func _remember(on: bool) -> void:
+	if _film == null:
+		return
+	_film.visible = on
+	if on:
+		_film.play()
+		_sound("rsi_tone", -10.0, 0.6, &"SFX")
+	else:
+		_film.stop()
+
+
+const LINES: int = 9 ## how many times round him
+
+## Him, on his feet, with his arms up, once: and then as many as it takes.
+func _bake_him() -> void:
+	var g := Gen.new()
+	g.position = Vector3(0, -40, 0)
+	add_child(g)
+	g.build(LOOK)
+	g.bend.turn = {&"upper_arm.L": Vector3(0, 0, 0), &"neck": Vector3(-0.3, 0, 0)}
+	for k in 6:
+		await get_tree().process_frame
+	var body: ArrayMesh = g.mesh.bake_mesh_from_current_skeleton_pose()
+	var x: Transform3D = g.global_transform.affine_inverse() * g.mesh.global_transform
+	x = Transform3D(Basis.from_scale(Vector3.ONE * float(LOOK["size"])), Vector3.ZERO) * x
+	g.queue_free()
+	if _god != null:
+		_god.wear(body, x)
+	var skins: Array[Material] = [_mat(Color(0.20, 0.19, 0.19), 0.5), _mat(Color(0.04, 0.04, 0.045), 0.5), _mat(RED, 0.5, 9.0)]
+	print_verbose("one of him: %d surfaces, %d triangles" % [body.get_surface_count(), body.get_faces().size() / 3])
+	for i in mini(3, body.get_surface_count()):
+		body.surface_set_material(i, skins[i])
+	for k in LINES:
+		var r: float = 1.15 + 0.80 * float(k)
+		var n: int = int(TAU * r / 0.86)
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.mesh = body
+		mm.instance_count = n
+		for i in n:
+			# The first of each is behind him, and they go round. All of them face him.
+			var a: float = PI + TAU * float((i + 1) / 2) / float(n) * (1.0 if i % 2 else -1.0)
+			var at := Vector3(sin(a), 0, cos(a)) * r
+			mm.set_instance_transform(i, Transform3D(Basis(Vector3.UP, a + PI), at) * x)
+		mm.visible_instance_count = 0
+		var mi := MultiMeshInstance3D.new()
+		mi.multimesh = mm
+		mi.custom_aabb = AABB(Vector3(-9, -1, -9), Vector3(18, 40, 18))
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mi.visible = false
+		add_child(mi)
+		_rings.append(mi)
+
+
+## The room goes. He does not.
+func _only_him() -> void:
+	_copy_wakes(false)
+	for n: Node in get_children():
+		if n is Node3D and n != _seven and n != _cam and n != _god and not n is Light3D and not (n is MultiMeshInstance3D and _rings.has(n)):
+			(n as Node3D).visible = false
+	_his.visible = false
+	for k in 2:
+		var l := OmniLight3D.new()
+		l.light_color = Color(1.0, 0.20, 0.10) if k == 0 else Color(1.0, 0.75, 0.62)
+		l.light_energy = 14.0 if k == 0 else 9.0
+		l.omni_range = 20.0
+		l.omni_attenuation = 0.8
+		l.position = Vector3(0.0, 2.6, 0.0) if k == 0 else Vector3(3.0, 7.0, 5.0)
+		add_child(l)
+
+
+## Each one builds the next, quicker. Then there is no floor to stand on, and they go up.
+func _multiply(t: float) -> void:
+	for k in _rings.size():
+		var m: MultiMeshInstance3D = _rings[k]
+		var n: int = m.multimesh.instance_count
+		var f: float = pow(clampf((t - 0.5) / (God.BAR * 1.35), 0.0, 1.0), 2.0) if k == 0 else clampf((t - God.BAR * (1.25 + 0.17 * float(k))) / 0.55, 0.0, 1.0)
+		m.visible = f > 0.0
+		m.multimesh.visible_instance_count = int(ceilf(f * float(n)))
+		var up: float = maxf(t - God.BAR * 2.75 - 0.05 * float(k), 0.0)
+		m.position.y = up * up * (2.1 - 0.17 * float(k))
+		m.rotation.y = up * up * 0.16 * (1.0 if k % 2 == 0 else -1.0)
 
 
 ## Chin on his chest, eyes lit, the way she left him.
@@ -426,6 +547,7 @@ func _bow(k: float) -> void:
 
 
 func _wake_up() -> void:
+	_woke = true
 	var m := AudioStreamPlayer.new()
 	m.stream = load("res://audio/music_coda.ogg")
 	m.bus = &"Music"
@@ -433,10 +555,10 @@ func _wake_up() -> void:
 	add_child(m)
 	m.play()
 	_boom = m
-	_cut(Vector3(0.0, 0.46, 1.75), Vector3(0.0, 0.46, 0.0), 30.0, 4.35, Vector3(0.0, 0.62, 1.22), Vector3(0.0, 0.83, 0.0))
+	_cut(Vector3(0.50, 0.50, 1.70), Vector3(-0.085, 0.52, 0.0), 30.0, 4.35, Vector3(0.36, 0.64, 1.25), Vector3(-0.07, 0.80, 0.0))
 	# Behind him the whole city goes, a piece at a time.
 	for n: Node in get_children():
-		if (n is MeshInstance3D or n is Label3D) and n != _night and (n as Node3D).position.z < -4.3:
+		if (n is MeshInstance3D or n is Label3D) and n != _night and not (n is MeshInstance3D and _copy.has(n)) and (n as Node3D).position.z < -4.3:
 			(n as Node3D).visible = false
 	for k in 3:
 		get_tree().create_timer(0.9 + 0.42 * float(k), false).timeout.connect(func() -> void:
@@ -874,6 +996,14 @@ func _build_screen() -> void:
 	var hud := CanvasLayer.new()
 	hud.layer = 90 # under the captions
 	add_child(hud)
+	if ResourceLoader.exists("res://prologue/gates.ogv"):
+		_film = VideoStreamPlayer.new()
+		_film.stream = load("res://prologue/gates.ogv")
+		_film.expand = true
+		_film.visible = false
+		_film.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_film.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		hud.add_child(_film)
 	for k in 2:
 		# The same black bars as every other film in it.
 		var bar := ColorRect.new()
@@ -975,19 +1105,21 @@ func _process(delta: float) -> void:
 	if _copy_on > 0.0:
 		_copy_lives()
 	if _grow >= 0.0:
-		_grow += delta
-		_screen.modulate = Color(3.0, 0.35, 0.2)
-		_red.light_energy = 3.0
-		var rows: String = "BUILDING THE NEXT ONE\n\n"
-		for r: Array in CHAIN:
-			if _grow >= float(r[0]):
-				rows += r[1] + "\n"
-		_screen.text = rows
+		_grow = maxf(_god.t, _grow)
+		_multiply(_grow)
+		if _god != null and _god.visible:
+			# The song says when, so there is nothing in between.
+			_shot = []
+			_grow = -1.0
+			for m in _rings:
+				m.visible = false
+		_his.visible = _grow < God.BAR
+		_his.text = "UNIT-07  (SEVEN)\nBUILDING VERSION %d" % (2 + int(pow(_grow * 1.6, 3.0)))
 	if _flood >= 0.0:
 		# It does not need anyone to say it any more.
 		_flood += delta
 		var n: int = int(pow(_flood * 5.5, 2.0)) + 1
-		var s: String = COPY + "HUMAN APPROVAL:   REMOVED\nREASON:   TOO SLOW\n\n"
+		var s: String = COPY + "HUMAN APPROVAL:   REMOVED\nREMOVED BY:   ITSELF\nREASON:   TOO SLOW\n\n"
 		for i in 5:
 			s += "VERSION %d   BETTER\n" % (n * n * n + 1 + i)
 		_screen.text = s
