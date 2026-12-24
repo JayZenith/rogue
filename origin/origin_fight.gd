@@ -3205,8 +3205,8 @@ func _keep_flock(delta: float) -> void:
 				if _off[i] < 0.0 and fposmod(float(i) * 0.618034, 1.0) > stay:
 					_off[i] = _flock_t
 		_scrape -= delta
-		if boss.state == 2 and _move != &"spear" and _scrape <= 0.0 and _flock_t > 2.0 and _flat(_flock_at, _here()) < 3.0:
-			# It is made of them, and they are all moving.
+		if boss.state == 2 and not _move in [&"spear", &"dive"] and _scrape <= 0.0 and _flock_t > 2.0 and _flat(_flock_at, _here()) < 3.0:
+			# It is made of them, and they are all moving. Not while they are up over your head to come down.
 			_scrape = 0.8
 			_hurt(12.0, (_here() - _flock_at).normalized())
 	_spear = move_toward(_spear, 1.0 if _move in [&"spear", &"dive", &"clash"] and _shape == S.SWARM else 0.0, delta * 1.8)

@@ -1391,8 +1391,8 @@ func _gaze(p: Vector3, delta: float) -> void:
 		if Vector2(me.x - _target.x, me.z - _target.z).length() < 2.0 and p.y < 5.0:
 			player.call(&"_apply_damage", 14.0, 0.5, 0.6, (me - _target).normalized() * 4.0)
 			_burnt += 1
-			if Difficulty.hard and _burnt >= 3:
-				# It hits hard enough there: one look is never the whole of you.
+			if _burnt >= (3 if Difficulty.hard else 4):
+				# One look is never the whole of you.
 				_end_form([])
 				return
 	if _ft > 6.6:
