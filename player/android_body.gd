@@ -376,22 +376,9 @@ static func _head(P: Callable, on: Callable, R: int, S: int, fine: bool) -> void
 		var y: float = 0.073 + 0.011 * i
 		var z: float = 0.1275
 		dk.quad(H * Vector3(-0.021 - 0.001 * i, y, z), H * Vector3(0.021 + 0.001 * i, y, z), H * Vector3(0.021 + 0.001 * i, y + 0.0055, z), H * Vector3(-0.021 - 0.001 * i, y + 0.0055, z), Steel.DARK)
-	# Jaw: two folded sides that come forward and meet in a chin.
-	# Between them it is open, down to the neck, and dark.
-	for s: float in [-1.0, 1.0]:
-		var jaw: Array = []
-		for p: Array in [[0.122, -0.072, 0.028, 0.092], [0.128, -0.030, 0.010, 0.090], [0.126, 0.034, -0.018, 0.076], [0.110, 0.092, -0.052, 0.056], [0.088, 0.112, -0.064, 0.047], [0.066, 0.121, -0.052, 0.046], [0.060, 0.116, -0.046, 0.046]]:
-			var o := Vector3(p[0] * s, 0, p[1] - 0.01)
-			var in_: Vector3 = -Vector3(p[0] * s, 0, p[1]).normalized()
-			var l := PackedVector3Array()
-			for e: Vector2 in [Vector2(0.018, p[2] + 0.004), Vector2(0.005, p[2]), Vector2(0.0, p[2] + 0.006), Vector2(0.004, p[3] - 0.004), Vector2(0.008, p[3]), Vector2(0.018, p[3])]:
-				l.append(H * (o + in_ * e.x + Vector3.UP * e.y))
-			jaw.append(l)
-		st.loft(jaw, [Steel.PLATE])
-	for i in 3:
-		dk.box(H * Transform3D(Basis.IDENTITY, Vector3(0, 0.022 - 0.022 * i, 0.088 - 0.006 * i)), 0.062, 0.010, 0.0, 0.012, 0.003, Steel.DARK)
-	# Nothing behind the teeth but works.
-	dk.loft([_oval(H, 0.070, 0.074, -0.038, -0.004, S + 4), _oval(H, 0.104, 0.098, 0.0, -0.002, S + 4), _oval(H, 0.106, 0.100, 0.125, -0.004, S + 4)], [Steel.DARK])
+	# Nothing hangs below it: the underside closes in to a socket the cables go up into.
+	st.loft([_oval(H, 0.062, 0.062, 0.008, -0.012, S + 4), _oval(H, 0.070, 0.070, 0.012, -0.012, S + 4), _oval(H, 0.092, 0.094, 0.046, -0.006, S + 4)], [Steel.EDGE, Steel.PLATE])
+	dk.loft([_oval(H, 0.054, 0.054, 0.004, -0.012, S + 4), _oval(H, 0.060, 0.060, 0.020, -0.012, S + 4)], [Steel.DARK])
 	# Ears.
 	for s: float in [-1.0, 1.0]:
 		var at: Transform3D = H * Kit.along(Vector3(0.112 * s, 0.112, -0.022), Vector3(0.3 * s, 0.112, -0.022), Vector3.BACK)
@@ -402,19 +389,24 @@ static func _head(P: Callable, on: Callable, R: int, S: int, fine: bool) -> void
 		var y: float = 0.176 + 0.020 * i
 		dk.box(H * Transform3D(Basis.IDENTITY, Vector3(0, y, -0.150)), 0.046, 0.006, 0.0, 0.009, 0.002, Steel.DARK)
 
-	# Neck: a dark column of cable, two hoses at the front of it.
+	# Neck: a bundle of dark cable, and nothing round it.
 	var n0: Vector3 = P.call("neck")
-	var n1: Vector3 = H * Vector3(0, 0.02, -0.014)
+	var n1: Vector3 = H * Vector3(0, 0.02, -0.012)
 	var nk: Steel = on.call("neck", 1)
 	var N0: Transform3D = Kit.along(n0, n1, Vector3.BACK)
 	var ln: float = n0.distance_to(n1)
-	nk.turned(N0, [[-0.06, 0.056, Steel.DARK], [0.0, 0.066, Steel.DARK], [ln * 0.5, 0.058, Steel.DARK], [ln, 0.064, Steel.DARK], [ln + 0.02, 0.050]], 32 if fine else 18, 0.17)
-	for s: float in [-1.0, 1.0]:
-		nk.hose([N0 * Vector3(0.060 * s, -0.05, 0.030), N0 * Vector3(0.072 * s, ln * 0.35, 0.044), N0 * Vector3(0.058 * s, ln * 0.75, 0.054), N0 * Vector3(0.045 * s, ln + 0.02, 0.040)], 0.0115, 6 if fine else 5, Steel.PLATE)
-		if fine:
-			nk.hose([N0 * Vector3(0.036 * s, -0.05, -0.056), N0 * Vector3(0.046 * s, ln * 0.4, -0.070), N0 * Vector3(0.034 * s, ln, -0.056)], 0.012, 7, Steel.DARK)
-	for y: float in [0.30, 0.62]:
-		nk.turned(N0, [[ln * y - 0.007, 0.060, Steel.PLATE], [ln * y - 0.004, 0.068, Steel.PLATE], [ln * y + 0.004, 0.068, Steel.PLATE], [ln * y + 0.007, 0.060]], R)
+	nk.turned(N0, [[-0.06, 0.050, Steel.DARK], [0.0, 0.050, Steel.DARK], [ln * 0.5, 0.044, Steel.DARK], [ln, 0.046, Steel.DARK], [ln + 0.02, 0.040]], 32 if fine else 18, 0.17)
+	var many: int = 11 if fine else 7
+	for i in many:
+		# Each leans a little its own way, and they spread where they go into him.
+		var a0: float = TAU * (float(i) + 0.5) / many
+		var a1: float = a0 + (0.34 if i % 2 == 0 else -0.22)
+		var fat: float = 0.0135 if i % 3 == 0 else 0.0105
+		var pts: Array = []
+		for q: Array in [[-0.05, 0.066, 0.0], [ln * 0.35, 0.055, 0.4], [ln * 0.72, 0.050, 0.8], [ln + 0.022, 0.048, 1.0]]:
+			var an: float = lerpf(a0, a1, q[2])
+			pts.append(N0 * Vector3(sin(an) * q[1], q[0], cos(an) * q[1]))
+		nk.hose(pts, fat, 7 if fine else 5, Steel.DARK)
 
 
 static func _oval(at: Transform3D, rx: float, rz: float, y: float, z: float, n: int) -> PackedVector3Array:
