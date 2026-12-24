@@ -396,6 +396,8 @@ func _hunt(delta: float) -> void:
 				_shine(delta)
 
 
+const TOUCH: Dictionary = {"R UpperArm": Vector3(-0.75, 0, 0.22), "R Forearm": Vector3(-1.55, 0, 0), "Head": Vector3(0.10, 0, 0.05)}
+const RAISED: Dictionary = {"R UpperArm": Vector3(-2.35, 0, 0.10), "R Forearm": Vector3(-0.15, 0, 0), "Head": Vector3(-0.10, 0, 0)}
 var _said: Dictionary = {}
 var _by: int = 0
 const POINT: Dictionary = {"R UpperArm": Vector3(-1.75, 0, 0.12), "R Forearm": Vector3(0.15, 0, 0), "Head": Vector3(-0.22, 0, 0)}
@@ -725,10 +727,28 @@ func _ask(d: Vector3, me: Vector3) -> void:
 	_cut(me + Vector3(0.70, 1.62, -0.45), her + Vector3(0, 1.54, 0), 26.0, 11.0, me + Vector3(0.80, 1.61, -0.05))
 	talk.say([&"under_none"])
 	await _wait(3.4)
-	_sound("link_open", 0.0, 1.0)
+	# Nobody calls for hands. One goes up to her band, and then the next.
 	_sound("link_tune", -4.0, 1.12)
-	_cut(me + Vector3(0.2, 1.0, -4.6), me + Vector3(0.1, 1.5, 1.0), 44.0, 6.0, me + Vector3(0.1, 1.3, -5.6))
-	await _until_quiet(0.8)
+	_cut(me + Vector3(0.9, 1.75, -2.6), me + Vector3(0.0, 1.35, 1.6), 46.0, 6.5, me + Vector3(0.3, 1.9, -4.4))
+	var order: Array = range(_who.size()).filter(func(i: int) -> bool: return i != NO)
+	for k in order.size():
+		_who[order[k]].call(&"clip", &"idle", 0.3)
+		_who[order[k]].call(&"hold", TOUCH, 0.35)
+		_bright = lerpf(0.5, 1.0, float(k + 1) / float(order.size()))
+		_sound("link_send", -7.0, 0.85 + 0.03 * float(k))
+		await _wait(0.5 if k < 2 else 0.14)
+	await _until_quiet(0.3)
+	# And the one who will not wear it.
+	_cut(hers + Vector3(0.62, 1.50, -1.45), hers + Vector3(-0.08, 1.70, 0), 42.0, 2.6, hers + Vector3(0.52, 1.52, -1.25))
+	await _wait(0.55)
+	_who[NO].call(&"clip", &"idle", 0.2)
+	_who[NO].call(&"hold", RAISED, 0.5)
+	_sound("link_open", 0.0, 1.0)
+	await _wait(1.6)
+	for h in _who:
+		h.call(&"hold", {}, 0.8)
+	_cut(me + Vector3(0.05, 1.58, 1.20), me + Vector3(0, EYE, 0), 26.0, 2.4, me + Vector3(0.03, 1.57, 1.05))
+	await _wait(1.5)
 	# They make way.
 	act = Act.LEAVE
 	_bright = 0.30
