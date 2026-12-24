@@ -74,6 +74,7 @@ var _tip: float = 0.0 ## chin
 var _ease: float = 0.0 ## how loose the arms are
 var _head := Vector2.ZERO ## yaw, pitch of the look
 var _glance := Vector2.ZERO
+var steady: bool = false ## in close: the eyes wander, the head does not
 var _glance_t: float = 0.0
 var _base: StringName = &"idle" ## what they do when nothing else is asked of them
 var _still: bool = false
@@ -251,13 +252,13 @@ func _look(delta: float) -> void:
 			want = Vector2(1.25 if human_index % 2 else -1.25, 0.1)
 			if _back < -0.65:
 				_back = _rng.randf_range(2.0, 5.0)
-	elif not fixed:
+	elif not fixed and not steady:
 		want += _glance
 	if fine:
 		_ease = move_toward(_ease, 1.0 if _still and _held.is_empty() and not _low() and _base in RESTS else 0.0, delta * 2.0)
 	# The head goes with the words.
 	want.y -= 0.15 * _face.shape.x
-	_face.eyes = _face.eyes.lerp((want - _head).clamp(Vector2(-0.42, -0.25), Vector2(0.42, 0.25)), 1.0 - exp(-22.0 * delta))
+	_face.eyes = _face.eyes.lerp((want + (_glance * 0.6 if steady and not fixed else Vector2.ZERO) - _head).clamp(Vector2(-0.42, -0.25), Vector2(0.42, 0.25)), 1.0 - exp(-22.0 * delta))
 	_head = _head.lerp(want * 0.88, 1.0 - exp(-(8.0 if state == STATE_FLEE else 4.6) * delta))
 	_pose()
 

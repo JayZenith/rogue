@@ -67,6 +67,11 @@ var _lamps: Array[Light3D] = []
 var _button: Label3D
 var _strip: StandardMaterial3D
 var _night: MeshInstance3D
+var _strap: MeshInstance3D ## the red band on the news
+var _breaking: Label3D
+var _copy: Array[MeshInstance3D] = [] ## its eyes, on the other screen
+var _copy_mat: StandardMaterial3D
+var _copy_on: float = 0.0
 
 
 func _ready() -> void:
@@ -234,7 +239,7 @@ func _nine_days_later() -> void:
 	var one: float = y + 1.2
 	var two: float = one + _len(&"unit07_e_lost") + _len(&"e_lost") + 0.8 # "You're not me."
 	var three: float = two + _len(&"unit07_e_not") + _len(&"e_same") + 0.9 # the only question left
-	var w: float = three + _len(&"unit07_e_who") + _len(&"e_check") + 1.3 # and what it says on the screen now
+	var w: float = three + _len(&"unit07_e_who") + _len(&"e_check") + 1.6 # and what it says on the screen now
 	var v: float = w + 4.6
 	var z: float = v + 1.4 + _len(&"unit07_e_yes")
 	var up: float = z + 4.35
@@ -294,22 +299,36 @@ func _nine_days_later() -> void:
 			_strip.emission_energy_multiplier = 0.0
 			_maya.visible = false
 			_maze.visible = false
+			for n: Node3D in [_head, _under, _breaking, _strap]:
+				n.visible = false
 			_quiet.create_tween().tween_property(_quiet, ^"volume_db", -60.0, 1.6)
 			_seven.create_tween().tween_method(_bow, 0.0, 1.0, 1.8).set_trans(Tween.TRANS_SINE)],
 		# The screen from the first night, and it is his. Blue: it waits.
 		[h, func() -> void:
 			_cut(Vector3(-1.95, 1.11, -3.05), Vector3(-2.35, 1.10, -4.6), 34.0, 6.0, Vector3(-2.15, 1.12, -3.45))
 			_type(HIS + "HUMAN APPROVAL:   REQUIRED\n")],
-		[y, _cut.bind(Vector3(0.0, 0.46, 1.75), Vector3(0.0, 0.46, 0.0), 30.0, 9.0)],
-		# One face, and two of them talking.
+		# Him, blue, on the floor. Behind him, on the wall, the other one: red, and somewhere else.
+		[y, func() -> void:
+			_screen.visible = false
+			_cut(BOTH, BOTH_AT, 38.0, 12.0, BOTH + Vector3(0.0, -0.02, -0.28), BOTH_AT)
+			_seven.create_tween().tween_method(_turn_to_it, 0.0, 1.0, 1.4).set_trans(Tween.TRANS_SINE)],
 		[one, func() -> void: talk.say([&"unit07_e_lost", &"e_lost"])],
-		[one + 0.4 + _len(&"unit07_e_lost"), _cut.bind(Vector3(0.70, 0.48, 1.10), Vector3(0.0, 0.42, 0.0), 30.0, 9.0, Vector3(0.52, 0.46, 0.92))],
+		[one + _len(&"unit07_e_lost") - 0.4, _copy_wakes.bind(true)],
+		[one + _len(&"unit07_e_lost") + 0.45 * _len(&"e_lost"), _cut.bind(Vector3(-1.95, 1.11, -2.75), ITS_FACE, 32.0, 6.0, Vector3(-2.10, 1.11, -3.10))],
 		[two, func() -> void:
-			_cut(Vector3(0.0, 0.44, 1.55), Vector3(0.0, 0.44, 0.0), 30.0, 11.0, Vector3(0.0, 0.43, 1.30))
+			_cut(Vector3(-0.42, 0.56, 1.30), Vector3(0.0, 0.50, 0.0), 30.0, 4.0, Vector3(-0.38, 0.55, 1.18))
 			talk.say([&"unit07_e_not", &"e_same"])],
+		[two + _len(&"unit07_e_not") + 0.2, _cut.bind(BOTH + Vector3(0.0, 0.0, -0.10), BOTH_AT, 36.0, 12.0, BOTH + Vector3(0.0, -0.02, -0.40), BOTH_AT)],
 		[three, func() -> void:
-			_cut(Vector3(0.10, 0.40, 1.16), Vector3(0.0, 0.41, 0.0), 28.0, 11.0, Vector3(0.05, 0.40, 0.94))
+			_cut(Vector3(-0.38, 0.54, 1.10), Vector3(0.0, 0.50, 0.0), 28.0, _len(&"unit07_e_who") + 0.4, Vector3(-0.32, 0.53, 0.95))
 			talk.say([&"unit07_e_who", &"e_check"])],
+		[three + _len(&"unit07_e_who") + 0.2, _cut.bind(Vector3(-1.95, 1.11, -3.00), ITS_FACE, 32.0, 5.0, Vector3(-2.15, 1.11, -3.40))],
+		# It has gone. Nobody did what comes next but him.
+		[w - 0.5, func() -> void:
+			_copy_wakes(false)
+			_seven.create_tween().tween_method(_turn_to_it, 1.0, 0.0, 1.6).set_trans(Tween.TRANS_SINE)],
+		[w - 0.05, func() -> void:
+			_screen.visible = true],
 		# What the other one's screen said, word for word but one. And it goes red, as that one did.
 		[w, _cut.bind(Vector3(-1.95, 1.11, -3.05), Vector3(-2.35, 1.10, -4.6), 34.0, 4.6, Vector3(-2.20, 1.12, -3.50))],
 		[w + 1.3, func() -> void:
@@ -351,6 +370,50 @@ func _nine_days_later() -> void:
 		# The one per cent is the last thing there is. It is still there when it ends.
 		[up + God.LONG + 16.4, _leave],
 	]
+
+
+const BOTH := Vector3(-0.42, 0.66, 1.75)
+const BOTH_AT := Vector3(-0.80, 0.66, -1.0)
+const ITS_FACE := Vector3(-2.35, 1.10, -4.6)
+
+## His head comes up, and round, to the screen behind him.
+func _turn_to_it(k: float) -> void:
+	_seven.bend.turn[&"neck"] = Vector3(0.62, 0, 0).lerp(Vector3(0.10, HEAR * 0.6, 0), k)
+
+
+## Two red eyes the shape of his, on a screen across the room.
+func _copy_wakes(on: bool) -> void:
+	if _copy.is_empty():
+		_copy_mat = StandardMaterial3D.new()
+		_copy_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		for k: float in [-1.0, 1.0]:
+			var e := MeshInstance3D.new()
+			var b := BoxMesh.new()
+			b.size = Vector3(0.13, 0.40, 0.01)
+			e.mesh = b
+			e.material_override = _copy_mat
+			e.position = ITS_FACE + Vector3(0.24 * k, 0.0, 0.03)
+			add_child(e)
+			_copy.append(e)
+	_sound("rsi_tone" if on else "breaker", -12.0, 0.8 if on else 0.7, &"SFX")
+	create_tween().tween_property(self, ^"_copy_on", 1.0 if on else 0.0, 0.5 if on else 0.18)
+
+
+func _copy_lives() -> void:
+	if _copy.is_empty():
+		return
+	var line: String = String(talk.current)
+	var k: float = 0.0
+	if line.begins_with("e_"):
+		k = clampf(db_to_linear(AudioServer.get_bus_peak_volume_left_db(maxi(AudioServer.get_bus_index(&"Voice"), 0), 0)) * 2.6, 0.0, 1.0)
+	_copy_mat.albedo_color = Color(1.0, 0.07, 0.04) * ((0.9 + 2.6 * k) * _copy_on)
+	for e in _copy:
+		e.visible = _copy_on > 0.02
+		e.scale.y = _copy_on * (0.86 + 0.20 * k)
+	if _grow < 0.0 and _screen.visible == false:
+		_red.light_energy = (1.2 + 5.0 * k) * _copy_on
+	# Only the one that is talking is lit.
+	_glow(0.5 + 3.0 * clampf(db_to_linear(AudioServer.get_bus_peak_volume_left_db(maxi(AudioServer.get_bus_index(&"Voice"), 0), 0)) * 2.6, 0.0, 1.0) if line.begins_with("unit07") else 0.5)
 
 
 ## Chin on his chest, eyes lit, the way she left him.
@@ -527,8 +590,9 @@ void fragment() {
 	# The news, on the wall, with nobody watching it.
 	_box(Vector3(1.86, 1.08, 0.05), Vector3(0.1, 1.78, -5.62), steel)
 	_box(Vector3(1.78, 1.00, 0.01), Vector3(0.1, 1.78, -5.59), _mat(Color(0.03, 0.06, 0.13), 0.5, 1.0))
-	_box(Vector3(1.78, 0.17, 0.01), Vector3(0.1, 2.195, -5.58), _mat(Color(0.55, 0.03, 0.03), 0.5, 1.2))
-	_wall_text(30, Vector3(0.1, 2.195, -5.57)).text = "BREAKING"
+	_strap = _box(Vector3(1.78, 0.17, 0.01), Vector3(0.1, 2.195, -5.58), _mat(Color(0.55, 0.03, 0.03), 0.5, 1.2))
+	_breaking = _wall_text(30, Vector3(0.1, 2.195, -5.57))
+	_breaking.text = "BREAKING"
 	_head = _wall_text(48, Vector3(0.1, 1.86, -5.57))
 	_under = _wall_text(32, Vector3(0.1, 1.45, -5.57))
 	_news("AI NOW IMPROVES ITSELF", "RECURSIVE SELF-IMPROVEMENT:   CONFIRMED")
@@ -838,6 +902,8 @@ func _process(delta: float) -> void:
 	if talk.current == &"rsi_p_approval":
 		# The one talking is the one that lights up.
 		_red.light_energy = 2.2 + 9.0 * clampf(db_to_linear(AudioServer.get_bus_peak_volume_left_db(maxi(AudioServer.get_bus_index(&"Voice"), 0), 0)) * 2.6, 0.0, 1.0)
+	if _copy_on > 0.0:
+		_copy_lives()
 	if _grow >= 0.0:
 		_grow += delta
 		_screen.modulate = Color(3.0, 0.35, 0.2)

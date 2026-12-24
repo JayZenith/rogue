@@ -325,8 +325,9 @@ func _put_back() -> void:
 # ---------------------------------------------------------------- said once, when it is needed
 ## What, on keys, on a pad.
 const LESSONS: Array = [
-	["charge", "HOLD   E     CHARGE THE SHOT", "HOLD   R2     CHARGE THE SHOT"],
-	["left", "F     FIRE THE LEFT ARM", "L1     FIRE THE LEFT ARM"],
+	["fire", "HOLD   E     FIRE", "HOLD   R1     FIRE"],
+	["charge", "HOLD   C     CHARGE THE SHOT", "HOLD   R2     CHARGE THE SHOT"],
+	["left", "HOLD   F     FIRE THE LEFT ARM TOO", "HOLD   L1     FIRE THE LEFT ARM TOO"],
 	["lock", "Q     LOCK ON", "R3     LOCK ON"],
 ]
 const LESSON_TIME: float = 6.0
@@ -348,11 +349,14 @@ func _teach(dt: float) -> void:
 	match _lesson:
 		0:
 			ready = not opened and player.global_position.z < -8.0
-			learnt = float(player.get(&"charge_ratio")) > 0.35 or opened
+			learnt = pad.get(&"shooting") == true or opened
 		1:
 			ready = not opened
-			learnt = pad.get(&"left_shooting") == true or opened
+			learnt = float(player.get(&"charge_ratio")) > 0.35 or opened
 		2:
+			ready = not opened
+			learnt = pad.get(&"left_shooting") == true or opened
+		3:
 			ready = boss != null and is_instance_valid(boss) and boss.get(&"state") == 2
 			learnt = ready and pad.get(&"locked_on") == true
 	ready = ready and pad.get(&"scripted") != true and player.get(&"_dead") != true

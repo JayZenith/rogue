@@ -45,11 +45,10 @@ var _sprint_fov: float = 0.0
 const LAG_MAX: float = 0.20 ## metres; the ray he is held on starts inside him, so no wall can be that near
 var _lag := Vector3.ZERO ## the camera has weight as well: it is late, and then it is there
 var _lag_vel := Vector3.ZERO
-var nova_held: bool = false ## R, or L1 and L2 held together
-var left_shooting: bool = false ## L1: the other arm
+var nova_held: bool = false ## R, or TRIANGLE
+var left_shooting: bool = false ## L1, held: the other arm
+var charging: bool = false ## R2, held: the big one
 var glide_held: bool = false ## the left stick, pressed in
-var _both_t: float = 0.0
-const BOTH: float = 0.16 ## a tap of L1 while aiming is still only a shot
 var glide_pull: float = 0.0
 var nova_pull: float = 0.0 ## room for the globe over his head
 
@@ -123,6 +122,7 @@ func _process(delta: float) -> void:
 		jump_held = false
 		nova_held = false
 		left_shooting = false
+		charging = false
 		glide_held = false
 		if free_look:
 			_glance(_asked(_pending_scroll) + _asked(Input.get_vector(&"view_left", &"view_right", &"view_up", &"view_down")) * delta * CAMERA_CONTROLLER_ROTATION_SPEED, delta)
@@ -175,9 +175,9 @@ func _process(delta: float) -> void:
 		else:
 			camera_animation.play("far")
 
-	_both_t = _both_t + delta if Input.is_action_pressed(&"shoot_left") and Input.is_action_pressed(&"aim") else 0.0
-	nova_held = Input.is_action_pressed(&"nova") or _both_t > BOTH
-	left_shooting = Input.is_action_pressed(&"shoot_left") and _both_t <= BOTH
+	nova_held = Input.is_action_pressed(&"nova")
+	left_shooting = Input.is_action_pressed(&"shoot_left")
+	charging = Input.is_action_pressed(&"charge")
 	glide_held = Input.is_action_pressed(&"glide")
 	jump_held = Input.is_action_pressed("jump")
 	if Input.is_action_just_pressed("jump"):

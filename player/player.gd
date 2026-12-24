@@ -42,7 +42,8 @@ const STEP_INTERVAL: float = 0.25
 const STROLL_CYCLE: float = 1.25 ## seconds
 const STROLL_GROUND: float = 0.804 ## the size the skeleton is drawn at
 const STROLL_PER_MOTION: float = 2.84 ## how fast to play it to cover the ground asked for
-const FIRE_INTERVAL: float = 0.32
+const FIRE_INTERVAL: float = 0.26 ## holding it down
+const FIRE_BOTH: float = 0.34 ## each arm, with both going
 const LAND_RING_TIME: float = 0.38
 const GUN_RAISE_RATE: float = 42.0
 const GUN_LOWER_RATE: float = 6.0
@@ -54,12 +55,12 @@ const MANTLE_FORWARD_PAST: float = 0.38
 const MANTLE_DURATION: float = 0.20
 # Hip-fire cone half-angle (radians): wider than aimed fire, still tight enough to hit what you point at.
 const HIP_FIRE_SPREAD: float = 0.022
-# Tap-vs-charge shooting: hold past TAP_WINDOW to start charging; the charge
-# fills over CHARGE_TIME to CHARGE_MAX_HITS (a quick tap fires a 1-hit shot).
+# Two triggers. SHOOT held: one weak shot after another. CHARGE held: the big
+# one fills over CHARGE_TIME to CHARGE_MAX_HITS, and goes when it is let go.
 const TAP_WINDOW: float = 0.12
 const CHARGE_TIME: float = 1.0
 const CHARGE_MIN_HITS: int = 2
-const CHARGE_MAX_HITS: int = 5
+const CHARGE_MAX_HITS: int = 6
 const TAP_BUFFER_TIME: float = 0.2
 const CHARGE_RELEASE_BUFFER: float = 0.35
 const CHARGE_RELEASE_RING_TIME: float = 0.24
@@ -383,7 +384,7 @@ func _physics_process(delta: float) -> void:
 		_land_squash = minf(0.0, _land_squash + delta * 9.0)
 	# Smooth hip-fire arm raise: quick ~0.15 s rise on firing/trigger, lingers
 	# ~0.5 s after release, then eases back down.
-	var shooting_now: bool = bool(player_input.get("shooting"))
+	var shooting_now: bool = player_input.shooting or player_input.charging
 	if shooting_now:
 		_gun_linger_t = GUN_LINGER_TIME
 		_hip_fire_buffer_t = 0.16
@@ -546,7 +547,7 @@ func apply_input(delta: float) -> void:
 	if nova.tick(delta):
 		if charge_state != ChargeState.IDLE:
 			_cancel_charge(false)
-		charge_latched = bool(player_input.shooting)
+		charge_latched = player_input.charging
 		left_gun.call(&"drop")
 	else:
 		_try_shoot(delta)
@@ -920,7 +921,7 @@ func _apply_model_visual_basis(delta: float) -> void:
 func _try_shoot(delta: float = 1.0 / 60.0) -> void:
 	if player_input == null:
 		return
-	var held: bool = player_input.shooting
+	var held: bool = player_input.charging
 	# Latch: after damage cancels a held charge, require a release + fresh press.
 	if charge_latched and not held:
 		charge_latched = false
@@ -960,10 +961,14 @@ func _try_shoot(delta: float = 1.0 / 60.0) -> void:
 		ChargeState.FULL:
 			if not held:
 				_release_charged_shot()
+	# The other trigger just keeps going, unless the arm is busy with the big one.
+	if player_input.shooting and charge_state == ChargeState.IDLE and _pending_charge_t <= 0.0 and fire_cooldown.time_left <= 0.0 and not _dead and not _menu_return_requested:
+		fire_cooldown.wait_time = FIRE_BOTH if player_input.left_shooting else FIRE_INTERVAL
+		_queue_tap_shot()
 	# Resolve buffered releases as soon as cooldown / arm readiness allow.
 	if _pending_tap_t > 0.0:
 		_pending_tap_t = maxf(0.0, _pending_tap_t - delta)
-		if charge_state == ChargeState.IDLE and not charge_latched and fire_cooldown.time_left <= 0.0 and _can_fire_now():
+		if charge_state == ChargeState.IDLE and fire_cooldown.time_left <= 0.0 and _can_fire_now():
 			_pending_tap_t = 0.0
 			_fire_shot(false, 0.0)
 	if _pending_charge_t > 0.0:
@@ -1074,7 +1079,7 @@ func _fire_shot(charged: bool, ratio: float) -> void:
 ## release without firing. Called on real damage (latches the button until it
 ## is released so it can't auto-recharge), death, fall respawn and menu return.
 func _cancel_charge(feedback: bool = false) -> void:
-	var held: bool = player_input != null and bool(player_input.get("shooting"))
+	var held: bool = player_input != null and player_input.charging
 	var was_charging: bool = charge_state == ChargeState.CHARGING or charge_state == ChargeState.FULL
 	var shown_ratio: float = charge_ratio if was_charging else 0.0
 	charge_latched = held

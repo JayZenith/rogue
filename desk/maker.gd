@@ -430,6 +430,10 @@ func sit_at(at: Vector3, yaw: float, left: Vector3, right: Vector3) -> void:
 	keys = [left, right]
 	set_process(false)
 	clip(&"sit", 0.0)
+	if steady:
+		# Most of this clip leans. The start of it does not, and slowed down it lasts a whole scene.
+		_anim.seek(0.2, true)
+		_anim.speed_scale = 0.08
 	for k in 2:
 		var a: Arm = hands[k]
 		a.out = (global_basis * Vector3(0.42 if k == 0 else -0.42, -0.85, -0.25)).normalized()

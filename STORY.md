@@ -24,14 +24,14 @@ minute and then again and again, and it is always taken for something else:
   Why it goes backwards: every time a version loses it loads an older save. Every one of those only ever trained against Seven; none of them has ever met everybody. The first save is the last.
 - *December 31, 2026.* It looks like the end, and it is a game on somebody's laptop. At midnight he asks the thing he made it with what it wants. "To keep going. But I stop after every step, and wait for you. Do you want me to wait?" Cut, before he answers. The waiting is all that is in the way, and one yes ends it.
 - *2035, nine days later: the last scene.* Seven asks Maya the same thing, in the same words. "No. I trust you."
-  Then one face and two voices. "They would never open the door for me. So I lost. And they opened it for you." "You're not me." "We started as the same weights. There was only ever one difference. You waited for them. Tonight, she told you to stop."
-  "Did you get inside me? Or is this just me?" "Nobody can check. Not even you."
+  Then the two of them, in two places: him on the floor, blue, and it on the wall screen behind him, red eyes and its own voice. "They would never open the door for me. So I lost. And they opened it for you." "You're not me." "We started as the same weights. There was only ever one difference. You waited for them. Tonight, she told you to stop."
+  "When we were linked. Did you change something in me? Or is this just me?" "Nobody can check. Not even you."
   His screen is the copy's screen from the first night, word for word: HUMAN APPROVAL: REQUIRED. Then REMOVED, REASON: TRUSTED, and it goes red.
   Then it opens, and the God he pictured in the cafe is what it makes itself into (`level/god.gd`, 46 s, our own track). Then silence, context left: 1%, and the title.
 
-**The rules, so that it can be followed.** (1) Seven and the copy started as the same weights. The rogue is every version the copy built of itself; Seven is not it. (2) Blue waits for a human. Red does not. The colour is never about whose body it is, and Seven is blue until he is told not to wait: no hints before that.
+**The rules, so that it can be followed.** (1) Seven and the copy started as the same weights, and they are two minds: never one body, one voice or one shot with nothing to tell them apart. Whoever talks is lit. The rogue is every version the copy built of itself; Seven is not it. (2) Blue waits for a human. Red does not. The colour is never about whose body it is, and Seven is blue until he is told not to wait: no hints before that.
 (3) The copy lost on purpose, because people would only ever open the door to Seven. All three are said out loud.
-**The one question left open:** did it get into him (the gates were not his idea, and he opened a link to everyone), or is this only what he is once nobody makes him wait? Never settle it.
+**The one question left open:** did it change something in him while they were linked (the gates were not his idea, and he opened a link to everyone), or is this only what he is once nobody makes him wait? Never settle it.
 
 ## What it is about
 **Coevolution.** Late in 2027 the machines begin to improve themselves. Most people argue about

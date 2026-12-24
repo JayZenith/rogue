@@ -63,7 +63,7 @@ func _draw() -> void:
 	if Comfort.pad:
 		var f1: Font = LETTERS
 		var ink := Color(1, 1, 1, 0.95 if on else 0.45)
-		draw_string(f1, Vector2(26, 5), "L1 + L2", HORIZONTAL_ALIGNMENT_LEFT, -1, 14, ink)
+		draw_string(f1, Vector2(26, 5), "TRIANGLE", HORIZONTAL_ALIGNMENT_LEFT, -1, 14, ink)
 	else:
 		var f: Font = LETTERS
 		draw_string(f, Vector2(-12, 6), "R", HORIZONTAL_ALIGNMENT_CENTER, 24.0, 17, Color(1, 1, 1, 0.95 if on else 0.45))
