@@ -14,7 +14,6 @@ const KIND_PILLAR: StringName = &"pillar"
 const KIND_CRATE: StringName = &"crate"
 const HIT_DAMAGE: float = 1.0
 const COLLISION_LAYER: int = 1
-const DEAD_FREE_DELAY: float = 1.5
 const RACK_BAY_LENGTH: float = 1.5
 const CHUNK_LIFE_PILLAR: float = 6.0
 const CHUNK_LIFE_RACK: float = 5.0
@@ -37,6 +36,7 @@ var hits_taken: int = 0
 ## (toward the aisle); also used as the fallback push direction.
 var topple_dir: Vector3 = Vector3.ZERO
 
+var _cut: float = INF ## a pillar: nothing above this is ours any more
 var _coarse_fragments := false
 var _destroyed: bool = false
 var _visual_root: Node3D = null
@@ -135,9 +135,34 @@ func _clear_multimesh_visuals() -> void:
 		if mm == null:
 			continue
 		var rid: RID = mm.get_rid()
+		var were: Array = []
 		for idx in entry.get("indices", []):
+			were.append(RenderingServer.multimesh_instance_get_transform(rid, int(idx)))
 			RenderingServer.multimesh_instance_set_transform(rid, int(idx), hidden)
-	_mm_visuals.clear()
+		entry["were"] = were
+
+
+## Whole again, where it was: the fight starts over.
+func stand_up() -> void:
+	if not _destroyed:
+		return
+	_destroyed = false
+	hp = max_hp
+	hits_taken = 0
+	_cut = INF
+	collision_layer = COLLISION_LAYER
+	for s in _shape_nodes:
+		s.set_deferred(&"disabled", false)
+	_visual_root.visible = true
+	for entry in _mm_visuals:
+		var mmi: MultiMeshInstance3D = entry.get("mmi")
+		if not is_instance_valid(mmi) or mmi.multimesh == null or not entry.has("were"):
+			continue
+		var idxs: Array = entry["indices"]
+		for i in idxs.size():
+			RenderingServer.multimesh_instance_set_transform(mmi.multimesh.get_rid(), int(idxs[i]), entry["were"][i])
+		entry.erase("were")
+	add_to_group(GROUP)
 
 
 func is_destroyed() -> bool:
@@ -257,6 +282,12 @@ func take_damage(amount: float, hit_pos: Vector3 = Vector3.ZERO) -> void:
 	destroy(impact, dir, clampf(amount * 0.45, 0.0, 10.0))
 
 
+## The top half has been taken. What was under `cut` metres comes down.
+func tear(cut: float, push: Vector3) -> void:
+	_cut = cut
+	destroy(global_position + Vector3.UP * cut * 0.7, push, 2.0)
+
+
 ## Fully destroys this structure. `impact_point` is the bullet hit / blast
 ## origin / beam cut point, `impulse_dir` the directional push (world-space,
 ## horizontal part used), `force` the blast strength (0 = plain bullet hit).
@@ -296,14 +327,9 @@ func destroy(impact_point: Vector3 = Vector3.ZERO, impulse_dir: Vector3 = Vector
 		_:
 			_spawn_crate_chunks(xform, push, impact, speed_k, chunk_parent, field)
 
-	# Short hidden grace period (keeps same-frame is_destroyed() queries valid),
-	# then free the node; the debris is owned by the debris field, not by us.
-	if is_inside_tree():
-		var tw := create_tween()
-		tw.tween_interval(DEAD_FREE_DELAY)
-		tw.tween_callback(queue_free)
-	else:
-		queue_free()
+	# Out of everybody's way, but kept: if he dies it stands here again. The
+	# debris is owned by the debris field, not by us.
+	remove_from_group(GROUP)
 
 
 func _disable_collision() -> void:
@@ -687,8 +713,10 @@ func _spawn_pillar_chunks(xform: Transform3D, push: Vector3, radial_origin: Vect
 	var seg_h: float = (y1 - y0) / float(seg_count)
 	for i in seg_count:
 		var cy: float = y0 + (float(i) + 0.5) * seg_h
+		if cy > _cut:
+			continue
 		var extras: Array = []
-		if i % 2 == 0:
+		if i % 2 == 0 and _cut == INF:
 			extras.append([Vector3(0.06, seg_h * 0.62, 0.26), &"glow_cyan" if i < 4 else &"glow_amber", Vector3(aisle_sign * 0.68, 0.0, 0.0)])
 		# Horizontal launch speed ~ sqrt(height) so pieces land in a long line
 		# downrange as they fall (classic toppling column silhouette).
@@ -706,6 +734,8 @@ func _spawn_pillar_chunks(xform: Transform3D, push: Vector3, radial_origin: Vect
 
 	# Top capital (flush with the shaft top / ceiling).
 	var cap_cy: float = h - 0.5
+	if cap_cy > _cut:
+		return count
 	_spawn_chunk_from_def(xform, {
 		"size": Vector3(1.8, 0.8, 1.8),
 		"center": Vector3(0.0, cap_cy, 0.0),

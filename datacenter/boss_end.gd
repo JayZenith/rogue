@@ -16,12 +16,12 @@ const Vaults = preload("res://datacenter/vaults.gd")
 const Thought = preload("res://player/thought.gd")
 const DOOR_Z: float = -70.0
 
-const BLACK: float = 2.7
-const FACE: float = 3.3
-const WAVE: float = 9.9
-const LINE3: float = 18.8
-const TURN: float = 27.6
-const OUT: float = 31.0
+const BLACK: float = 4.9 ## it has come to rest
+const FACE: float = 5.5
+const WAVE: float = 12.1
+const LINE3: float = 21.0
+const TURN: float = 29.8
+const OUT: float = 33.2
 const RED := Color(1.0, 0.07, 0.03)
 
 var active: bool = true
@@ -326,6 +326,7 @@ func _shoot() -> void:
 		if _clear == Vector3.ZERO:
 			_clear = _way_to_see(head, c)
 		var out: Vector3 = _clear
+		_sweep(Vector3(c.x + out.x * 6.4, maxf(c.y + out.y * 6.4, 1.1), c.z + out.z * 6.4), c)
 		var at: Vector3 = c + out.normalized() * (6.4 - 0.45 * (_t - FACE))
 		at.y = maxf(at.y, 1.1)
 		_cam.fov = 48.0
@@ -344,6 +345,29 @@ func _shoot() -> void:
 	_cam.fov = 42.0
 	_look(Vector3(0.0, 1.5, lerpf(-21.0, -25.5, k)), Vector3(0.0, 4.6, DOOR_Z))
 	_cam.rotation += Vector3(sin(_t * 41.0), sin(_t * 33.0 + 1.0), 0.0) * 0.002 * _flash * Comfort.shake
+
+
+## Whatever was thrown or left standing between here and its face goes, in the dark.
+func _sweep(from: Vector3, to: Vector3) -> void:
+	var hall: Node = get_parent()
+	if hall == null or not hall.has_method(&"_grid_collect"):
+		return
+	var mid: Vector3 = (from + to) * 0.5
+	if not _swept:
+		_swept = true
+		const CELL: float = 12.0
+		for x in [-CELL, 0.0, CELL]:
+			for z in [-CELL, 0.0, CELL]:
+				hall.call(&"destroy_obstacles_in_radius", mid + Vector3(x, 0, z) * 0.25, 4.0)
+	var field: Node = hall.get(&"debris_field")
+	if field == null:
+		return
+	for n: Node3D in field.call(&"get_active_chunks") + get_tree().get_nodes_in_group(&"warden_plate"):
+		if n.visible and Geometry3D.get_closest_point_to_segment(n.global_position, from, to).distance_to(n.global_position) < 4.5:
+			n.visible = false
+
+
+var _swept: bool = false
 
 
 ## It can come down any way up, with an arm over its face. Of the ways to look

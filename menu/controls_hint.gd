@@ -1,5 +1,6 @@
 extends Control
-## Subtle keycap-style control legend for the main menu.
+## Subtle keycap-style control legend for the main menu. Only the keys of whatever
+## was touched last: the keyboard's, or the pad's.
 ## Static custom drawing only: layout is computed once per resize and reused, so
 ## there is no per-frame cost. Items wrap automatically to fit the available width
 ## (16:9 at 1280x720 and 1920x1080 both share the same 1920x1080 logical canvas).
@@ -29,10 +30,10 @@ const ITEMS: Array = [
 	["R", "HOLD = POWER SHOT", true],
 	["Q / LMB", "LOCK-ON TOGGLE", true],
 	["ARROWS / SCROLLPAD", "LOOK / AIM", false],
-	["ESC / PAD START", "PAUSE", false],
+	["ESC", "PAUSE", false],
 	["ALT+ENTER", "FULLSCREEN", false],
 	# Controller (gamepad).
-	["L / R STICK", "MOVE / LOOK / AIM", false],
+	["STICKS", "MOVE / LOOK / AIM", false],
 	["PAD CROSS", "JUMP · HOLD = HIGH JUMP", false],
 	["PAD R1", "HOLD = FIRE, RIGHT ARM", false],
 	["PAD L1", "HOLD = FIRE, LEFT ARM", false],
@@ -51,6 +52,9 @@ const OUTLINE_COLOR := Color(0, 0, 0, 0.6)
 const ACCENT_KEY_COLOR := Color(0.96, 0.62, 0.44, 1.0)
 const ACCENT_LABEL_COLOR := Color(0.86, 0.66, 0.55, 0.85)
 
+const PAD_FROM: int = 13 ## where the pad's begin in ITEMS
+
+var _pad: bool = false
 var _rows: Array = []
 var _block_height: float = 0.0
 var _layout_width: float = -1.0
@@ -64,6 +68,19 @@ func _ready() -> void:
 	_rebuild_layout()
 	resized.connect(_rebuild_layout)
 	set_process(false)
+	_pad = not Input.get_connected_joypads().is_empty()
+	_rebuild_layout()
+
+
+func _input(event: InputEvent) -> void:
+	var pad: bool = _pad
+	if event is InputEventJoypadButton or event is InputEventJoypadMotion and absf((event as InputEventJoypadMotion).axis_value) > 0.4:
+		pad = true
+	elif event is InputEventKey or event is InputEventMouseButton:
+		pad = false
+	if pad != _pad:
+		_pad = pad
+		_rebuild_layout()
 
 
 func _build_styles() -> void:
@@ -94,8 +111,8 @@ func _rebuild_layout() -> void:
 	var current_row: Array = []
 	var cursor_x: float = 0.0
 
-	for item in ITEMS:
-		var key_text: String = item[0]
+	for item in ITEMS.slice(PAD_FROM) if _pad else ITEMS.slice(0, PAD_FROM):
+		var key_text: String = (item[0] as String).trim_prefix("PAD ")
 		var label_text: String = item[1]
 		var accent: bool = item[2]
 		var key_width: float = UI_FONT.get_string_size(key_text, HORIZONTAL_ALIGNMENT_LEFT, -1, KEY_FONT_SIZE).x
