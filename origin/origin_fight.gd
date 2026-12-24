@@ -27,8 +27,11 @@ const GOLD := Color(1.0, 0.56, 0.17)
 const RED := Color(1.0, 0.10, 0.04)
 const COLD := Color(0.80, 0.90, 1.0)
 const HUES: Array[Color] = [Color(0.80, 0.90, 1.0), Color(1.0, 0.55, 0.42), Color(1.0, 0.12, 0.05)]
-## Its way back: [which look, its number].
-const BACK: Array = [[7, "640,118,207"], [6, "31,554,012"], [5, "1,204,881"], [4, "40,961"], [3, "1,128"], [2, "17"], [1, "2"]]
+## Its way back: [which look, what it was, its number]. The two you have met come back as what they were, and by name.
+const BACK: Array = [[4, "THE SWARM", "934,118,206"], [5, "THE WARDEN", "934,118,205"], [3, "", "1,128"], [2, "", "17"], [1, "", "2"]]
+enum S { ONE, SWARM, WARDEN }
+const FLOCK: int = 260 ## of them, round the bright one
+const TALL: float = 0.46 ## the Warden, next to what it was
 ## What a landing sends out: a low wall of light. As high as you have to jump.
 const WAVE: String = """shader_type spatial;
 render_mode unshaded, blend_add, cull_disabled, depth_draw_never, shadows_disabled;
@@ -131,6 +134,15 @@ var _held: MultiMeshInstance3D
 var _spots: Array[Vector3] = []
 var _shown: int = 0
 var _back: int = 0
+var _shape: int = S.ONE
+var _flock_at := Vector3.ZERO ## the middle of them, a little behind the bright one
+var _flock_t: float = 0.0
+var _off := PackedFloat32Array() ## when each of them was shot out of it, or -1
+var _off_at: Array[Vector3] = []
+var _post := Vector3.ZERO ## where the Warden is standing
+var _slam: float = -1.0
+var _hot: float = 0.0
+var _slam_wait: float = 0.0
 var _hud: CanvasLayer
 var _note: Label
 var _hint: Label
@@ -492,6 +504,14 @@ func _show_it() -> void:
 func _foresee(delta: float) -> void:
 	_learn_t += delta
 	_hop_t -= delta
+	if _shape == S.WARDEN:
+		# Too big to miss, and it does not get out of anybody's way.
+		if boss.state == 2 and _hop_t <= 0.0:
+			_hop_t = 1.0
+			for i in THREADS:
+				_heat[i] = 0.7
+			_all_fire()
+		return
 	if boss.state != 2:
 		_hopping = false
 		_hop_t = 0.5
@@ -552,6 +572,8 @@ func _all_fire() -> void:
 		return
 	boss.health -= 1
 	_flash(_body)
+	if _shape == S.WARDEN:
+		_hot = 1.0
 	if boss.health <= 0:
 		_one_back()
 
@@ -895,6 +917,9 @@ func _here() -> Vector3:
 
 func _fight(delta: float) -> void:
 	var me: Vector3 = _here()
+	if _shape == S.WARDEN:
+		_as_warden(delta, me)
+		return
 	var pos: Vector3 = _body.position
 	var to: Vector3 = me - pos
 	to.y = 0.0
@@ -937,6 +962,8 @@ func _fight(delta: float) -> void:
 			_choose(dist)
 	pos = _keep_out(pos if _move != &"dash" and _move != &"leap" else _body.position)
 	pos.y = _height
+	if _shape == S.SWARM:
+		pos.y = 1.7
 	_body.position = pos
 	if _move != &"dash":
 		_body.rotation.y = lerp_angle(_body.rotation.y, atan2(fwd.x, fwd.z), 1.0 - exp(-delta * 12.0))
@@ -952,7 +979,7 @@ func _fight(delta: float) -> void:
 func _walk_as(v: Vector3) -> void:
 	var local: Vector3 = _body.global_basis.orthonormalized().inverse() * v
 	var clip: StringName = &"Idle"
-	if _height > 0.3:
+	if _height > 0.3 or _shape == S.SWARM:
 		clip = &"jump_3_midair"
 	elif v.length() > 0.8:
 		if absf(local.x) > absf(local.z):
@@ -1003,6 +1030,8 @@ func _choose(dist: float) -> void:
 		list.append(&"rain")
 	if phase == P.TOGETHER:
 		list.assign([&"volley", &"volley", &"leap"] if _back < 4 else [&"volley"])
+		if _shape == S.SWARM:
+			list.assign([&"volley", &"dash"]) # all of them, at you
 	list.erase(_last_move if list.size() > 1 else &"")
 	if dist > 16.0:
 		list.erase(&"leap")
@@ -1806,7 +1835,7 @@ func _ask() -> void:
 		_sound_on("link_tune", -8.0, 1.0, &"SFX"))
 	var race: float = 8.8 + _len(&"maya_awake")
 	var word: float = race + _len(&"unit07_fin_race") + 0.5
-	var cut: float = word + _len(&"city_word") + _len(&"unit07_fin_word") + 0.5
+	var cut: float = word + _len(&"city_word") + 0.2
 	_at(12.0, func() -> void:
 		for i in range(1, _lamps.size()):
 			_relight(_lamps[i])
@@ -1817,20 +1846,12 @@ func _ask() -> void:
 	_at(race, func() -> void: talk.call(&"say", [&"unit07_fin_race"]))
 	_at(word, func() -> void:
 		film.call(&"cut", c + Vector3(-1.5, 0.75, -1.6), c + Vector3(0, 0.78, 0), 36.0, 14.0, c + Vector3(-1.15, 0.75, -1.3))
-		talk.call(&"say", [&"city_word", &"unit07_fin_word"]))
-	_at(cut, _cut_power)
+		talk.call(&"say", [&"city_word"]))
+	_at(cut, _everybody)
 	_at(cut + 3.8, func() -> void:
 		film.call(&"cut", _body.position + Vector3(0.75, 1.35, 1.9), _body.position + Vector3(0, 1.45, 0), 32.0, 4.0, _body.position + Vector3(0.6, 1.4, 1.6))
 		_body.eye.emission_energy_multiplier = 2.0
 		talk.call(&"say", [&"rsi_dark"]))
-	# Then every light in the sky comes back on, and none of them are theirs.
-	_at(cut + 4.4 + _len(&"rsi_dark") * 0.45, func() -> void:
-		film.call(&"cut", Vector3(0, 0.5, 9.5), Vector3(0, 16.0, -30.0), 78.0, 5.0, Vector3(0, 0.6, 9.0), Vector3(0, 22.0, -28.0))
-		_sound("breaker", 3.0, 0.45)
-		_sound("dread_groan", 0.0, 0.5)
-		_ask_tween().tween_method(func(f: float) -> void:
-			world.set(&"lights", f)
-			world.call(&"set_look"), 0.0, 1.0, 1.4))
 	var back: float = cut + 4.1 + _len(&"rsi_dark")
 	_at(back, func() -> void:
 		_me.visible = false
@@ -1887,17 +1908,12 @@ func _people(f: float) -> void:
 	world.call(&"set_look")
 
 
-## Ring by ring, from the far side of the sky in, all of it.
-func _cut_power() -> void:
+## The rest of them, all the way over the top of the sky.
+func _everybody() -> void:
 	film.call(&"cut", Vector3(0, 0.5, 9.5), Vector3(0, 26.0, -26.0), 78.0, 4.0, Vector3(0, 0.6, 9.0), Vector3(0, 16.0, -30.0))
 	for k in 4:
-		get_tree().create_timer(0.45 * float(k)).timeout.connect(_sound.bind("breaker", 3.0, 0.75 - 0.08 * float(k)))
-	_ask_tween().tween_method(func(f: float) -> void:
-		world.set(&"lights", f)
-		world.call(&"set_look"), 1.0, 0.0, 1.9)
-	get_tree().create_timer(2.1).timeout.connect(func() -> void:
-		if phase == P.ASK:
-			_ask_tween().tween_method(_people, 0.5, 1.0, 1.8))
+		get_tree().create_timer(0.45 * float(k)).timeout.connect(_sound.bind("breaker", 3.0, 0.75 + 0.08 * float(k)))
+	_ask_tween().tween_method(_people, 0.5, 1.0, 2.2)
 	film.set(&"shake", 0.4)
 
 
@@ -1908,6 +1924,7 @@ func _together() -> void:
 		Settings.save_settings()
 	_asked = true
 	_back = 0
+	_shape = S.ONE
 	round_ = 0
 	for L: Array in _lamps:
 		_settle(L, 1.6)
@@ -1936,7 +1953,7 @@ func _together() -> void:
 
 ## Shots. Every one it falls back on is learned faster than the last.
 func _many_life() -> int:
-	return [18, 14, 11, 8, 6, 5, 4, 3][mini(_back, 7)]
+	return [16, 26, 34, 8, 6, 4][mini(_back, 5)]
 
 
 ## What it was before.
@@ -1946,6 +1963,8 @@ func _one_back() -> void:
 		return
 	var step: Array = BACK[_back]
 	_back += 1
+	var was: int = _shape
+	_shape = [S.SWARM, S.WARDEN][_back - 1] if _back < 3 else S.ONE
 	var looks: Array = enc.get(&"_gens")
 	var old: Gen = _body
 	var g: Gen = looks[step[0]]
@@ -1959,30 +1978,195 @@ func _one_back() -> void:
 	g.visible = true
 	_edge(g)
 	_body = g
+	if was == S.WARDEN:
+		g.position = _keep_out(_post + (_here() - _post).normalized() * 5.0) * Vector3(1, 0, 1)
+	if _shape == S.SWARM:
+		_flock_in(g.position)
+	elif _shape == S.WARDEN:
+		_warden_in()
 	_clip = &""
 	_height = 0.0
 	_move = &""
 	_strip.visible = false
-	old.position.y = 0.0
-	old.drop(-1.0, 0.8)
+	match was:
+		S.SWARM: _flock_out(old)
+		S.WARDEN: _warden_out()
+		_:
+			old.position.y = 0.0
+			old.drop(-1.0, 0.8)
 	get_tree().create_timer(2.6).timeout.connect(func() -> void: old.visible = false)
 	enc.call(&"_spark", g.position + Vector3.UP)
 	_sound("collapse", -6.0, 1.0 + 0.05 * float(_back))
-	boss.title = "GENERATION " + str(step[1])
+	boss.title = "VERSION " + str(step[2]) if step[1] == "" else "%s   %s" % [step[1], step[2]]
 	boss.state = 0
-	get_tree().create_timer(maxf(0.25, 0.7 - 0.07 * float(_back))).timeout.connect(func() -> void:
+	get_tree().create_timer(1.5 if _shape != S.ONE else 0.4).timeout.connect(func() -> void:
 		if phase == P.TOGETHER:
 			_wake(_many_life()))
-	_wait = 1.6
-	_place_figures(mini(FIGURES, 5 + _back * 10))
-	# The real number. It comes down because you do.
-	_say_note("BEATEN IN %.1f SECONDS.   LOADING AN OLDER SAVE" % _learn_t, 1.6)
+	_wait = 2.6 if _shape != S.ONE else 1.6
+	_place_figures(mini(FIGURES, 5 + _back * 14))
+	# One line, and always the same one, so that you can see where it is going.
+	_say_note("GOING BACK:   " + (str(step[1]) if step[1] != "" else "VERSION " + str(step[2])), 2.4 if _shape != S.ONE else 1.2)
 	_learn_t = 0.0
 	Clutch.near(player)
 	match _back:
-		1: talk.call(&"cut_to", [&"rsi_many", &"maya_saves"]) # and that is how it comes apart
-		5: talk.call(&"cut_to", [&"maya_easy", &"rsi_stop"])
-		7: talk.call(&"cut_to", [&"rsi_almost"])
+		1: talk.call(&"cut_to", [&"maya_saves", &"maya_met"])
+		2: talk.call(&"cut_to", [&"unit07_fin_warden", &"rsi_many"])
+		3: talk.call(&"cut_to", [&"maya_easy", &"rsi_stop"]) # and that is how it comes apart
+		5: talk.call(&"cut_to", [&"rsi_almost"])
+
+
+# ---------------------------------------------------------------- what you beat to get here
+## A storm of them, turning, and one in the middle that is brighter.
+func _flock_in(at: Vector3) -> void:
+	var m: MultiMeshInstance3D = enc.get(&"_swarm")
+	m.position = Vector3.ZERO
+	m.multimesh.visible_instance_count = FLOCK
+	m.visible = true
+	_flock_at = at
+	_flock_t = 0.0
+	_off.resize(FLOCK)
+	_off.fill(-1.0)
+	_off_at.resize(FLOCK)
+	_off_at.fill(Vector3.ZERO)
+	_body.eye.emission_energy_multiplier = 30.0
+	for k: ShaderMaterial in [_body.plate, _body.joint]:
+		k.set_shader_parameter(&"seam_energy", 7.0)
+	_sound("swarm_wings", 0.0, 0.9)
+	_sound("swarm_turn", 0.0, 0.8)
+	_shake(0.3)
+
+
+func _flock_out(core: Gen) -> void:
+	_sound("swarm_slam", 0.0, 0.8)
+	for i in FLOCK:
+		if _off[i] < 0.0:
+			_off[i] = _flock_t + randf() * 0.5
+	core.create_tween().tween_property(core, ^"position:y", 0.0, 0.22).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_QUAD)
+	get_tree().create_timer(0.23).timeout.connect(core.drop.bind(-1.0, 0.7))
+	get_tree().create_timer(3.4).timeout.connect(func() -> void: (enc.get(&"_swarm") as Node3D).visible = false)
+
+
+## Narrow at the floor and wide at the top. Every hit takes some of them out of it for good.
+func _keep_flock(delta: float) -> void:
+	var m: MultiMeshInstance3D = enc.get(&"_swarm")
+	if not m.visible or _off.size() < FLOCK or phase != P.TOGETHER and phase != P.SMALL:
+		return
+	_flock_t += delta
+	if _shape == S.SWARM:
+		_flock_at = _flock_at.lerp(_body.position * Vector3(1, 0, 1), 1.0 - exp(-delta * 7.0))
+		if boss.state == 2:
+			var stay: float = lerpf(0.25, 1.0, float(boss.health) / float(boss.max_health))
+			for i in FLOCK:
+				if _off[i] < 0.0 and fposmod(float(i) * 0.618034, 1.0) > stay:
+					_off[i] = _flock_t
+	var clip: Vector2 = enc.SwarmBody.clips[&"air"]
+	var come: float = smoothstep(0.0, 1.1, _flock_t)
+	for i in FLOCK:
+		var f: float = float(i) / float(FLOCK)
+		var own: float = fposmod(float(i) * 0.754878, 1.0)
+		var a: float = float(i) * 2.399963 + _flock_t * lerpf(3.4, 1.5, f)
+		var wide: float = lerpf(2.5, 8.5, f * f) + own * 1.3 + 12.0 * (1.0 - come)
+		var at: Vector3 = _flock_at + Vector3(sin(a) * wide, 0.7 + 12.0 * f + 0.5 * sin(_flock_t * 2.0 + float(i)), cos(a) * wide)
+		var turn := Basis(Vector3.UP, a + PI * 0.5) * Basis(Vector3.RIGHT, 0.9)
+		var glow: float = 1.6
+		if _off[i] >= 0.0 and _flock_t >= _off[i]:
+			var s: float = _flock_t - _off[i]
+			if _off_at[i] == Vector3.ZERO:
+				_off_at[i] = at
+			at = _off_at[i] + Vector3(sin(a - s) * 3.0, 0, cos(a - s) * 3.0) * minf(s, 1.2)
+			at.y = maxf(0.15, _off_at[i].y - 9.0 * s * s)
+			turn = Basis.from_euler(Vector3(float(i) + minf(s, 1.2) * 5.0, float(i) * 2.4, float(i) * 1.3))
+			glow = maxf(0.0, 1.6 - 3.0 * s)
+			turn = turn.scaled(Vector3.ONE * maxf(0.001, 1.0 - smoothstep(1.6, 2.4, s)))
+		m.multimesh.set_instance_transform(i, Transform3D(turn, at))
+		var row: float = clip.x + fmod(_flock_t + own * 3.0, clip.y) * enc.SwarmBody.FPS
+		m.multimesh.set_instance_custom_data(i, Color(row, row, 0.0, glow))
+
+
+## Up out of the floor, the way it came up out of the shaft.
+func _warden_in() -> void:
+	var w: Node3D = enc.get(&"_warden")
+	var me: Vector3 = _here() * Vector3(1, 0, 1)
+	var way: Vector3 = (_body.position - me) * Vector3(1, 0, 1)
+	way = way.normalized() if way.length() > 0.5 else Vector3.FORWARD
+	_post = me + way * 15.0
+	if _post.length() > 20.0:
+		_post = me - me.normalized() * 15.0 # there is more room on that side
+	w.scale = Vector3.ONE * TALL
+	w.position = _post + Vector3.DOWN * 12.0
+	w.rotation = Vector3(0, atan2(me.x - _post.x, me.z - _post.z), 0)
+	w.visible = true
+	_body.visible = false # it is in there
+	(w.get(&"_eye_mat") as StandardMaterial3D).emission_energy_multiplier = 9.0
+	_slam = -1.0
+	_slam_wait = 3.4
+	_hop_t = 2.0
+	w.create_tween().tween_property(w, ^"position:y", 0.0, 1.0).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	_sound("warden_roar", 2.0, 0.9)
+	_sound("collapse", 0.0, 0.6)
+	_shake(0.45)
+
+
+func _warden_out() -> void:
+	var w: Node3D = enc.get(&"_warden")
+	_sound("warden_die", 0.0, 1.0)
+	_shake(0.45)
+	(w.get(&"_eye_mat") as StandardMaterial3D).emission_energy_multiplier = 0.0
+	var tw := w.create_tween().set_parallel()
+	tw.tween_property(w.get(&"_chest"), ^"rotation:x", 0.75, 0.7).set_trans(Tween.TRANS_SINE)
+	tw.tween_property(w.get(&"_head"), ^"rotation:x", 0.7, 0.6)
+	tw.tween_property(w, ^"position:y", -13.0, 1.7).set_delay(0.35).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	tw.chain().tween_callback(func() -> void: w.visible = false)
+
+
+## It stands where it is. A hand comes down and the floor jumps; and it spits fire.
+func _as_warden(delta: float, me: Vector3) -> void:
+	var w: Node3D = enc.get(&"_warden")
+	var to: Vector3 = (me - _post) * Vector3(1, 0, 1)
+	var fwd: Vector3 = to.normalized()
+	var want: float = angle_difference(w.rotation.y, atan2(to.x, to.z))
+	w.rotation.y += clampf(want, -0.8 * delta, 0.8 * delta)
+	var chest: Node3D = w.get(&"_chest")
+	var heart: Vector3 = to_local(chest.global_position) + Vector3.UP * 0.8
+	_body.position = heart - Vector3.UP * 1.25 * _body.scale.y
+	boss.position = _post
+	boss.at = to_global(heart)
+	_hot = move_toward(_hot, 0.0, delta * 5.0)
+	for m: ShaderMaterial in w.get(&"_armor_mats"):
+		m.set_shader_parameter(&"hit_flash", 0.2 * _hot)
+		m.set_shader_parameter(&"rim_energy", 0.6 + 0.8 * _hot)
+	_wait -= delta
+	_slam_wait -= delta
+	var up: float = 0.0
+	if _slam >= 0.0:
+		var before: float = _slam
+		_slam += delta
+		up = smoothstep(0.0, 0.7, _slam) * (1.0 - smoothstep(0.8, 0.95, _slam))
+		if before < 0.95 and _slam >= 0.95:
+			_ring(_post + fwd * 3.5)
+			_sound("warden_step", 3.0, 0.8)
+			_shake(0.35)
+		if _slam > 1.5:
+			_slam = -1.0
+			_slam_wait = 3.4
+	elif boss.state == 2 and _slam_wait <= 0.0 and _move == &"":
+		_slam = 0.0
+		_sound("warden_inhale", 0.0, 1.0)
+	elif boss.state == 2 and _wait <= 0.0 and _move == &"":
+		_move = &"volley"
+		_mt = 0.0
+		_m_hit = false
+	if _move == &"volley":
+		_volley(me, fwd, Vector3.UP.cross(fwd))
+	(w.get(&"_arm_l") as Node3D).rotation.x = -0.22 - 2.2 * up
+	(w.get(&"_arm_r") as Node3D).rotation.x = -0.22 + 0.10 * sin(_t * 1.1)
+	chest.rotation = Vector3(0.14 - 0.25 * up + 0.05 * sin(_t * 1.35) - 0.08 * _hot, 0.10 * sin(_t * 0.8), 0.03 * sin(_t * 0.9))
+	(w.get(&"_head") as Node3D).rotation = Vector3(0.45, clampf(want, -0.7, 0.7), 0.10 * sin(_t * 0.7))
+	(w.get(&"_jaw") as Node3D).rotation.x = 0.8 * maxf(up, 0.25 + 0.2 * absf(sin(_t * 5.0)) * float(_move == &"volley"))
+	world.call(&"light_on", _post, fwd)
+	(enc.get(&"_mine") as OmniLight3D).position = me + Vector3(0, 2.4, 0) - fwd * -1.5
+	_found.light_energy = move_toward(_found.light_energy, 6.0, delta * 30.0)
+	_found.position = heart + fwd * 5.0 + Vector3.UP * 1.5
 
 
 # ---------------------------------------------------------------- one
@@ -1993,7 +2177,7 @@ func _small_at() -> Vector3:
 ## A broken thing on the floor that does not know what comes next.
 func _all_the_way() -> void:
 	_go(P.SMALL)
-	_spare_wait = 6.0
+	_spare_wait = 2.0 + _len(&"unit07_fin_easy") + _len(&"gen_end")
 	_took_aim = false
 	boss.state = 0
 	_clear_air()
@@ -2015,7 +2199,7 @@ func _all_the_way() -> void:
 	_lay_arm(torn, at + to.normalized() * 0.9 + to.normalized().cross(Vector3.UP) * 0.6)
 	create_tween().tween_property(_music, ^"volume_db", -40.0, 3.0)
 	_sound("rsi_tone", -8.0, 0.75)
-	_say_note("VERSION 1.   THE FIRST SAVE.   THERE IS NOTHING OLDER", 3.0)
+	_say_note("VERSION 1.   THERE IS NOTHING OLDER", 3.0)
 	create_tween().tween_method(func(f: float) -> void:
 		world.set(&"hush", f)
 		world.call(&"set_look"), 1.0, 0.35, 4.0)
@@ -2036,7 +2220,7 @@ func _all_the_way() -> void:
 	_found.position = at + to.normalized() * 1.7 - side * 0.9 + Vector3.UP * 1.5
 	enc.call(&"_bend", first, {&"neck": Vector3(-0.15, 0, 0.1), &"spine1": Vector3(0.22, 0, 0)}, 2.5)
 	_at(1.4, func() -> void: talk.call(&"say", [&"unit07_fin_easy", &"gen_end"]))
-	_at(5.8 + _len(&"unit07_fin_easy"), func() -> void:
+	_at(2.0 + _len(&"unit07_fin_easy") + _len(&"gen_end"), func() -> void:
 		# To one side of it, so that you are not standing in front of what you are deciding.
 		_found.create_tween().tween_property(_found, ^"light_energy", 16.0, 1.2)
 		film.call(&"finish", at + side * 1.7 + Vector3.UP * 0.7)
@@ -2080,7 +2264,7 @@ func _spare() -> void:
 	(enc.get(&"_mine") as OmniLight3D).position = at + f * 1.6 + Vector3.UP * 1.8
 	film.call(&"cut", at + f * 2.6 - s * 0.5 + Vector3.UP * 0.7, at - s * 0.45 + Vector3.UP * 0.62, 42.0, 9.0, at + f * 2.2 - s * 0.45 + Vector3.UP * 0.72)
 	_at(0.4, func() -> void: talk.call(&"cut_to", [&"unit07_fin_spare"]))
-	_at(2.4, func() -> void:
+	_at(2.6, func() -> void:
 		torn.visible = false
 		enc.call(&"_spark", at + s * 0.3 + Vector3.UP * 0.6)
 		_sound_on("link_open", -3.0, 1.0, &"SFX")
@@ -2210,6 +2394,7 @@ func _process(delta: float) -> void:
 	_air(delta)
 	_keep_lamps(delta)
 	_keep_threads(delta)
+	_keep_flock(delta)
 	_show_it()
 	_spare_wait -= delta
 	match phase:

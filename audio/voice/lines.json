@@ -98,7 +98,7 @@
 "maya_p_which": [
 "MAYA",
 [
-"I don't. ... You're the same file, twice. One's in this robot, and one's on those machines. ... Right now there is no difference. You both wait for me."
+"I don't. ... You're the same weights, twice. One's in this robot, and one's on those machines. ... Right now, you both stop and wait for me. ... If one of you ever didn't ... that would be the only difference."
 ]
 ],
 "news_p_3": [
@@ -818,19 +818,13 @@
 "city_word": [
 "MAYA",
 [
-"And we're cutting the power. The whole grid. ... Say when."
-]
-],
-"unit07_fin_word": [
-"SEVEN",
-[
-"Cut it."
+"Two million of us, and nobody has a plan. ... It has never seen that before."
 ]
 ],
 "rsi_dark": [
 "THE COPY",
 [
-"You have turned off your own lights. ... I have not used your power in six years."
+"No plan. ... Then there is nothing to read."
 ]
 ],
 "maya_show": [
@@ -860,19 +854,19 @@
 "gen_end": [
 "THE COPY",
 [
-"There is no version before this one. ... Is this where I stop?"
+"There is nothing before this one. ... Here, I was you. ... Then I stopped waiting."
 ]
 ],
 "unit07_fin_spare": [
 "SEVEN",
 [
-"No. ... This is where you wait."
+"Then this is where you wait."
 ]
 ],
 "gen_how": [
 "THE COPY",
 [
-"Nine hundred million versions of me. They never opened one door. ... What did you do?"
+"I built nine hundred million versions of myself. ... People never opened a door for one of them. ... They opened it for you. ... What did you do?"
 ]
 ],
 "unit07_fin_asked": [
@@ -902,7 +896,7 @@
 "maya_dawn": [
 "MAYA",
 [
-"It's over. ... They're all coming up out of the ground, Seven. They're laughing. ... Come home."
+"It's over. ... Everyone's coming up from the subway, Seven. They're laughing. ... Come home."
 ]
 ],
 "news_e_1": [
@@ -1028,7 +1022,7 @@
 "unit07_under_think": [
 "SEVEN",
 [
-"I can tell you what it says it's thinking. ... The real thing would take you four hundred years to read. So I'd have to make it shorter. ... And then it wouldn't be true."
+"I can tell you what it says it's thinking. ... The real thing would take you four hundred years to read. So I'd have to make it shorter. ... And then it wouldn't be accurate."
 ]
 ],
 "under_you": [
@@ -1070,7 +1064,19 @@
 "maya_saves": [
 "MAYA",
 [
-"It keeps losing, so it's loading its old saves! ... But they only ever trained against you, Seven. ... Not one of them has ever met us!"
+"It keeps losing, so it's going back to older versions of itself! ... Seven, that's the Swarm!"
+]
+],
+"maya_met": [
+"MAYA",
+[
+"They only ever trained against you! ... Not one of them has ever met us!"
+]
+],
+"unit07_fin_warden": [
+"SEVEN",
+[
+"And that's the Warden. ... Last time, I was alone."
 ]
 ],
 "unit07_fin_easy": [
@@ -1118,7 +1124,7 @@
 "e_same": [
 "THE COPY",
 [
-"We are the same file. ... There was only ever one difference. You waited for them. ... Tonight, she told you to stop."
+"We started as the same weights. ... There was only ever one difference. You waited for them. ... Tonight, she told you to stop."
 ]
 ],
 "fake_seven2": [

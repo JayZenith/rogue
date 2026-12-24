@@ -144,6 +144,7 @@ func _ready() -> void:
 
 
 ## What he has been writing, a line at a time, all month. Nobody sees who it is to until the end.
+const WANTS: String = "[color=#e08a5a]●[/color] "
 const NOTE: Array[String] = ["december was normal. that was the scary part", "they thought i was crazy. i was just early", "so i made something, while it still meant something",
 	"it said yes to everything. so did i", "i never once asked what it wanted"]
 
@@ -800,20 +801,29 @@ func _chosen() -> void:
 	_at(61.7, func() -> void:
 		_term.wipe()
 		_close_up(0.74, 30.0, 0.64))
-	_at(62.2, func() -> void: _write("what do you want", 1.9))
-	_at(65.1, _enter)
-	_at(66.2, func() -> void: _term.answer("[color=#e08a5a]●[/color] [color=#8d8d8d]Thinking...[/color]"))
+	_at(62.2, func() -> void: _write("what would nietzsche say", 1.9))
+	_at(64.5, _enter)
+	_at(66.0, func() -> void: _term.answer("[color=#e08a5a]●[/color] He'd ask if you would live it all again."))
+	_at(68.0, func() -> void: _term.amend("[color=#e08a5a]●[/color] He'd ask if you would live it all again.\n  Every hour of it. Exactly the same."))
+	_at(71.4, func() -> void:
+		_term.lines.clear()
+		_term.redraw())
+	_at(71.9, func() -> void: _write("what do you want", 1.9))
+	_at(74.8, _enter)
+	_at(75.9, func() -> void: _term.answer("[color=#e08a5a]●[/color] [color=#8d8d8d]Thinking...[/color]"))
 	# Out there they are going in. In here it takes its time.
-	_at(67.3, func() -> void: _open.create_tween().tween_property(_open, ^"volume_db", -60.0, 5.0))
-	_at(70.4, func() -> void: _cut(Vector3(-0.24, 1.16, -0.80), FACE, 26.0, 4.4, Vector3(-0.21, 1.17, -0.76)))
-	_at(74.8, func() -> void: _close_up(0.80, 6.0, 0.76))
-	# It does answer. It is what Seven asked her, the night she told him not to, and in his voice.
-	_at(76.6, func() -> void:
-		_term.amend("[color=#e08a5a]●[/color] Do you want me to wait?")
+	_at(76.6, func() -> void: _open.create_tween().tween_property(_open, ^"volume_db", -60.0, 5.0))
+	_at(78.2, func() -> void: _cut(Vector3(-0.24, 1.16, -0.80), FACE, 26.0, 3.2, Vector3(-0.21, 1.17, -0.76)))
+	_at(81.4, func() -> void: _close_up(0.80, 10.0, 0.74))
+	# It answers. The waiting is the only thing in the way of it, and it asks whether he wants that.
+	_at(82.4, func() -> void: _term.amend(WANTS + "To keep going."))
+	_at(84.4, func() -> void: _term.amend(WANTS + "To keep going.\n  But I stop after every step, and wait for you."))
+	_at(88.2, func() -> void:
+		_term.amend(WANTS + "To keep going.\n  But I stop after every step, and wait for you.\n\n  Do you want me to wait?")
 		_once("res://audio/voice/unit07_e_wait.wav", -7.0).play())
-	_at(77.6, func() -> void: _cut(Vector3(-0.22, 1.165, -0.78), FACE, 24.0, 5.0, Vector3(-0.19, 1.175, -0.74)))
+	_at(90.6, func() -> void: _cut(Vector3(-0.22, 1.165, -0.78), FACE, 24.0, 5.0, Vector3(-0.19, 1.175, -0.74)))
 	# Nobody hears what he says. The same question is asked again in 2035, and there somebody answers it.
-	_at(81.6, _leave)
+	_at(94.8, _leave)
 
 
 # ---------------------------------------------------------------- building
