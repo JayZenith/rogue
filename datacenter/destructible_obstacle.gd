@@ -14,7 +14,6 @@ const KIND_PILLAR: StringName = &"pillar"
 const KIND_CRATE: StringName = &"crate"
 const HIT_DAMAGE: float = 1.0
 const COLLISION_LAYER: int = 1
-const DEAD_FREE_DELAY: float = 1.5
 const RACK_BAY_LENGTH: float = 1.5
 const CHUNK_LIFE_PILLAR: float = 6.0
 const CHUNK_LIFE_RACK: float = 5.0
@@ -136,9 +135,34 @@ func _clear_multimesh_visuals() -> void:
 		if mm == null:
 			continue
 		var rid: RID = mm.get_rid()
+		var were: Array = []
 		for idx in entry.get("indices", []):
+			were.append(RenderingServer.multimesh_instance_get_transform(rid, int(idx)))
 			RenderingServer.multimesh_instance_set_transform(rid, int(idx), hidden)
-	_mm_visuals.clear()
+		entry["were"] = were
+
+
+## Whole again, where it was: the fight starts over.
+func stand_up() -> void:
+	if not _destroyed:
+		return
+	_destroyed = false
+	hp = max_hp
+	hits_taken = 0
+	_cut = INF
+	collision_layer = COLLISION_LAYER
+	for s in _shape_nodes:
+		s.set_deferred(&"disabled", false)
+	_visual_root.visible = true
+	for entry in _mm_visuals:
+		var mmi: MultiMeshInstance3D = entry.get("mmi")
+		if not is_instance_valid(mmi) or mmi.multimesh == null or not entry.has("were"):
+			continue
+		var idxs: Array = entry["indices"]
+		for i in idxs.size():
+			RenderingServer.multimesh_instance_set_transform(mmi.multimesh.get_rid(), int(idxs[i]), entry["were"][i])
+		entry.erase("were")
+	add_to_group(GROUP)
 
 
 func is_destroyed() -> bool:
@@ -303,14 +327,9 @@ func destroy(impact_point: Vector3 = Vector3.ZERO, impulse_dir: Vector3 = Vector
 		_:
 			_spawn_crate_chunks(xform, push, impact, speed_k, chunk_parent, field)
 
-	# Short hidden grace period (keeps same-frame is_destroyed() queries valid),
-	# then free the node; the debris is owned by the debris field, not by us.
-	if is_inside_tree():
-		var tw := create_tween()
-		tw.tween_interval(DEAD_FREE_DELAY)
-		tw.tween_callback(queue_free)
-	else:
-		queue_free()
+	# Out of everybody's way, but kept: if he dies it stands here again. The
+	# debris is owned by the debris field, not by us.
+	remove_from_group(GROUP)
 
 
 func _disable_collision() -> void:

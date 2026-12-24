@@ -265,10 +265,19 @@ func _unlock(_id: StringName) -> void:
 	pass
 
 
-## Killed here, you get up at the hall entrance. What you did to it stays done.
+## Where the two of them stand when it starts.
+const ITS_PLACE := Vector3(0.0, 0.0, -36.0)
+const HIS_PLACE := Vector3(0.0, 0.15, -7.0)
+var _again: Tween
+
+
+## Killed here, the fight starts over: all of it, whole, and him in front of it.
 ## Runs on the wall clock, well inside the time the player waits for the menu.
 func on_player_killed() -> void:
 	if _reviving:
+		return
+	if _won():
+		_get_up()
 		return
 	_reviving = true
 	var label: Label = player.get(&"_death_label")
@@ -283,37 +292,60 @@ func on_player_killed() -> void:
 		_fade.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		_fade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		over.add_child(_fade)
-	var tw := create_tween().set_ignore_time_scale(true).set_pause_mode(Tween.TWEEN_PAUSE_STOP)
-	tw.tween_interval(1.1)
-	tw.tween_property(_fade, ^"color:a", 1.0, 0.45)
-	tw.tween_callback(_put_back)
-	tw.tween_interval(0.25)
-	tw.tween_property(_fade, ^"color:a", 0.0, 0.6)
+	_again = create_tween().set_ignore_time_scale(true).set_pause_mode(Tween.TWEEN_PAUSE_STOP)
+	_again.tween_interval(1.0)
+	_again.tween_property(_fade, ^"color:a", 1.0, 0.4)
+	_again.tween_callback(_put_back)
+	_again.tween_interval(0.25)
+	_again.tween_property(_fade, ^"color:a", 0.0, 0.5)
+
+
+func _won() -> bool:
+	return boss != null and is_instance_valid(boss) and boss.get(&"_dead") == true
+
+
+## It was already falling, or his last shot got there after he did. That is a win:
+## he is on his feet where he is.
+func _get_up() -> void:
+	_reviving = false
+	if _again != null:
+		_again.kill()
+	if _fade != null:
+		_fade.color.a = 0.0
+	_slow_until = 0
+	player.call(&"revive", 8.0)
 
 
 func _put_back() -> void:
 	_reviving = false
-	_slow_until = 0
-	_stop_until = 0
 	if not is_instance_valid(player):
 		return
-	var it: Vector3 = _boss_pos()
-	if boss != null and is_instance_valid(boss):
-		boss.call(&"stand_down")
-	# The entrance, unless it is standing there.
-	var at := Vector3(0.0, 0.15, 62.0)
-	if it.distance_to(at) < 30.0:
-		at.z = -18.0 if it.z > 12.0 else 40.0
-	player.global_position = at
+	if _won():
+		_get_up()
+		return
+	_slow_until = 0
+	_stop_until = 0
+	_time_scale = 1.0
+	Engine.time_scale = 1.0
+	_overclock_t = 0.0
+	_phase2 = false
+	_callout_t = 0.0
+	_wave_age = -1.0
+	_glitch = 0.0
+	_ab = 0.0
+	player.global_position = HIS_PLACE
 	player.velocity = Vector3.ZERO
 	player.set(&"_knockback_velocity", Vector3.ZERO)
-	player.call(&"set_respawn_position", at)
+	player.call(&"set_respawn_position", HIS_PLACE)
 	player.reset_physics_interpolation()
+	get_parent().call(&"put_back")
+	if boss != null and is_instance_valid(boss):
+		boss.call(&"begin_again", ITS_PLACE, player)
 	player.call(&"revive", 3.0)
 	# Looking at it, and settled before the picture is back.
 	var pad: Node = player.get(&"player_input")
 	pad.set(&"scripted", true)
-	pad.set(&"lock_point", it + Vector3.UP * 5.0)
+	pad.set(&"lock_point", ITS_PLACE + Vector3.UP * 5.0)
 	for i in 90:
 		pad.call(&"_track_lock_camera", 1.0 / 60.0)
 	pad.set(&"scripted", false)
@@ -452,6 +484,8 @@ func _watch_boss() -> void:
 		return
 	if boss.get(&"_dead") == true:
 		_boss_dead_seen = true
+		if _reviving:
+			_get_up()
 		# One beat to see it was that shot. Then all of it comes down at its own speed.
 		hit_stop(0.14)
 		slowmo(0.45, 0.55)

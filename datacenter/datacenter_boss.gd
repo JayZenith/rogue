@@ -240,6 +240,7 @@ var _dread: DreadScript
 var _club: Club
 var _owed: float = 0.0 ## how long it has been waiting to get at a pillar
 var _plates_off: int = 0
+var _bare: Array[MeshInstance3D] = [] ## what came off, to go back on
 var _crouch: float = 0.0
 var _j_show: PackedFloat32Array = PackedFloat32Array() # the pose on screen
 var _show_cd: float = 0.0
@@ -1568,6 +1569,48 @@ func stand_down() -> void:
 		_release_view(false)
 
 
+## He died, so none of it counts: whole, on its feet at `at`, turned to him, and
+## it gives him a moment. What it has already said it does not say again.
+func begin_again(at: Vector3, who: Node3D) -> void:
+	if _dead:
+		return
+	stand_down()
+	_club.forget()
+	var said: Array[bool] = [_vo_hurt_done, _vo_rage_done]
+	begin_emergence(at, who)
+	_vo_spawn_done = true
+	_vo_hurt_done = said[0]
+	_vo_rage_done = said[1]
+	for m in _bare:
+		if is_instance_valid(m):
+			m.visible = true
+	_bare.clear()
+	_phase2 = false
+	_swipe_t = -1.0
+	_grab_t = 0.0
+	_wall_hits = 0
+	_wall_runs = 0
+	_knocked = false
+	_hitch_t = 0.0
+	_flat = at
+	_frame = Transform3D.IDENTITY
+	state = State.ACTIVE
+	_emerge_t = ACTIVE_TIME
+	_bow = 0.0
+	collision_layer = 1
+	collision_mask = 1
+	var to: Vector3 = (who.global_position - at) * Vector3(1, 0, 1)
+	_yaw = atan2(to.x, to.z)
+	_gaze_yaw = _yaw
+	rotation.y = _yaw
+	global_position = at
+	_plant(at)
+	reset_physics_interpolation()
+	_dread.begin_again()
+	_blast_cd = 3.4 * Difficulty.warn()
+	_laser_cd = 5.0 * Difficulty.warn()
+
+
 # ---------------------------------------------------------------------------
 # Scares
 # ---------------------------------------------------------------------------
@@ -2788,6 +2831,7 @@ func _throw_plate(m: MeshInstance3D, side: float) -> void:
 	if host == null or not m.visible:
 		return
 	m.visible = false
+	_bare.append(m)
 	var r := RigidBody3D.new()
 	r.collision_layer = 0
 	r.collision_mask = 1

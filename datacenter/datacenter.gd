@@ -681,6 +681,19 @@ func _on_obstacle_destroyed(obstacle: Node3D) -> void:
 	_remove_alive_obstacle(obstacle)
 
 
+## The fight starts over: everything that was broken in it stands again.
+func put_back() -> void:
+	debris_field.call(&"clear_all")
+	for n in get_tree().get_nodes_in_group(&"warden_plate"):
+		n.queue_free()
+	for obs in _obstacles:
+		if not is_instance_valid(obs) or not obs.is_destroyed():
+			continue
+		obs.stand_up()
+		_alive_index[obs.get_instance_id()] = _alive_list.size()
+		_alive_list.append(obs)
+
+
 ## Also cleans the alive list if an obstacle is freed externally without going
 ## through destroy() (prevents dangling entries in get_destructible_obstacles).
 func _on_obstacle_exiting(obstacle: Node3D) -> void:

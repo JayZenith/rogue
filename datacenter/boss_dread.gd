@@ -181,6 +181,18 @@ func reset() -> void:
 	_quieten()
 
 
+## The fight starts over, with a moment before the first of it.
+func begin_again() -> void:
+	reset()
+	_last = Mode.NONE
+	_again = 0
+	swipe = false
+	scare = false
+	blink = 0.0
+	gloom = 0.0
+	_cd = 2.6 * Difficulty.warn()
+
+
 ## `busy` = mid laser or blast. `seen` = the player is looking its way.
 func tick(delta: float, boss: Node3D, player: Node3D, busy: bool, seen: bool, enraged: bool) -> void:
 	kick = false

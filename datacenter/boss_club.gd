@@ -50,6 +50,7 @@ var _lane: Node3D
 var _lamps: StandardMaterial3D
 var _body: Node3D
 var _hole: Node3D
+var _holes: Array[Node3D] = []
 var _cd: float = 0.0
 var _light: OmniLight3D
 var _light_home: Node3D
@@ -433,6 +434,7 @@ func _build() -> void:
 	q.material = black
 	(_hole as MeshInstance3D).mesh = q
 	hall.add_child(_hole)
+	_holes.append(_hole)
 	_hole.global_position = _at + Vector3.UP * 45.84
 	_hole.rotation.y = 0.3
 	# The light it already carries in its chest is out there now.
@@ -483,6 +485,7 @@ func _break(f: Vector3) -> void:
 			shape.shape = box
 			r.add_child(shape)
 			b._get_effect_parent().add_child(r)
+			r.add_to_group(&"warden_plate")
 			r.global_transform = m.global_transform * Transform3D(Basis.IDENTITY, Vector3(0.0, size.y * ((float(i) + 0.5) / float(n) - 0.5), 0.0))
 			r.global_position.y = maxf(r.global_position.y, part.x * 0.6)
 			r.reset_physics_interpolation()
@@ -505,6 +508,18 @@ func _give_light_back() -> void:
 		_light.light_energy = 0.0
 		_light.light_color = Color(1.0, 0.6, 0.22)
 	_light = null
+
+
+## None of it has happened yet.
+func forget() -> void:
+	let_go()
+	for h in _holes:
+		if is_instance_valid(h):
+			h.queue_free()
+	_holes.clear()
+	done = 0
+	hits = 0
+	_cd = 0.0
 
 
 ## It died, or you did. Whatever it was holding, it is not holding now.
