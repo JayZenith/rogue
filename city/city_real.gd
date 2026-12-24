@@ -258,10 +258,12 @@ static func prop(parent: Node, model: String, keep: PackedStringArray, xf: Trans
 	parent.add_child(inst)
 
 
-static func sky() -> Sky:
+## `sun`: which way it is, from down here.
+static func sky(sun: Vector3) -> Sky:
 	var m := ShaderMaterial.new()
 	m.shader = load(DIR + "sky.gdshader")
-	m.set_shader_parameter(&"pano", load(DIR + "sky/city_sky_4k.hdr"))
+	m.set_shader_parameter(&"macro", macro_noise())
+	m.set_shader_parameter(&"sun", sun)
 	var s := Sky.new()
 	s.sky_material = m
 	s.radiance_size = Sky.RADIANCE_SIZE_256

@@ -49,7 +49,7 @@ func _draw() -> void:
 		var pts := PackedVector2Array()
 		for i in 25:
 			var f: float = float(i) / 12.0 - 1.0 if i < 25 else 1.0
-			pts.append(c + Vector2.from_angle(a + 0.42 * f) * (R + 8.0 * (1.0 - f * f)))
+			pts.append(c + Vector2.from_angle(a + 0.42 * f) * (R + 13.0 * (1.0 - f * f)))
 		for i in range(24, -1, -1):
 			var f: float = float(i) / 12.0 - 1.0
 			pts.append(c + Vector2.from_angle(a + 0.42 * f) * (R - 1.0 - 2.0 * (1.0 - f * f)))

@@ -25,6 +25,17 @@ uniform float flash = 0.0; // his own gun, on his edges
 uniform float clearcoat_amount = 0.8;
 uniform float wear = 0.6;
 uniform float panels = 0.0; // machined panel breakup for giant robots
+uniform float copper = 0.0; // how red the ribs are
+uniform float steel = 0.0; // brushed, stained by heat, warm from below
+uniform vec3 glass_color : source_color = vec3(0.050, 0.105, 0.230);
+uniform vec3 halo : source_color = vec3(0.0); // the eyes, seen again in their own glass
+uniform float strips = 0.0; // the rows of little lights, and how full each is
+uniform float load_l = 1.0;
+uniform float load_r = 1.0;
+uniform float hull = 1.0;
+uniform vec3 strip_l : source_color = vec3(0.25, 0.60, 1.0);
+uniform vec3 strip_r : source_color = vec3(0.25, 0.60, 1.0);
+uniform vec3 strip_hull : source_color = vec3(0.25, 0.60, 1.0);
 uniform bool baked = false; // position comes from CUSTOM0 (bone-local) on baked skins
 varying vec3 op;
 varying vec4 vc;
@@ -73,6 +84,14 @@ void fragment() {
 	// Used hardware: grime, chipped edges down to bare steel, hairline
 	// scratches and smudged gloss. Fades out before it can shimmer.
 	float px = length(fwidth(op));
+	col = mix(col, col * vec3(1.05, 0.60, 0.38), smoothstep(0.35, 0.48, vc.g) * (1.0 - smoothstep(0.52, 0.65, vc.g)) * copper * plate);
+	float brush = 0.0;
+	if (steel > 0.0) {
+		float cloud = n3(op * 5.0 + 11.0);
+		brush = (n3(vec3(op.x * 9.0, op.y * 160.0, op.z * 9.0)) - 0.5) * (1.0 - smoothstep(0.002, 0.008, px));
+		col *= mix(vec3(1.0), mix(vec3(0.80, 0.90, 1.06), vec3(1.10, 0.98, 0.86), cloud) * (0.90 + 0.2 * cloud + 0.04 * brush), steel * plate);
+		col = mix(col, col * 1.35, step(0.55, pw) * (1.0 - step(0.72, pw)) * steel); // a worn edge
+	}
 	float near = 1.0 - smoothstep(0.004, 0.02, px);
 	float g1 = n3(op * 9.0 + 3.0);
 	float g2 = n3(op * 70.0);
@@ -91,12 +110,40 @@ void fragment() {
 	CLEARCOAT_ROUGHNESS = 0.12;
 	float rim = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 3.0);
 	float glow = smoothstep(0.72, 0.9, vc.g);
+	ROUGHNESS = clamp(ROUGHNESS + brush * 0.14 * steel, 0.08, 1.0);
+	float code = pw < 0.1 ? vc.b : 1.0;
+	float glass = 1.0 - smoothstep(0.05, 0.10, code);
+	if (code < 0.9) {
+		CLEARCOAT = glass;
+		CLEARCOAT_ROUGHNESS = 0.04;
+		ROUGHNESS = mix(0.5, 0.16, glass);
+		METALLIC = 0.0;
+		// Lighter at the top, the way a visor holds the sky.
+		ALBEDO = mix(vec3(0.012), glass_color * (0.6 + 1.6 * uvv.y * uvv.y), glass);
+	}
 	EMISSION = seam_color * seam_energy * glow + rim_color * rim * rim_energy * (0.3 + 0.7 * plate)
 		+ vec3(1.0, 0.65, 0.45) * hit_flash;
+	if (glass > 0.5) {
+		vec2 g = (uvv - vec2(0.5, 0.56)) * vec2(1.62, 1.0);
+		float near_eye = exp(-dot(g - vec2(0.42, 0.0), g - vec2(0.42, 0.0)) * 14.0) + exp(-dot(g + vec2(0.42, 0.0), g + vec2(0.42, 0.0)) * 14.0);
+		EMISSION += halo * near_eye * seam_energy / 3.0 + glass_color * (0.35 + 0.5 * uvv.y) * fill * 6.0;
+	} else if (code < 0.9 && strips > 0.0) {
+		float full = code < 0.3 ? load_l : (code < 0.5 ? load_r : hull);
+		vec3 tint = code < 0.3 ? strip_l : (code < 0.5 ? strip_r : strip_hull);
+		float n = code < 0.5 ? 6.0 : 5.0;
+		float cell = fract(uvv.y * n);
+		float body = smoothstep(0.10, 0.18, cell) * (1.0 - smoothstep(0.82, 0.90, cell)) * smoothstep(0.08, 0.2, uvv.x) * (1.0 - smoothstep(0.8, 0.92, uvv.x));
+		float lit = clamp((full - floor(uvv.y * n) / n) * n, 0.0, 1.0);
+		EMISSION += tint * body * strips * (0.05 + lit * 1.15) * seam_energy;
+	}
 	if (fill > 0.0) {
 		// From over the camera's left shoulder, soft; form without a lamp.
 		float key = clamp(dot(NORMAL, normalize(vec3(-0.45, 0.75, 0.55))) * 0.6 + 0.4, 0.0, 1.0);
 		EMISSION += (col + 0.06) * vec3(0.80, 0.90, 1.0) * key * key * fill;
+		EMISSION += vec3(0.75, 0.88, 1.0) * pow(clamp(dot(NORMAL, normalize(normalize(vec3(-0.45, 0.75, 0.55)) + VIEW)), 0.0, 1.0), 26.0) * plate * steel * fill * 0.8;
+		// And something warm on the ground, on whatever looks down at it.
+		float under = clamp(0.25 - (INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).y * 0.9, 0.0, 1.0);
+		EMISSION += col * vec3(1.0, 0.42, 0.18) * under * under * plate * steel * fill * 1.4;
 		EMISSION += vec3(0.30, 0.62, 1.0) * flash * (rim * 0.9 + key * 0.05);
 	}
 }
@@ -327,3 +374,45 @@ static func shell(rings: Array, arc: float, thickness: float = 0.008, segs: int 
 					st.add_vertex(q[t])
 	st.generate_normals()
 	return st.commit()
+
+
+## ---- The face, for anybody who has to draw it somewhere else ----
+## Two round white lights, wide open, a little wider than they are high.
+
+const EYE_WHITE := Color(0.90, 0.96, 1.0)
+const EYE_X: float = 0.053 ## from the middle of the face, in the size he is built at
+const EYE_R := Vector2(0.0190, 0.0170)
+const EYE_ENERGY: float = 3.6
+
+
+static func eye_material(light: Color = EYE_WHITE, energy: float = EYE_ENERGY) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.albedo_color = Color(light.r * 0.1, light.g * 0.1, light.b * 0.1)
+	m.emission_enabled = true
+	m.emission = light
+	m.emission_energy_multiplier = energy
+	return m
+
+
+## One eye: a shallow lens looking along +Z, middle at the origin.
+static func eye_mesh(segs: int = 20, size: float = 1.0) -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	st.set_normal(Vector3.BACK)
+	for j in segs:
+		var a: float = TAU * float(j) / float(segs)
+		var b: float = TAU * float(j + 1) / float(segs)
+		for p: Vector3 in [Vector3(0, 0, 0.004), Vector3(sin(a) * EYE_R.x, cos(a) * EYE_R.y, 0.0), Vector3(sin(b) * EYE_R.x, cos(b) * EYE_R.y, 0.0)]:
+			st.add_vertex(p * size)
+	return st.commit()
+
+
+## Both eyes under one node, looking along +Z. `size` 1 is his own.
+static func eyes(parent: Node, size: float = 1.0, light: Color = EYE_WHITE, energy: float = EYE_ENERGY) -> Node3D:
+	var n := Node3D.new()
+	n.name = "Eyes"
+	parent.add_child(n)
+	var mat: StandardMaterial3D = eye_material(light, energy)
+	for s: float in [-1.0, 1.0]:
+		part(n, eye_mesh(20, size), mat, Transform3D(Basis.IDENTITY, Vector3(EYE_X * s * size, 0, 0)), false)
+	return n

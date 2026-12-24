@@ -16,6 +16,7 @@ signal laser_jumped()
 ## Emitted when the effect ends; `was_hit` is whether any pass connected.
 signal laser_finished(was_hit: bool)
 
+const Difficulty = preload("res://player/difficulty.gd")
 const PHASE_CHARGE: int = 0
 const PHASE_FIRE: int = 1
 const PHASE_FADE: int = 2
@@ -449,12 +450,12 @@ func _physics_process(delta: float) -> void:
 		_find_player_cd = maxf(0.0, _find_player_cd - delta)
 	match phase:
 		PHASE_CHARGE:
-			var k: float = clampf(elapsed / CHARGE_TIME, 0.0, 1.0)
+			var k: float = clampf(elapsed / (CHARGE_TIME * Difficulty.warn()), 0.0, 1.0)
 			_refresh_anchor()
 			_place_anchored(_preview_root, deg_to_rad(SWEEP_START_DEG))
 			_update_emitter_visuals(k)
 			_update_preview_visuals(k)
-			if elapsed >= CHARGE_TIME:
+			if elapsed >= CHARGE_TIME * Difficulty.warn():
 				_enter_fire()
 		PHASE_FIRE:
 			var sweep_t: float = SWEEP_TIME / (return_speed if _returning else sweep_speed)

@@ -174,6 +174,7 @@ func _ready() -> void:
 	_add_difficulty()
 	_add_continue()
 	_add_scenes()
+	_set_out()
 	_wire_button_feedback(ui)
 
 	# Keep the menu preview's head proportions consistent with the in-game player.
@@ -186,6 +187,8 @@ func _ready() -> void:
 		_on_host_pressed.call_deferred()
 
 	play_button.grab_focus()
+	if not _is_headless:
+		get_tree().create_timer(3.0).timeout.connect(_fetch)
 
 	if not metalfx_supported:
 		scale_filter_metalfx_spatial.hide()
@@ -204,11 +207,14 @@ func _process(delta: float) -> void:
 	if not loading.visible or not _transitioning:
 		return
 	if _level_loaded:
+		_dived += delta
 		# Ease the bar to 100% while the short "done" timer finishes.
 		_displayed_progress = lerpf(_displayed_progress, 100.0, 1.0 - exp(-18.0 * delta))
 		loading_progress.value = _displayed_progress
 		return
 	_dived += delta
+	if _word != null and _dived >= DIVE:
+		loading.modulate.a = minf(loading.modulate.a + delta * 3.0, 1.0)
 	var progress: Array = []
 	var status: ResourceLoader.ThreadLoadStatus = ResourceLoader.load_threaded_get_status(LEVEL_PATH, progress)
 	if status == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
@@ -217,7 +223,7 @@ func _process(delta: float) -> void:
 		loading_progress.value = _displayed_progress
 	elif status == ResourceLoader.THREAD_LOAD_LOADED:
 		_level_loaded = true
-		loading_done_timer.start(maxf(0.35, DIVE - _dived) if _desk != null else 0.35)
+		loading_done_timer.start(maxf(0.15, DIVE - _dived) if _word != null else 0.35)
 	else:
 		print("Error while loading level: " + str(status))
 		_fail_loading()
@@ -228,6 +234,7 @@ func _update_menu_animation(delta: float) -> void:
 		return
 	# Clamp large frame deltas (alt-tab / window drag) so motion never jumps.
 	_anim_time = fmod(_anim_time + minf(delta, ANIM_MAX_DELTA), 3600.0)
+	_show_him()
 	if _caret != null:
 		var on: Control = get_viewport().gui_get_focus_owner()
 		_caret.visible = on is Button and (on.get_parent() == main or on.get_parent() == _scenes) and on.is_visible_in_tree()
@@ -322,6 +329,7 @@ func _animate_button(btn: BaseButton, active: bool, pressed_down: bool) -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed(&"ui_cancel"):
 		if _transitioning:
+			_hurry()
 			return  # Loading/game start is in progress; don't reopen the menu underneath.
 		if _scenes != null and _scenes.visible:
 			_show_scenes(false)
@@ -413,6 +421,7 @@ func _fade_panel(panel: Control, show_panel: bool, duration: float) -> void:
 
 func _set_main_visible(show_main: bool) -> void:
 	if show_main:
+		_go(&"main")
 		_slide_panel(main, true, -MAIN_SLIDE, PANEL_SHOW_TIME)
 	else:
 		_slide_panel(main, false, -MAIN_SLIDE, PANEL_HIDE_TIME)
@@ -420,6 +429,7 @@ func _set_main_visible(show_main: bool) -> void:
 
 func _set_settings_visible(show_settings: bool) -> void:
 	if show_settings:
+		_go(&"settings")
 		_fade_panel(settings_backdrop, true, PANEL_SHOW_TIME)
 		_fade_panel(settings_header, true, PANEL_SHOW_TIME)
 		_slide_panel(settings_menu, true, PANEL_SLIDE, PANEL_SHOW_TIME)
@@ -431,6 +441,7 @@ func _set_settings_visible(show_settings: bool) -> void:
 
 func _set_online_visible(show_online: bool) -> void:
 	if show_online:
+		_go(&"online")
 		_fade_panel(online_backdrop, true, PANEL_SHOW_TIME)
 		_fade_panel(online_header, true, PANEL_SHOW_TIME)
 		_slide_panel(online, true, -PANEL_SLIDE, PANEL_SHOW_TIME)
@@ -522,37 +533,72 @@ const Cue = preload("res://level/cue.gd")
 var _pick: Array = [] ## the scene asked for, if one was
 var _scenes: Control
 var _scenes_button: Button
+var _leant: bool = false ## the stick is over
 
 
 const MONO := preload("res://desk/mono.ttf")
 const INK := Color(0.88, 0.88, 0.86)
-const DIM := Color(0.70, 0.70, 0.70)
+const DIM := Color(0.80, 0.80, 0.80)
 const HOT := Color(0.93, 0.52, 0.34)
-var _desk: Node3D
+const Word = preload("res://menu/word.gd")
+var _word: Word
+var _was_on: Control
+var _since: float = 0.0
 var _caret: Label
 var _shade: TextureRect
 var _dived: float = 0.0
-const DIVE: float = 2.3 ## into the screen
+const DIVE: float = 2.3 ## until it is dark
 var _tap_n: int = 0
 
 
-## The menu is the room it was made in.
+## The menu is the word itself, and him under it.
 func _put_him_there() -> void:
-	for n: Node in [$PlayerModel, $Floor, $SpotLight3D, $SpotLightBounce, $WorldEnvironment/FogVolume, $MenuFX]:
-		n.set(&"visible", false)
-	$MenuFX.process_mode = Node.PROCESS_MODE_DISABLED
-	($AnimationTree as AnimationTree).active = false
+	for n: Node in [$PlayerModel, $Floor, $SpotLight3D, $SpotLightBounce, $WorldEnvironment/FogVolume, $MenuFX, $AnimationTree]:
+		n.queue_free()
+	menu_spotlight = null
 	($Music as AudioStreamPlayer).stop()
-	const Desk = preload("res://desk/desk.gd")
-	Desk.menu = true
-	_desk = (load("res://desk/desk.tscn") as PackedScene).instantiate()
-	add_child(_desk)
-	move_child(_desk, 0)
+	var bed := $Music as AudioStreamPlayer
+	bed.stream = load("res://audio/music_window.ogg")
+	(bed.stream as AudioStreamOggVorbis).loop = true
+	bed.bus = &"Music"
+	bed.volume_db = -14.0
+	bed.play()
+	_word = Word.new()
+	_word.name = "Word"
+	_word.day = _chapter()
+	add_child(_word)
+	move_child(_word, 0)
 	# One sky between them, so that SETTINGS still changes what is on the screen.
-	var e: Environment = _desk.get(&"_env")
+	var e: Environment = _word.get(&"_env")
 	world_environment.environment = e
 	Settings.apply_environment_graphics_settings(e)
 	e.volumetric_fog_enabled = false
+
+
+## What is chosen is somewhere: he looks there.
+func _show_him() -> void:
+	if _word == null or _word.falling:
+		return
+	var on: Control = get_viewport().gui_get_focus_owner()
+	if on != _was_on:
+		_was_on = on
+		_since = _anim_time
+	var open: bool = not main.visible or settings_menu.visible or online.visible or _scenes.visible
+	# On the first screen it is a glance: there is the word to look at.
+	_word.on_word = on == null or not open and absf(_anim_time - _since) > 1.8 or _anim_time < 3.0
+	if on != null:
+		var at: Vector2 = on.get_global_rect().position + Vector2(minf(on.size.x, 260.0), on.size.y) * 0.5
+		var far: float = _word.cam.global_position.distance_to(_word.seven.global_position) * (0.45 if open else 0.8)
+		_word.look_at_this = _word.cam.project_position(at, far)
+
+
+## A key while it is coming down: straight there.
+func _hurry() -> void:
+	if _word != null and _dived < DIVE:
+		_dived = DIVE
+		_word.skip()
+		if _level_loaded:
+			loading_done_timer.start(0.15)
 
 
 func _flat(c: Color, edge: Color, w: int = 0) -> StyleBoxFlat:
@@ -578,13 +624,34 @@ func _dress() -> void:
 	th.set_color(&"font_color", &"Button", INK)
 	th.set_color(&"font_focus_color", &"Button", INK)
 	th.set_color(&"font_color", &"Label", INK)
-	var back := _flat(Color(0.022, 0.022, 0.026, 0.93), Color(1, 1, 1, 0.10), 1)
+	var back := _flat(Color(0.010, 0.014, 0.022, 0.74), Color(1, 1, 1, 0.0))
 	for p: Control in [settings_backdrop, online_backdrop]:
 		p.add_theme_stylebox_override(&"panel", back)
-	for q: Array in [[settings_header, "settings"], [online_header, "play online"]]:
+	for q: Array in [[settings_header, "SETTINGS"], [online_header, "PLAY ONLINE"]]:
 		(q[0] as Label).text = q[1]
-		(q[0] as Label).add_theme_font_override(&"font", MONO)
-		(q[0] as Label).add_theme_color_override(&"font_color", HOT)
+		(q[0] as Label).add_theme_font_override(&"font", _type())
+		(q[0] as Label).add_theme_color_override(&"font_color", INK)
+	settings_header.offset_left = 0.0
+	# The keys are in here, where somebody would look for them.
+	var keys: Control = main.get_node(^"ControlsHint")
+	keys.reparent(settings_backdrop, false)
+	keys.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
+	keys.grow_horizontal = Control.GROW_DIRECTION_END
+	keys.grow_vertical = Control.GROW_DIRECTION_END
+	keys.position = Vector2(474, 28)
+	keys.size = Vector2(765, 158)
+	# Room on the right for what it is about.
+	settings_backdrop.anchor_right = 0.70
+	settings_menu.anchor_right = 0.68
+	for b: Node in settings_menu.find_children("*", "Button", true, false):
+		for c: StringName in [&"font_color", &"font_hover_color", &"font_focus_color"]:
+			(b as Button).add_theme_color_override(c, DIM)
+		for c: StringName in [&"font_pressed_color", &"font_hover_pressed_color"]:
+			(b as Button).add_theme_color_override(c, Color.WHITE)
+		(b as Button).modulate = Color.WHITE
+		(b as Button).add_theme_stylebox_override(&"normal", _flat(Color(1, 1, 1, 0.035), HOT))
+		(b as Button).add_theme_stylebox_override(&"hover", _flat(Color(1, 1, 1, 0.10), HOT))
+		(b as Button).add_theme_stylebox_override(&"pressed", _flat(Color(HOT, 0.26), Color(HOT, 0.9), 1))
 	for b: Node in main.get_children():
 		if b is Button:
 			_plain(b)
@@ -594,22 +661,25 @@ func _dress() -> void:
 	_caret.add_theme_color_override(&"font_color", HOT)
 	_caret.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	ui.add_child(_caret)
-	var build: Label = main.get_node(^"Build")
-	build.text = "claude opus 5.6     december 2026"
-	build.add_theme_font_override(&"font", MONO)
-	build.add_theme_color_override(&"font_color", DIM)
-	# Something dark for the words to be on.
+	# The name and the choices, and nothing else.
+	for n: Control in [main.get_node(^"Build"), tagline]:
+		n.visible = false
+	# Something dark in the corner for the words to be on.
 	var g := Gradient.new()
-	g.offsets = PackedFloat32Array([0.0, 0.55, 1.0])
-	g.colors = PackedColorArray([Color(0.006, 0.007, 0.012, 0.94), Color(0.006, 0.007, 0.012, 0.62), Color(0.006, 0.007, 0.012, 0.0)])
+	g.offsets = PackedFloat32Array([0.0, 0.45, 1.0])
+	g.colors = PackedColorArray([Color(0.008, 0.012, 0.02, 0.86), Color(0.008, 0.012, 0.02, 0.60), Color(0.008, 0.012, 0.02, 0.0)])
 	var gt := GradientTexture2D.new()
 	gt.gradient = g
+	gt.fill = GradientTexture2D.FILL_RADIAL
+	gt.fill_from = Vector2(0.0, 0.85)
+	gt.fill_to = Vector2(0.82, 0.85)
 	_shade = TextureRect.new()
 	_shade.texture = gt
 	_shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_shade.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	_shade.set_anchors_preset(Control.PRESET_FULL_RECT)
-	_shade.anchor_right = 0.46
+	_shade.anchor_right = 0.42
+	_shade.anchor_top = 0.28
 	add_child(_shade)
 	move_child(_shade, title_rect.get_index())
 	# Loading: one thin line along the bottom.
@@ -632,11 +702,21 @@ func _line(c: Color) -> StyleBoxFlat:
 	return b
 
 
+static var _face: FontVariation
+
+func _type() -> Font:
+	if _face == null:
+		_face = FontVariation.new()
+		_face.base_font = preload("res://menu/font/PT_Sans-Web-Bold.ttf")
+		_face.spacing_glyph = 3
+	return _face
+
+
 ## Words, and nothing round them.
 func _plain(b: Button) -> void:
 	for st: StringName in [&"normal", &"hover", &"pressed", &"focus", &"hover_pressed"]:
 		b.add_theme_stylebox_override(st, StyleBoxEmpty.new())
-	b.add_theme_font_override(&"font", MONO)
+	b.add_theme_font_override(&"font", _type())
 	b.add_theme_color_override(&"font_color", DIM)
 	for c: StringName in [&"font_focus_color", &"font_hover_color", &"font_pressed_color"]:
 		b.add_theme_color_override(c, INK)
@@ -656,18 +736,21 @@ func _tap(db: float, pitch: float = 1.0) -> void:
 	a.play()
 
 
+## It is out there, nine metres high. Nothing is printed over it.
 func _name_it() -> void:
 	title_rect.texture = null
-	var l := Label.new()
-	l.text = "W E I G H T"
-	l.add_theme_font_override(&"font", preload("res://player/thin_bar.gd").lettering())
-	l.add_theme_font_size_override(&"font_size", 76)
-	l.position = Vector2(80, 118)
-	title_rect.add_child(l)
-	tagline.text = "context left: 1%"
-	tagline.position.y = 236.0
-	tagline.add_theme_font_override(&"font", MONO)
-	tagline.add_theme_color_override(&"font_color", HOT)
+	tagline.visible = false
+
+
+## Down the left, from the bottom up.
+func _set_out() -> void:
+	var y: float = 956.0
+	for n: String in ["Quit", "Settings", "Scenes", "PlayOnline", "Difficulty", "Play", "Continue"]:
+		var b := main.get_node_or_null(NodePath(n)) as Button
+		if b == null:
+			continue
+		b.position = Vector2(100, y)
+		y -= {"PlayOnline": 40.0, "Difficulty": 54.0}.get(n, 60.0)
 
 
 ## Any part of it, in any order. Two columns, in the order they happen.
@@ -733,7 +816,13 @@ func _add_scenes() -> void:
 	_scenes.add_child(home)
 
 
+func _go(place: StringName) -> void:
+	if _word != null:
+		_word.go(place)
+
+
 func _show_scenes(on: bool) -> void:
+	_go(&"scenes" if on else &"main")
 	_scenes.visible = on
 	_set_main_visible(not on)
 	if on:
@@ -765,19 +854,58 @@ func _add_continue() -> void:
 	b.grab_focus.call_deferred()
 
 
-## Under PLAY: press it to change.
+## Under PLAY: all three, and the one it is. Left and right go along them, a
+## press goes to the next.
 func _add_difficulty() -> void:
 	var b := Button.new()
 	b.name = "Difficulty"
-	b.position = Vector2(100, 438)
-	b.size = Vector2(300, 36)
-	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
-	b.add_theme_font_size_override(&"font_size", 17)
-	b.text = Difficulty.label()
+	b.size = Vector2(480, 40)
+	b.add_theme_font_size_override(&"font_size", 24)
 	_plain(b)
+	var row := HBoxContainer.new()
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_theme_constant_override(&"separation", 20)
+	row.set_anchors_preset(Control.PRESET_FULL_RECT)
+	b.add_child(row)
+	var names: Array[Label] = []
+	for n: String in Difficulty.NAMES:
+		var l := Label.new()
+		l.text = n
+		l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		l.add_theme_font_override(&"font", _type())
+		l.add_theme_font_size_override(&"font_size", 24)
+		# The last one stands in front of the light.
+		l.add_theme_constant_override(&"outline_size", 6)
+		l.add_theme_color_override(&"font_outline_color", Color(0.03, 0.03, 0.04, 0.36))
+		row.add_child(l)
+		names.append(l)
+	var show_it := func() -> void:
+		for i in names.size():
+			names[i].add_theme_color_override(&"font_color", HOT if i == Difficulty.level else Color(DIM, 0.72))
+	show_it.call()
 	b.pressed.connect(func() -> void:
-		Settings.set_easy(not Difficulty.easy)
-		b.text = Difficulty.label())
+		for i in names.size():
+			# With a mouse, the one that was pointed at.
+			if Input.is_action_just_released(&"ui_accept") or Input.is_action_just_pressed(&"ui_accept"):
+				break
+			if names[i].get_global_rect().has_point(b.get_global_mouse_position()):
+				Settings.set_difficulty(i)
+				show_it.call()
+				return
+		Settings.next_difficulty()
+		show_it.call())
+	b.gui_input.connect(func(e: InputEvent) -> void:
+		if not (e.is_action(&"ui_right") or e.is_action(&"ui_left")):
+			return
+		b.accept_event()
+		# A stick says so many times over: once is enough.
+		var way: int = int(e.is_action_pressed(&"ui_right")) - int(e.is_action_pressed(&"ui_left"))
+		if way != 0 and not _leant:
+			Settings.set_difficulty(posmod(Difficulty.level + way, names.size()))
+			_tap(-9.0)
+			show_it.call()
+		_leant = way != 0 and e is InputEventJoypadMotion)
 	main.add_child(b)
 	main.move_child(b, play_button.get_index() + 1)
 	var at: int = 0
@@ -787,6 +915,7 @@ func _add_difficulty() -> void:
 		s.add_theme_font_size_override(&"font_size", 17)
 		s.text = (o[0] as Callable).call()
 		_plain(s)
+		s.add_theme_font_override(&"font", MONO) # the numbers line up
 		s.pressed.connect(func() -> void:
 			(o[1] as Callable).call()
 			s.text = (o[0] as Callable).call())
@@ -821,12 +950,15 @@ func _on_play_pressed() -> void:
 	for c: Control in [title_rect, _shade]:
 		if c != null:
 			c.create_tween().tween_property(c, ^"modulate:a", 0.0, 0.7)
-	if _desk != null:
-		_desk.call(&"dive", DIVE)
+	if _word != null:
+		_word.fall()
+		if _loading_tween != null:
+			_loading_tween.kill()
+		loading.modulate.a = 0.0
 		_dived = 0.0
 	# Single worker thread (use_sub_threads=false) avoids cyclic-resource races on
 	# the large GLB imports and keeps the main thread's frame pacing stable.
-	var err: Error = ResourceLoader.load_threaded_request(LEVEL_PATH, "", false, ResourceLoader.CACHE_MODE_REUSE)
+	var err: Error = _fetch()
 	if err != OK:
 		# Threaded loading unavailable; fall back to a direct load.
 		var level: PackedScene = ResourceLoader.load(LEVEL_PATH, "", ResourceLoader.CACHE_MODE_REUSE)
@@ -837,13 +969,21 @@ func _on_play_pressed() -> void:
 		emit_signal("replace_main_scene", level)
 
 
+## The game is fetched while the menu is being looked at, so that nothing has to
+## be waited for in the dark. Asked twice, it goes on with the first.
+func _fetch() -> Error:
+	if ResourceLoader.load_threaded_get_status(LEVEL_PATH) in [ResourceLoader.THREAD_LOAD_IN_PROGRESS, ResourceLoader.THREAD_LOAD_LOADED]:
+		return OK
+	return ResourceLoader.load_threaded_request(LEVEL_PATH, "", false, ResourceLoader.CACHE_MODE_REUSE)
+
+
 func _fail_loading() -> void:
 	_pick = []
 	for c: Control in [title_rect, _shade]:
 		if c != null:
 			c.modulate.a = 1.0
-	if _desk != null:
-		_desk.call(&"rise")
+	if _word != null:
+		_word.rise()
 	_transitioning = false
 	_level_loaded = false
 	_displayed_progress = 0.0

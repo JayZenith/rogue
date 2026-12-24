@@ -102,17 +102,20 @@ func load_settings() -> void:
 		config_file.set_value(META_SECTION, META_REVISION_KEY, DEFAULTS_REVISION)
 		save_settings()
 	_last_window_mode = int(config_file.get_value("video", "display_mode"))
-	Difficulty.easy = config_file.get_value("game", "easy", false) == true
+	# Before there were three it was kept as "easy", yes or no.
+	var was: int = Difficulty.EASY if config_file.get_value("game", "easy", false) == true else Difficulty.MEDIUM
+	Difficulty.level = clampi(int(config_file.get_value("game", "difficulty", was)), Difficulty.EASY, Difficulty.HARD)
 	Comfort.shake = clampf(float(config_file.get_value("game", "shake", 1.0)), 0.0, 1.0)
 	Comfort.look = clampf(float(config_file.get_value("game", "look", 1.0)), 0.25, 3.0)
 	Comfort.invert_y = config_file.get_value("game", "invert_y", false) == true
 	_volume = clampf(float(config_file.get_value("game", "volume", 1.0)), 0.0, 1.0)
 	_base_db = AudioServer.get_bus_volume_db(0)
 	_set_volume(_volume)
-	# `-- --easy` or `-- --medium` picks one, and it stays picked.
+	# `-- --story`, `-- --action` or `-- --soulslike` picks one, and it stays picked.
 	var args: PackedStringArray = OS.get_cmdline_user_args()
-	if args.has("--easy") or args.has("--medium"):
-		set_easy(args.has("--easy"))
+	for i: int in Difficulty.NAMES.size():
+		if args.has("--" + Difficulty.NAMES[i].to_lower()):
+			set_difficulty(i)
 
 
 ## Full, half, off, and round again.
@@ -169,10 +172,15 @@ func _keep(key: String, value: Variant) -> void:
 	save_settings()
 
 
-func set_easy(on: bool) -> void:
-	Difficulty.easy = on
-	config_file.set_value("game", "easy", on)
+func set_difficulty(to: int) -> void:
+	Difficulty.level = clampi(to, Difficulty.EASY, Difficulty.HARD)
+	config_file.set_value("game", "difficulty", Difficulty.level)
 	save_settings()
+
+
+## Story, action, soulslike, and round again.
+func next_difficulty() -> void:
+	set_difficulty((Difficulty.level + 1) % Difficulty.NAMES.size())
 
 
 func _migrate_legacy_defaults(saved_revision: int) -> void:

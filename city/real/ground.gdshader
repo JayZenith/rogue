@@ -10,7 +10,14 @@ uniform float bright = 1.0;
 uniform float wet = 0.0;
 uniform vec4 paint : source_color = vec4(1.0, 1.0, 1.0, 0.0);
 
+uniform float power = 1.0; // the shops, spilling out over the pavement for as long as there is any
 varying vec3 wpos;
+
+float shop(vec2 p, vec2 c, vec2 h) {
+	vec2 q = abs(p - c) - h;
+	float d = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0);
+	return exp(-max(d, 0.0) * 0.62) * step(0.0, d + 0.4);
+}
 
 void vertex() {
 	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
@@ -34,11 +41,16 @@ void fragment() {
 		c = mix(c, paint.rgb * (0.75 + lum), keep * paint.a);
 		r = mix(r, 0.6, keep);
 	}
-	float damp = smoothstep(0.60, 0.72, m1 * 0.65 + m2 * 0.35) * wet;
-	c *= mix(1.0, 0.5, damp);
-	r = mix(r, 0.12, damp);
+	// It has rained. Everything open to the sky is dark with it, and the low places hold water.
+	float flat_up = step(0.5, wn.y);
+	float damp = clamp(wet * 1.6, 0.0, 1.0) * flat_up * smoothstep(0.34, 0.52, m1 * 0.5 + m2 * 0.5 + (0.5 - lum) * 0.16);
+	float pool = smoothstep(0.605, 0.635, m2 * 0.60 + m1 * 0.40 + (0.42 - lum) * 0.06) * step(0.05, wet) * flat_up;
+	c *= mix(1.0, 0.60, damp);
+	r = mix(r, r * 0.52, damp);
+	c *= mix(1.0, 0.55, pool);
+	r = mix(r, 0.05, pool);
 	if (wn.y > 0.5) {
-		vec3 n = normalize(vec3(tn.x, 1.0, -tn.y) * vec3(1.0 - damp * 0.8, 1.0, 1.0 - damp * 0.8));
+		vec3 n = normalize(vec3(tn.x, 1.0, -tn.y) * vec3(1.0 - damp * 0.35 - pool * 0.64, 1.0, 1.0 - damp * 0.35 - pool * 0.64));
 		NORMAL = normalize((VIEW_MATRIX * vec4(n, 0.0)).xyz);
 	}
 	if (wn.y > 0.5 && paint.a == 0.0) {
@@ -50,7 +62,13 @@ void fragment() {
 		float gum = (1.0 - smoothstep(0.012, 0.02 + px, gd - h.x * 0.014)) * step(0.62, h.y) * (1.0 - smoothstep(0.01, 0.03, px));
 		c *= 1.0 - gum * 0.55;
 	}
+	if (power > 0.0 && flat_up > 0.5 && abs(wpos.x) < 48.0 && wpos.z > -38.0 && wpos.z < 48.0) {
+		vec2 q = vec2(abs(wpos.x), wpos.z);
+		float s = max(shop(q, vec2(32.5, 32.0), vec2(9.5, 10.0)), max(shop(q, vec2(32.5, -24.5), vec2(9.5, 9.5)), shop(q, vec2(36.5, 8.0), vec2(5.5, 7.0))));
+		s *= 0.55 + 0.45 * sin(floor((wpos.x + wpos.z) / 4.1) * 2.4);
+		EMISSION = c * vec3(1.0, 0.62, 0.30) * s * 2.6 * power;
+	}
 	ALBEDO = c;
 	ROUGHNESS = r;
-	SPECULAR = 0.5;
+	SPECULAR = mix(0.5, 0.32, pool); // still water, not a mirror
 }

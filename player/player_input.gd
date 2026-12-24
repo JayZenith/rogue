@@ -520,6 +520,10 @@ func _track_lock_camera(delta: float) -> void:
 	var theta0: float = atan2(f0.y, f0.z)
 	var theta_target: float = atan2(v.y, v.z)
 	var pitch_des: float = wrapf(theta0 - theta_target, -PI, PI)
+	# Nearly overhead, holding it dead centre would push him off the bottom of the
+	# picture. It rides high in the view instead, and he stays in it.
+	if not scripted:
+		pitch_des += 0.34 * smoothstep(0.62, 1.15, -pitch_des)
 	pitch_des = clampf(pitch_des, CAMERA_X_ROT_MIN, CAMERA_X_ROT_MAX)
 
 	# Optional small manual offset while locked (scroll/arrow/mouse), decays

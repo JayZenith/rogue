@@ -2,6 +2,7 @@ extends Node
 ## It missed you by the width of a hand. The world holds its breath for that
 ## long, and you get a little of yourself back.
 
+const Difficulty = preload("res://player/difficulty.gd")
 const HOLD: float = 0.42 ## real seconds
 const SLOW: float = 0.28
 const BACK: float = 9.0
@@ -15,7 +16,7 @@ static func near(player: Node3D) -> void:
 		return
 	var c: Node = (load("res://effects_shared/clutch.gd") as Script).new()
 	player.add_child(c)
-	player.set(&"health", minf(float(player.get(&"max_health")), float(player.get(&"health")) + BACK))
+	player.set(&"health", minf(float(player.get(&"max_health")), float(player.get(&"health")) + BACK * Difficulty.mend()))
 	player.call(&"_update_health_hud")
 	player.get(&"player_input").call(&"add_fov_kick", -4.5)
 	var ga: Node = player.get_node_or_null(^"/root/GameAudio")

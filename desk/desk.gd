@@ -195,6 +195,10 @@ func _idle() -> void:
 			n.queue_free()
 	_stage("room")
 	_daylight(0.0)
+	# The town, through the window: a cold edge down one side of whoever is sitting there.
+	_day.light_color = Color(0.52, 0.66, 1.0)
+	_day.light_energy = 5.0
+	_env.ambient_light_energy = 0.95
 	_term.status("claude opus 5.6", 1)
 	_bed_music = _loop("res://audio/music_window.ogg", &"Music", -11.0)
 	_drift()

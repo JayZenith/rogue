@@ -16,6 +16,7 @@ signal stepped(at: Vector3)
 var walk: float = 0.0 ## how much of each, set by whoever owns him
 var run: float = 0.0
 var glide: float = 0.0
+var tall: float = 0.0 ## aiming: the clip sits down into it, and he does not
 var arms: float = 1.0 ## less when his hands are wanted for something
 var bank: float = 0.0
 var _skel: Skeleton3D
@@ -221,7 +222,7 @@ func _process_modification_with_delta(delta: float) -> void:
 	if _skel == null:
 		return
 	_springs(delta)
-	if walk + run + glide > 0.004:
+	if walk + run + glide + tall > 0.004:
 		_carry(delta)
 	if sink > 0.004 or jolt.length_squared() > 0.000004:
 		_turn("spine1", Vector3(sink * 0.9, 0.0, 0.0) + jolt * 0.4)
@@ -247,19 +248,22 @@ func _carry(delta: float) -> void:
 	var foot: Dictionary = {}
 	if r > 0.01:
 		_stretch(r, delta)
-	if w > 0.01:
+	if maxf(w, tall) > 0.01:
 		for side: String in ["L", "R"]:
 			var x: Transform3D = _skel.get_bone_global_pose(_b["foot." + side])
 			x.origin.z = lerpf(x.origin.z, (x.origin.z - _at("hips").z) * STRIDE + _at("hips").z, w)
+			x.origin.x = lerpf(x.origin.x, (x.origin.x - _at("hips").x) * 0.62 + _at("hips").x, tall) # feet under him, not astride
 			foot[side] = x
+	if tall > 0.01:
+		_turn("spine1", Vector3(-0.10 * tall, 0.0, 0.0))
 	_turn("hips", Vector3(0.0, 0.07 * _s * w, -0.045 * _s * w))
 	_turn("spine1", Vector3(lean * 0.45, yaw * 0.35, roll * 0.5 + bank * g * 0.3))
 	_turn("chest", Vector3(lean * 0.55, yaw * 0.65, roll * 0.5 + bank * g * 0.3))
 	# Running, the clip drops his head. He looks where he is going.
 	_turn("neck", Vector3(-lean * 0.70 + 0.045 * w - 0.30 * r, -yaw * 0.8, -roll))
 	_turn("head.001", Vector3(0.16 * r, 0.0, 0.0))
-	if w > 0.01:
-		_stand_tall(foot, w, delta)
+	if maxf(w, tall) > 0.01:
+		_stand_tall(foot, maxf(w, tall * 0.80), delta)
 	if g > 0.01:
 		# Legs trail, one a little ahead of the other.
 		_aim("thigh.L", "knee.L", Vector3(0.05, -1.0, -0.42 + 0.03 * sin(_t * 2.3)), g)
@@ -271,7 +275,7 @@ func _carry(delta: float) -> void:
 	_t += delta
 	_fists(r * clampf(arms, 0.0, 1.0))
 	var a: float = clampf(arms, 0.0, 1.0)
-	if a < 0.01:
+	if a < 0.01 or w + r + g < 0.004:
 		return
 	for side: String in ["L", "R"]:
 		var x: float = 1.0 if side == "L" else -1.0

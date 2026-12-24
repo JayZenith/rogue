@@ -31,7 +31,7 @@ const OBSTACLE_GROUP: StringName = &"destructible_obstacles"
 const PROBE_SHARE: float = 0.6 # how much of the ambient light reaches the floor
 const HALL_LIGHT: float = 8.50
 const AMBIENT_CALM: float = 0.28
-const AMBIENT_ALERT: float = 0.60 # a cold emergency level: dark, and still a room
+const AMBIENT_ALERT: float = 0.85 # a cold emergency level: dark, and still a room
 const FILL := Color(0.78, 0.87, 1.0) # cold on the side facing the player, against the warm key behind it
 const HALL_HALF_WIDTH: float = 42.0
 const HALL_HALF_LENGTH: float = 70.0
@@ -158,14 +158,14 @@ void fragment() {
 ## Cheap single mesh + fragment math; fades smoothly at both ends.
 const CORE_BEAM_SHADER: String = """
 shader_type spatial;
-render_mode blend_add, unshaded, cull_disabled, depth_draw_never, shadows_disabled;
+render_mode blend_add, unshaded, cull_disabled, depth_draw_never, shadows_disabled, fog_disabled;
 uniform vec3 color : source_color = vec3(0.2, 0.75, 1.0);
 uniform float intensity = 0.0;
 uniform float flow_speed = 0.6;
 void fragment() {
 	float ndv = abs(dot(normalize(NORMAL), normalize(VIEW)));
 	float soft = pow(clamp(ndv, 0.0, 1.0), 2.4);
-	float h = UV.y;
+	float h = clamp(UV.y * 2.0, 0.0, 1.0);
 	float vfade = smoothstep(0.0, 0.14, h) * (1.0 - smoothstep(0.84, 1.0, h));
 	float bands = 0.74 + 0.26 * sin(h * 24.0 - TIME * flow_speed * 5.0 + UV.x * 12.566);
 	float spine = 0.62 + 0.38 * pow(clamp(ndv, 0.0, 1.0), 5.0);
@@ -679,6 +679,19 @@ func _grid_insert(obs: StaticBody3D) -> void:
 
 func _on_obstacle_destroyed(obstacle: Node3D) -> void:
 	_remove_alive_obstacle(obstacle)
+
+
+## The fight starts over: everything that was broken in it stands again.
+func put_back() -> void:
+	debris_field.call(&"clear_all")
+	for n in get_tree().get_nodes_in_group(&"warden_plate"):
+		n.queue_free()
+	for obs in _obstacles:
+		if not is_instance_valid(obs) or not obs.is_destroyed():
+			continue
+		obs.stand_up()
+		_alive_index[obs.get_instance_id()] = _alive_list.size()
+		_alive_list.append(obs)
 
 
 ## Also cleans the alive list if an obstacle is freed externally without going
@@ -1345,7 +1358,7 @@ func _build_lights() -> void:
 	_torch.spot_angle = 24.0
 	_torch.spot_attenuation = 0.55
 	_torch.spot_angle_attenuation = 0.8
-	_torch.light_volumetric_fog_energy = 2.0
+	_torch.light_volumetric_fog_energy = 0.7 # it lights what is there, not the air in front of his face
 	_torch.shadow_enabled = true
 	_torch.light_projector = _lamp_cookie()
 	_torch.visible = false
@@ -1474,7 +1487,7 @@ func _update_alert(delta: float) -> void:
 			(a[0] as Label3D).modulate = Color(1.0, 0.16, 0.08) if on else a[3]
 	for i in _hall_lights.size():
 		var gone: float = smoothstep(0.0, 0.14, _alert * 1.3 - float(i) / 7.0)
-		_hall_lights[i].light_energy = lerpf(HALL_LIGHT, HALL_LIGHT * 0.13, gone) * lerpf(0.05, 1.0, lit) * (1.0 - smoothstep(_scares.cut - 2.0, _scares.cut + 2.0, _hall_lights[i].position.z))
+		_hall_lights[i].light_energy = lerpf(HALL_LIGHT, HALL_LIGHT * 0.20, gone) * lerpf(0.05, 1.0, lit) * (1.0 - smoothstep(_scares.cut - 2.0, _scares.cut + 2.0, _hall_lights[i].position.z))
 		_hall_lights[i].light_color = Color(0.93, 0.96, 1.0).lerp(Color(0.62, 0.76, 1.0), gone)
 	for i in _beacons.size():
 		# Sweeping-beacon rhythm, staggered along the hall.
@@ -1509,10 +1522,14 @@ func _update_alert(delta: float) -> void:
 			_key_light.global_position = Vector3(out * 24.0, minf(boss.global_position.y + 15.0, 43.0), boss.global_position.z - 12.0)
 			_key_light.look_at(boss.global_position, Vector3.UP)
 			key = 3.6 + 1.6 * sin(_fx_time * 6.0)
-		_key_light.light_energy = _alert * key * (11.0 + 40.0 * flare)
+		_key_light.light_energy = _alert * key * (17.0 + 34.0 * flare)
 		# Low fill on the side facing the player so the armour never goes black.
 		_boss_fill.global_position = boss.global_position - away * 13.0 + Vector3.UP * 9.0
-		_boss_fill.light_energy = _alert * lit * 11.0
+		_boss_fill.light_energy = _alert * lit * 19.0
+		if boss._club.on:
+			# On its feet it is thirty metres of it.
+			_boss_fill.global_position.y = 17.0
+			_boss_fill.light_energy *= 1.8
 		if boss._dread.mode == 14 and boss._dread._lit:
 			# The strobe has to show all of it, once, from below.
 			_boss_fill.global_position = boss.global_position - away * 11.0 + Vector3.UP * 5.0
@@ -1708,7 +1725,7 @@ func _build_atmosphere() -> void:
 	var dust := Shader.new()
 	dust.code = """
 shader_type spatial;
-render_mode blend_add, unshaded, depth_draw_never, shadows_disabled, cull_disabled;
+render_mode blend_add, unshaded, depth_draw_never, shadows_disabled, cull_disabled, fog_disabled;
 uniform vec3 lamp_pos;
 uniform vec3 lamp_dir = vec3(0.0, 0.0, -1.0);
 uniform float lamp_cos = 0.9;
@@ -1750,7 +1767,7 @@ void fragment() {
 	var shaft_shader := Shader.new()
 	shaft_shader.code = """
 shader_type spatial;
-render_mode blend_add, unshaded, cull_disabled, depth_draw_never, shadows_disabled;
+render_mode blend_add, unshaded, cull_disabled, depth_draw_never, shadows_disabled, fog_disabled;
 uniform vec3 color : source_color = vec3(0.45, 0.7, 1.0);
 uniform float intensity = 0.014;
 uniform float power = 1.0;
@@ -1759,7 +1776,8 @@ varying float on;
 void vertex() { on = step(MODEL_MATRIX[3].z, cut); }
 void fragment() {
 	float ndv = abs(dot(NORMAL, VIEW));
-	float v = pow(UV.y, 1.6); // fade toward the floor
+	float down = clamp(UV.y * 2.0, 0.0, 1.0); // the side of a cylinder is only given half of it
+	float v = smoothstep(0.0, 1.0, down); // fade toward the floor
 	float edge = pow(ndv, 2.5);
 	ALBEDO = color * intensity * power * on * (1.0 - v) * edge;
 }
@@ -2010,7 +2028,7 @@ func _process(delta: float) -> void:
 		if core != null and is_instance_valid(core):
 			if core_was_activated:
 				# Faint red backlight behind the risen boss, flaring on death/impacts.
-				beam_target = 0.11 + _core_hit_pulse * 1.1
+				beam_target = _core_hit_pulse * 1.1 * (0.0 if boss != null and boss.state >= 2 else 1.0)
 			else:
 				beam_target = 0.2 + _halo_ratio * 0.62 + _core_hit_pulse * 0.7
 		beam_target *= 0.9 + 0.1 * sin(_fx_time * (2.2 + _halo_ratio * 4.2))

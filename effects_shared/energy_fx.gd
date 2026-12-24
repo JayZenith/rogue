@@ -4,7 +4,7 @@ extends RefCounted
 
 const SHOCK_SHADER: String = """
 shader_type spatial;
-render_mode blend_add, unshaded, cull_disabled, depth_draw_never, shadows_disabled;
+render_mode blend_add, unshaded, cull_disabled, depth_draw_never, shadows_disabled, fog_disabled;
 
 uniform vec3 color : source_color = vec3(1.0, 0.5, 0.15);
 uniform float intensity = 4.0;
@@ -45,7 +45,7 @@ void fragment() {
 
 const FIREBALL_SHADER: String = """
 shader_type spatial;
-render_mode blend_add, unshaded, cull_back, depth_draw_never, shadows_disabled;
+render_mode blend_add, unshaded, cull_back, depth_draw_never, shadows_disabled, fog_disabled;
 
 uniform vec3 hot : source_color = vec3(1.0, 0.95, 0.8);
 uniform vec3 mid : source_color = vec3(1.0, 0.5, 0.12);
@@ -86,7 +86,7 @@ void fragment() {
 
 const GROUND_RING_SHADER: String = """
 shader_type spatial;
-render_mode blend_add, unshaded, cull_disabled, depth_draw_never, shadows_disabled;
+render_mode blend_add, unshaded, cull_disabled, depth_draw_never, shadows_disabled, fog_disabled;
 
 uniform vec3 color : source_color = vec3(1.0, 0.5, 0.15);
 uniform float intensity = 4.0;
@@ -119,7 +119,7 @@ void fragment() {
 
 const BEAM_SHADER: String = """
 shader_type spatial;
-render_mode blend_add, unshaded, cull_disabled, depth_draw_never, shadows_disabled;
+render_mode blend_add, unshaded, cull_disabled, depth_draw_never, shadows_disabled, fog_disabled;
 
 uniform vec3 color : source_color = vec3(1.0, 0.15, 0.05);
 uniform float intensity = 6.0;
@@ -148,7 +148,7 @@ void fragment() {
 ## Swirling plasma orb (charge shot): fresnel shell + spiralling bands.
 const ORB_SHADER: String = """
 shader_type spatial;
-render_mode blend_add, unshaded, cull_back, depth_draw_never, shadows_disabled;
+render_mode blend_add, unshaded, cull_back, depth_draw_never, shadows_disabled, fog_disabled;
 
 uniform vec3 color_a : source_color = vec3(0.3, 0.8, 1.0);
 uniform vec3 color_b : source_color = vec3(1.0, 0.6, 0.18);
@@ -176,7 +176,7 @@ void fragment() {
 ## A hard star of light that always faces you: muzzles and impacts.
 const FLARE_SHADER: String = """
 shader_type spatial;
-render_mode blend_add, unshaded, cull_disabled, depth_draw_never, shadows_disabled;
+render_mode blend_add, unshaded, cull_disabled, depth_draw_never, shadows_disabled, fog_disabled;
 
 uniform vec3 color : source_color = vec3(0.3, 0.62, 1.0);
 uniform float intensity = 3.0;
@@ -205,7 +205,7 @@ void fragment() {
 ## A tongue of light along +V.
 const JET_SHADER: String = """
 shader_type spatial;
-render_mode blend_add, unshaded, cull_disabled, depth_draw_never, shadows_disabled;
+render_mode blend_add, unshaded, cull_disabled, depth_draw_never, shadows_disabled, fog_disabled;
 
 uniform vec3 color : source_color = vec3(0.3, 0.62, 1.0);
 uniform float intensity = 3.0;

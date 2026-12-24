@@ -28,9 +28,11 @@ void vertex() { lp = VERTEX; le = (inverse(MODEL_MATRIX) * vec4(CAMERA_POSITION_
 float body(vec2 p, float seated) {
 	p.y += seated * 0.42;
 	float head = length((p - vec2(0.0, 1.60)) * vec2(1.15, 1.0)) - 0.115;
-	float torso = max(abs(p.x) - mix(0.15, 0.225, smoothstep(0.9, 1.4, p.y)), abs(p.y - 1.13) - 0.33);
-	float legs = max(abs(abs(p.x) - 0.095) - 0.075, abs(p.y - 0.42) - 0.43);
-	return min(min(head, torso), legs);
+	head = min(head, max(abs(p.x) - 0.05, abs(p.y - 1.45) - 0.08));
+	float torso = length(max(abs(p - vec2(0.0, 1.14)) - vec2(mix(0.075, 0.12, smoothstep(0.95, 1.35, p.y)), 0.22), 0.0)) - 0.06;
+	float arms = length(max(abs(vec2(abs(p.x) - 0.235 + 0.05 * smoothstep(1.0, 1.4, p.y), p.y - 1.07)) - vec2(0.008, 0.27), 0.0)) - 0.036;
+	float legs = length(max(abs(vec2(abs(p.x) - 0.09, p.y - 0.45)) - vec2(0.018, 0.40), 0.0)) - 0.052;
+	return min(min(head, arms), min(torso, legs));
 }
 void fragment() {
 	vec2 size = vec2(5.4, 3.3);
@@ -45,7 +47,7 @@ void fragment() {
 	vec3 p = vec3(f, 0.0) + d * t;
 	vec3 warm = mix(vec3(1.0, 0.70, 0.40), vec3(0.96, 0.86, 0.70), r);
 	vec3 c = warm * 0.20;
-	if (t == far.y) { c = d.y > 0.0 ? warm * 1.1 * smoothstep(1.6, 0.3, length(p.xz + vec2(0.0, 2.2))) + warm * 0.12 : warm * vec3(0.26, 0.17, 0.11) * (0.7 + 0.3 * step(0.5, fract(p.x * 2.0))); }
+	if (t == far.y) { c = d.y > 0.0 ? warm * 1.1 * smoothstep(1.6, 0.3, length(p.xz + vec2(0.0, 2.2))) + warm * 0.12 : warm * vec3(0.30, 0.21, 0.145) * (0.80 + 0.20 * h(floor(vec2(p.x * 7.0, p.z * 1.1)))) * (1.0 + 1.6 * smoothstep(2.2, 0.2, length(p.xz + vec2(0.0, 2.2)))); }
 	else if (t == far.z) {
 		c = warm * 0.30 * (0.55 + 0.45 * p.y / size.y);
 		// the same window, and the same spring in it
@@ -54,7 +56,14 @@ void fragment() {
 		vec2 s = abs(p.xy - vec2(1.2, 0.42)) - vec2(0.85, 0.42);
 		if (max(s.x, s.y) < 0.0) { c = mix(vec3(0.10, 0.16, 0.20), vec3(0.22, 0.10, 0.07), r2) * 1.2; }
 	}
-	else { c *= 0.8 + 0.4 * p.y / size.y; }
+	else {
+		// light from the middle of the ceiling comes down the wall; a rail along it, and a picture
+		c *= 0.55 + 2.0 * smoothstep(2.6, 0.2, length(vec2(p.z + 2.2, (p.y - 2.5) * 0.9)));
+		c *= p.y < 0.95 ? 0.66 : 1.0;
+		c = mix(c, warm * 0.42, step(abs(p.y - 0.95), 0.03));
+		vec2 pic = abs(vec2(p.z + 2.2, p.y - 1.75)) - vec2(0.55, 0.36);
+		if (max(pic.x, pic.y) < 0.0) { c = max(pic.x, pic.y) > -0.05 ? warm * 0.05 : mix(vec3(0.10, 0.18, 0.09), vec3(0.42, 0.55, 0.66), smoothstep(1.6, 1.8, p.y + 0.06 * sin(p.z * 6.0 + r * 9.0))) * 0.55; }
+	}
 	// whoever lives there: some sit, some stand. Nobody is at the door
 	float stand = -1.0 - 2.4 * r2;
 	float ts = stand / d.z; 
@@ -75,7 +84,7 @@ void fragment() {
 	float tag = max(abs(f.x - 1.9) - 0.26, abs(f.y - 0.10) - 0.035);
 	c += vec3(1.0, 0.08, 0.03) * smoothstep(0.01, 0.0, tag) * 1.4;
 	float away = distance(CAMERA_POSITION_WORLD, (MODEL_MATRIX * vec4(lp, 1.0)).xyz);
-	ALBEDO = mix(c * vec3(2.5, 2.1, 1.7), vec3(0.020, 0.012, 0.012), 1.0 - exp(-away * 0.0105));
+	ALBEDO = mix(c * vec3(3.3, 3.0, 2.6), vec3(0.16, 0.115, 0.085), 1.0 - exp(-away * 0.0075));
 }
 """
 
@@ -188,6 +197,19 @@ func build() -> void:
 			mi.rotation.y = PI
 			mi.position.z = ACROSS
 		add_child(mi)
+	# And the end of the hall, a long way off, is more of the same.
+	for s: float in [-1.0, 1.0]:
+		var m := ShaderMaterial.new()
+		m.shader = Real.shader(WALL)
+		var mi := MeshInstance3D.new()
+		var q := QuadMesh.new()
+		q.size = Vector2(ACROSS + 1.0, TALL * 56.0)
+		mi.mesh = q
+		mi.material_override = m
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mi.rotation.y = -s * PI * 0.5
+		mi.position = Vector3(s * W * 30.0, 0, ACROSS * 0.5)
+		add_child(mi)
 	var steel := _mat(Color(0.055, 0.058, 0.066), 0.4)
 	steel.metallic = 0.6
 	# Where the ones who look after them walk.
@@ -226,8 +248,8 @@ func build() -> void:
 
 func _room(x: float, which: int) -> void:
 	var kept: bool = which != -1
-	var warm := Color(1.0, 0.83, 0.62)
-	var wall: Material = Real.solid("painted_plaster_wall", Color(0.98, 0.83, 0.66), 2.4, false) if kept else Real.solid("concrete_wall_008", Color(0.40, 0.45, 0.54), 2.2)
+	var warm := Color(1.0, 0.89, 0.75)
+	var wall: Material = Real.solid("painted_plaster_wall", Color(0.90, 0.89, 0.86), 2.4, false) if kept else Real.solid("concrete_wall_008", Color(0.40, 0.45, 0.54), 2.2)
 	var wood: Material = Real.solid("herringbone_parquet", Color(0.62, 0.50, 0.42), 1.5, false) if kept else Real.solid("concrete_wall_008", Color(0.20, 0.22, 0.26), 1.7)
 	_box(Vector3(W, 0.1, DEEP), Vector3(x, -0.05, -DEEP * 0.5), wood)
 	_box(Vector3(W, 0.1, DEEP), Vector3(x, TALL, -DEEP * 0.5), wall)

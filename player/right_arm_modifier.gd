@@ -58,6 +58,7 @@ func _process_modification() -> void:
 	if not (_player.get(&"player_input") as Node).get(&"aiming"):
 		weight = maxf(right, left)
 	if maxf(weight, left) <= 0.003:
+		_reload()
 		return
 	var target_world := Vector3.ZERO
 	if _player.has_method(&"get_hip_aim_target"):
@@ -104,6 +105,56 @@ func _process_modification() -> void:
 	var gun: Variant = _player.get(&"left_gun")
 	_point(_upper_arm, _forearm, _hand, target_local, right, false, float(_player.get(&"arm_recoil")))
 	_point(_left[0], _left[1], _left[2], target_local, left, true, float((gun as Node).get(&"recoil")) if gun != null else 0.0)
+	_fold(0, target_local - _skeleton.get_bone_global_pose(_left[2]).origin, left)
+	_reload()
+
+
+var _up: Array[float] = [0.0, 0.0] ## left, right: how far that arm is up, reloading
+
+
+## The clips fold his right hand back when he shoots, so the barrel is what is in
+## front. The left never learned that: here it does. `i` 0 left, 1 right.
+func _fold(i: int, way: Vector3, w: float) -> void:
+	var hand: int = _left[2] if i == 0 else _hand
+	if w <= 0.003 or hand < 0:
+		return
+	var g: Transform3D = _skeleton.get_bone_global_pose(hand)
+	way = way.normalized()
+	var arm: Vector3 = (g.origin - _skeleton.get_bone_global_pose(_left[1] if i == 0 else _forearm).origin).normalized()
+	if way.dot(arm) < 0.3:
+		way = arm
+	# The gun lies on top, a little to the outside.
+	var top := Vector3(0.45 if i == 0 else -0.45, 1.0, 0.0) if absf(way.y) < 0.75 else Vector3(0.7 if i == 0 else -0.7, 0.0, -1.0)
+	top = (top - way * top.dot(way)).normalized()
+	var bore: Vector3 = _skeleton.get_meta(&"bore_" + str(i), Vector3.BACK)
+	bore = (bore - Vector3.UP * bore.y).normalized()
+	var to := Basis(way.cross(top).normalized(), way, top) * Basis(Vector3.UP.cross(bore).normalized(), Vector3.UP, bore).inverse()
+	var q: Quaternion = g.basis.get_rotation_quaternion().slerp(to.get_rotation_quaternion(), smoothstep(0.0, 0.85, w))
+	_skeleton.set_bone_global_pose(hand, Transform3D(Basis(q).scaled_local(g.basis.get_scale()), g.origin))
+
+
+## An empty arm comes up, elbow in, barrel to the sky, and fills where you can see
+## it. The other one goes on shooting.
+func _reload() -> void:
+	var delta: float = get_process_delta_time()
+	for i in 2:
+		var mag: RefCounted = _player.get(&"left_mag" if i == 0 else &"right_mag") as RefCounted
+		var on: bool = mag != null and float(mag.get(&"reload")) > 0.16 and float(mag.get(&"reload")) < 1.22 and not (_player.get(&"player_input") as Node).get(&"scripted") and not bool(_player.get(&"_dead"))
+		_up[i] = move_toward(_up[i], 1.0 if on else 0.0, delta * (7.0 if on else 8.5))
+		var w: float = smoothstep(0.0, 1.0, _up[i]) * (1.0 - float((_player.get(&"nova") as Node).get(&"weight")))
+		if w < 0.003:
+			continue
+		var x: float = 1.0 if i == 0 else -1.0
+		var a: Array = _left if i == 0 else [_upper_arm, _forearm, _hand]
+		_lay(a[0], a[1], Vector3(0.52 * x, -0.80, 0.34), w)
+		_lay(a[1], a[2], Vector3(0.20 * x, 0.92, 0.40), w)
+		_fold(i, Vector3(0.10 * x, 1.0, 0.22), w)
+
+
+func _lay(bone: int, next: int, way: Vector3, w: float) -> void:
+	var g: Transform3D = _skeleton.get_bone_global_pose(bone)
+	var now: Vector3 = (_skeleton.get_bone_global_pose(next).origin - g.origin).normalized()
+	_skeleton.set_bone_global_pose(bone, Transform3D(Basis(Quaternion.IDENTITY.slerp(Quaternion(now, way.normalized()), w)) * g.basis, g.origin))
 
 
 ## Two bones, straight at it.
