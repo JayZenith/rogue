@@ -1,12 +1,17 @@
 extends Node3D
 ## Hold the left stick in (or Shift): he lifts a hand's breadth off the ground
 ## and goes. Works from standing, off a ledge and out of a jump.
+## Circle (or Ctrl) and a way to go: all of that in a fifth of a second, and
+## nothing touches him while it lasts.
 
 const EnergyFx = preload("res://effects_shared/energy_fx.gd")
 const Soft = preload("res://player/particle_soft_texture.gd")
 const SPEED: float = 13.5
 const RISE: float = 0.20 ## how far off the ground he is drawn
 const SINK: float = 1.6 ## slowest he falls while gliding
+const STEP: float = 0.21 ## seconds a quick step takes
+const STEP_SPEED: float = 23.0
+const STEP_AGAIN: float = 0.44 ## from one to the next
 const BLUE := Color(0.30, 0.66, 1.0)
 
 var on: bool = false
@@ -17,6 +22,9 @@ var _light: OmniLight3D
 var _wake: GPUParticles3D
 var _hum: AudioStreamPlayer
 var _fuel_air: float = 0.0 ## seconds of it since the ground
+var _step_t: float = 9.0 ## since the last quick step
+var _step_way := Vector3.ZERO
+var _step_air: bool = false ## one of them in the air, until he lands
 
 
 func setup(p: Player, skel: Skeleton3D) -> void:
@@ -95,6 +103,37 @@ func setup(p: Player, skel: Skeleton3D) -> void:
 	add_child(_hum)
 
 
+## How fast a quick step is taking him, or nothing. `way`: where the stick points, in the world.
+func step(delta: float, way: Vector3) -> Vector3:
+	var pad: PlayerInputSynchronizer = _player.player_input
+	_step_t += delta
+	if _player.is_on_floor():
+		_step_air = false
+	if pad.step_asked > 0.0 and _step_t >= STEP_AGAIN and not _step_air and not pad.scripted and not _player._dead and not _player.nova.busy() and not _player._mantle_active:
+		pad.step_asked = 0.0
+		_step_t = 0.0
+		_step_air = not _player.is_on_floor()
+		# With the stick let go he gives ground.
+		if way.length() < 0.25:
+			way = -pad.get_camera_rotation_basis().z
+		_step_way = (way * Vector3(1, 0, 1)).normalized()
+		_player._invulnerability = maxf(_player._invulnerability, STEP + 0.03)
+		_player._cancel_jump_charge()
+		k = 1.0
+		_wake.amount_ratio = 1.0
+		_player._play_sfx(&"whoosh", -3.0, randf_range(1.5, 1.65))
+		_player._play_sfx(&"glide_start", -5.0, randf_range(1.35, 1.45))
+		pad.add_fov_kick(2.2)
+	if _step_t >= STEP:
+		return Vector3.ZERO
+	var f: float = _step_t / STEP
+	return _step_way * STEP_SPEED * (1.0 - 0.62 * f * f)
+
+
+func stepping() -> bool:
+	return _step_t < STEP
+
+
 ## Before he is moved. True while it has him.
 func tick(delta: float) -> bool:
 	var pad: PlayerInputSynchronizer = _player.player_input
@@ -116,18 +155,23 @@ func tick(delta: float) -> bool:
 func _process(delta: float) -> void:
 	if _player == null:
 		return
-	k = move_toward(k, 1.0 if on else 0.0, delta * (5.0 if on else 3.6))
+	k = move_toward(k, 1.0 if on or stepping() else 0.0, delta * (5.0 if on else 3.6))
 	var show: bool = k > 0.02
-	_wake.emitting = on
+	_wake.emitting = on or stepping()
 	for j in _jets:
 		j.visible = show
 		if show:
 			var foot: Vector3 = (j.get_parent() as Node3D).global_position
 			var back: Vector3 = (-_player.orientation.basis.z * 0.9 + Vector3.DOWN).normalized()
 			var l: float = k * randf_range(0.72, 1.08)
-			j.global_transform = Transform3D(Basis(Quaternion(Vector3.DOWN, back)).scaled_local(Vector3(k, l, k)), foot + back * 0.31 * l)
+			var kick: float = clampf(1.0 - (_step_t - STEP * 0.6) / 0.16, 0.0, 1.0)
+			if kick > 0.0:
+				# Straight out behind him, whichever way that is, and twice as long.
+				back = back.lerp((-_step_way + Vector3.DOWN * 0.30).normalized(), kick).normalized()
+				l *= 1.0 + 1.9 * kick
+			j.global_transform = Transform3D(Basis(Quaternion(Vector3.DOWN, back)).scaled_local(Vector3(k * (1.0 + 0.7 * kick), l, k * (1.0 + 0.7 * kick))), foot + back * 0.31 * l)
 	_light.global_position = _player.global_position + Vector3.UP * 0.35
-	_light.light_energy = 2.4 * k * randf_range(0.85, 1.0)
+	_light.light_energy = (7.0 if stepping() else 2.4) * k * randf_range(0.85, 1.0)
 	_wake.global_position = _player.global_position + Vector3.UP * 0.14 - _player.orientation.basis.z * 0.3
 	if _hum.stream != null:
 		if show and not _hum.playing:

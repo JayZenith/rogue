@@ -329,6 +329,7 @@ const LESSONS: Array = [
 	["charge", "HOLD   C     CHARGE THE SHOT", "HOLD   R2     CHARGE THE SHOT"],
 	["left", "HOLD   F     FIRE THE LEFT ARM TOO", "HOLD   L1     FIRE THE LEFT ARM TOO"],
 	["lock", "Q     LOCK ON", "R3     LOCK ON"],
+	["step", "CTRL + DIRECTION     QUICK STEP", "CIRCLE + STICK     QUICK STEP"],
 ]
 const LESSON_TIME: float = 6.0
 var _lesson: int = 0
@@ -359,6 +360,9 @@ func _teach(dt: float) -> void:
 		3:
 			ready = boss != null and is_instance_valid(boss) and boss.get(&"state") == 2
 			learnt = ready and pad.get(&"locked_on") == true
+		4:
+			ready = boss != null and is_instance_valid(boss) and boss.get(&"state") == 2
+			learnt = ready and (player.get(&"glide") as Node).call(&"stepping") == true
 	ready = ready and pad.get(&"scripted") != true and player.get(&"_dead") != true
 	if ready:
 		_lesson_t += dt

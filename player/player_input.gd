@@ -50,6 +50,9 @@ var left_shooting: bool = false ## L1, held: the other arm
 var charging: bool = false ## R2, held: the big one
 var glide_held: bool = false ## the left stick, pressed in
 var glide_pull: float = 0.0
+var grand: float = 0.0 ## 1: what is in front of you is as high as a building, so see more of it
+var _grand: float = 0.0
+var step_asked: float = 0.0 ## seconds left of having pressed for a quick step
 var nova_pull: float = 0.0 ## room for the globe over his head
 
 # Lock-on state (readable by player.gd and lock_on_reticle.gd).
@@ -124,6 +127,7 @@ func _process(delta: float) -> void:
 		left_shooting = false
 		charging = false
 		glide_held = false
+		step_asked = 0.0
 		if free_look:
 			_glance(_asked(_pending_scroll) + _asked(Input.get_vector(&"view_left", &"view_right", &"view_up", &"view_down")) * delta * CAMERA_CONTROLLER_ROTATION_SPEED, delta)
 		_pending_scroll = Vector2.ZERO
@@ -179,6 +183,7 @@ func _process(delta: float) -> void:
 	left_shooting = Input.is_action_pressed(&"shoot_left")
 	charging = Input.is_action_pressed(&"charge")
 	glide_held = Input.is_action_pressed(&"glide")
+	step_asked = 0.14 if Input.is_action_just_pressed(&"sidestep") else maxf(0.0, step_asked - delta)
 	jump_held = Input.is_action_pressed("jump")
 	if Input.is_action_just_pressed("jump"):
 		jump.rpc()
@@ -493,7 +498,7 @@ func _track_lock_camera(delta: float) -> void:
 	if not scripted and (lock_target == null or not is_instance_valid(lock_target)):
 		return
 	var cam_pos: Vector3 = camera_camera.global_position
-	var to_target: Vector3 = lock_point - cam_pos
+	var to_target: Vector3 = lock_point + Vector3.UP * 2.0 * _grand - cam_pos
 	if to_target.length_squared() < 0.0001:
 		return
 	to_target = to_target.normalized()
@@ -590,10 +595,11 @@ func _update_camera_feel(delta: float) -> void:
 		var late: Vector3 = camera_base.global_basis.inverse() * _lag
 		camera_rot.position.z = late.z
 		camera_rot.position.y += late.y
+	_grand = lerpf(_grand, grand, 1.0 - exp(-2.5 * delta))
 	_fov_kick = lerpf(_fov_kick, 0.0, 1.0 - exp(-13.0 * delta))
 	_sprint_fov = lerpf(_sprint_fov, sprint_target, 1.0 - exp(-5.5 * delta))
 	if camera_camera != null:
-		camera_camera.fov = _base_fov + _fov_kick + _sprint_fov + 9.0 * nova_pull + 7.0 * glide_pull
+		camera_camera.fov = _base_fov + _fov_kick + _sprint_fov + 9.0 * nova_pull + 7.0 * glide_pull + 17.0 * _grand
 
 ## Behind him when he goes, past him when he stops. Along the view and up and
 ## down only: sideways it would move what the reticle is on.

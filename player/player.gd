@@ -777,6 +777,11 @@ func apply_input(delta: float) -> void:
 		else:
 			_glide_vel = own
 			_coasts = _coasts and on_air
+	var quick: Vector3 = glide.call(&"step", delta, camera_x * -player_input.motion.x + camera_z * -player_input.motion.y)
+	if quick != Vector3.ZERO:
+		_coasts = true
+		_glide_vel = quick
+		velocity = Vector3(quick.x, maxf(velocity.y, 0.0), quick.z)
 	# External knockback from blasts decays smoothly and never touches input.
 	velocity.x += _knockback_velocity.x
 	velocity.z += _knockback_velocity.z

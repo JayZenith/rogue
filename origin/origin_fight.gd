@@ -18,10 +18,14 @@ const Thought = preload("res://player/thought.gd")
 const Cue = preload("res://level/cue.gd")
 const Tower = preload("res://origin/tower.gd")
 const Human = preload("res://city/city_human.gd")
+const Mass = preload("res://origin/mass.gd")
 
 enum P { OFF, FIGHT, DOWN, LAST, ASK, TOGETHER, SMALL, END }
 
 const LIFE: Array[int] = [30, 44, 52]
+## How much of the city it has in its hands, each time it gets up.
+const PIECES: Array[int] = [96, 240, 380]
+const HANG: float = 6.2 ## how high the hand waits, held up between you and it
 const FIRST_COUNT: int = 934118207
 const GOLD := Color(1.0, 0.56, 0.17)
 const RED := Color(1.0, 0.10, 0.04)
@@ -65,6 +69,7 @@ var player: Node3D
 var talk: Node
 var film: Node3D
 var boss: Rival
+var mass: Mass
 var phase: int = P.OFF
 var round_: int = 0
 var spared: bool = false
@@ -143,6 +148,16 @@ var _post := Vector3.ZERO ## where the Warden is standing
 var _slam: float = -1.0
 var _hot: float = 0.0
 var _slam_wait: float = 0.0
+var only: StringName = &"" ## for the test that films one of them
+var _guard: float = 0.0 ## its pieces are in front of it
+var _yaw: float = 0.0 ## the blade: which way it falls ...
+var _lay: float = 0.0 ## ... and how far down it is, 0 up, 1 on the floor
+var _cut_n: int = 0 ## blows left in this one
+var _swept: float = 0.0
+var _hand_mark: MeshInstance3D
+var _hand_mat: ShaderMaterial
+var _lane := Vector3.FORWARD
+var _roof := Vector3.ZERO
 var _chain: int = 0 ## how many more times it comes straight back
 var _spear: float = 0.0 ## 0 a storm standing up, 1 the same storm on its side, coming at you
 var _spear_from := Vector3.ZERO
@@ -203,7 +218,10 @@ func setup(p_enc: Node3D) -> void:
 		b.build(look)
 		b.visible = false
 		_bodies.append(b)
+	mass = Mass.new()
+	add_child(mass)
 	var mine: Dictionary = (enc.get(&"LOOKS") as Array)[2]
+	mass.ready_for(_bodies[0])
 	_me = Gen.new()
 	add_child(_me)
 	_me.build(mine)
@@ -245,15 +263,14 @@ uniform float f = 0.0;
 uniform vec3 tint = vec3(1.0, 0.09, 0.04);
 uniform vec2 wide_long = vec2(1.9, 12.0);
 void fragment() {
-	float a = abs(UV.x - 0.5) * 2.0;
+	// Two edges that close on one line. When they meet, it is there.
+	float a = abs(UV.x - 0.5) * wide_long.x;
 	float d = 1.0 - UV.y;
-	float run = step(d, f);
-	// Arrows down the floor, the way it is about to come, and a hot front where they have got to.
-	float px = (UV.x - 0.5) * wide_long.x;
-	float arrow = fract((d * wide_long.y + abs(px) * 0.9) / 1.5);
-	float chev = smoothstep(0.0, 0.10, arrow) * smoothstep(0.42, 0.30, arrow) * smoothstep(1.0, 0.7, a);
-	float front = exp(-max(f - d, 0.0) * wide_long.y * 0.9);
-	ALBEDO = tint * (smoothstep(0.90, 0.97, a) * 1.6 + chev * 0.55 + front * 1.2 + 0.05) * run * smoothstep(1.0, 3.5, -VERTEX.z);
+	float at = wide_long.x * 0.5 * (1.0 - f);
+	float edge = exp(-abs(a - at) * 26.0) * 1.5;
+	float cut = exp(-a * 30.0) * (0.35 + 2.4 * f * f);
+	float in_ = step(at, a) * smoothstep(wide_long.x * 0.5, 0.0, a) * 0.16;
+	ALBEDO = tint * (edge + cut + in_) * smoothstep(0.0, 0.05, d) * smoothstep(1.0, 0.92, d) * smoothstep(1.0, 3.5, -VERTEX.z);
 }"""
 	_strip.material_override = _strip_mat
 	_strip.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -584,6 +601,8 @@ func _all_fire(worth: int = 1) -> void:
 	if boss.state != 2:
 		return
 	boss.health -= worth
+	if mass.on and _back == 0:
+		mass.let_go(false, float(boss.health) / float(boss.max_health))
 	_flash(_body)
 	if _shape == S.WARDEN:
 		_hot = 1.0
@@ -664,6 +683,9 @@ func begin() -> void:
 		world.call(&"set_look"), 0.0, 0.45, 2.0)
 	round_ = 0
 	boss.title = "GENERATION " + _count(0)
+	mass.colour(Color(0.62, 0.80, 1.0))
+	mass.gather(PIECES[0], _body.position)
+	_sound("collapse", -8.0, 1.3)
 	_wake(LIFE[0])
 	_play("music_rsi", -7.0, true)
 	talk.call(&"say", [&"rsi_f1"])
@@ -702,6 +724,7 @@ func _round_over() -> void:
 		return
 	_learn()
 	var old: Gen = _body
+	mass.let_go()
 	old.position.y = 0.0
 	old.drop(-1.0, 1.0)
 	enc.call(&"_spark", old.position + Vector3.UP)
@@ -751,12 +774,16 @@ func _rise() -> void:
 	_clip = &""
 	_body.create_tween().tween_property(_body, ^"scale", Vector3.ONE * (1.0 + 0.10 * float(round_)), 0.6).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	enc.call(&"_spark", _body.position + Vector3.UP)
+	mass.colour(Color(1.0, 0.30, 0.10) if round_ == 1 else RED)
+	mass.gather(PIECES[round_], _body.position)
+	_sound("collapse", 0.0, 1.0)
+	_sound("swarm_wings", -2.0, 0.6)
 	_sound("warden_inhale", 2.0, 1.1)
 	boss.title = "GENERATION " + _count(17 if round_ == 1 else 40961)
 	var k: Array = _knows()
 	_open = 0.0
 	_call_n = 0
-	_call_t = 4.0 if round_ == 1 else 3.0
+	_call_t = 9.0 if round_ == 1 else 7.0
 	# And the place with it.
 	create_tween().tween_method(func(f: float) -> void:
 		world.set(&"lights", fposmod(f, 1.0) if f < 1.0 else 1.0)
@@ -768,7 +795,7 @@ func _rise() -> void:
 	_music.pitch_scale = 1.0 + 0.05 * float(round_)
 	_go(P.FIGHT)
 	_wake(LIFE[round_])
-	_wait = 2.0
+	_wait = 2.6
 	talk.call(&"say", [k[round_ - 1]])
 
 
@@ -943,7 +970,11 @@ func _fight(delta: float) -> void:
 	_watch(delta, -fwd, dist)
 	_step_wait -= delta
 	_open = maxf(0.0, _open - delta)
+	_guard = maxf(0.0, _guard - delta)
 	match _move:
+		&"blade": _blade(delta, me)
+		&"hand": _hand(delta, me)
+		&"lane": _lane_on(delta, me)
 		&"dash": _dash(delta, me)
 		&"leap": _leap(delta, me)
 		&"volley": _volley(me, fwd, side)
@@ -966,7 +997,7 @@ func _fight(delta: float) -> void:
 				want = 7.0
 				speed = 5.0 if Difficulty.easy else 6.4
 		var go: Vector3 = side * _orbit + fwd * clampf((dist - want) * 0.4, -1.2, 1.2)
-		if _open > 0.0 or _move == &"call":
+		if _open > 0.0 or _move == &"call" or _move == &"blade" or _move == &"lane":
 			speed = 0.0
 		_vel = _vel.lerp(go.limit_length(1.0) * speed, 1.0 - exp(-delta * 5.0))
 		if _step_t > 0.0:
@@ -984,7 +1015,10 @@ func _fight(delta: float) -> void:
 	if _shape == S.SWARM:
 		pos.y = 1.7
 	_body.position = pos
-	if _move != &"dash":
+	_keep_mass(delta, fwd)
+	if _move == &"blade":
+		_body.rotation.y = lerp_angle(_body.rotation.y, _yaw, 1.0 - exp(-delta * 14.0))
+	elif _move != &"dash":
 		_body.rotation.y = lerp_angle(_body.rotation.y, atan2(fwd.x, fwd.z), 1.0 - exp(-delta * 12.0))
 	_walk_as(_vel if _move != &"dash" else _step_v)
 	boss.position = pos
@@ -1042,11 +1076,9 @@ func _watch(delta: float, view: Vector3, dist: float) -> void:
 
 
 func _choose(dist: float) -> void:
-	var list: Array[StringName] = [&"volley", &"dash", &"leap"]
-	if round_ == 1:
-		list.append(&"walls")
-	if round_ >= 2:
-		list.append(&"rain")
+	var list: Array[StringName] = [&"volley", &"blade", &"hand"]
+	if round_ > 0:
+		list.append(&"lane")
 	if phase == P.TOGETHER:
 		list.assign([&"volley", &"volley", &"leap"] if _back < 4 else [&"volley"])
 		if _shape == S.SWARM:
@@ -1054,7 +1086,11 @@ func _choose(dist: float) -> void:
 	list.erase(_last_move if list.size() > 1 else &"")
 	if dist > 16.0:
 		list.erase(&"leap")
+	if dist > Mass.BLADE - 3.0:
+		list.erase(&"blade")
 	_move = list[randi() % list.size()] if not list.is_empty() else &"volley"
+	if only != &"":
+		_move = only
 	_last_move = _move
 	_mt = 0.0
 	_m_hit = false
@@ -1071,12 +1107,298 @@ func _choose(dist: float) -> void:
 			_m_to = me + Vector3(player.get(&"velocity")) * Vector3(0.35, 0, 0.35)
 			_m_to = _keep_out(Vector3(_m_to.x, 0, _m_to.z))
 			_sound("player_jump", 0.0, 0.7)
-		&"walls":
-			_walls(me)
-			_done(1.8)
-		&"rain":
-			_rain()
-			_done(3.4)
+		&"blade":
+			_cut_n = 1 if round_ == 0 else 2
+			_lay = 0.0
+			_swept = 0.0
+			mass.take(&"blade")
+			_tell_step()
+			_sound("warden_scrape", -4.0, 0.6)
+			_sound("swarm_turn", 0.0, 0.7)
+			_arm(-2.7, 0.3)
+		&"hand":
+			_cut_n = 1 if round_ == 0 else 2
+			mass.take(&"hand")
+			_m_to = me
+			_sound("warden_inhale", 0.0, 0.8)
+			_sound("swarm_turn", 0.0, 0.6)
+		&"lane": _aim_lane(me)
+
+
+## Where all of it is, when nobody is being hit with it.
+func _keep_mass(delta: float, fwd: Vector3) -> void:
+	if not mass.on or phase != P.FIGHT and not (phase == P.TOGETHER and _shape == S.ONE):
+		return
+	var at: Vector3 = _body.position * Vector3(1, 0, 1)
+	if _move in [&"blade", &"hand", &"lane", &"call"]:
+		return
+	mass.heat = move_toward(mass.heat, 0.0, delta * 2.5)
+	if _guard > 0.0:
+		mass.rate = 24.0
+		return
+	mass.rate = 6.5
+	var face := Basis(Vector3.UP, atan2(fwd.x, fwd.z))
+	if round_ < 2 and phase == P.FIGHT:
+		mass.frame = Transform3D(face, at - fwd * 1.5 + Vector3.UP * (2.5 if round_ == 0 else 4.2))
+		mass.take(&"ring")
+	else:
+		# Twice: once your size, and once the size of the street behind it.
+		mass.frame = Transform3D(face, at - fwd * 9.0)
+		mass.heat = maxf(mass.heat, 0.25)
+		mass.take(&"giant", _body)
+
+
+## It moves its hand, and they go.
+func _arm(up: float, secs: float) -> void:
+	enc.call(&"_bend", _body, {&"upper_arm.R": Vector3(up, 0.0, 0.0), &"forearm.R": Vector3(up * 0.12, 0.0, 0.0)}, secs)
+
+
+const LIFT: Array[float] = [1.15, 0.95, 0.85] ## how long the blade stands over you
+
+## All of it, end to end: up, and down on you. The last time it also comes round, along the floor.
+func _blade(delta: float, me: Vector3) -> void:
+	_mt += delta
+	var at: Vector3 = _body.position * Vector3(1, 0, 1)
+	var warn: float = LIFT[mini(round_, 2)] * (1.15 if Difficulty.easy else 1.0) * (1.0 if _swept == 0.0 else 0.8)
+	var stop: float = warn - 0.34
+	var to: Vector3 = (me - at) * Vector3(1, 0, 1)
+	if _mt < stop:
+		# The second one is for where you go.
+		var lead: float = _bias * 1.6 if round_ > 0 and _cut_n == 1 else 0.0
+		var aim: Vector3 = to + to.normalized().cross(Vector3.UP) * -lead
+		_yaw = lerp_angle(_yaw, atan2(aim.x, aim.z), 1.0 - exp(-delta * (30.0 if _mt < 0.1 else 9.0)))
+	var way := Vector3(sin(_yaw), 0, cos(_yaw))
+	if _mt < warn:
+		_draw_strip(at + way * 1.5, at + way * Mass.BLADE, 3.0)
+		_strip_mat.set_shader_parameter(&"f", smoothstep(0.15, 1.0, _mt / warn))
+		_lay = move_toward(_lay, 0.0, delta * 3.4)
+		mass.rate = 11.0
+		mass.heat = _mt / warn
+	elif _lay < 1.0:
+		_strip.visible = false
+		mass.rate = 46.0
+		if _mt - delta < warn:
+			_arm(0.35, 0.12)
+			_sound("whoosh", 6.0, 0.45)
+		_lay = minf(1.0, _lay + delta / 0.13)
+		if _lay >= 1.0:
+			_mt = warn # from here it is counted from the blow
+			_land_blade(at, way, me)
+	elif round_ >= 2 and _cut_n <= 1 and _swept >= 0.0:
+		_sweep_blade(delta, at, me, warn)
+	elif _mt > warn + (0.35 if _cut_n > 1 else 0.7):
+		_cut_n -= 1
+		if _cut_n <= 0:
+			_arm(0.0, 0.4)
+			mass.heat = 0.0
+			_done(1.5)
+			return
+		_mt = 0.0
+		_swept = 0.001 if _swept == 0.0 else _swept
+		_arm(-2.7, 0.25)
+		_sound("warden_scrape", -4.0, 0.7)
+	else:
+		mass.heat = maxf(0.0, mass.heat - delta * 1.6)
+	way = Vector3(sin(_yaw), 0, cos(_yaw))
+	var tip: float = _lay * PI * 0.5 + 0.10 * (1.0 - _lay)
+	mass.frame = Transform3D(Basis(Vector3.UP, _yaw) * Basis(Vector3.RIGHT, tip), at + way * 0.8 + Vector3.UP * lerpf(1.6, 0.35, _lay))
+
+
+func _land_blade(at: Vector3, way: Vector3, me: Vector3) -> void:
+	_sound("swarm_slam", 5.0, 0.6)
+	_sound("collapse", 0.0, 1.0)
+	_shake(0.5)
+	for k in 4:
+		enc.call(&"_spark", at + way * (4.0 + 5.0 * float(k)) + Vector3.UP * 0.3, Color(1.0, 0.55, 0.25), 18)
+	var off: Vector3 = (me - at) * Vector3(1, 0, 1)
+	var side: float = off.dot(way.cross(Vector3.UP))
+	if off.dot(way) < 0.0 or off.length() > Mass.BLADE:
+		return
+	if absf(side) < 1.35 and me.y < 3.0:
+		_hurt([22.0, 25.0, 28.0][mini(round_, 2)], way.cross(Vector3.UP) * signf(side))
+	elif absf(side) < 2.7:
+		Clutch.near(player)
+
+
+## It is lying there, and then it comes round after you, a foot off the ground. You jump it.
+func _sweep_blade(delta: float, at: Vector3, me: Vector3, warn: float) -> void:
+	const HOLD_: float = 0.55
+	var s: float = _mt - warn
+	var to: Vector3 = (me - at) * Vector3(1, 0, 1)
+	var gap: float = angle_difference(_yaw, atan2(to.x, to.z))
+	if s < HOLD_:
+		_beam_way = 1.0 if gap >= 0.0 else -1.0
+		mass.heat = 0.4 + s / HOLD_
+		if _mt - delta - warn < 0.1 and s >= 0.1:
+			_sound("warden_inhale", 3.0, 1.2)
+		_m_hit = false
+		return
+	if s - delta < HOLD_:
+		_sound("whoosh", 6.0, 0.4)
+		_sound("warden_scrape", 0.0, 0.5)
+	mass.rate = 30.0
+	mass.heat = 1.0
+	var turn: float = delta * 2.3
+	_yaw += _beam_way * turn
+	_swept += turn
+	var now: float = angle_difference(_yaw, atan2(to.x, to.z))
+	if not _m_hit and to.length() < Mass.BLADE and gap * _beam_way >= 0.0 and now * _beam_way < 0.0 and absf(gap) < 1.0:
+		_m_hit = true
+		if me.y < 0.75:
+			_hurt(26.0, Vector3.UP.cross(to.normalized()) * _beam_way)
+		else:
+			Clutch.near(player)
+	if _swept > 2.3:
+		_swept = -1.0 # and that is the whole of it
+		_mt = warn
+
+
+## A hand, as wide as a room. It stays over you, it stops, and then it comes down.
+func _hand(delta: float, me: Vector3) -> void:
+	_mt += delta
+	var follow: float = [1.25, 1.0, 0.85][mini(round_, 2)]
+	var hold: float = 0.62 if Difficulty.easy else 0.52
+	var falls: float = follow + hold
+	if _hand_mark == null:
+		_make_hand_mark()
+	if _mt < follow:
+		var v: Vector3 = player.get(&"velocity")
+		_m_to = _m_to.lerp(me + Vector3(v.x, 0, v.z) * 0.18, 1.0 - exp(-delta * 7.0))
+		_m_to.y = 0.0
+	elif _mt - delta < follow:
+		_sound("laser_charge2", -3.0, 0.6)
+		_tell_step()
+	var way: Vector3 = ((_m_to - _body.position) * Vector3(1, 0, 1)).normalized()
+	var y: float = HANG
+	if _mt >= follow:
+		y += 1.6 * smoothstep(0.0, hold, _mt - follow)
+	var down: float = clampf((_mt - falls) / 0.13, 0.0, 1.0)
+	y = lerpf(y, 0.0, down * down)
+	mass.rate = 9.0 if _mt < follow else (14.0 if down <= 0.0 else 46.0)
+	mass.heat = 0.25 if _mt < follow else 1.0
+	# Up and open, palm to you, where you can see it. Then over, and flat.
+	var over: float = 1.0 - smoothstep(0.0, 0.9, down)
+	mass.frame = Transform3D(Basis(Vector3.UP, atan2(way.x, way.z)) * Basis(Vector3.RIGHT, -0.95 * over), _m_to - way * 5.5 * over + Vector3.UP * y)
+	_hand_mark.visible = _mt < falls + 0.13
+	_hand_mark.position = _m_to + Vector3.UP * 0.05
+	_hand_mark.rotation.y = atan2(way.x, way.z)
+	_hand_mat.set_shader_parameter(&"f", clampf(_mt / falls, 0.0, 1.0))
+	_hand_mat.set_shader_parameter(&"set_", 1.0 if _mt >= follow else 0.0)
+	if down >= 1.0 and not _m_hit:
+		_m_hit = true
+		_sound("swarm_slam", 6.0, 0.5)
+		_sound("collapse", 2.0, 0.8)
+		_shake(0.6)
+		var off: Vector3 = (me - _m_to) * Vector3(1, 0, 1)
+		if off.length() < Mass.HAND and me.y < 4.0:
+			_hurt([24.0, 27.0, 30.0][mini(round_, 2)], off.normalized())
+		else:
+			if off.length() < Mass.HAND + 1.4:
+				Clutch.near(player)
+		if round_ > 0:
+			# A breath to land in, and then you jump.
+			get_tree().create_timer(0.38, false).timeout.connect(_ring.bind(_m_to))
+	mass.heat = maxf(0.0, 1.0 - (_mt - falls) * 3.0) if down >= 1.0 else mass.heat
+	if _mt > falls + (0.75 if _cut_n <= 1 else 0.45):
+		_cut_n -= 1
+		if _cut_n <= 0:
+			mass.heat = 0.0
+			_hand_mark.visible = false
+			_done(1.6)
+			return
+		_mt = follow * 0.35
+		_m_hit = false
+
+
+func _make_hand_mark() -> void:
+	_hand_mark = MeshInstance3D.new()
+	var q := PlaneMesh.new()
+	q.size = Vector2.ONE * Mass.HAND * 2.6
+	_hand_mark.mesh = q
+	_hand_mat = ShaderMaterial.new()
+	_hand_mat.shader = Shader.new()
+	_hand_mat.shader.code = """shader_type spatial;
+render_mode unshaded, blend_mix, depth_draw_never, shadows_disabled;
+uniform float f = 0.0;
+uniform float set_ = 0.0;
+void fragment() {
+	// Its shadow, and an edge that closes on it.
+	float d = length(UV - 0.5) * 2.6;
+	float shade = smoothstep(1.05, 0.55, d) * (0.35 + 0.45 * f);
+	float edge = exp(-abs(d - 1.0) * 60.0) * (0.35 + 1.3 * set_);
+	float ring = exp(-abs(d - (1.3 - 0.3 * f)) * 60.0) * (1.0 - set_);
+	float hot = edge + ring * 0.8;
+	ALBEDO = vec3(1.0, 0.10, 0.04) * hot * 2.0;
+	ALPHA = clamp(max(shade, hot), 0.0, 1.0);
+}"""
+	_hand_mark.material_override = _hand_mat
+	_hand_mark.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(_hand_mark)
+
+
+const LANE_RUN: float = 17.0
+
+## You have been going round it. So the floor stands up on both sides of you, and it sends the rest down the middle.
+func _aim_lane(me: Vector3) -> void:
+	_lane = ((me - _body.position) * Vector3(1, 0, 1)).normalized()
+	var side: Vector3 = _lane.cross(Vector3.UP)
+	_cut_n = 1 if round_ == 1 else 2
+	_m_from = me
+	_spear_run = 0.0
+	for s: float in [-1.0, 1.0]:
+		for k in 4:
+			_strike(me + side * s * 4.9 + _lane * 3.7 * (float(k) - 2.0), false, 3.0 if round_ == 1 else 4.4, 3.6, 5.0 + 2.0 * float((k * 3 + int(s)) % 3), 0.05 * float(k))
+	mass.take(&"ram")
+	_sound("warden_scrape", -2.0, 0.6)
+
+
+func _lane_on(delta: float, me: Vector3) -> void:
+	_mt += delta
+	const READY: float = 1.45
+	var from: float = -_flat(_body.position, _m_from) + 1.5
+	var run: float = from
+	if _mt >= READY:
+		if _mt - delta < READY:
+			_sound("swarm_slam", 2.0, 0.9)
+			_sound("whoosh", 4.0, 0.5)
+			_spear_run = 0.0
+			_m_hit = false
+		_spear_run += delta * LANE_RUN * (0.9 if Difficulty.easy else 1.0)
+		run = from + _spear_run
+		mass.heat = 1.0
+		mass.rate = 26.0
+	else:
+		mass.heat = _mt / READY
+		mass.rate = 10.0
+	mass.frame = Transform3D(Basis(Vector3.UP, atan2(_lane.x, _lane.z)) * Basis(Vector3.RIGHT, _spear_run * 1.6), _m_from * Vector3(1, 0, 1) + _lane * run + Vector3.UP * 0.55)
+	var off: Vector3 = (me - _m_from) * Vector3(1, 0, 1)
+	if _mt >= READY and not _m_hit and absf(off.dot(_lane) - run) < 0.85 and absf(off.dot(_lane.cross(Vector3.UP))) < 3.3:
+		_m_hit = true
+		if me.y < 0.85:
+			_hurt(24.0, _lane)
+		else:
+			Clutch.near(player)
+	if run > 13.0:
+		_cut_n -= 1
+		if _cut_n <= 0:
+			mass.heat = 0.0
+			_done(1.5)
+			return
+		_mt = READY - 0.75
+		_spear_run = 0.0
+
+
+var _told_step: bool = false
+
+func _tell_step() -> void:
+	if _told_step:
+		return
+	_told_step = true
+	_hint.text = "CIRCLE  +  STICK     QUICK STEP" if Comfort.pad else "CTRL  +  DIRECTION     QUICK STEP"
+	_hint_to(1.0, 0.2)
+	get_tree().create_timer(3.4).timeout.connect(func() -> void:
+		if phase == P.FIGHT:
+			_hint_to(0.0, 0.6))
 
 
 func _aim_dash(me: Vector3) -> void:
@@ -1135,9 +1457,10 @@ func _spear_on(delta: float, me: Vector3) -> void:
 		_done(1.5)
 
 
-## 0: they read it, and it is so. 1: they read what it wrote for them. 2: everybody knows that.
+## 0: they read it, and it is so. 1: they read what it wrote for them, and it is
+## all of it over the gold. 2: everybody knows that.
 func _call_kind() -> int:
-	return 0 if round_ == 1 or _call_n <= 1 else mini(_call_n - 1, 2)
+	return 0 if round_ == 1 else (1 if _call_n <= 1 else 2)
 
 
 ## Everything stops. Half the floor goes gold, and it goes up to bring the city down on the other half.
@@ -1150,6 +1473,8 @@ func _begin_call(me: Vector3) -> void:
 	_vel = Vector3.ZERO
 	_me0 = me
 	_right0 = ((_body.position - me) * Vector3(1, 0, 1)).normalized().cross(Vector3.UP)
+	mass.take(&"roof")
+	_sound("collapse", -2.0, 0.55)
 	var kind: int = _call_kind()
 	_call_side = 1.0 if kind == 1 or randf() < 0.5 else -1.0
 	# Never towards the edge of the floor.
@@ -1168,27 +1493,33 @@ func _begin_call(me: Vector3) -> void:
 	_sound_on("link_open", -5.0, 1.25, &"SFX")
 	if kind == 2:
 		_gold("THE GOLD IS A LIE.   GET OFF IT", 2.0)
-		if _call_n == 3:
+		if _call_n == 2:
 			talk.call(&"say", [&"rsi_read"])
 	else:
 		talk.call(&"cut_to", [&"maya_go_right" if _call_side > 0.0 else &"maya_go_left"])
-		_gold("STAND ON THE GOLD", 2.0)
+		_gold("IT WILL HIT THE OTHER HALF.   GET ON THE GOLD" if kind == 0 else "GET ON THE GOLD", 2.0)
 
 
 func _call(delta: float, me: Vector3) -> void:
 	_mt += delta
 	var kind: int = _call_kind()
 	var red: float = 1.5 if kind == 0 else 1.35 # when the floor says where it is really coming down
-	var lands: float = red + Tower.WARN
+	# When it lied there is only just time, if you are quick.
+	var lands: float = red + (0.95 if kind != 1 else (0.75 if Difficulty.easy else 0.62))
 	var falls: float = -_call_side if kind == 0 else _call_side
 	_height = 4.2 * smoothstep(0.0, 0.9, _mt) if not _call_fell else maxf(0.0, _height - delta * 26.0)
+	# All of it goes up over both halves, and then it chooses.
+	var over: Vector3 = _me0 if _mt < red else _me0.lerp(_roof, smoothstep(0.0, 0.38, _mt - red))
+	var y: float = lerpf(15.0, 0.0, pow(clampf((_mt - lands + 0.16) / 0.16, 0.0, 1.0), 2.0))
+	mass.rate = 6.0 if _mt < red else (16.0 if y > 14.9 else 46.0)
+	mass.heat = 0.0 if _mt < red else 1.0
+	mass.frame = Transform3D(Basis(Vector3.UP, atan2(-_right0.z, _right0.x)), over * Vector3(1, 0, 1) + Vector3.UP * y)
 	_floor_mat.set_shader_parameter(&"on", smoothstep(0.0, 0.25, _mt) * (0.8 + 0.2 * sin(_mt * 14.0)))
 	if _mt >= red and _mt - delta < red:
 		var out: Vector3 = _right0 * falls
-		var on: Vector3 = _right0.cross(Vector3.UP)
-		for row in 5:
-			for col in 2:
-				_strike(_me0 + out * (3.3 + 5.6 * float(col)) + on * 5.6 * float(row - 2), true, 0.9, 5.2, 70.0, 0.0)
+		_roof = _me0 + out * 15.0
+		if kind != 0:
+			_shake(0.2)
 		_sound("laser_charge2", 0.0, 0.7)
 		if kind > 0:
 			# It was never for them to read.
@@ -1206,8 +1537,13 @@ func _call(delta: float, me: Vector3) -> void:
 		_music.create_tween().tween_property(_music, ^"volume_db", -5.0, 0.12)
 		var hit: bool = (me - _me0).dot(_right0) * falls > 0.4
 		if hit:
-			_hurt(30.0, -_right0 * falls)
+			# Not out, but you will not trust it again.
+			_hurt(minf(58.0, maxf(18.0, float(player.get(&"health")) - 12.0)) if kind == 1 else 34.0, -_right0 * falls)
+			if kind == 1:
+				_gold("IT WANTED YOU THERE", 2.2)
+				_gold_note.add_theme_color_override(&"font_color", Color(1.0, 0.22, 0.14))
 		else:
+			_gold("IT MISSED.   HIT IT NOW", 1.8)
 			_all_in()
 		if kind == 1:
 			_found_out()
@@ -1271,6 +1607,12 @@ func _volley(me: Vector3, fwd: Vector3, _side: Vector3) -> void:
 	if _mt >= 0.35 + gap * float(i):
 		_m_to.y = float(i + 1)
 		var from: Vector3 = _body.position + Vector3(0, 1.35 * _body.scale.y, 0) + fwd * 0.6
+		if mass.on and phase == P.FIGHT and _guard <= 0.0:
+			# From all round it, one after another, and they all come to where you are.
+			from = mass.piece(i * 37 + 11)
+			if from.distance_to(_body.position) > 9.0 or from.y > 11.0:
+				from = _body.position + (from - _body.position).limit_length(9.0)
+			from.y = maxf(from.y, 0.8)
 		var speed: float = [15.0, 18.0, 20.0][mini(round_, 2)]
 		if Difficulty.easy:
 			speed *= 0.92
@@ -1392,16 +1734,6 @@ func _walls(me: Vector3) -> void:
 	for i in spots.size():
 		_strike(spots[i], false, 7.0, randf_range(2.4, 3.4), randf_range(1.9, 3.6), 0.10 * float(i))
 	_sound("warden_scrape", -6.0, 0.7)
-
-
-## And the streets overhead come down.
-func _rain() -> void:
-	for i in 8:
-		get_tree().create_timer(0.36 * float(i)).timeout.connect(func() -> void:
-			if phase == P.FIGHT and not _dying:
-				var v: Vector3 = player.get(&"velocity")
-				var at: Vector3 = _here() + Vector3(v.x, 0, v.z) * (0.9 if i % 2 == 0 else 0.2)
-				_strike(at, true, 1.1, 2.8, 70.0, 0.0))
 
 
 func _strike(at: Vector3, above: bool, stay: float, wide: float, high: float, wait: float) -> void:
@@ -1526,6 +1858,9 @@ func _clear_air() -> void:
 	for t in _towers:
 		t.clear()
 	_strip.visible = false
+	if _hand_mark != null:
+		_hand_mark.visible = false
+	mass.heat = 0.0
 	_floor.visible = false
 	if _beam != null:
 		_beam.visible = false
@@ -1573,6 +1908,14 @@ func _your_shots() -> void:
 		if was == Vector3.INF:
 			was = at
 		var goal: Vector3 = _body.position + Vector3.UP * 1.2 * _body.scale.y if _body != null else Vector3.INF
+		if _guard > 0.0 and phase == P.FIGHT and Geometry3D.get_closest_point_to_segment(mass.frame.origin, was, at).distance_to(mass.frame.origin) < 2.1:
+			# It had them there before the shot was.
+			enc.call(&"_spark", at, Color(0.55, 0.70, 1.0), 14)
+			_sound_at_most("laser_hit", -12.0, 0.6, 70)
+			mass.heat = 1.0
+			_burst(b)
+			_bullets.remove_at(k)
+			continue
 		if phase == P.SMALL:
 			goal = _small_at() + Vector3.UP * 0.6
 		elif _shape == S.WARDEN:
@@ -1620,7 +1963,8 @@ func _on_fired(power: int, from: Vector3) -> void:
 	if phase == P.LAST:
 		_slip(from, 1.0)
 		return
-	if phase != P.FIGHT or _step_wait > 0.0 or _open > 0.0 or _move == &"dash" or _move == &"leap":
+	# While it is hitting you with them, they are not in front of it.
+	if phase != P.FIGHT or _step_wait > 0.0 or _open > 0.0 or _move != &"" and _move != &"volley":
 		return
 	var charged: bool = power > 1
 	var p: float = 0.28
@@ -1632,6 +1976,14 @@ func _on_fired(power: int, from: Vector3) -> void:
 
 func _slip(from: Vector3, p: float) -> void:
 	if randf() > (p * 0.8 if Difficulty.easy and phase == P.FIGHT else p):
+		return
+	if phase == P.FIGHT and round_ > 0 and mass.on:
+		_guard = 0.55
+		_step_wait = 1.25
+		var to: Vector3 = ((from - _body.position) * Vector3(1, 0, 1)).normalized()
+		mass.frame = Transform3D(Basis.looking_at(-to, Vector3.UP), _body.position + to * 1.7 + Vector3.UP * 1.3)
+		mass.take(&"guard")
+		_sound_at_most("swarm_turn", -4.0, 1.5, 200)
 		return
 	_step_wait = 0.75
 	var fwd: Vector3 = (from - _body.position) * Vector3(1, 0, 1)
@@ -1651,7 +2003,7 @@ func _wound(power: int, at: Vector3) -> void:
 	var bite: float = float(power) * Difficulty.bite() * (2.0 if _open > 0.0 else 1.0)
 	# It does not go down before you have been told the truth twice, and lied to once. It only gets harder to hurt.
 	var least: int = 0
-	if round_ > 0 and (_call_n < (2 if round_ == 1 else 3) or _move == &"call"):
+	if round_ > 0 and (_call_n < 2 or _move == &"call"):
 		least = 1
 		if boss.health < boss.max_health / 2:
 			bite *= 0.3
@@ -1698,7 +2050,7 @@ func _struck(at: Vector3, power: int) -> void:
 func _rim(g: Gen) -> float:
 	if phase == P.SMALL:
 		return 0.35
-	return 1.3 if phase == P.TOGETHER else (1.4 if g == _bodies[1] else 0.9)
+	return 1.3 if phase == P.TOGETHER else (2.4 if g == _bodies[1] else 1.7)
 
 
 func _edge(g: Gen) -> void:
@@ -1709,6 +2061,10 @@ func _edge(g: Gen) -> void:
 # ---------------------------------------------------------------- nothing left
 func _last_stand() -> void:
 	_go(P.LAST)
+	if not mass.on or mass.many < Mass.MOST:
+		mass.gather(Mass.MOST, _body.position)
+	mass.colour(RED)
+	mass.take(&"giant", _body)
 	boss.health = boss.max_health
 	boss.state = 2
 	boss.title = "GENERATION " + _count(65817338)
@@ -1721,28 +2077,48 @@ func _last_stand() -> void:
 	_music.volume_db = -4.0
 
 
+static func _falls_at(t: float) -> float:
+	return pow(clampf((t - 7.0) / 0.4, 0.0, 1.0), 2.0)
+
+
 ## Everywhere at once.
 func _overrun(delta: float) -> void:
 	var me: Vector3 = _here()
 	_mt += delta
 	if _mt > 0.42:
 		_mt = 0.0
-		var a: float = randf() * TAU
-		_body.position = _keep_out(me + Vector3(sin(a), 0, cos(a)) * randf_range(4.0, 8.0))
 		var fwd: Vector3 = (me - _body.position).normalized()
-		_body.rotation.y = atan2(fwd.x, fwd.z)
-		var from: Vector3 = _body.position + Vector3.UP * 1.4
-		for k in 3:
-			_bolt(from, (me + Vector3.UP + fwd.cross(Vector3.UP) * (float(k) - 1.0) * 1.5 - from).normalized() * 17.0, RED, 0)
-		_sound_at_most("whoosh", -6.0, 1.5, 60)
+		# Out of every window it has.
+		for k in 5:
+			var from: Vector3 = mass.piece(randi())
+			from.y = maxf(from.y, 1.0)
+			_bolt(from, (me + Vector3.UP + fwd.cross(Vector3.UP) * (float(k) - 2.0) * 1.4 - from).normalized() * 19.0, RED, 0)
 		_sound_at_most("laser_fire2", -9.0, 1.0, 60)
 		if randf() < 0.5:
 			_strike(me, true, 0.8, 2.6, 70.0, 0.0)
+	# It does not come to you. It stands at its own feet, and it lets you look.
+	var there: Vector3 = _keep_out(_over + (me - _over).normalized() * 4.5)
+	_body.position = _body.position.lerp(Vector3(there.x, 0, there.z), 1.0 - exp(-delta * 3.0))
+	_body.rotation.y = lerp_angle(_body.rotation.y, atan2(me.x - _body.position.x, me.z - _body.position.z), 1.0 - exp(-delta * 8.0))
+	# And all of it stands over you, and in the end it puts a hand down.
+	if _t < 5.6:
+		mass.take(&"giant", _body)
+		mass.rate = 5.0
+		mass.heat = 0.5 + 0.5 * sin(_t * 7.0)
+		mass.frame = Transform3D(Basis(Vector3.UP, atan2(me.x - _over.x, me.z - _over.z)), _over)
+		_over = _over.lerp(me + (_over - me).normalized() * 11.0, 1.0 - exp(-delta * 1.5)) * Vector3(1, 0, 1)
+	else:
+		mass.take(&"hand")
+		mass.rate = 11.0
+		mass.heat = 1.0
+		var way: Vector3 = (me - _over).normalized()
+		mass.frame = Transform3D(Basis(Vector3.UP, atan2(way.x, way.z)), me + Vector3.UP * lerpf(HANG, 0.0, _falls_at(_t)) - way * 5.5 * (1.0 - _falls_at(_t)))
+		mass.frame.basis *= Basis(Vector3.RIGHT, -0.95 * (1.0 - _falls_at(_t)))
 	_walk_as(Vector3.ZERO)
 	boss.position = _body.position
 	boss.at = to_global(_body.position + Vector3.UP * 1.3)
 	world.call(&"light_on", _body.position, (me - _body.position).normalized())
-	if _t > 7.5 or _t > 3.0 and float(player.get(&"health")) < 22.0:
+	if _t > 7.42:
 		_beaten()
 
 
@@ -1764,6 +2140,10 @@ func _beaten() -> void:
 	_me.eye.emission_energy_multiplier = 2.5
 	_body.position = Vector3(0.0, 0, 2.6)
 	_body.rotation.y = 0.0
+	mass.take(&"giant", _body)
+	mass.rate = 4.0
+	mass.heat = 0.0
+	mass.frame = Transform3D(Basis.IDENTITY, Vector3(0, 0, -6.5))
 	_body.anim.speed_scale = 0.6
 	_body.play(&"Idle", 0.3)
 	_vel = Vector3.ZERO
@@ -1840,6 +2220,7 @@ func _holding() -> bool:
 
 
 var _took_aim: bool = false
+var _over := Vector3(0, 0, -9) ## where the giant is standing
 
 ## He turns to it first, and then he fires. Nobody ends it by missing.
 func _take_aim() -> void:
@@ -2017,6 +2398,8 @@ func _together() -> void:
 	player.set(&"health", player.get(&"max_health"))
 	player.call(&"_update_health_hud")
 	boss.title = "GENERATION " + _count(65817338)
+	if _back == 0 and mass.on:
+		mass.gather(Mass.MOST, _body.position)
 	_wake(_many_life())
 	_edge(_body)
 	_wait = 2.0
@@ -2047,6 +2430,8 @@ func _one_back() -> void:
 		return
 	var step: Array = BACK[_back]
 	_back += 1
+	if mass.on:
+		mass.let_go()
 	var was: int = _shape
 	_shape = [S.SWARM, S.WARDEN][_back - 1] if _back < 3 else S.ONE
 	var looks: Array = enc.get(&"_gens")
@@ -2354,6 +2739,8 @@ func _all_the_way() -> void:
 	_took_aim = false
 	boss.state = 0
 	_clear_air()
+	if mass.on:
+		mass.let_go()
 	var old: Gen = _body
 	old.position.y = 0.0
 	old.position = Vector3(old.position.x, 0, old.position.z).limit_length(5.0)
@@ -2622,8 +3009,11 @@ func _process(delta: float) -> void:
 	_keep_lamps(delta)
 	_keep_threads(delta)
 	_keep_flock(delta)
+	if _body != null:
+		mass.tick(delta, _body)
 	_who_talks()
 	_show_it()
+	(player.get(&"player_input") as Node).set(&"grand", 1.0 if mass.on and phase in [P.FIGHT, P.LAST, P.TOGETHER] else 0.0)
 	_spare_wait -= delta
 	match phase:
 		P.FIGHT:
