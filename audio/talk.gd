@@ -6,7 +6,7 @@ extends Node
 const VoiceLight = preload("res://player/voice_light.gd")
 const GAP: float = 0.22
 ## Level by speaker, matched to how loud each was recorded.
-const LEVEL: Dictionary = {"ny": 3.0, "swarm": 2.0, "unit07": 1.0, "fake": 1.0, "radio": 3.0, "city": 1.0, "rsi": 2.0, "keeper": 1.0, "maya": 1.0, "gen": 2.0, "news": 1.0}
+const LEVEL: Dictionary = {"ny": 3.0, "swarm": 2.0, "unit07": 3.0, "fake": 1.0, "radio": 3.0, "city": 3.0, "rsi": 2.0, "keeper": 2.0, "maya": 3.0, "under": 4.0, "gen": 2.0, "news": 1.0}
 
 var _queue: Array[StringName] = []
 var _voice: AudioStreamPlayer
@@ -61,7 +61,7 @@ func _process(delta: float) -> void:
 		return
 	var ga: Node = get_node_or_null(^"/root/GameAudio")
 	if ga != null:
-		ga.call(&"hold_floor")
+		ga.call(&"hold_floor", _voice.playing)
 	if _voice.playing:
 		return
 	_wait -= delta

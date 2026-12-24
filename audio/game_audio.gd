@@ -36,7 +36,7 @@ const VOICE_FILES: Dictionary = {
 	&"reminder": "unit07_reminder.wav",
 	&"activation": "unit07_activation.wav",
 }
-const VOICE_DB: float = -3.0
+const VOICE_DB: float = 0.5
 const NARRATION_DUCK_DB: float = -8.0
 ## Extra trim (dB) applied to every active speech channel for each additional speech channel
 ## speaking at the same time. One speaker keeps full VOICE/BOSS_VOICE/RESPONSE boost (+5 dB);
@@ -72,8 +72,11 @@ const BOSS_VOICE_FILES: Dictionary = {
 }
 const BOSS_VOICE_DB: float = 5.5
 ## Music ducking while the boss speaks (player narration ducks by NARRATION_DUCK_DB).
-## How far the effects drop under a spoken line in a fight, by bus.
-const ROOM_DUCK_DB: float = 8.0
+## How far the effects drop under a spoken line, and how much further where the words are.
+const ROOM_DUCK_DB: float = 4.0
+const ROOM_CLEAR_DB: float = 9.0
+## The same for a scene that brings its own music.
+const SCORE_DUCK_DB: float = 4.0
 const BOSS_VOICE_DUCK_DB: float = -11.0
 ## A scripted conversation can last half a minute; the music must not vanish for it.
 const TALK_DUCK_DB: float = -5.0
@@ -109,7 +112,7 @@ const RESPONSE_FILES: Dictionary = {
 	&"city_boss_swarm": "unit07_react_city_boss_swarm.wav",
 	&"city_boss_death": "unit07_react_city_boss_death.wav",
 }
-const RESPONSE_DB: float = -2.5
+const RESPONSE_DB: float = 1.0
 const RESPONSE_DUCK_DB: float = -6.0
 ## Higher value = higher priority. death > low > boss quips > hurt.
 const RESPONSE_PRIORITY: Dictionary = {
@@ -327,6 +330,10 @@ func _ready() -> void:
 ## If the output is dead while music or a voice is still going in, cut every 3D
 ## sound off: whichever one is poisoned, the rest of the game gets its sound back.
 func _guard_output(delta: float) -> void:
+	# Muted, or the volume at nothing: silence is what was asked for.
+	if AudioServer.is_bus_mute(0) or AudioServer.get_bus_volume_db(0) < -60.0:
+		_dead_air = 0.0
+		return
 	var feeding: bool = false
 	for b: StringName in [&"Music", &"Voice"]:
 		feeding = feeding or AudioServer.get_bus_peak_volume_left_db(AudioServer.get_bus_index(b), 0) > -50.0
@@ -403,9 +410,15 @@ func _refresh_mode() -> void:
 	var root_node: Window = get_tree().root
 	_low_health = _mode != MODE_MENU and _is_player_low_health(root_node)
 	var new_mode: StringName = MODE_MENU
+	_playing = _is_gameplay_scene(root_node)
+	var pad: Variant = null
+	var pawn: Node = root_node.get_tree().get_first_node_in_group(&"local_player")
+	if pawn != null:
+		pad = pawn.get("player_input")
+	# In a film the sound was staged round the words already: it only leans back.
+	_room_deep = 0.45 if pad is Node and (pad as Node).get("scripted") == true else 1.0
 	if _music_enabled:
-		var gameplay: bool = _is_gameplay_scene(root_node)
-		if gameplay:
+		if _playing:
 			if _is_boss_active(root_node):
 				new_mode = MODE_BOSS
 			else:
@@ -553,17 +566,31 @@ func _update_music(delta: float) -> void:
 	# Music ducks for any speaker; narration takes precedence when voices overlap.
 	_duck_level = move_toward(_duck_level, 1.0 if (narration_on or boss_voice_on or response_on or _floor_held()) else 0.0, delta / 0.25)
 	# The noise steps back too while there is something to hear.
-	_room = move_toward(_room, 1.0 if (narration_on or boss_voice_on) and _mode != MODE_MENU else 0.0, delta / 0.2)
+	# Down fast, so the first word is heard; back slowly, so the gap between two lines does not pump.
+	var said: bool = narration_on or boss_voice_on or response_on or _talking()
+	_room = move_toward(_room, _room_deep if said and _playing else 0.0, delta / (0.12 if said else 0.6))
 	if not is_equal_approx(_room, _room_was):
 		_room_was = _room
 		if _room_amps.is_empty():
 			# Its own stage: the Warden's silences move the bus faders themselves.
+			# Words live above the blow: the weight of a hit stays, the noise on top of it steps back.
 			for b: StringName in [&"SFX", &"Boom", &"Dread"]:
+				var shelf := AudioEffectHighShelfFilter.new()
+				shelf.cutoff_hz = 240.0
+				shelf.resonance = 0.5
+				shelf.gain = 1.0
 				var amp := AudioEffectAmplify.new()
+				AudioServer.add_bus_effect(AudioServer.get_bus_index(b), shelf)
 				AudioServer.add_bus_effect(AudioServer.get_bus_index(b), amp)
+				_room_shelves.append(shelf)
 				_room_amps.append(amp)
-		for amp: AudioEffectAmplify in _room_amps:
-			amp.volume_db = -ROOM_DUCK_DB * _room
+			_score_amp = AudioEffectAmplify.new()
+			AudioServer.add_bus_effect(AudioServer.get_bus_index(&"Music"), _score_amp)
+		for i in _room_amps.size():
+			_room_amps[i].volume_db = -ROOM_DUCK_DB * _room
+			_room_shelves[i].gain = db_to_linear(-ROOM_CLEAR_DB * _room)
+		# The Origin plays its own music, which nothing here turns down.
+		_score_amp.volume_db = -SCORE_DUCK_DB * _room if not _music_enabled else 0.0
 	var duck_goal_db: float = NARRATION_DUCK_DB if narration_on else (BOSS_VOICE_DUCK_DB if boss_voice_on else (RESPONSE_DUCK_DB if response_on else (TALK_DUCK_DB if _floor_held() else 0.0)))
 	_duck_db = move_toward(_duck_db, duck_goal_db, delta * (absf(NARRATION_DUCK_DB) / 0.25))
 	# The Warden's reports expire, so the hush can never get stuck.
@@ -619,18 +646,30 @@ func set_dread(fear: float, hush: float) -> void:
 
 
 ## A scripted conversation (audio/talk.gd) has the floor: music dips, quips wait.
-func hold_floor() -> void:
+## `speaking`: somebody is saying something right now, so the noise steps back as well.
+func hold_floor(speaking: bool = false) -> void:
 	_floor_msec = Time.get_ticks_msec()
+	if speaking:
+		_talk_msec = _floor_msec
 
 
 var _dead_air: float = 0.0
 var _room: float = 0.0
 var _room_was: float = 0.0
+var _room_deep: float = 1.0
 var _room_amps: Array[AudioEffectAmplify] = []
+var _room_shelves: Array[AudioEffectHighShelfFilter] = []
+var _score_amp: AudioEffectAmplify
+var _talk_msec: int = -100000
+var _playing: bool = false ## in the game itself, whoever is playing the music
 
 
 func _floor_held() -> bool:
 	return Time.get_ticks_msec() - _floor_msec < 250
+
+
+func _talking() -> bool:
+	return Time.get_ticks_msec() - _talk_msec < 120
 
 
 ## Current music mode: &"menu", &"ambient" or &"boss".
