@@ -8,6 +8,7 @@ extends Node3D
 const Trail = preload("res://effects_shared/weight_trail.gd")
 const ThinBar = preload("res://player/thin_bar.gd")
 const Talk = preload("res://audio/talk.gd")
+const Comfort = preload("res://effects_shared/comfort.gd")
 const ViewQuality = preload("res://effects_shared/view_quality.gd")
 ## All of it, back to back: a run to the light takes thirty seconds, this seventeen.
 const LINES: Array = [&"swarm_station", &"unit07_station_go"]
@@ -19,6 +20,7 @@ const REACTOR_FLOOR: float = -9.0 ## nothing down there any more: it counts as a
 const Ride = preload("res://level/ride.gd")
 const BRIDGE := Vector3(0.956305, 0.0, 0.292372) ## out from the light, along the bridge
 const DOCK: float = 24.2 ## where the last sled is waiting
+const RAIL := Vector3(61.1, -1.2, 74.35) ## the road goes over the deck's closed rail here
 const SETTLE: float = 0.35 ## seconds on solid ground before a spot counts as safe
 const FADE: float = 0.22
 
@@ -39,6 +41,8 @@ var _lines: Array[MeshInstance3D] = []
 var _front: float = 0.0
 var _path := PackedVector3Array()
 var _fade: ColorRect
+var _hint: Label
+var _at_rail: float = 0.0 ## seconds spent up against the rail
 var _road := PackedFloat32Array() ## metres walked at each point of _path
 var _along: float = 0.0 ## how far down the road the player has got, in metres
 var _daylight: float = 0.0
@@ -66,6 +70,16 @@ func setup(env: Environment) -> void:
 	_fade.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_fade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	layer.add_child(_fade)
+	_hint = Label.new()
+	_hint.add_theme_font_size_override(&"font_size", 34)
+	_hint.add_theme_color_override(&"font_outline_color", Color(0, 0, 0, 0.6))
+	_hint.add_theme_constant_override(&"outline_size", 5)
+	_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_hint.anchor_right = 1.0
+	_hint.anchor_top = 0.80
+	_hint.anchor_bottom = 0.80
+	_hint.modulate.a = 0.0
+	layer.add_child(_hint)
 
 
 func start(player: Node3D) -> void:
@@ -153,6 +167,7 @@ func _physics_process(delta: float) -> void:
 		return
 	_story(delta)
 	var p: Vector3 = to_local(_player.global_position)
+	_over_the_rail(p, delta)
 	if _is_fall(p):
 		_rescue()
 		return
@@ -163,6 +178,15 @@ func _physics_process(delta: float) -> void:
 			_safe = p
 	else:
 		_steady = 0.0
+
+
+## The road runs into a rail, and over it. Said only to somebody who has stopped there.
+func _over_the_rail(p: Vector3, delta: float) -> void:
+	var near: bool = p.y > RAIL.y - 1.5 and Vector2(p.x - RAIL.x, p.z - RAIL.z).length() < 4.0
+	_at_rail = _at_rail + delta if near else 0.0
+	if near:
+		_hint.text = "%s     JUMP" % ("CROSS" if Comfort.pad else "SPACE")
+	_hint.modulate.a = move_toward(_hint.modulate.a, 0.9 if _at_rail > 0.5 else 0.0, delta * 3.0)
 
 
 static func _is_fall(p: Vector3) -> bool:
