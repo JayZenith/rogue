@@ -7,6 +7,7 @@ extends Node3D
 
 signal go_down()
 
+const Difficulty = preload("res://player/difficulty.gd")
 const Station = preload("res://under/deep_station.gd")
 const Film = preload("res://city/swarm_film.gd")
 const Talk = preload("res://audio/talk.gd")
@@ -50,6 +51,7 @@ var _rush: float = 0.0 ## him, thinking at his own speed
 var _threads: ImmediateMesh
 var _bright: float = 1.0
 var keeper: Keeper
+var _heard: bool = false ## what she has to say about it, once
 var _stage: int = 0 ## 0 on his own, 1 with them, 2 it is on the link too
 var _st: float = 0.0
 var _spot: int = -1 ## whose turn it is
@@ -359,7 +361,7 @@ func _hunt(delta: float) -> void:
 		0:
 			if _once(&"miss", 4.0):
 				talk.say([&"unit07_under_miss"])
-			if (_st > 12.5 or (_st > 7.0 and float(player.get(&"health")) < 45.0)) and not talk.busy() and keeper._busy != "lunge":
+			if (_st > 12.5 or (_st > 7.0 and float(player.get(&"health")) < (60.0 if Difficulty.hard else 45.0))) and not talk.busy() and keeper._busy != "lunge":
 				_link_up()
 		1:
 			_mark_t -= delta
@@ -377,9 +379,11 @@ func _hunt(delta: float) -> void:
 		2:
 			keeper.marked = move_toward(keeper.marked, 0.0, delta * 5.0)
 			_rush = 0.6 if _beam.light_energy < 1.0 else move_toward(_rush, 0.0, delta)
-			if _once(&"up", 5.2):
+			if _once(&"up", 1.4 if _heard else 5.2):
 				# Nobody told it about her.
-				talk.cut_to([&"under_up"])
+				if not _heard:
+					talk.cut_to([&"under_up"])
+				_heard = true
 				keeper.leap(6 if to_local(player.global_position).x < 2.0 else 0, 0.5)
 				_who[NO].call(&"clip", &"idle2", 0.2)
 				_who[NO].call(&"hold", POINT, 0.25)
@@ -396,6 +400,8 @@ func _hunt(delta: float) -> void:
 				_shine(delta)
 
 
+const TOUCH: Dictionary = {"R UpperArm": Vector3(-0.75, 0, 0.22), "R Forearm": Vector3(-1.55, 0, 0), "Head": Vector3(0.10, 0, 0.05)}
+const RAISED: Dictionary = {"R UpperArm": Vector3(-2.35, 0, 0.10), "R Forearm": Vector3(-0.15, 0, 0), "Head": Vector3(-0.10, 0, 0)}
 var _said: Dictionary = {}
 var _by: int = 0
 const POINT: Dictionary = {"R UpperArm": Vector3(-1.75, 0, 0.12), "R Forearm": Vector3(0.15, 0, 0), "Head": Vector3(-0.22, 0, 0)}
@@ -452,7 +458,8 @@ func _on_hurt(_power: int) -> void:
 		_st = 0.0
 		_unspot()
 		keeper.leap()
-		talk.cut_to([&"under_deaf"])
+		if not _heard:
+			talk.cut_to([&"under_deaf"])
 		_sound("warden_gaze", -8.0, 1.6)
 	elif _stage == 2 and keeper.boss.health <= 0:
 		_won()
@@ -466,21 +473,32 @@ func _fallen() -> void:
 	if label != null:
 		label.text = "UNIT-07 OFFLINE\nREBOOTING"
 	var tw := create_tween()
-	tw.tween_interval(1.1)
-	tw.tween_property(_fade, ^"color:a", 1.0, 0.45)
+	tw.tween_interval(1.0)
+	tw.tween_property(_fade, ^"color:a", 1.0, 0.4)
 	tw.tween_callback(func() -> void:
 		player.global_position = to_global(H)
 		player.set(&"velocity", Vector3.ZERO)
 		player.set(&"_knockback_velocity", Vector3.ZERO)
 		player.reset_physics_interpolation()
 		player.call(&"revive", 3.0)
-		keeper._busy = ""
+		keeper.fresh()
 		keeper.place(4)
-		keeper._wait = 3.0
+		if _stage > 0:
+			# From when they opened their eyes to it. Nobody has to say any of it twice.
+			_stage = 1
+			_st = 0.0
+			_said.erase(&"up")
+			_rush = 0.0
+			_beam.light_energy = 0.0
+			_shaft.visible = false
+			_who[NO].call(&"hold", {}, 0.3)
+			keeper.marked = 1.0
+			_spot_it()
+		keeper._wait = 2.4
 		keeper.hunting = true
 		_dying = false)
-	tw.tween_interval(0.25)
-	tw.tween_property(_fade, ^"color:a", 0.0, 0.6)
+	tw.tween_interval(0.2)
+	tw.tween_property(_fade, ^"color:a", 0.0, 0.5)
 
 
 ## The lamp she would sooner trust.
@@ -602,6 +620,9 @@ func _link_up() -> void:
 	_stage = 1
 	_st = 0.0
 	_by = 0
+	if Difficulty.hard:
+		# He was never going to win that one. It does not cost him the next.
+		player.set(&"health", maxf(float(player.get(&"health")), 60.0))
 	keeper.alone = false
 	keeper.hunting = true
 	keeper._wait = 2.6
@@ -725,10 +746,28 @@ func _ask(d: Vector3, me: Vector3) -> void:
 	_cut(me + Vector3(0.70, 1.62, -0.45), her + Vector3(0, 1.54, 0), 26.0, 11.0, me + Vector3(0.80, 1.61, -0.05))
 	talk.say([&"under_none"])
 	await _wait(3.4)
-	_sound("link_open", 0.0, 1.0)
+	# Nobody calls for hands. One goes up to her band, and then the next.
 	_sound("link_tune", -4.0, 1.12)
-	_cut(me + Vector3(0.2, 1.0, -4.6), me + Vector3(0.1, 1.5, 1.0), 44.0, 6.0, me + Vector3(0.1, 1.3, -5.6))
-	await _until_quiet(0.8)
+	_cut(me + Vector3(0.9, 1.75, -2.6), me + Vector3(0.0, 1.35, 1.6), 46.0, 6.5, me + Vector3(0.3, 1.9, -4.4))
+	var order: Array = range(_who.size()).filter(func(i: int) -> bool: return i != NO)
+	for k in order.size():
+		_who[order[k]].call(&"clip", &"idle", 0.3)
+		_who[order[k]].call(&"hold", TOUCH, 0.35)
+		_bright = lerpf(0.5, 1.0, float(k + 1) / float(order.size()))
+		_sound("link_send", -7.0, 0.85 + 0.03 * float(k))
+		await _wait(0.5 if k < 2 else 0.14)
+	await _until_quiet(0.3)
+	# And the one who will not wear it.
+	_cut(hers + Vector3(0.62, 1.50, -1.45), hers + Vector3(-0.08, 1.70, 0), 42.0, 2.6, hers + Vector3(0.52, 1.52, -1.25))
+	await _wait(0.55)
+	_who[NO].call(&"clip", &"idle", 0.2)
+	_who[NO].call(&"hold", RAISED, 0.5)
+	_sound("link_open", 0.0, 1.0)
+	await _wait(1.6)
+	for h in _who:
+		h.call(&"hold", {}, 0.8)
+	_cut(me + Vector3(0.05, 1.58, 1.20), me + Vector3(0, EYE, 0), 26.0, 2.4, me + Vector3(0.03, 1.57, 1.05))
+	await _wait(1.5)
 	# They make way.
 	act = Act.LEAVE
 	_bright = 0.30
@@ -910,6 +949,8 @@ func _process(delta: float) -> void:
 	_attend()
 	var me: Vector3 = to_local(player.global_position)
 	_near.position = me + Vector3(0, 1.5, 0) + (player.get(&"orientation") as Transform3D).basis.z * 0.9
+	if act != Act.HUNT and player.get(&"_dead") == true:
+		player.call(&"revive", 2.0) # it went down as he did, and it is still down
 	match act:
 		Act.WALK:
 			if station.lead(me.z):

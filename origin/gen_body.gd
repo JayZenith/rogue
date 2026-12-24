@@ -34,13 +34,27 @@ class Bend extends SkeletonModifier3D:
 				var now: Vector3 = (s.get_bone_global_pose(s.find_bone(limbs[b][0])).origin - x.origin).normalized()
 				x.basis = Basis(Quaternion.IDENTITY.slerp(Quaternion(now, (limbs[b][1] as Vector3).normalized()), limp)) * x.basis
 				s.set_bone_global_pose(i, x)
+		if stand > 0.0:
+			# However low it gets, its feet are on the floor.
+			var h: int = s.find_bone(&"hips")
+			var at: Transform3D = s.get_bone_global_pose(h)
+			at.origin.y += (floor_y - _low(s, FEET)) / s.global_basis.y.length() * stand
+			s.set_bone_global_pose(h, at)
 		if seat > 0.0:
 			_sit_down(s)
 		if floor_of != null:
-			floor_of.global_position.y += (floor_y - _low(s, ALL)) * 0.5
+			# On its back, and not propped up on a finger.
+			floor_of.global_position.y += (floor_y - _low(s, ALL if limp < 0.5 or not lies else BACK)) * 0.5
+		if limp > 0.5 and lies:
+			_lie_down(s)
 
 	const ALL: Array[StringName] = []
+	const BACK: Array[StringName] = [&"hips", &"spine", &"spine1", &"spine2", &"chest"]
+	var lies: bool = false ## it went down by itself, on its back
+	var _laid: Dictionary = {} ## joint -> how far it had to turn to lie on the floor
 	const CORE: Array[StringName] = [&"hips", &"spine1"]
+	const FEET: Array[StringName] = [&"foot.L", &"foot.R", &"toe.L", &"toe.R"]
+	var stand: float = 0.0 ## 1: bent however it is bent, standing at `floor_y`
 	var body: MeshInstance3D
 	var seat: float = 0.0 ## 1: sat on the ground at `floor_y`, whatever the pose and the size
 	static var _edge: Dictionary = {} ## bone -> its outermost points
@@ -105,6 +119,28 @@ class Bend extends SkeletonModifier3D:
 				a = m
 			else:
 				b = m
+
+	## Arms, legs and head, each on the floor by itself. Worked out while it falls, and then only kept.
+	func _lie_down(s: Skeleton3D) -> void:
+		if floor_of == null:
+			for b: StringName in _laid:
+				s.set_bone_global_pose(s.find_bone(b), Transform3D(Basis(Vector3.RIGHT, _laid[b]) * s.get_bone_global_pose(s.find_bone(b)).basis, s.get_bone_global_pose(s.find_bone(b)).origin))
+			return
+		_laid.clear()
+		_lay(s, &"neck", [&"neck", &"head", &"head.001"], 0.6)
+		for side: String in ["L", "R"]:
+			_lay(s, StringName("thigh." + side), [StringName("thigh." + side), StringName("knee." + side), StringName("foot." + side)], 0.7)
+			_lay(s, StringName("upper_arm." + side), [StringName("upper_arm." + side), StringName("forearm." + side), StringName("hand." + side)], 0.9)
+
+	func _lay(s: Skeleton3D, joint_: StringName, parts: Array[StringName], most: float) -> void:
+		var i: int = s.find_bone(joint_)
+		if i < 0:
+			return
+		var was: Basis = s.get_bone_global_pose(i).basis
+		_rest(s, joint_, parts, most, false)
+		var now: Basis = s.get_bone_global_pose(i).basis
+		var by: Basis = now.orthonormalized() * was.orthonormalized().inverse()
+		_laid[joint_] = atan2(by.y.z, by.y.y)
 
 	func _sit_down(s: Skeleton3D) -> void:
 		var i: int = s.find_bone(&"hips")
@@ -231,14 +267,19 @@ static func sprawl(k: float) -> Dictionary:
 ## stays where it lands.
 func drop(dir: float, secs: float = 0.9) -> void:
 	secs = maxf(secs, 0.45)
+	bend.stand = 0.0
 	anim.play(&"Idle", 0.2, 0.3)
 	bend.limbs = sprawl(randf() * 9.0)
+	bend.lies = true
 	bend.floor_y = global_position.y
 	var tw := create_tween().set_parallel()
 	tw.tween_property(eye, ^"emission_energy_multiplier", 0.0, 0.15)
 	tw.tween_method(func(f: float) -> void:
 		plate.set_shader_parameter(&"seam_energy", 2.2 * f)
 		joint.set_shader_parameter(&"seam_energy", 3.0 * f), 1.0, 0.0, 0.25)
+	if _hold != null:
+		_hold.kill()
+	_held = &""
 	var was: Dictionary = bend.turn.duplicate()
 	var buckle: Dictionary = {&"thigh.L": Vector3(-0.85, 0, 0.1), &"thigh.R": Vector3(-0.6, 0, -0.1), &"knee.L": Vector3(1.5, 0, 0), &"knee.R": Vector3(1.2, 0, 0), &"spine1": Vector3(0.3, 0, 0.1), &"neck": Vector3(0.5, 0.2, 0)}
 	var yaw: float = rotation.y
@@ -275,13 +316,60 @@ func sit(turn: Dictionary) -> void:
 
 ## On its feet again, as it was before anything happened to it.
 func wake() -> void:
+	if _hold != null:
+		_hold.kill()
+	_held = &""
 	bend.turn = {}
 	bend.limp = 0.0
+	bend.lies = false
 	bend.floor_of = null
 	bend.seat = 0.0
+	bend.stand = 0.0
 	rotation.x = 0.0
 	rotation.z = 0.0
 	eye.emission_energy_multiplier = eye_energy
 	plate.set_shader_parameter(&"seam_energy", _seams.x)
 	joint.set_shader_parameter(&"seam_energy", _seams.y)
 	play(&"Idle", 0.0)
+
+
+## How it holds itself in a fight. Turns on top of an idle, the way he is built: -X is forwards for a limb.
+const POSES: Dictionary = {
+	&"": {},
+	# Low, side on, everything it has behind it.
+	&"coil": {&"hips": Vector3(0.30, -0.55, 0), &"spine1": Vector3(0.30, -0.35, 0), &"neck": Vector3(-0.42, 0.75, 0), &"thigh.L": Vector3(-1.05, 0, 0.10), &"knee.L": Vector3(0.75, 0, 0), &"thigh.R": Vector3(0.30, 0, -0.18), &"knee.R": Vector3(0.75, 0, 0),
+		&"upper_arm.R": Vector3(0.95, 0, -0.35), &"forearm.R": Vector3(0.55, 0, 0), &"upper_arm.L": Vector3(-0.85, 0, 0.30), &"forearm.L": Vector3(-1.15, 0, 0)},
+	# All of it, gone through you.
+	&"strike": {&"hips": Vector3(0.35, 0.55, 0), &"spine1": Vector3(0.35, 0.45, 0), &"neck": Vector3(-0.50, -0.70, 0), &"thigh.L": Vector3(-1.25, 0, 0.05), &"knee.L": Vector3(0.55, 0, 0), &"thigh.R": Vector3(0.75, 0, -0.08), &"knee.R": Vector3(0.70, 0, 0),
+		&"upper_arm.R": Vector3(-1.75, 0, 0.25), &"forearm.R": Vector3(-1.45, 0, 0.55), &"upper_arm.L": Vector3(0.95, 0, 0.30), &"forearm.L": Vector3(0.50, 0, 0)},
+	# Too far. One knee, one hand on the floor, and its back is open.
+	&"spent": {&"hips": Vector3(0.45, 0, 0), &"spine1": Vector3(0.50, 0.12, 0), &"neck": Vector3(-0.20, 0.30, 0), &"thigh.L": Vector3(-1.45, 0, 0.18), &"knee.L": Vector3(0.10, 0, 0), &"thigh.R": Vector3(0.05, 0, -0.12), &"knee.R": Vector3(1.50, 0, 0),
+		&"upper_arm.R": Vector3(-0.55, 0, -0.30), &"forearm.R": Vector3(-0.15, 0, 0), &"upper_arm.L": Vector3(-0.60, 0, 0.35), &"forearm.L": Vector3(-1.20, 0, -0.45)},
+	# Its gun, in your face.
+	&"aim": {&"spine1": Vector3(0.05, -0.20, 0), &"neck": Vector3(0.04, 0.20, 0), &"thigh.L": Vector3(-0.28, 0, 0.10), &"knee.L": Vector3(0.22, 0, 0), &"thigh.R": Vector3(0.20, 0, -0.12), &"knee.R": Vector3(0.20, 0, 0), &"upper_arm.R": Vector3(-1.50, 0, 0.10), &"forearm.R": Vector3(-1.50, 0, 0.04), &"upper_arm.L": Vector3(0.20, 0, 0.18)}}
+var _held: StringName = &""
+var _hold: Tween
+
+
+## Into it in `secs`, and it stays there until it is told something else.
+func hold(pose: StringName, secs: float) -> void:
+	if pose == _held:
+		return
+	_held = pose
+	if _hold != null:
+		_hold.kill()
+	var to: Dictionary = POSES[pose]
+	var was: Dictionary = bend.turn.duplicate()
+	var stood: float = bend.stand
+	bend.floor_y = global_position.y
+	_hold = create_tween().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	_hold.tween_method(func(f: float) -> void:
+		var all: Dictionary = {}
+		for b: StringName in was.keys() + to.keys():
+			all[b] = (was.get(b, Vector3.ZERO) as Vector3).lerp(to.get(b, Vector3.ZERO), f)
+		bend.turn = all
+		bend.stand = lerpf(stood, 0.0 if to.is_empty() else 1.0, f), 0.0, 1.0, maxf(secs, 0.02))
+
+
+func held() -> StringName:
+	return _held

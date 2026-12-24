@@ -58,6 +58,8 @@ var perch: int = 0
 var _busy: String = ""
 var _t: float = 0.0
 var _wait: float = 1.2
+var _again: bool = false
+var _twice: bool = false
 var _from: Transform3D
 var _to: Transform3D
 var _mid := Vector3.ZERO
@@ -75,6 +77,7 @@ var _flick: float = 0.0
 var _chip: float = 0.0 ## what is left over of a hit
 var _jolt := Vector3.ZERO ## knocked, and coming back
 var _flail: float = 0.0
+var _last := Vector3.ZERO ## where anybody last saw it: he keeps looking there
 
 
 func setup(p_player: Node3D) -> void:
@@ -144,6 +147,22 @@ func _put(x: Transform3D) -> void:
 	_eyes.position = at + x.basis.y * 0.7 + (x.basis.z * 0.3 if not lit else x.basis.z * -1.5)
 
 
+## All of it back, and nothing it was in the middle of.
+func fresh() -> void:
+	bare(false)
+	boss.health = boss.max_health
+	marked = 0.0
+	_busy = ""
+	_hold = 0
+	_chip = 0.0
+	_again = false
+	_twice = false
+	_hit = false
+	_flail = 0.0
+	_bullets.clear()
+	_last = Vector3.ZERO
+
+
 func place(k: int) -> void:
 	perch = k
 	_from = _on_wall(PERCH[k][0], PERCH[k][1])
@@ -169,6 +188,7 @@ func leap(to: int = -1, secs: float = 0.42) -> void:
 				continue
 			var d: float = (PERCH[k][0] as Vector3).distance_to(me)
 			var s: float = randf() * 7.0 - absf(d - 9.0) + minf((PERCH[k][0] as Vector3).distance_to(at), 7.0) * 0.6
+			s -= 6.0 * maxf(0.0, 1.0 - _behind(PERCH[k][0]) / 4.0)
 			if s > best:
 				best = s
 				to = k
@@ -180,6 +200,27 @@ func leap(to: int = -1, secs: float = 0.42) -> void:
 	_flick = 1.0
 	moved.emit()
 	_sound(["dread_click", "warden_claw1", "warden_claw2"].pick_random(), -5.0, randf_range(1.0, 1.35))
+
+
+## How much room there is at his back when he looks up at it from where he is.
+func _behind(p: Vector3) -> float:
+	var me: Vector3 = to_local(player.global_position) + Vector3.UP * 1.5
+	var back: Vector3 = ((me - p) * Vector3(1, 0, 1)).normalized() * 4.0
+	var q := PhysicsRayQueryParameters3D.create(to_global(me), to_global(me + back), 1, [(player as CollisionObject3D).get_rid()])
+	var hit: Dictionary = get_world_3d().direct_space_state.intersect_ray(q)
+	return 4.0 if hit.is_empty() else player.global_position.distance_to(hit.position)
+
+
+## How long it gathers itself. The hard one does not always keep the same time.
+func _tell() -> float:
+	return Difficulty.pick(1.05, 0.80, 0.62 if randf() < 0.6 else 1.05)
+
+
+## What it lands on knows about it.
+func _thump(hard: float) -> void:
+	Burst.spawn_sparks(self, to_global(at), Color(0.75, 0.62, 0.45), int(18.0 * hard), 6.0 + 5.0 * hard)
+	if to_local(player.global_position).distance_to(at) < 9.0:
+		player.call(&"add_camera_shake_trauma", 0.38 * hard)
 
 
 func _begin(what: String, secs: float) -> void:
@@ -201,9 +242,11 @@ func _process(delta: float) -> void:
 	_eyes.light_color = Color(1.0, 0.10, 0.05) if hot > 0.0 or not lit else Color(1.0, 0.95, 0.86)
 	_eyes.light_energy = move_toward(_eyes.light_energy, 5.0 if hot > 0.0 else 4.0 if lit else 0.0, delta * 20.0)
 	body.eye.emission_energy_multiplier = move_toward(body.eye.emission_energy_multiplier, 16.0 if hot > 0.0 else 9.0 if lit else 1.2, delta * 40.0)
-	boss.at = to_global(at)
+	if marked > 0.4 or lit or alone or _last == Vector3.ZERO or _busy == "wind" or _busy == "lunge":
+		_last = _last.lerp(at, 1.0 - exp(-delta * 10.0)) if _last != Vector3.ZERO else at
+	boss.at = to_global(_last)
 	if boss.health > 0 and hunting:
-		boss.state = 2 if marked > 0.4 or lit else 1
+		boss.state = 2 if marked > 0.4 or lit or not alone else 1
 	if _busy != "":
 		_step(delta)
 	elif hunting:
@@ -212,7 +255,7 @@ func _process(delta: float) -> void:
 		_wait -= delta
 		if _wait <= 0.0:
 			if to_local(player.global_position).distance_to(at) < 15.0 and player.get(&"_dead") != true:
-				_begin("wind", 0.70 if alone else 0.80)
+				_begin("wind", 0.70 if alone else _tell())
 				_sound("warden_inhale", -1.0, 1.35)
 			else:
 				leap()
@@ -245,8 +288,12 @@ func _step(delta: float) -> void:
 			_crawl(sin(PI * f))
 			if f >= 1.0:
 				_busy = ""
-				_wait = maxf(_wait, randf_range(1.3, 2.2))
-				_sound("player_land", -8.0, 0.8)
+				_wait = maxf(_wait, randf_range(1.3, 2.2) * Difficulty.rest())
+				if _again:
+					_again = false
+					_wait = 0.15 # straight off that wall as well
+				_sound("warden_step", -5.0, 1.3)
+				_thump(0.5)
 		"wind":
 			_put(_put_still(delta))
 			_crawl(-0.5 * f)
@@ -270,12 +317,19 @@ func _step(delta: float) -> void:
 				player.call(&"_apply_damage", 27.0, 0.6, 0.8, (gap * Vector3(1, 0, 1)).normalized() * 9.0)
 				_sound("hit", 0.0, 0.7)
 			if f >= 1.0:
-				_sound("swarm_slam", -6.0, 1.3)
-				_begin("rest", 0.55)
+				_sound("swarm_slam", 0.0, 1.0)
+				_thump(1.0)
+				# All that weight, and it has to stop. On the floor, where he can get at it.
+				_begin("rest", 0.6 if alone else Difficulty.pick(1.8, 1.25, 1.0))
 		"rest":
 			_crawl(0.4)
+			if not alone and not lit:
+				marked = maxf(marked, 0.85)
 			if f >= 1.0:
-				_wait = randf_range(0.8, 1.6)
+				_wait = randf_range(0.8, 1.6) * Difficulty.rest()
+				# Two of them, now and then, and never three.
+				_twice = Difficulty.hard and not alone and not _twice and randf() < 0.55
+				_again = _twice
 				leap()
 
 
