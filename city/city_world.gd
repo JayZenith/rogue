@@ -2050,17 +2050,27 @@ func _build_humans() -> void:
 		idx += 1
 	# In at one end of the street and out at the other, at the pace of people who do it every day.
 	for w: Array in [
-			[[Vector2(-38.5, 11.4), Vector2(38.5, 11.4)], 1.42, 0.10], [[Vector2(-38.5, 11.9), Vector2(38.5, 11.9)], 1.30, 0.55],
-			[[Vector2(38.5, 4.7), Vector2(-38.5, 4.7)], 1.46, 0.30], [[Vector2(38.5, 5.2), Vector2(-38.5, 5.2)], 1.34, 0.75],
+			[_corner(11.4, 18.4), 1.42, 0.10], [_corner(11.9, 18.9), 1.30, 0.55],
+			[_corner(4.7, -4.6, -1.0), 1.46, 0.30], [_corner(5.2, -5.1, -1.0), 1.34, 0.75],
 			[[Vector2(-17.4, -30.0), Vector2(-17.4, 1.6), Vector2(-20.6, 17.0), Vector2(-20.6, 39.0)], 1.38, 0.2],
 			[[Vector2(20.6, 39.0), Vector2(20.6, 17.0), Vector2(17.4, 1.6), Vector2(17.4, -30.0)], 1.36, 0.45]]:
 		var pts := PackedVector2Array(w[0])
 		var h: Node3D = _person(root, idx, pts, w[1], 0)
 		h.set(&"round_trip", true)
 		h.set(&"route_index", 1)
-		var at: Vector2 = pts[0].lerp(pts[1], w[2])
+		var leg: int = 2 if pts.size() == 6 else 0
+		h.set(&"route_index", leg + 1)
+		var at: Vector2 = pts[leg].lerp(pts[leg + 1], w[2])
 		h.position = Vector3(at.x, h.position.y, at.y)
 		idx += 1
+
+
+## Along the street at `z`, and round the corner of the block at both ends, by way of `side`.
+func _corner(z: float, side: float, way: float = 1.0) -> Array:
+	var pts: Array = [Vector2(-38.5, side), Vector2(-29.4, side), Vector2(-29.0, z), Vector2(29.0, z), Vector2(29.4, side), Vector2(38.5, side)]
+	if way < 0.0:
+		pts.reverse()
+	return pts
 
 
 func _person(root: Node3D, idx: int, pts: PackedVector2Array, speed: float, from: int) -> Node3D:
