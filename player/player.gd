@@ -1505,7 +1505,7 @@ func _apply_damage(amount: float, flash: float, trauma: float, knockback: Vector
 	# again before a new charge can begin.
 	_cancel_charge(true)
 	left_gun.call(&"drop")
-	health = maxf(0.0, health - amount * Difficulty.harm())
+	health = maxf(0.0, health - Difficulty.hurt(amount))
 	# One blow at a time: two in the same instant are one.
 	_invulnerability = maxf(_invulnerability, 0.25)
 	_damage_flash = clampf(maxf(_damage_flash, flash), 0.0, 1.0)
