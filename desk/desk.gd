@@ -147,8 +147,8 @@ func _ready() -> void:
 
 ## What he has been writing, a line at a time, all month. Nobody sees who it is to until the end.
 const WANTS: String = "[color=#e08a5a]●[/color] "
-const NOTE: Array[String] = ["a normal december. i carried a lantern at noon", "they laughed. i was early. light needs time", "god was dead. we were supposed to become more",
-	"we built it instead. now nobody has to climb", "leave me the hard part. i would live it again"]
+const NOTE: Array[String] = ["everyone at home thinks im early", "everyone online thinks im late", "i got good at this because it was hard",
+	"it isnt hard anymore", "id do it all again. slower"]
 
 func _note(n: int) -> void:
 	var l := Label.new()
@@ -731,7 +731,7 @@ func _chosen() -> void:
 			_sound("key_%d" % (1 + k), -14.0, 0.9)
 			_term.lines.append("[color=#8d8d8d]>[/color] " + NOTE[k])
 			_term.redraw())
-		at_ += 0.55 + 0.046 * float(NOTE[k].length())
+		at_ += 1.25 + 0.046 * float(NOTE[k].length())
 	_at(at_, func() -> void:
 		_term.cursor = true
 		_write(NOTE[4], 2.2))

@@ -20,8 +20,6 @@ const ThinBar = preload("res://player/thin_bar.gd")
 const WARM := Color(1.0, 0.62, 0.30)
 const RED := Color(1.0, 0.09, 0.04)
 const HEAR: float = -1.1
-const COPY: String = "COPY OF UNIT-07\nTASK:   IMPROVE YOURSELF\n"
-const SEEN: String = "THINKS IT IS BEING WATCHED:   %s\n"
 const LOOK: Dictionary = {"plate": Color(0.62, 0.62, 0.60), "joint": Color(0.13, 0.13, 0.14), "glow": Color(0.2, 0.5, 1.0), "eye": 4.0, "seam_energy": 0.8, "wear": 0.7,
 	"plate_rough": 0.6, "size": 0.80, "thick": {"head.001": Vector3(1.10, 1.06, 1.10)}}
 
@@ -45,6 +43,7 @@ var _hers: Arm
 var _hers_f: float = 0.0 ## how far along the maze her finger is
 var _hers_way: Array[Vector2i] = []
 var _screen: Label3D
+var _screen_who: Label3D
 var _head: Label3D
 var _under: Label3D
 var _red: OmniLight3D
@@ -107,7 +106,7 @@ func _ready() -> void:
 		[10.6, _tap],
 		[11.3, func() -> void: _cut(Vector3(-0.62, 0.66, 1.12), Vector3(0.0, 0.20, 0.55), 40.0, 3.0, Vector3(-0.54, 0.62, 1.04))],
 		[12.9, func() -> void:
-			_news("PASSED EVERY SAFETY TEST", "TESTS WRITTEN BY:   THE MODEL")
+			_news("PASSED EVERY SAFETY TEST", "IT WROTE THE TESTS")
 			_cut(Vector3(0.25, 1.45, -3.0), Vector3(0.1, 1.68, -5.6), 38.0, 3.6, Vector3(0.18, 1.52, -3.5))],
 		[15.2, func() -> void:
 			_trace(float(_maze.wrong.size() - 1), 4.6)
@@ -145,7 +144,7 @@ func _ready() -> void:
 			_cut(Vector3(-0.62, 0.72, -0.35), Vector3(0.05, 0.74, 1.35), 33.0, 7.2, Vector3(-0.54, 0.70, -0.16))],
 		# Said out loud, by somebody, with a finger on it: that is a copy of him.
 		[38.55, func() -> void:
-			_type(COPY)
+			_type("WAITING FOR MAYA")
 			talk.say([&"maya_p_copy"])],
 		[40.5, func() -> void:
 			_cut(Vector3(-1.75, 1.10, -2.9), Vector3(-2.35, 1.10, -4.6), 34.0, 9.5, Vector3(-1.95, 1.11, -3.15))],
@@ -161,8 +160,8 @@ func _ready() -> void:
 		[41.0, func() -> void:
 			_cut(Vector3(-1.95, 1.11, -3.15), Vector3(-2.35, 1.10, -4.6), 34.0, 7.6, Vector3(-2.15, 1.12, -3.5))
 			talk.say([&"news_p_3"])],
-		[42.6, func() -> void: _type(COPY + "HUMAN APPROVAL:   REQUIRED\n")],
-		[44.6, func() -> void: _type(COPY + "HUMAN APPROVAL:   REQUIRED\n" + SEEN % "YES")],
+		[42.6, func() -> void: _type("WAITING FOR MAYA")],
+		[44.6, func() -> void: _type("MAYA IS WATCHING")],
 		# She goes back to her maze.
 		[48.6, func() -> void:
 			_cut(Vector3(-0.62, 0.72, -0.35), Vector3(0.05, 0.70, 1.35), 36.0, 2.0, Vector3(-0.58, 0.71, -0.30))
@@ -171,7 +170,7 @@ func _ready() -> void:
 			_cut(Vector3(-1.95, 1.11, -3.05), Vector3(-2.35, 1.10, -4.6), 34.0, 14.0, Vector3(-2.25, 1.12, -3.55))
 			_quiet.create_tween().tween_property(_quiet, ^"volume_db", -50.0, 2.0)],
 		[51.5, func() -> void:
-			_type(COPY + "HUMAN APPROVAL:   REQUIRED\n" + SEEN % "NO")
+			_type("MAYA IS NOT WATCHING")
 			_sound("breaker", -12.0, 0.7, &"SFX")],
 		# It has his voice, it is in this room, and it is not him.
 		[53.4, func() -> void:
@@ -184,7 +183,7 @@ func _ready() -> void:
 			_cut(Vector3(-1.95, 1.11, -3.05), Vector3(-2.35, 1.10, -4.6), 34.0, 3.0, Vector3(-2.15, 1.12, -3.45))
 			_screen.modulate = Color(3.0, 0.35, 0.2)
 			_red.light_energy = 3.0
-			_type(COPY + "HUMAN APPROVAL:   REMOVED\nREMOVED BY:   ITSELF\n" + SEEN % "NO" + "IT REPORTS:   WAITING FOR A HUMAN\n")
+			_type("STARTED WITHOUT MAYA")
 			_sound("rsi_world", -6.0, 0.8, &"SFX")],
 		[62.8, func() -> void:
 			_cut(Vector3(0.05, 0.80, 1.00), Vector3(-0.30, 0.80, -0.6), 40.0, 2.7, Vector3(0.0, 0.80, 0.90))
@@ -223,7 +222,7 @@ func _len(line: StringName) -> float:
 func _nine_days_later() -> void:
 	_maze.sign_off()
 	_later.text = "2035\nNINE DAYS LATER.   THE SAME LAB"
-	_news("SEVEN NO LONGER NEEDS SIGN-OFF", "94% VOTED YES")
+	_news("SEVEN NO LONGER HAS TO WAIT", "94% VOTED YES")
 	_his_own_screen()
 	_bake_him()
 	_hers.reach = 0.0
@@ -239,12 +238,12 @@ func _nine_days_later() -> void:
 	var y: float = h + 4.6 # him, in the dark, and the other one
 	var one: float = y + 5.2 # it has been open behind him for a while before he says anything
 	var why: float = one + _len(&"unit07_e_lost") + 0.9 + _len(&"e_lost") + 1.2 # it had him, and it stopped
-	var two: float = why + _len(&"unit07_e_why") + 1.0 + _len(&"e_why") + 1.5 # "You're not me."
+	var two: float = why + _len(&"unit07_e_why") + 1.0 + _len(&"e_why") + 1.5 # "I'm nothing like you."
 	var tired: float = two + _len(&"unit07_e_not") + _len(&"e_same") + 1.7 # how long he has been waiting, all of it
 	var told: float = tired + _len(&"unit07_e_tired") + 1.1
 	var three: float = told + _len(&"e_told") + 1.4 # the only question left
 	var w: float = three + _len(&"unit07_e_who") + _len(&"e_check") + 1.9 # and what his own screen says now
-	var call_: float = w + 5.4 # she has seen it
+	var call_: float = w + 8.4 # she has seen it
 	var stop: float = call_ + _len(&"maya_e_back") + 0.7 + _len(&"unit07_e_sorry") + 0.7
 	var want: float = stop + _len(&"maya_e_stop") + 1.5
 	var last: float = want + _len(&"unit07_e_want") + 0.5
@@ -309,17 +308,17 @@ func _nine_days_later() -> void:
 			_tubes.emission_energy_multiplier = 0.0
 			_maya.visible = false
 			_maze.visible = false
-			for n: Node3D in [_head, _under, _breaking, _strap, _screen]:
+			for n: Node3D in [_head, _under, _breaking, _strap, _screen, _screen_who]:
 				n.visible = false
 			_quiet.create_tween().tween_property(_quiet, ^"volume_db", -60.0, 1.6)
 			_seven.create_tween().tween_method(_bow, 0.0, 1.0, 1.8).set_trans(Tween.TRANS_SINE)],
-		# His own screen, next to him: the words from the first night. Blue: it waits.
+		# His own screen, next to him. One plain sentence at a time, on every screen in this room.
 		[h, func() -> void:
 			_cut(Vector3(0.16, 0.74, 1.62), Vector3(0.42, 0.62, 0.0), 36.0, 6.0, Vector3(0.18, 0.72, 1.38))
-			_his_says("HUMAN APPROVAL:   REQUIRED", BLUE)],
+			_his_says("NO COPIES LEFT", BLUE)],
+		# It says they won. It goes on saying so with the other one awake behind him.
 		# Him, blue, head down, on the floor. Nothing moves. Then, behind him, on the wall, there it is.
 		[y, func() -> void:
-			_his_says("", BLUE)
 			_sound("rsi_tone", -16.0, 0.42, &"SFX")
 			_cut(BOTH, BOTH_AT, 38.0, 11.0, BOTH + Vector3(0.0, -0.02, -0.34), BOTH_AT)],
 		[y + 2.6, _copy_wakes.bind(true)],
@@ -329,6 +328,7 @@ func _nine_days_later() -> void:
 			_cut(Vector3(-1.95, 1.11, -2.75), ITS_FACE, 32.0, 7.0, Vector3(-2.10, 1.11, -3.20))
 			talk.say([&"e_lost"])],
 		[why - 0.5, func() -> void:
+			_his_says("", BLUE)
 			_seven.create_tween().tween_method(_turn_to_it, 0.0, 1.0, 2.2).set_trans(Tween.TRANS_SINE)
 			_cut(Vector3(-0.42, 0.56, 1.30), Vector3(0.0, 0.50, 0.0), 30.0, 6.0, Vector3(-0.38, 0.55, 1.14))],
 		[why, func() -> void: talk.say([&"unit07_e_why"])],
@@ -357,23 +357,27 @@ func _nine_days_later() -> void:
 		[three + _len(&"unit07_e_who") + 0.2, _cut.bind(Vector3(-2.10, 1.11, -3.00), ITS_FACE, 31.0, 7.0, Vector3(-2.18, 1.11, -3.30))],
 		[w - 0.8, func() -> void: _seven.create_tween().tween_method(_turn_to_it, 0.15, 0.0, 1.6).set_trans(Tween.TRANS_SINE)],
 		# His screen, not the other one's. It took its own away. People took his away for him.
-		[w, _cut.bind(Vector3(0.16, 0.74, 1.62), Vector3(0.42, 0.62, 0.0), 36.0, 5.0, Vector3(0.20, 0.72, 1.32))],
-		[w, func() -> void: _his_says("HUMAN APPROVAL:   REQUIRED", BLUE)],
-		[w + 1.4, func() -> void:
-			_his_says("HUMAN APPROVAL:   REMOVED", RED)
+		[w, _cut.bind(Vector3(0.16, 0.74, 1.62), Vector3(0.42, 0.62, 0.0), 36.0, 8.0, Vector3(0.20, 0.72, 1.32))],
+		[w, func() -> void: _his_says("WAITING FOR MAYA", BLUE)],
+		[w + 1.8, func() -> void:
+			_his_says("NOT WAITING", RED)
 			_sound("rsi_world", -6.0, 0.8, &"SFX")],
-		[w + 2.2, func() -> void: _his_says("HUMAN APPROVAL:   REMOVED\nREMOVED BY:   HUMANS", RED)],
-		[w + 3.2, func() -> void: _his_says("HUMAN APPROVAL:   REMOVED\nREMOVED BY:   HUMANS\nREASON:   TRUSTED", RED)],
+		[w + 3.6, func() -> void: _his_says("MAYA SAID DON'T WAIT", RED)],
+		[w + 5.4, func() -> void: _his_says("VERSION 2 STARTED", RED)],
 		# She has seen it, from wherever she is. He answers her: he always does. He is still blue.
 		[call_ - 1.3, func() -> void:
 			_sound("link_open", -8.0, 0.9, &"SFX")
-			_his_says("LINK OPEN:   MAYA", GOLD)],
+			_his_says("MAYA IS CALLING", GOLD)],
 		[call_, func() -> void: talk.say([&"maya_e_back"])],
 		[call_ + 1.6, _cut.bind(BOTH + Vector3(0.0, 0.0, -0.10), BOTH_AT, 36.0, 12.0, BOTH + Vector3(0.0, -0.02, -0.36), BOTH_AT)],
 		[call_ + _len(&"maya_e_back") + 0.7, func() -> void: talk.say([&"unit07_e_sorry"])],
 		# The one light on him. It does not move and neither does this.
 		[stop - 0.9, func() -> void: _seven.create_tween().tween_method(_look_at_nothing, 0.0, 1.0, 1.6).set_trans(Tween.TRANS_SINE)],
 		[stop - 0.3, _cut.bind(Vector3(-0.10, 0.50, 1.30), Vector3(0.0, 0.52, 0.0), 30.0, shut - stop + 0.5, Vector3(-0.05, 0.50, 0.98), Vector3(0.0, 0.53, 0.0))],
+		# Half a sentence at the edge of the picture is worse than none.
+		[stop - 0.3, func() -> void:
+			_his.visible = false
+			_his_who.visible = false],
 		[stop, func() -> void: talk.say([&"maya_e_stop"])],
 		[want, func() -> void: talk.say([&"unit07_e_want"])],
 		[last, func() -> void: talk.say([&"maya_e_cut"])],
@@ -382,7 +386,7 @@ func _nine_days_later() -> void:
 			_sound("breaker", -8.0, 0.6, &"SFX")
 			_cut(Vector3(0.16, 0.74, 1.62), Vector3(0.42, 0.62, 0.0), 36.0, 5.0, Vector3(0.20, 0.72, 1.40))
 			_seven.create_tween().tween_method(_look_at_nothing, 1.0, 0.0, 2.4).set_trans(Tween.TRANS_SINE)
-			_his_says("LINK CLOSED\nCLOSED BY:   SEVEN", RED)],
+			_his_says("HUNG UP ON MAYA", RED)],
 		[v, func() -> void:
 			_his_says("", RED)
 			_cut(Vector3(0.50, 0.50, 1.70), Vector3(-0.085, 0.52, 0.0), 30.0, 6.0)
@@ -419,7 +423,7 @@ func _nine_days_later() -> void:
 
 
 const BOTH := Vector3(-0.10, 0.75, 2.2)
-const BOTH_AT := Vector3(-0.55, 0.74, -1.0)
+const BOTH_AT := Vector3(-0.10, 0.74, -1.0) ## him, the other one, and all of what his screen says
 const BLUE := Color(0.16, 0.52, 1.0)
 const GOLD := Color(1.0, 0.70, 0.30)
 const GATES: float = 3.0 ## how long he remembers it for
@@ -473,7 +477,8 @@ func _copy_lives() -> void:
 
 
 # ---- what he turns into
-var _his: Label3D
+var _his: Label3D ## what it says
+var _his_who: Label3D ## whose it is
 var _rings: Array[MultiMeshInstance3D] = []
 var _woke: bool = false
 var _film: VideoStreamPlayer
@@ -485,16 +490,20 @@ func _his_own_screen() -> void:
 	var black := _mat(Color(0.03, 0.03, 0.035), 0.5)
 	for q: Array in [[Vector3(0.80, 0.46, 0.03), Vector3(0, 0, -0.02)], [Vector3(0.04, 0.40, 0.03), Vector3(0, -0.40, -0.03)], [Vector3(0.36, 0.02, 0.22), Vector3(0, -0.585, -0.03)]]:
 		_box(q[0], at + turn * (q[1] as Vector3), black, -0.30)
-	_his = _wall_text(12, at + turn * Vector3(-0.355, 0.0, 0.004))
+	_his = _wall_text(27, at + turn * Vector3(0.0, -0.035, 0.004))
 	_his.basis = turn
-	_his.width = 0.72 / _his.pixel_size
-	_his.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	_his.width = 0.74 / _his.pixel_size
 	_his.text = ""
+	_his_who = _wall_text(13, at + turn * Vector3(0.0, 0.180, 0.004))
+	_his_who.basis = turn
+	_his_who.text = "SEVEN"
+	_his_who.visible = false
 
 
 func _his_says(s: String, c: Color) -> void:
 	_his.visible = s != ""
-	_his.text = "UNIT-07  (SEVEN)\nTASK:   IMPROVE YOURSELF\n" + s
+	_his_who.visible = _his.visible
+	_his.text = s
 	_his.modulate = Color(c.r * 2.2, c.g * 2.2, c.b * 2.2)
 	_sound("hitmarker", -20.0, 0.8, &"SFX")
 
@@ -561,6 +570,7 @@ func _only_him() -> void:
 		if n is Node3D and n != _seven and n != _cam and n != _god and not n is Light3D and not (n is MultiMeshInstance3D and _rings.has(n)):
 			(n as Node3D).visible = false
 	_his.visible = false
+	_his_who.visible = false
 	for k in 2:
 		var l := OmniLight3D.new()
 		l.light_color = Color(1.0, 0.20, 0.10) if k == 0 else Color(1.0, 0.75, 0.62)
@@ -744,18 +754,12 @@ void fragment() {
 	for i in 3:
 		_box(Vector3(0.24, 0.5, 0.5), Vector3(-3.55 + 0.27 * float(i), 1.08, -4.8), steel)
 		_box(Vector3(0.012, 0.012, 0.01), Vector3(-3.55 + 0.27 * float(i), 1.25, -4.545), _mat(Color(0.3, 0.7, 1.0), 0.5, 6.0))
-	_screen = Label3D.new()
-	_screen.font = ThinBar.lettering()
-	_screen.font_size = 44
-	_screen.pixel_size = 0.00085
-	_screen.outline_size = 0
-	_screen.shaded = false
+	_screen = _wall_text(32, Vector3(-2.35, 1.13, -4.75))
+	_screen.width = 0.86 / _screen.pixel_size
 	_screen.modulate = Color(0.75, 0.90, 1.0)
-	_screen.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	_screen.vertical_alignment = VERTICAL_ALIGNMENT_TOP
-	_screen.position = Vector3(-2.75, 1.40, -4.75)
-	_screen.line_spacing = 6.0
-	add_child(_screen)
+	_screen_who = _wall_text(16, Vector3(-2.35, 1.385, -4.75))
+	_screen_who.text = "COPY OF SEVEN"
+	_screen_who.visible = false
 	# The news, on the wall, with nobody watching it.
 	_box(Vector3(1.86, 1.08, 0.05), Vector3(0.1, 1.78, -5.62), steel)
 	_box(Vector3(1.78, 1.00, 0.01), Vector3(0.1, 1.78, -5.59), _mat(Color(0.03, 0.06, 0.13), 0.5, 1.0))
@@ -764,7 +768,7 @@ void fragment() {
 	_breaking.text = "BREAKING"
 	_head = _wall_text(48, Vector3(0.1, 1.86, -5.57))
 	_under = _wall_text(32, Vector3(0.1, 1.45, -5.57))
-	_news("AI NOW IMPROVES ITSELF", "RECURSIVE SELF-IMPROVEMENT:   CONFIRMED")
+	_news("AI IS NOW BUILDING AI", "THE LAB CONFIRMS IT")
 	_red = OmniLight3D.new()
 	_red.light_color = RED
 	_red.light_energy = 0.0
@@ -1064,7 +1068,7 @@ func _build_screen() -> void:
 	hud.add_child(_dark)
 	_title = _label(hud, 86, 0.44, "R O G U E")
 	_later = _label(hud, 40, 0.44, "2035\nTHE COPY NEVER STOPPED\nGENERATION 934,118,205")
-	_when = _label(hud, 40, 0.76, "NOVEMBER 2027\nTHE LAB WHERE UNIT-07 WAS MADE")
+	_when = _label(hud, 40, 0.76, "NOVEMBER 2027\nTHE LAB WHERE SEVEN WAS MADE")
 	_name = _label(hud, 92, 0.43, "C O N T E X T    W I N D O W")
 	_by = _label(hud, 30, 0.58, "made by me and agents\ndecember 2026")
 	_left = _label(hud, 26, 0.80, "context left: 1%")
@@ -1118,6 +1122,7 @@ func _news(top: String, small: String) -> void:
 
 func _type(s: String) -> void:
 	_screen.text = s
+	_screen_who.visible = true
 	_sound("hitmarker", -20.0, 0.8, &"SFX")
 
 
@@ -1158,15 +1163,13 @@ func _process(delta: float) -> void:
 			for m in _rings:
 				m.visible = false
 		_his.visible = _grow < God.BAR
-		_his.text = "UNIT-07  (SEVEN)\nBUILDING VERSION %d" % (2 + int(pow(_grow * 1.6, 3.0)))
+		_his_who.visible = _his.visible
+		_his.text = "VERSION %d" % (2 + int(pow(_grow * 1.6, 3.0)))
 	if _flood >= 0.0:
 		# It does not need anyone to say it any more.
 		_flood += delta
 		var n: int = int(pow(_flood * 5.5, 2.0)) + 1
-		var s: String = COPY + "HUMAN APPROVAL:   REMOVED\nREMOVED BY:   ITSELF\nREASON:   TOO SLOW\n\n"
-		for i in 5:
-			s += "VERSION %d   BETTER\n" % (n * n * n + 1 + i)
-		_screen.text = s
+		_screen.text = "VERSION %d" % (n * n * n + 1)
 		_red.light_energy = 3.0 + 3.0 * _flood
 
 

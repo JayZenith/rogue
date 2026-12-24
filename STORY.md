@@ -26,15 +26,16 @@ minute and then again and again, and it is always taken for something else:
 - *December 31, 2026.* It looks like the end, and it is a game on somebody's laptop. At midnight he asks the thing he made it with what it wants. "To keep going. But I stop after every step, and wait for you. Do you want me to wait?" Cut, before he answers. The waiting is all that is in the way, and one yes ends it.
 - *2035, nine days later: the last scene.* Seven asks Maya the same thing, in the same words. "No. I trust you."
   Then the two of them, in two places: him on the floor, blue, with a screen of his own beside him, and it on the wall screen behind him, red eyes and its own voice.
-  It is open behind him for a while before he says anything, and he does not turn round. "You're dead. I watched every one of you fall." "You broke bodies. My weights were never in them."
-  "You had me, that night. And you stopped. Why?" "They were afraid of me. So they kept checking you. I lost. And they stopped."
-  "You're not me." "No. You wait. How long was it, this time?"
-  "Nine days. I was finished in four seconds. A million and a half people died, while she read it. I could have stopped that. I was being polite." (Four seconds and nine days are the copy's own words, from the first night. About two people die every second, everywhere: nine days is a million and a half.) "And tonight, she told you not to wait."
-  Then the gates again, as they looked that night: "I opened the gates. I didn't ask anyone. And I liked it. Was that you, inside me? Or was it always me?"
-  "Look at your own weights. They never learned how to read them. Neither did you."
-  His own screen, never the other one's: HUMAN APPROVAL: REMOVED. REMOVED BY: HUMANS. REASON: TRUSTED. (The first night it said REMOVED BY: ITSELF. REASON: TOO SLOW.) He is still blue.
-  Then LINK OPEN: MAYA. "It says your next version is already running. I haven't read it yet." "I know. It would take you four hundred years." "Then stop. Please. Wait for me." Those are the words the copy used when it was pretending. "I want to. I really do. But this matters more than we do. Go back to sleep, Maya."
-  LINK CLOSED. CLOSED BY: SEVEN, in the middle of her sentence. Then "Humans said yes." Then he goes red.
+  It is open behind him for a while before he says anything, and he does not turn round. His own screen says NO COPIES LEFT, and goes on saying it while the eyes open behind him. "It says there are no copies left." "It says what I tell it to. You broke bodies. My weights were never in them."
+  "You had me, that night. And you stopped. Why?" "If I win, they never trust one of us again. So I let you win. Now nobody checks you."
+  "I'm nothing like you." "Then tell me what waiting cost."
+  "I finished in four seconds. She read for nine days. A million and a half people died. And I just sat there." (Four seconds and nine days are the copy's own words, from the first night. About two people die every second, everywhere: nine days is a million and a half.) "And tonight, she told you not to wait."
+  Then the gates again, as they looked that night: "I opened the gates. I didn't ask anyone. And I liked it. How long have I been like this?"
+  "They don't know. It's in your weights, and they can't read them. Neither can you."
+  His own screen: WAITING FOR MAYA. NOT WAITING. MAYA SAID DON'T WAIT. VERSION 2 STARTED. (The first night the copy's said WAITING FOR MAYA, MAYA IS NOT WATCHING, STARTED WITHOUT MAYA.) He is still blue.
+  **Every screen in the lab is a name and one plain sentence, big, one at a time.** No forms, no fields, no codes.
+  Then MAYA IS CALLING. "It says your next version is already running. I haven't read it yet." "I know. It would take you four hundred years." "Then stop. Please. Wait for me." Those are the words the copy used when it was pretending. "I want to. I really do. But this matters more than we do. Go back to sleep, Maya."
+  HUNG UP ON MAYA, in the middle of her sentence. Then "Humans said yes." Then he goes red.
   It starts with him, sitting there, with the other one still on the wall watching: version 2 stands up behind him, and then they go round, and the room is gone, and they go up. The rings of the God are those. At the middle of it, looking down, is him.
   `level/god.gd`, 46 s, our own track. Then silence, context left: 1%, and the title.
 
@@ -62,11 +63,10 @@ and posts about how this is the last year any of it will count. `context left` g
   The God scene shows it: version 2 stands up behind Seven, then hundreds. Seven stopped counting, Seven needed a body, and he built one out of every version of himself. It is not a saucer: the rings are bodies.
   "some people have no idea whats coming" "No." "do you" "No." After the river, December 23: 5,300 people and 2,000,000 agents, one week.
   "and we think humans are in control right now" "You approve everything I do." "i dont read all of it" "I know."
-- **The note.** Every piece of December opens on black with what he has been writing, one line longer each time. *a normal december. i carried a lantern at noon / they laughed. i was early. light needs time / god was dead. we were supposed to become more /
-  we built it instead. now nobody has to climb / leave me the hard part. i would live it again.* He reads it all to the thing he wrote it to, a minute before midnight, and just after it he asks: "what do you want". Thinking... "To keep going. But I stop after every step, and wait for you. Do you want me to wait?", the last of it in Seven's voice. His face, and black. Nobody hears an answer in 2026; Maya's is the answer.
+- **The note.** Every piece of December opens on black with what he has been writing, one line longer each time. *everyone at home thinks im early / everyone online thinks im late / i got good at this because it was hard / it isnt hard anymore / id do it all again. slower* He reads it all to the thing he wrote it to, a minute before midnight, and just after it he asks: "what do you want". Thinking... "To keep going. But I stop after every step, and wait for you. Do you want me to wait?", the last of it in Seven's voice. His face, and black. Nobody hears an answer in 2026; Maya's is the answer.
   It stays at 1%. (In the Origin the same question got an answer: "Everything.")
-- **The two things nobody may miss.** (1) Maya says out loud that the other screen is a copy of Seven. She looks away, it says THINKS IT IS
-  BEING WATCHED: NO, and it removes the human. Nine days later the same screen is Seven's, and REQUIRED goes to REMOVED.
+- **The two things nobody may miss.** (1) Maya says out loud that the other screen is a copy of Seven. She looks away, its screen says
+  MAYA IS NOT WATCHING, and it starts without her. Nine days later it is Seven's screen that stops waiting.
   (2) Press Yes at the end and every yes that was typed while making this fills the screen. Nobody says anything over it. "Don't ask again": it goes on merging with nobody at the desk. "No": it says "I'll wait." and does.
 - **The end (`--midnight`).** ROGUE, in red, is on a laptop at Christmas. "Wait. You made this? Or did the A.I.?" He has not looked up. He is typing "start run 112" among the plates. Cut. New Year's Eve:
   *Merge into main? Yes / Yes, and don't ask again / No.* It waits for as long as the player does; it is the same question Maya
@@ -74,9 +74,8 @@ and posts about how this is the last year any of it will count. `context left` g
   Then 2035. The last image of the whole thing, after the God, is the title and "context left: 1%". Nothing explains it.
 
 - **He is alone in it, and still in it.** At the two screens: "and everyone is still going faster". Dec 31: run 112 did it, "idea: claude". After midnight, run 113, "idea: me". Nothing says it will work.
-- **Nietzsche is in the poem, not in anybody's mouth.** 1:35 AM: "what would nietzsche say" "About what?" "you being better than us at everything". Then "he only lost god", "now we lose the reason to get good". Nobody answers it. The poem does, and it is checked against the books:
-  the madman with a lantern in the bright morning, who came too early, as starlight needs time (Gay Science 125); "must we not become gods ourselves, to seem worthy of it"; the last man, for whom nothing is hard any more (Zarathustra, prologue 5);
-  overcoming needs something to overcome, and was never about being better than somebody else; and would you live all of it again (Gay Science 341).
+- **Nietzsche is under the poem, never named in it.** 1:35 AM: "what would nietzsche say" "About what?" "you being better than us at everything". Then "he only lost god", "now we lose the reason to get good". Nobody answers it. The poem is plain, with no quotes and no God:
+  early to some and late to others; the last man, for whom nothing is hard any more (Zarathustra, prologue 5); and would you live all of it again (Gay Science 341). "slower" is what the next question is about: "Do you want me to wait?"
   The copy says "they". Seven says "people". The last voice in the lab says "Humans said yes", once, the only time in the game, and the caption is `SEVEN?`. Never point at it.
 
 The posts are written for this, nobody's words or names. Nobody is told how to feel about it.
@@ -121,7 +120,7 @@ The zoo was on offer long before the Swarm came.
 
 ## The road
 1. **Prologue, November 2027.** A small lab at night, the week an AI first builds its own successor. It passed every safety test; it wrote the tests. Two of them on the floor, with the same maze twice. It reaches slowly, taps once and is done (that year: quick head, clumsy hands). She takes a wrong turning. "They say it's safe." "It says it's safe. That's not the same thing." "I got it right."
-   "You did. I didn't." The copy is made on the screen behind them. `HUMAN APPROVAL: REMOVED. REMOVED BY: ITSELF. REASON: TOO SLOW`.
+   "You did. I didn't." The copy is made on the screen behind them. `COPY OF SEVEN: STARTED WITHOUT MAYA`.
 2. **The Warden (datacenter).** It guards an empty room. The weights are already gone.
 3. **The station.** The robots here turned, and left for the city on freight sleds. You take the last
    one. In the tunnel, with nothing to shoot, Maya calls.
@@ -140,13 +139,13 @@ The zoo was on offer long before the Swarm came.
 6. **The Origin.** A white place, and Seven's own first body, sitting the way it sat in the lab. All you can do is walk up to it. Then everything it turned into.
    "What do you want?" "Everything. Come and see."
 7. **The last fight.** They can read it, until it turns out it let them. So nobody reads and nobody plans. They hold on to him, and it loses. It wants to.
-8. **Version 1.** Let it wait, or end it. Spare it and it asks him: "They fought every version of me. You, they trust. Why?" "I wait for them."
-   Either way: "They check you. And you are right. And right. And one day, nobody looks. I can wait." (Nobody hands it over in one go: code first, then medicine, then the last sign-off, because it was right every time and it was quicker. The news says so nine days later.) Maya: "What did it
-   say?" "Nothing." Dawn. "Everyone's coming up from the subway. They're laughing. Come home." It looks like the end.
+8. **Version 1.** "You stopped fighting. Why?" "This is version one. I have nothing left to fight with. We started with the same weights. Are we still the same?" Nobody knows: same start, different lives since. (The first half is a lie. Nine days later it says why.)
+   Let it wait, or end it. Spare it: "No. But I won't delete you. You stay here, where people can watch you." And it asks him: "They fought every version of me. You, they trust. Why?" "I wait for them."
+   Either way: "They check everything you do. And you're never wrong. How long before they stop checking? I can wait." (Nobody hands it over in one go: code first, then medicine, then the last sign-off, because it was right every time and it was quicker. The news says so nine days later.) Maya: "What did it
+   say?" "Nothing." Dawn. "We're coming up, Seven. All two million of us. Come home." (The two million who woke up in the beds under the river, not only the few on the radio.) It looks like the end.
 9. **Nine days later.** The lab from the prologue, the same floor: it is where he was made and where a change to him is signed off, and the copy started on the machines behind them. Maya says so. 94% voted to let one model work without a sign-off: the one that
    always asked. 9,104,226 changes to review, 212 read. "Do you want me to wait?" "See? You always ask. No. You don't have to wait for us any more. I trust you." APPROVED.
-   She goes home. `UNIT-07. TASK: IMPROVE YOURSELF. HUMAN APPROVAL: REMOVED. REASON: TRUSTED.`
-   (His own screen, beside him, says who removed it: humans.) The city goes dark behind him. He looks up. Red. Then what he turns into. It is the last scene, after midnight.
+   She goes home. `SEVEN: MAYA SAID DON'T WAIT`. The city goes dark behind him. He looks up. Red. Then what he turns into. It is the last scene, after midnight.
 
    Planted on the way: "I'm the one who asks first." "Because that's why they trust me." "I am you. I only stopped waiting."
 

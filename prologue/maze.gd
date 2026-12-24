@@ -184,10 +184,10 @@ func _flat(text: String, size: int, at: Vector3, c: Color) -> Label3D:
 func sign_off() -> void:
 	for h: Node3D in _half:
 		h.visible = false
-	_flat("UNIT-07   VERSION 2", 44, Vector3(0.135, 0.003, -0.128), Color(0.75, 0.90, 1.0))
-	_flat("CHANGES TO REVIEW", 34, Vector3(0.060, 0.003, -0.128), Color(0.6, 0.72, 0.85))
+	_flat("SEVEN   VERSION 2", 44, Vector3(0.135, 0.003, -0.128), Color(0.75, 0.90, 1.0))
+	_flat("CHANGES", 34, Vector3(0.060, 0.003, -0.128), Color(0.6, 0.72, 0.85))
 	_flat("9,104,226", 66, Vector3(0.020, 0.003, -0.128), Color(0.75, 0.90, 1.0))
-	_flat("READ BY A HUMAN", 34, Vector3(-0.055, 0.003, -0.128), Color(0.6, 0.72, 0.85))
+	_flat("MAYA HAS READ", 34, Vector3(-0.055, 0.003, -0.128), Color(0.6, 0.72, 0.85))
 	_flat("212", 66, Vector3(-0.095, 0.003, -0.128), GOLD)
 	_box(self, Vector3(0.12, 0.002, 0.20), Vector3(0, 0.001, 0.128), _mat(Color(0.20, 0.13, 0.05), 0.5, 1.0))
 	_press = _flat("APPROVE", 74, Vector3(0, 0.004, 0.128), GOLD)

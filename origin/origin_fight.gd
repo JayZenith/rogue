@@ -2204,7 +2204,7 @@ func _seat(g: Gen, at: Vector3, yaw: float) -> void:
 ## What is being asked, for whatever is in their hands.
 func _question() -> String:
 	var key: String = "HOLD  " + ("CROSS" if Comfort.pad else "SPACE")
-	return key + ("     LET IT WAIT\n\nFIRE     END IT" if phase == P.SMALL else "     OPEN THE LINK TO EVERYONE")
+	return key + ("     LET IT LIVE\n\nFIRE     END IT" if phase == P.SMALL else "     OPEN THE LINK TO EVERYONE")
 
 
 func _holding() -> bool:
@@ -2708,7 +2708,7 @@ func _first_one(old: Gen, to: Vector3) -> void:
 	_found.position = at + to.normalized() * 1.7 - side * 0.9 + Vector3.UP * 1.5
 	enc.call(&"_bend", first, {&"neck": Vector3(-0.15, 0, 0.1), &"spine1": Vector3(0.22, 0, 0)}, 2.5)
 	_at(FALLS + 0.9, func() -> void: talk.call(&"say", [&"unit07_fin_had"]))
-	# It does not answer that. It takes its time not answering it.
+	# It has an answer, and it is not the reason. Nine days later it gives the reason.
 	_at(FALLS + 2.4 + _len(&"unit07_fin_had"), func() -> void: talk.call(&"say", [&"gen_end"]))
 	_at(FALLS + 2.8 + _len(&"unit07_fin_had") + _len(&"gen_end"), func() -> void:
 		# To one side of it, so that you are not standing in front of what you are deciding.
@@ -2779,7 +2779,9 @@ func _spare() -> void:
 	_seat(_me, at - s * 0.97 - f * 0.05, first.rotation.y - 0.30)
 	enc.call(&"_bend", _me, {&"neck": Vector3(0.10, -0.50, 0), &"spine1": Vector3(0.24, -0.06, 0), &"upper_arm.L": Vector3(-0.35, 0, 0.05), &"forearm.L": Vector3(-0.35, 0, 0)}, 1.6)
 	(enc.get(&"_mine") as OmniLight3D).position = at + f * 1.6 + Vector3.UP * 1.8
-	film.call(&"cut", at + f * 2.6 - s * 0.5 + Vector3.UP * 0.7, at - s * 0.45 + Vector3.UP * 0.62, 42.0, 9.0, at + f * 2.2 - s * 0.45 + Vector3.UP * 0.72)
+	# It asks once he has finished telling it.
+	var asks: float = maxf(4.4, 1.3 + _len(&"unit07_fin_spare"))
+	film.call(&"cut", at + f * 2.6 - s * 0.5 + Vector3.UP * 0.7, at - s * 0.45 + Vector3.UP * 0.62, 42.0, asks + _len(&"gen_how"), at + f * 2.2 - s * 0.45 + Vector3.UP * 0.72)
 	_at(0.4, func() -> void: talk.call(&"cut_to", [&"unit07_fin_spare"]))
 	_at(2.6, func() -> void:
 		torn.visible = false
@@ -2788,9 +2790,9 @@ func _spare() -> void:
 		first.create_tween().tween_method(func(k: float) -> void: first.regrow("forearm.L", k), 0.05, 1.0, 1.2).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 		enc.call(&"_bend", first, {&"upper_arm.L": Vector3(-0.75, 0, -0.1), &"forearm.L": Vector3(-0.8, 0, -0.1), &"neck": Vector3(0.24, 0.3, 0)}, 2.0)
 		first.create_tween().tween_property(first.eye, ^"emission_energy_multiplier", 7.0, 3.0))
-	var said: float = 4.4 + _len(&"gen_how") + _len(&"unit07_fin_asked") + 0.9
-	_at(4.4, func() -> void: talk.call(&"say", [&"gen_how", &"unit07_fin_asked"]))
-	_at(4.4 + _len(&"gen_how"), func() -> void:
+	var said: float = asks + _len(&"gen_how") + _len(&"unit07_fin_asked") + 0.9
+	_at(asks, func() -> void: talk.call(&"say", [&"gen_how", &"unit07_fin_asked"]))
+	_at(asks + _len(&"gen_how"), func() -> void:
 		# Him: blue, and on his own.
 		var his: Vector3 = _me.position + Vector3.UP * 0.80
 		var face: Vector3 = _me.global_basis.z.normalized()
