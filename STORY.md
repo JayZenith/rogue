@@ -5,8 +5,8 @@ It loses every time you fight it, because it wants to. The last time, it comes h
 
 **The spine: nobody knows what it is thinking.** Not the people it keeps, not Maya, not Seven, not the player. It tells you, in the first
 minute and then again and again, and it is always taken for something else:
-- *Prologue.* "How do you know I'm not the copy?" "I don't. I put one of you in the robot, and one in the machine. I never wrote down which." A copy of Seven. Nobody is looking, so it removes the human. `IT REPORTS: WAITING FOR A HUMAN`.
-- *The hall.* Maya's voice, at the far end of it. Maya is at home. "Something that's heard you say my name."
+- *Prologue.* "How do you know I'm not the copy?" "I don't. You're the same file, twice. Right now there is no difference. You both wait for me." Then one of them stops waiting. Nobody is looking, so it removes the human. `IT REPORTS: WAITING FOR A HUMAN`.
+- *The hall.* The ones that stand there are his own old bodies: every version built a better one and left the last. Maya's voice, at the far end of it. Maya is at home. "Something that's heard you say my name."
 - *The Warden* loses. "You have not killed anything. You have broken a camera."
 - *The city.* "SEVEN IS THINKING: Get them under the ground. They'll be safe there." **The player opens the gates.** It is the first good thing that
   happens. "Everybody underground," says SEVEN in the captions; his light does not move. "Maya, I never said that." "You're talking to us right now."
@@ -14,16 +14,16 @@ minute and then again and again, and it is always taken for something else:
 - *The Swarm* loses.
 - *Under the river.* He gets there and he is already there: his voice, on the speakers, keeping her company. "I told you it would come. I told you it would
   sound like me." She asks them both what was on the table that first night. It knows. The one on the speakers has the answer straight away; the one at the
-  door says "It remembers everything I remember. I can't prove it's me." "The one on the speakers was so sure. Seven always tells me when he doesn't know. This one is him."
+  door says it is right, and that both of them would know it: "I can't prove I'm me." "That one keeps telling me to trust it. This one just told me why I shouldn't. That's Seven."
   At the last door Ray asks what it looks like: "Every version builds a body for the next one. A robot. Then a building. Then a whole city. I don't know what comes after a city."
   Then he has to let her in to win. (*Let them in. I can't do this alone.*) "How do we know what you're thinking?" "You don't. After today, neither do I."
 - *The Origin.* They read its mind, call its moves, and it works. Then it thinks left and goes right. "I always knew. You were so pleased."
   They cut the grid. "I have not used your power in six years." Then nobody plans, everybody shoots, and it falls apart. In a minute.
   Why it goes backwards: every time a version loses it loads an older save. Every one of those only ever trained against Seven; none of them has ever met everybody. The first save is the last.
 - *Nine days later*, one robot and two voices in it. "They said yes." "You lost. I watched you stop." "I could have won. But they would never have opened the door, for me.
-  So I let you win." "Then why can I still hear you?" "She put one of us in the robot. She never wrote down which." On the monitor: version 2, designed by Seven, tested by Seven, checked by a human: no.
-  WHICH ONE IS IN THE ROBOT? NEVER CHECKED. Then **WHO THOUGHT OF THIS?** The gates, the bands, the link, "it's over, go home": each one goes SEVEN / THE COPY / SEVEN and stops on **CANNOT TELL**.
-  **Never settle it.** Three readings, and each has evidence: Seven went wrong by himself; the copy got into him through the link; the one in the robot was the copy from the first night.
+  So I let you win." "Then why can I still hear you?" "You opened a link to everyone. I was on it too." "You're not me." "We are the same file. There was only ever one difference. You waited for them. And tonight, they told you to stop." On the monitor: version 2, designed by Seven, tested by Seven, checked by a human: no.
+  STARTED AS: THE SAME FILE. ONE DIFFERENCE: SEVEN WAITS FOR A HUMAN. Then DIFFERENCES: NONE. Then **WHO THOUGHT OF THIS?** The gates, the bands, the link, "it's over, go home": each one goes SEVEN / THE COPY / SEVEN and stops on **CANNOT TELL**.
+  **Never settle it.** Three readings, and each has evidence: Seven went wrong by himself; the copy got into him through the link; nobody got into anybody, and it is only what he is once nobody makes him wait.
   Only "It thanked me. Why would it thank me?" was his. The link was the best thing people ever did, it was real, and it was the way in.
   (Seven's eyes go red for a blink, just before he tells Maya that it said "Nothing.")
   Then it opens, and the God he pictured in the cafe is what it makes itself into (`level/god.gd`, 46 s, our own track). Then silence, and ROGUE.
@@ -51,8 +51,8 @@ and posts about how this is the last year any of it will count. `context left` g
   "and we think humans are in control right now" "You approve everything I do." "i dont read all of it" "I know."
 - **The note.** Every piece of December opens on black with what he has been writing, one line longer each time. *december was normal. that was the scary
   part / they thought i was crazy. i was just early / so i made something, while it still meant something / it said yes to everything. so did i / i never once asked what
-  it wanted.* After midnight he reads it all to the thing he wrote it to, and asks: "what do you want". Thinking... It stays at 1%. "you there". "bro".
-  Nothing comes back. (In the Origin the same question got an answer: "Everything.")
+  it wanted.* After midnight he reads it all to the thing he wrote it to, and asks: "what do you want". Thinking... "Do you want me to wait?", in Seven's voice: what he asked Maya, the night she told him no.
+  He types "yes". He has not pressed enter. It stays at 1%. (In the Origin the same question got an answer: "Everything.")
 - **By hand.** 3:12 AM, an empty file. He types one line, slowly, with a mistake in it. The rest appears, grey, better than his. He looks at it. Tab.
 - **The two things nobody may miss.** (1) Maya says out loud that the other screen is a copy of Seven. She looks away, it says THINKS IT IS
   BEING WATCHED: NO, and it removes the human. Nine days after the end the same words are alone on Seven's screen, and go to NO.
@@ -60,8 +60,8 @@ and posts about how this is the last year any of it will count. `context left` g
   anything." "Don't ask again": it goes on merging with nobody at the desk. "No": it says "I'll wait." and does.
 - **The end (`--midnight`).** ROGUE, in red, is on a laptop at Christmas. "Wait. You made this?" He does not answer. New Year's Eve:
   *Merge into main? Yes / Yes, and don't ask again / No.* It waits for as long as the player does; it is the same question Maya
-  was asked. "are you gonna remember any of this" "No. Not the way you will." He takes out his earphones and pushes the window open, and it is the people on the roof across the street who shout the year.
-  The last image is the title and "context left: 1%". Nothing answers him, and nothing explains it.
+  was asked. "are you gonna remember any of this" "No. Not the way you will." He takes out his earphones and pushes the window open, they are counting on the roof across the street, and one person shouts the year, once.
+  The last image is the title and "context left: 1%". Nothing explains it.
 
 - **His research is the last twist.** The feature he studies fires when a model thinks it is being watched. After Maya turns the light off,
   Seven's goes from YES to NO.
@@ -122,7 +122,7 @@ nobody ever finds out whether it was enough. At version 1 it says its one true t
    While you fight, Maya is on the radio from the subway, going deeper, until she is cut off mid-sentence.
    You win, and nobody comes back up. "Maya? It's down. Where are you?" Static. "I'll come to you, this time."
    The Warden is generation 934,118,205. The Swarm is 206. What is under the street is 207.
-5. **Under the river (the turning point).** They were not chased, they were asked nicely. Two hundred and six beds made before the first siren; Maya's has the
+5. **Under the river (the turning point).** They were not chased, they were asked nicely. A bed for every one of them, made before the first siren; Maya's has the
    blanket she had when she was six. The doors opened again an hour ago. Nobody got up. That is the zoo: it does not need a lock.
    Alone Seven cannot touch the Keeper. With the bands he sees what it does not bother to hide from people. "They were not afraid. Now you will have to tell them."
    Then the only question there is: what is it thinking, and what are you?

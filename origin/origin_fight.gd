@@ -1432,13 +1432,14 @@ func _your_shots() -> void:
 		var goal: Vector3 = _body.position + Vector3.UP * 1.2 * _body.scale.y if _body != null else Vector3.INF
 		if phase == P.SMALL:
 			goal = _small_at() + Vector3.UP * 0.6
-		if Geometry3D.get_closest_point_to_segment(goal, was, at).distance_to(goal) > (2.6 if phase == P.SMALL else 0.72 + 0.06 * float(power)):
+		if Geometry3D.get_closest_point_to_segment(goal, was, at).distance_to(goal) > (1.0 if phase == P.SMALL else 0.72 + 0.06 * float(power)):
 			continue
 		if phase == P.SMALL:
-			if _spare_wait <= 0.0:
+			if _took_aim:
 				_burst(b)
 				_end_it()
-			return
+				return
+			continue
 		if boss.state != 2:
 			continue
 		_bullets.remove_at(k)
@@ -1712,8 +1713,45 @@ func _holding() -> bool:
 	return Input.is_action_pressed(&"jump") or OS.get_environment("ROGUE_ASK") != ""
 
 
+var _took_aim: bool = false
+
+## He turns to it first, and then he fires. Nobody ends it by missing.
+func _take_aim() -> void:
+	_took_aim = true
+	_hold = -1.0
+	_hint_to(0.0, 0.2)
+	var pad: Node = player.get(&"player_input")
+	var goal: Vector3 = to_global(_small_at() + Vector3.UP * 0.62)
+	pad.set(&"scripted_motion", Vector2.ZERO)
+	pad.set(&"at_ease", false)
+	pad.set(&"lock_point", goal)
+	pad.set(&"scripted", true)
+	var o: Transform3D = player.get(&"orientation")
+	var to: Vector3 = goal - player.global_position
+	to.y = 0.0
+	var want := Basis.looking_at(-to.normalized(), Vector3.UP).get_rotation_quaternion()
+	var from: Quaternion = o.basis.get_rotation_quaternion()
+	create_tween().tween_method(func(k: float) -> void:
+		var x: Transform3D = player.get(&"orientation")
+		x.basis = Basis(from.slerp(want, k))
+		player.set(&"orientation", x), 0.0, 1.0, 0.45).set_trans(Tween.TRANS_SINE)
+	await get_tree().create_timer(0.85, false).timeout
+	if phase != P.SMALL:
+		return
+	(player.get(&"fire_cooldown") as Timer).stop()
+	player.call(&"_fire_shot", false, 0.0)
+	await get_tree().create_timer(0.7, false).timeout
+	if phase == P.SMALL:
+		_end_it()
+
+
 func _wait_for_you(delta: float) -> void:
+	if phase == P.SMALL and not _took_aim:
+		(player.get(&"fire_cooldown") as Timer).start() # not from the hip, and not at the floor
 	if _hint.modulate.a < 0.3 or _hold < 0.0:
+		return
+	if phase == P.SMALL and _spare_wait <= 0.0 and (Input.is_action_pressed(&"shoot") or Input.is_action_pressed(&"shoot_left")):
+		_take_aim()
 		return
 	_hint.text = _question()
 	_hold = clampf(_hold + (delta if _holding() else -delta * 1.5), 0.0, 1.1)
@@ -1944,6 +1982,7 @@ func _small_at() -> Vector3:
 func _all_the_way() -> void:
 	_go(P.SMALL)
 	_spare_wait = 6.0
+	_took_aim = false
 	boss.state = 0
 	_clear_air()
 	var old: Gen = _body

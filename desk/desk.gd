@@ -816,8 +816,8 @@ func _chosen() -> void:
 		_at(MIDNIGHT - 10.0 + float(k), func() -> void: _date("DECEMBER 31, 2026     11:59:%d PM" % (50 + k)))
 	_at(26.4, func() -> void:
 		_cut(GLASS + Vector3(-0.42, 0.12, 1.05), GLASS + Vector3(-0.02, 0.60, -4.0), 56.0, 6.6, GLASS + Vector3(-0.40, 0.12, 0.62)))
-	_at(MIDNIGHT + 0.15, func() -> void: talk.say([&"ny_year"]))
-	_at(MIDNIGHT + 2.1, func() -> void: talk.say([&"ny_27"]))
+	# One of them, once.
+	_at(MIDNIGHT + 1.0, func() -> void: talk.say([&"ny_27"]))
 	_at(30, func() -> void:
 		_party = 0.0
 		_date("JANUARY 1, 2027"))
@@ -872,16 +872,19 @@ func _chosen() -> void:
 	_at(62.2, func() -> void: _write("what do you want", 1.9))
 	_at(65.1, _enter)
 	_at(66.2, func() -> void: _term.answer("[color=#e08a5a]●[/color] [color=#8d8d8d]Thinking...[/color]"))
-	# Out there they are going in. In here nothing comes back.
+	# Out there they are going in. In here it takes its time.
 	_at(67.3, func() -> void: _open.create_tween().tween_property(_open, ^"volume_db", -60.0, 5.0))
-	# There is one per cent left, and nobody can say how long that is.
-	_at(74.8, func() -> void: _write("you there", 0.9))
-	_at(76.2, _enter)
-	_at(79.8, func() -> void: _cut(Vector3(-0.24, 1.16, -0.80), FACE, 26.0, 4.2, Vector3(-0.21, 1.17, -0.76)))
-	_at(84, func() -> void: _close_up(0.60, 6.0, 0.56))
-	_at(84.8, func() -> void: _write("bro", 0.5))
-	_at(86, _enter)
-	_at(89.2, func() -> void:
+	_at(70.4, func() -> void: _cut(Vector3(-0.24, 1.16, -0.80), FACE, 26.0, 4.4, Vector3(-0.21, 1.17, -0.76)))
+	_at(74.8, func() -> void: _close_up(0.80, 6.0, 0.76))
+	# It does answer. It is what Seven asked her, the night she told him not to, and in his voice.
+	_at(76.6, func() -> void:
+		_term.amend("[color=#e08a5a]●[/color] Do you want me to wait?")
+		_once("res://audio/voice/unit07_e_wait.wav", -7.0).play())
+	_at(80.0, func() -> void: _cut(Vector3(-0.22, 1.165, -0.78), FACE, 24.0, 4.2, Vector3(-0.19, 1.175, -0.74)))
+	_at(84.0, func() -> void: _close_up(0.78, 8.0, 0.73))
+	_at(85.2, func() -> void: _write("yes", 1.3))
+	# And he does not press it. There is one per cent left, and nobody can say how long that is.
+	_at(89.6, func() -> void:
 		_dark.color.a = 1.0
 		_term.cursor = false)
 	_at(90.4, func() -> void: _left.create_tween().tween_property(_left, ^"modulate:a", 1.0, 0.8))

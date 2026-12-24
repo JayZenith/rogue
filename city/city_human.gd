@@ -9,6 +9,7 @@ const STATE_FLEE: int = 1
 const STATE_GONE: int = 2
 const STATE_STARE: int = 5
 const Face = preload("res://city/face.gd")
+const WayDown = preload("res://city/way_down.gd")
 const Bend = preload("res://origin/gen_body.gd").Bend
 
 # Microsoft Rocketbox avatars (MIT, see city/real/CREDITS.md): one skinned mesh
@@ -88,6 +89,7 @@ var _turn_n: int = 0
 var _flee_points: PackedVector2Array = PackedVector2Array()
 var _flee_index: int = 0
 var _flee_speed: float = 5.0
+var _under: float = 0.0 ## how far down the stairs
 var _escaped_t: float = -1.0
 var _freeze: float = 0.0 ## before the legs get the message
 var _back: float = 3.0 ## until they look over their shoulder
@@ -677,14 +679,16 @@ func _process(delta: float) -> void:
 	match state:
 		STATE_GONE:
 			position += Vector3(sin(_yaw), 0.0, cos(_yaw)) * _flee_speed * delta
+			_go_under()
 			_escaped_t += delta
-			if _escaped_t > 0.45:
+			if _escaped_t > 0.6:
 				queue_free()
 			return
 		STATE_STARE:
 			_stay(delta)
 		STATE_FLEE:
 			_flee(delta)
+			_go_under()
 		_:
 			_walk(delta)
 	_look(delta)
@@ -771,6 +775,14 @@ func _stand() -> void:
 	_still = true
 	_base = STANDS[mood][human_index % 4]
 	_put(_base, 0.45)
+
+
+## The stairs, if there are any under them.
+func _go_under() -> void:
+	var deep: float = WayDown.down(position.x, position.z)
+	if deep > 0.0 or _under > 0.0:
+		position.y += _under - deep
+		_under = deep
 
 
 func _flee(delta: float) -> void:

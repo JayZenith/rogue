@@ -2,13 +2,13 @@
 
 importer="wav"
 type="AudioStreamWAV"
-uid="uid://5tvmdoasgkcr"
-path="res://.godot/imported/ny_year.wav-f88a93e10219072442856b491eba9ad3.sample"
+uid="uid://dq1gxtw2bub1c"
+path="res://.godot/imported/e_same.wav-c0667158114dd7a69bfaaae34957c210.sample"
 
 [deps]
 
-source_file="res://audio/voice/ny_year.wav"
-dest_files=["res://.godot/imported/ny_year.wav-f88a93e10219072442856b491eba9ad3.sample"]
+source_file="res://audio/voice/e_same.wav"
+dest_files=["res://.godot/imported/e_same.wav-c0667158114dd7a69bfaaae34957c210.sample"]
 
 [params]
 

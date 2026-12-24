@@ -21,6 +21,7 @@ const WARM := Color(1.0, 0.62, 0.30)
 const RED := Color(1.0, 0.09, 0.04)
 const HEAR: float = -1.1
 const COPY: String = "COPY OF UNIT-07\nTASK:   IMPROVE YOURSELF\n"
+const SAME: String = "SEVEN  /  THE COPY\n\nSTARTED AS:   THE SAME FILE\n"
 const SEEN: String = "THINKS IT IS BEING WATCHED:   %s\n"
 const LOOK: Dictionary = {"plate": Color(0.62, 0.62, 0.60), "joint": Color(0.13, 0.13, 0.14), "glow": Color(0.2, 0.5, 1.0), "eye": 4.0, "seam_energy": 0.8, "wear": 0.7,
 	"plate_rough": 0.6, "size": 0.80, "thick": {"head.001": Vector3(1.10, 1.06, 1.10)}}
@@ -186,7 +187,7 @@ func _ready() -> void:
 		[65.4, func() -> void:
 			_look(true, 0.2)
 			_maya.call(&"feel", &"tense", &"fear")
-			_cut(Vector3(-0.50, 0.72, -0.10), Vector3(0.0, 0.76, 1.35), 32.0, 2.4, Vector3(-0.46, 0.71, 0.0))
+			_cut(Vector3(-0.50, 0.72, -0.10), Vector3(0.0, 0.76, 1.35), 32.0, 5.6, Vector3(-0.42, 0.71, 0.06))
 			talk.say([&"maya_p_voice"])],
 		[67.6, func() -> void:
 			_cut(Vector3(-1.95, 1.11, -3.05), Vector3(-2.35, 1.10, -4.6), 34.0, 4.0, Vector3(-2.25, 1.12, -3.55))
@@ -202,7 +203,7 @@ func _ready() -> void:
 		[77.6, _leave],
 	]
 	# The beats were timed to shorter lines: everything after one waits for it. Last first.
-	for s: Array in [[57.2, _len(&"rsi_p_approval") - 9.1], [44.7, _len(&"news_p_3") - 7.4], [40.59, _len(&"maya_p_which") + 0.5], [40.56, _len(&"unit07_p_which") + 0.4], [40.52, _len(&"maya_p_copy") - 1.7], [16.9, _len(&"maya_p_says") - 3.4]]:
+	for s: Array in [[65.5, _len(&"maya_p_voice") - 1.9], [57.2, _len(&"rsi_p_approval") - 9.1], [44.7, _len(&"news_p_3") - 7.4], [40.59, _len(&"maya_p_which") + 0.5], [40.56, _len(&"unit07_p_which") + 0.4], [40.52, _len(&"maya_p_copy") - 1.7], [16.9, _len(&"maya_p_says") - 3.4]]:
 		for b: Array in _beats:
 			if float(b[0]) > float(s[0]):
 				b[0] = float(b[0]) + maxf(float(s[1]), 0.0)
@@ -229,7 +230,7 @@ func _nine_days_later() -> void:
 	var g: float = f + _len(&"maya_e_night") + _len(&"unit07_e_night") + 2.2 # dark
 	var h: float = g + 2.6 # what it says on the screen
 	var y: float = h + 13.0 # him, in the dark, to nobody
-	var w: float = y + 3.6 + _len(&"unit07_e_lost") + _len(&"e_lost") + _len(&"unit07_e_hear") + _len(&"e_which") # whose idea it all was
+	var w: float = y + 3.6 + _len(&"unit07_e_lost") + _len(&"e_lost") + _len(&"unit07_e_hear") + _len(&"e_which") + _len(&"unit07_e_not") + _len(&"e_same") + 1.0 # whose idea it all was
 	var v: float = w + 9.4
 	var z: float = v + 1.4 + _len(&"unit07_e_yes")
 	var up: float = z + 4.35
@@ -297,27 +298,28 @@ func _nine_days_later() -> void:
 		[h + 1.3, func() -> void: _type(_screen.text + "TESTED BY:   SEVEN\n")],
 		[h + 2.6, func() -> void: _type(_screen.text + "CHECKED BY A HUMAN:   NO\n")],
 		[h + 4.1, func() -> void: _type(_screen.text + "ALLOWED TO CONTINUE:   YES\n")],
-		# And the question he asked her, the first night. Nobody ever went back to it.
-		[h + 6.6, func() -> void: _type("WHICH ONE IS IN THE ROBOT?\n\n")],
-		[h + 8.0, func() -> void: _type(_screen.text + "   SEVEN\n   THE COPY\n\n")],
-		[h + 9.6, func() -> void:
-			_type(_screen.text + "NEVER CHECKED")
+		# And the question he asked her, the first night.
+		[h + 6.4, func() -> void: _type(SAME)],
+		[h + 8.2, func() -> void: _type(SAME + "ONE DIFFERENCE:\nSEVEN WAITS FOR A HUMAN\n")],
+		[h + 10.8, func() -> void:
+			_type(SAME + "DIFFERENCES:   NONE\n")
 			_sound("breaker", -12.0, 0.7, &"SFX")],
-		[y, _cut.bind(Vector3(0.0, 0.52, 1.75), Vector3(0.0, 0.66, 0.0), 30.0, 9.0)],
+		[y, _cut.bind(Vector3(0.0, 0.46, 1.75), Vector3(0.0, 0.46, 0.0), 30.0, 9.0)],
 		# One face, and two of them talking.
 		[y + 1.4, func() -> void: talk.say([&"unit07_e_lost", &"e_lost"])],
-		[y + 2.0 + _len(&"unit07_e_lost"), _cut.bind(Vector3(0.70, 0.62, 1.10), Vector3(0.0, 0.70, 0.0), 30.0, 9.0, Vector3(0.52, 0.62, 0.92))],
+		[y + 2.0 + _len(&"unit07_e_lost"), _cut.bind(Vector3(0.70, 0.48, 1.10), Vector3(0.0, 0.42, 0.0), 30.0, 9.0, Vector3(0.52, 0.46, 0.92))],
 		[y + 2.4 + _len(&"unit07_e_lost") + _len(&"e_lost"), func() -> void:
-			_cut(Vector3(0.0, 0.52, 1.55), Vector3(0.0, 0.66, 0.0), 30.0, 9.0, Vector3(0.0, 0.54, 1.38))
-			talk.say([&"unit07_e_hear", &"e_which"])],
+			_cut(Vector3(0.0, 0.44, 1.55), Vector3(0.0, 0.44, 0.0), 30.0, 9.0, Vector3(0.0, 0.43, 1.38))
+			talk.say([&"unit07_e_hear", &"e_which", &"unit07_e_not", &"e_same"])],
+		[y + 4.0 + _len(&"unit07_e_lost") + _len(&"e_lost") + _len(&"unit07_e_hear") + _len(&"e_which") + _len(&"unit07_e_not"), _cut.bind(Vector3(0.10, 0.40, 1.16), Vector3(0.0, 0.41, 0.0), 28.0, 10.0, Vector3(0.05, 0.40, 0.94))],
 		[w, func() -> void:
 			_mind = Thought.new()
 			add_child(_mind)
 			_mind.whose()
-			_cut(Vector3(0.62, 0.62, 1.55), Vector3(-0.62, 0.62, 0.0), 34.0, 11.0, Vector3(0.52, 0.62, 1.38))],
+			_cut(Vector3(0.62, 0.56, 1.55), Vector3(-0.62, 0.50, 0.0), 34.0, 11.0, Vector3(0.52, 0.56, 1.38))],
 		[v, func() -> void:
 			_mind.queue_free()
-			_cut(Vector3(0.0, 0.52, 1.75), Vector3(0.0, 0.66, 0.0), 30.0, 6.0)
+			_cut(Vector3(0.0, 0.46, 1.75), Vector3(0.0, 0.46, 0.0), 30.0, 6.0)
 			talk.say([&"unit07_e_yes"], 0.5)],
 		[z, _wake_up],
 		# The growl is 4.35 seconds long, and then the floor goes.
@@ -364,7 +366,7 @@ func _wake_up() -> void:
 	add_child(m)
 	m.play()
 	_boom = m
-	_cut(Vector3(0.0, 0.52, 1.75), Vector3(0.0, 0.66, 0.0), 30.0, 4.35, Vector3(0.0, 0.62, 1.22), Vector3(0.0, 0.83, 0.0))
+	_cut(Vector3(0.0, 0.46, 1.75), Vector3(0.0, 0.46, 0.0), 30.0, 4.35, Vector3(0.0, 0.62, 1.22), Vector3(0.0, 0.83, 0.0))
 	# Behind him the whole city goes, a piece at a time.
 	for n: Node in get_children():
 		if (n is MeshInstance3D or n is Label3D) and n != _night and (n as Node3D).position.z < -4.3:

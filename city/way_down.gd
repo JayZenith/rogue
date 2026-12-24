@@ -5,6 +5,20 @@ const Trail = preload("res://effects_shared/weight_trail.gd")
 
 const HOLE := Vector3(0.0, 0.09, 9.5)
 
+## The way down: this many steps, this deep, this high, from here.
+const STEPS: int = 19
+const RUN: float = 0.30
+const RISE: float = 0.17
+const STAIRS_Z: float = 49.30
+const STAIRS_X: float = 2.58
+
+## How far under the street the stairs are here. 0 anywhere else.
+static func down(x: float, z: float) -> float:
+	if z <= STAIRS_Z or absf(x) > STAIRS_X + 0.2:
+		return 0.0
+	return minf((z - STAIRS_Z) / RUN, float(STEPS)) * RISE
+
+
 static var _gear_mats: Array = []
 
 

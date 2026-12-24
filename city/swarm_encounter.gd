@@ -540,7 +540,7 @@ func _all_of(beats: Array) -> void:
 
 ## They open, and there is light, and everybody lives.
 func _saved(y: float) -> Array:
-	var g: float = y + 1.6 + maxf(_len(&"fake_seven1") + 0.5, 5.4)
+	var g: float = y + 1.6 + maxf(_len(&"fake_seven1") + 0.5, 4.4)
 	return [
 		[y, func() -> void:
 			_gates(true, 0.55)
@@ -648,15 +648,12 @@ func _the_pet(from: float) -> Array:
 			_pet.visible = true
 			_pet_t = 0.0
 			var at: Vector3 = _petted.position
-			# Down in front of it first, and then the last two steps on foot.
-			_pet.position = at + Vector3(0, 9.0, -PET_GAP - 1.5)
+			# Straight down, slowly, to where it is going to stand. (Its walk carries the body along by itself: that went through him.)
+			_pet.position = at + Vector3(0, 9.0, -PET_GAP)
+			_pet.play(&"Idle", 0.0, 1.0)
 			var fall := _pet.create_tween()
-			fall.tween_property(_pet, ^"position:y", 0.0, 1.35).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-			fall.tween_callback(func() -> void:
-				_sound("player_land", -10.0, 0.6)
-				_pet.play(&"strafe_front", 0.15, 0.55))
-			fall.tween_property(_pet, ^"position:z", at.z - PET_GAP, 1.1).set_trans(Tween.TRANS_SINE)
-			fall.tween_callback(func() -> void: _pet.play(&"Idle", 0.25, 1.0))
+			fall.tween_property(_pet, ^"position:y", 0.0, 1.9).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+			fall.tween_callback(func() -> void: _sound("player_land", -10.0, 0.6))
 			_petted.set(&"fixed", true)
 			_petted.set(&"gaze", _pet_eyes())
 			_petted.feel(&"tense", &"fear")
@@ -735,13 +732,13 @@ func _pet_act() -> void:
 		return
 	var h: Transform3D = _petted.bone("Head")
 	var c: Vector3 = h.origin + Vector3.UP * 0.095 + global_basis.z * 0.015 # the middle of the skull
-	var a: float = lerpf(-0.25, 0.62, _pet_hand.y) # where the palm is, off the crown
+	var a: float = lerpf(-0.25, 0.42, _pet_hand.y) # where the palm is, off the crown
 	var up: Vector3 = global_basis * Vector3(0, cos(a), sin(a))
 	var on: Vector3 = global_basis * Vector3(0, -sin(a), cos(a))
 	_pet_arm.along = on - Vector3.UP * 0.1
-	_pet_arm.target = c + up * (0.135 + 0.22 * (1.0 - _pet_hand.x)) + on * (0.085 - 0.10 * (1.0 - _pet_hand.x))
+	_pet_arm.target = c + up * (0.150 + 0.22 * (1.0 - _pet_hand.x)) + on * (0.085 - 0.10 * (1.0 - _pet_hand.x))
 	# Palm down, thumb along the side.
-	var q: Dictionary = {&"hand.R": Vector3(0, 0, 0.75), &"thumb.01.R": Vector3(-0.25, 0, 0.45)}
+	var q: Dictionary = {&"hand.R": Vector3(0, 0, -0.65), &"thumb.01.R": Vector3(-0.25, 0, 0.45)}
 	for b: StringName in q:
 		q[b] = (q[b] as Vector3) * _pet_arm.reach
 	for f: String in ["f_index", "f_middle", "f_ring"]:
@@ -1949,7 +1946,7 @@ func _process(delta: float) -> void:
 			_drop_one()
 	if film.on and film.skipped:
 		_skip()
-	if act == Act.AFTER and not film.on and _t > 1.0 and to_local(player.global_position).z > 50.2:
+	if act == Act.AFTER and not film.on and _t > 1.0 and to_local(player.global_position).z > 51.6:
 		_go_down()
 	while not _beats.is_empty() and _t >= _beats[0][0]:
 		(_beats.pop_front()[1] as Callable).call()

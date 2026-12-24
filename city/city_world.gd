@@ -45,6 +45,7 @@ const Details = preload("res://city/city_details.gd")
 const Ahead = preload("res://city/city_ahead.gd")
 const BuildingScript = preload("res://city/city_building.gd")
 const HumanScript = preload("res://city/city_human.gd")
+const WayDown = preload("res://city/way_down.gd")
 
 const ENCOUNTER_PATH: String = "res://city/swarm_encounter.gd"
 ## Delay between arrival (player lands, sees people + arena) and encounter start.
@@ -382,48 +383,15 @@ func open_gate() -> void:
 	for x: float in [-1.0, 1.0]:
 		_static_box_body(self, "GateSide", Vector3(40.0, BOUND_HEIGHT, 1.2), Vector3(x * 23.4, h, BOUND_S + 0.6))
 		_static_box_body(self, "GateLane", Vector3(0.6, BOUND_HEIGHT, 14.0), Vector3(x * 2.95, h, BOUND_S + 7.6))
-	_static_box_body(self, "GateFloor", Vector3(8.0, 1.0, 16.0), Vector3(0, -0.45, BOUND_S + 7.0))
+	_static_box_body(self, "GateFloor", Vector3(8.0, 1.0, WayDown.STAIRS_Z - BOUND_S + 1.0), Vector3(0, -0.45, (WayDown.STAIRS_Z + BOUND_S - 1.0) * 0.5))
+	# One slope under the steps, along their edges.
+	var long: float = float(WayDown.STEPS) * WayDown.RUN
+	var deep: float = float(WayDown.STEPS) * WayDown.RISE
+	var slope := _static_box_body(self, "GateStairs", Vector3(8.0, 0.4, Vector2(long, deep).length()), Vector3.ZERO)
+	slope.rotation.x = atan2(deep, long)
+	slope.position = Vector3(0, 0.05 - deep * 0.5, WayDown.STAIRS_Z + long * 0.5) - slope.basis.y * 0.2
 	_static_box_body(self, "GateBack", Vector3(8.0, BOUND_HEIGHT, 0.6), Vector3(0, h, 55.2))
 
-
-const STAIRS: String = """
-shader_type spatial;
-render_mode unshaded, shadows_disabled;
-varying vec3 lp;
-varying vec3 eye;
-float h(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5); }
-void vertex() { lp = VERTEX; eye = (inverse(MODEL_MATRIX) * vec4(CAMERA_POSITION_WORLD, 1.0)).xyz; }
-void fragment() {
-	const float RUN = 0.30;
-	const float RISE = 0.17;
-	vec3 d = normalize(lp - eye);
-	vec3 p = lp + vec3(0.0, 0.0, 2.8);
-	float down = min(d.y, -0.001);
-	float wall = (sign(d.x) * 2.6 - p.x) / (abs(d.x) < 0.0001 ? 0.0001 : d.x);
-	float end = (5.6 - p.z) / max(d.z, 0.0001);
-	float t = min(wall > 0.0 ? wall : 1e4, end > 0.0 ? end : 1e4);
-	bool step_ = false;
-	float lip = 0.0;
-	for (int k = 0; k < 19; k++) {
-		float s = -float(k) * RISE / down;
-		float z = p.z + d.z * s;
-		if (s < t && z >= float(k) * RUN && z < float(k + 1) * RUN) { t = s; step_ = true; lip = z / RUN - float(k); break; }
-	}
-	vec3 q = p + d * t;
-	float deep = max(-q.y, 0.0);
-	vec2 tile = vec2(end < wall ? q.x : q.z, q.y) * vec2(3.3, 6.6);
-	tile.x += 0.5 * mod(floor(tile.y), 2.0);
-	vec2 e = min(fract(tile), 1.0 - fract(tile));
-	vec3 c = vec3(0.36, 0.37, 0.36) * (0.85 + 0.15 * h(floor(tile))) * (0.55 + 0.45 * smoothstep(0.02, 0.07, min(e.x, e.y * 0.5)));
-	if (step_) {
-		c = mix(vec3(0.24, 0.235, 0.225), vec3(0.62, 0.43, 0.06), smoothstep(0.80, 0.83, lip)) * (0.72 + 0.28 * smoothstep(0.0, 0.35, lip));
-	}
-	// The edge of the first one, from the street.
-	if (p.z < 0.10) { c = vec3(0.62, 0.43, 0.06); deep = 0.0; }
-	// Lit from up here, then not, and then a little from whatever is down there.
-	ALBEDO = c * (vec3(1.0, 0.93, 0.80) * 0.50 * exp(-deep * 1.1) + vec3(0.40, 0.62, 0.72) * 0.30 * smoothstep(1.2, 3.2, deep));
-}
-"""
 
 var subway_light: OmniLight3D
 
@@ -442,13 +410,23 @@ func _build_subway() -> void:
 		_box(root, "Post", Vector3(0.28, 3.5, 0.28), Vector3(x, 1.75, -0.05), steel)
 	_box(root, "Roof", Vector3(6.4, 0.28, 6.8), Vector3(0, 3.42, 2.8), steel)
 	_box(root, "Back", Vector3(5.2, 3.3, 0.2), Vector3(0, 1.65, 5.9), dark)
-	# The stairs are drawn into the floor: the ray goes on down until it finds one.
-	var stairs := ShaderMaterial.new()
-	stairs.shader = Real.shader(STAIRS)
-	_box(root, "Floor", Vector3(5.2, 0.03, 5.6), Vector3(0, 0.10, 3.1), stairs, Vector3.ZERO, false)
+	# Real ones, going down through a real hole in the street.
+	var step: Material = Real.solid("concrete_wall_008", Color(0.44, 0.43, 0.41), 1.4)
+	var edge: Material = Visuals.col(Color(0.62, 0.43, 0.06), 0.0, 0.8)
+	var z0: float = WayDown.STAIRS_Z - 49.0
+	var under: float = float(WayDown.STEPS) * WayDown.RISE
+	_box(root, "Landing", Vector3(5.2, 0.12, z0 + 0.1), Vector3(0, 0.0, z0 * 0.5 - 0.05), step)
+	for k in WayDown.STEPS:
+		var y: float = 0.05 - float(k + 1) * WayDown.RISE
+		_box(root, "Step", Vector3(5.2, 0.30, WayDown.RUN + 0.02), Vector3(0, y - 0.15, z0 + (float(k) + 0.5) * WayDown.RUN), step)
+		_box(root, "Lip", Vector3(5.2, 0.012, 0.05), Vector3(0, y + 0.004, z0 + (float(k) + 1.0) * WayDown.RUN - 0.03), edge, Vector3.ZERO, false)
+	_box(root, "FirstLip", Vector3(5.2, 0.012, 0.07), Vector3(0, 0.064, z0 - 0.04), edge, Vector3.ZERO, false)
+	for x: float in [-2.64, 2.64]:
+		_box(root, "Under", Vector3(0.2, under + 0.6, 6.0), Vector3(x, -0.5 * (under + 0.6) + 0.02, 3.2), wall)
+	_box(root, "UnderBack", Vector3(5.4, under + 0.6, 0.2), Vector3(0, -0.5 * (under + 0.6) + 0.02, 5.9), dark)
 	# Handrails and lamps, going down and away.
-	for x: float in [-2.45, 0.0, 2.45]:
-		_box(root, "Rail", Vector3(0.05, 0.05, 4.6), Vector3(x, 0.72, 3.3), steel, Vector3(0.10, 0, 0), false)
+	for x: float in [-2.45, 2.45]:
+		_box(root, "Rail", Vector3(0.05, 0.05, 6.4), Vector3(x, 0.95 - 0.5 * under, 0.3 + 2.85), steel, Vector3(atan2(WayDown.RISE, WayDown.RUN), 0, 0), false)
 	_box(root, "Tube", Vector3(0.10, 0.05, 1.5), Vector3(-1.3, 3.22, 1.4), tube, Vector3.ZERO, false)
 	_box(root, "Tube", Vector3(0.10, 0.05, 1.5), Vector3(1.3, 3.22, 1.4), tube, Vector3.ZERO, false)
 	_box(root, "SignBoard", Vector3(5.8, 0.72, 0.14), Vector3(0, 3.95, -0.35), Visuals.col(Color(0.03, 0.06, 0.14), 0.2, 0.4))
@@ -460,6 +438,13 @@ func _build_subway() -> void:
 	subway_light.omni_range = 7.0
 	subway_light.position = Vector3(0, 2.4, 1.8)
 	root.add_child(subway_light)
+	# And one at the bottom, or he runs down into nothing.
+	var low := OmniLight3D.new()
+	low.light_color = Color(0.86, 0.95, 1.0)
+	low.light_energy = 2.6
+	low.omni_range = 6.5
+	low.position = Vector3(0, 0.4 - under * 0.5, 4.6)
+	root.add_child(low)
 
 
 func set_sign(top: String, under: String) -> void:
@@ -874,9 +859,18 @@ func _build_ground_and_roads() -> void:
 	var seam: Material = Visuals.col(Color(0.2, 0.19, 0.18), 0.0, 0.95)
 
 	# Base asphalt plate (visual top at y = 0, collider below).
-	_box(root, "BaseAsphalt", Vector3(420.0, 1.0, 420.0), Vector3(0.0, -0.5, 0.0), asphalt, Vector3.ZERO, false)
-	var ground_body := _static_box_body(root, "CityGroundCollider", Vector3(320.0, 2.0, 320.0), Vector3(0.0, -1.0, 0.0))
-	ground_body.set_meta(&"kind", &"city_ground")
+	# In four pieces, round the way down to the subway.
+	var hz: float = WayDown.STAIRS_Z + float(WayDown.STEPS) * WayDown.RUN
+	for g: Array in [[420.0, 1.0, asphalt], [320.0, 2.0, null]]:
+		var half: float = float(g[0]) * 0.5
+		var wide: float = half - WayDown.STAIRS_X
+		for r: Array in [[Vector2(-half, half), Vector2(-half, WayDown.STAIRS_Z)], [Vector2(-half, half), Vector2(hz, half)], [Vector2(-half, -half + wide), Vector2(WayDown.STAIRS_Z, hz)], [Vector2(half - wide, half), Vector2(WayDown.STAIRS_Z, hz)]]:
+			var size := Vector3(r[0].y - r[0].x, g[1], r[1].y - r[1].x)
+			var mid := Vector3((r[0].x + r[0].y) * 0.5, -0.5 * float(g[1]), (r[1].x + r[1].y) * 0.5)
+			if g[2] != null:
+				_box(root, "BaseAsphalt", size, mid, asphalt, Vector3.ZERO, false)
+			else:
+				_static_box_body(root, "CityGroundCollider", size, mid).set_meta(&"kind", &"city_ground")
 
 	# --- Inside the quarantined block -------------------------------------
 	var inner := Node3D.new()

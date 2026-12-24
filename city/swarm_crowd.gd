@@ -466,6 +466,7 @@ func _process(delta: float) -> void:
 
 
 var _pace := PackedFloat32Array()
+var _went := PackedVector3Array()
 
 func _speed_of(i: int) -> float:
 	if _pace.size() != MAX:
@@ -543,8 +544,16 @@ func _hunt(i: int, delta: float, p: Vector3) -> void:
 	if i % 2 == _odd or s >= 0.0:
 		want += _apart(i) * (0.9 if s < 0.0 else 0.0)
 		_steer(i, want, delta * (2.0 if s < 0.0 else 1.0), 9.0 if s < 0.0 else 30.0)
+	var was: Vector3 = pos[i]
 	_travel(i, delta)
-	var v := Vector3(vel[i].x, 0, vel[i].z)
+	# As fast as it really went: against a wall it stands, it does not run on the spot.
+	var v := (pos[i] - was) / maxf(delta, 0.001)
+	v.y = 0.0
+	v = v.limit_length(16.0)
+	if _went.size() != MAX:
+		_went.resize(MAX)
+	_went[i] = v if s >= 0.0 else _went[i].lerp(v, 1.0 - exp(-12.0 * delta))
+	v = _went[i]
 	if s < 0.0:
 		var sp: float = v.length()
 		if sp > 3.4:
@@ -605,8 +614,11 @@ func _hold(i: int, delta: float) -> void:
 	else:
 		vel[i] = Vector3.ZERO
 		pos[i].y = move_toward(pos[i].y, height(pos[i]), delta * 9.0)
-	if d > 0.5:
-		_set_clip(i, &"run", clampf(goal_speed[i] / 6.0, 0.8, 1.9))
+	if d > 0.3:
+		if goal_speed[i] > 3.4:
+			_set_clip(i, &"run", clampf(goal_speed[i] / 6.0, 0.6, 1.9))
+		else:
+			_set_clip(i, &"walk", goal_speed[i] / 1.7)
 		yaw[i] = lerp_angle(yaw[i], atan2(to.x, to.z), 1.0 - exp(-14.0 * delta))
 	else:
 		_set_clip(i, &"idle", 1.0)

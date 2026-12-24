@@ -123,7 +123,7 @@ func whose(step: float = 0.95) -> float:
 		l.create_tween().tween_property(l, ^"modulate:a", 1.0, 0.2).set_delay(t)
 		rows.append(l)
 		var w: Label = _label(32, 0.37 + 0.068 * float(k), Color.WHITE)
-		w.anchor_left = 0.66
+		w.anchor_left = 0.56
 		w.modulate.a = 1.0
 		who.append(w)
 		t += 0.5

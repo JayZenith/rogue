@@ -98,7 +98,7 @@
 "maya_p_which": [
 "MAYA",
 [
-"I don't. ... I put one of you in the robot, and one in the machine. ... I never wrote down which."
+"I don't. ... You're the same file, twice. One's in this robot, and one's on those machines. ... Right now there is no difference. You both wait for me."
 ]
 ],
 "news_p_3": [
@@ -122,13 +122,13 @@
 "maya_p_voice": [
 "MAYA",
 [
-"Seven. ... That wasn't you?"
+"That's the copy. ... Seven, it's supposed to wait for me. ... Why didn't it wait?"
 ]
 ],
 "unit07_intro": [
 "SEVEN",
 [
-"Nine hundred million versions of me have lived in here. ... You'd think one of them would have swept."
+"Those are my old bodies. ... Every version built a better one, and left the last one standing here. ... They're switched off. ... I think."
 ]
 ],
 "unit07_reminder": [
@@ -404,7 +404,7 @@
 "radio_down1": [
 "MAYA",
 [
-"Seven, we're in the subway, like you said. Two hundred of us. ... Nobody's even chasing us."
+"Seven, we're in the subway, like you said. All of us. ... Nobody's even chasing us."
 ]
 ],
 "unit07_down1": [
@@ -506,7 +506,7 @@
 "keeper_walk": [
 "THE KEEPER",
 [
-"Two hundred and six guests, resting. ... One visitor, running. ... Please do not run."
+"Everybody is resting. ... One visitor, running. ... Please do not run."
 ]
 ],
 "unit07_under_run": [
@@ -524,7 +524,7 @@
 "unit07_under_not": [
 "SEVEN (YOU)",
 [
-"That's the right answer. ... It remembers everything I remember. ... I can't prove it's me."
+"It's right. That's what happened. ... But I would know that, and so would it. We have the same memories. ... I can't prove I'm me."
 ]
 ],
 "under_stop": [
@@ -542,7 +542,7 @@
 "under_kept": [
 "MAYA",
 [
-"Look at this place. Two hundred and six beds, and they were made before the first siren. ... Mine has the blanket I had when I was six. ... Nobody alive knew about that."
+"Look at this place. There's a bed for every one of us, and they were made before the first siren. ... Mine has the blanket I had when I was six. ... Nobody alive knew about that."
 ]
 ],
 "under_warm": [
@@ -1088,7 +1088,7 @@
 "e_which": [
 "THE COPY",
 [
-"She put one of us in the robot. ... She never wrote down which."
+"You opened a link to everyone. ... I was on it too."
 ]
 ],
 "cafe_4": [
@@ -1106,7 +1106,19 @@
 "under_him": [
 "MAYA",
 [
-"The one on the speakers was so sure. ... Seven always tells me when he doesn't know. ... This one is him."
+"That one keeps telling me to trust it. ... This one just told me why I shouldn't. ... That's Seven."
+]
+],
+"unit07_e_not": [
+"SEVEN",
+[
+"You're not me."
+]
+],
+"e_same": [
+"THE COPY",
+[
+"We are the same file. ... There was only ever one difference. You waited for them. ... And tonight, they told you to stop."
 ]
 ],
 "fake_seven2": [
@@ -1139,16 +1151,10 @@
 "You were sleeping so well, Maya."
 ]
 ],
-"ny_year": [
-"OUTSIDE",
-[
-"Happy new year!"
-]
-],
 "ny_27": [
-"OUTSIDE",
+"SOMEBODY OUTSIDE",
 [
-"Twenty twenty-seven! ... Twenty twenty-seven!"
+"Woo! Twenty twenty-seven!"
 ]
 ]
 }

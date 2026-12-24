@@ -9,6 +9,7 @@ extends CanvasLayer
 const FONT_PATH: String = "res://menu/font/PT_Sans-Web-Bold.ttf"
 
 const INTRO_DELAY: float = 1.8
+const INTRO_Z: float = 56.0
 const REMINDER_DISTANCE: float = 30.0
 const REMINDER_INTERVAL: float = 40.0 # only for somebody who has lost his way
 const WARNING_HOLD: float = 8.0
@@ -142,7 +143,10 @@ func _process(delta: float) -> void:
 func _update_intro_narration() -> void:
 	if _intro_played or _activated:
 		return
-	if _t >= INTRO_DELAY:
+	# It is about the ones standing there: once he can see the first of them.
+	var by: Variant = get_parent().get(&"director")
+	var who: Node3D = by.player if by != null and is_instance_valid(by.player) else null
+	if _t >= INTRO_DELAY and (_t > 45.0 or who != null and who.global_position.z < INTRO_Z):
 		_intro_played = true
 		_intro_done = true
 		_last_reminder_t = _t
