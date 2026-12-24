@@ -66,6 +66,7 @@ var _boom: AudioStreamPlayer
 var _lamps: Array[Light3D] = []
 var _button: Label3D
 var _strip: StandardMaterial3D
+var _tubes: StandardMaterial3D
 var _night: MeshInstance3D
 var _strap: MeshInstance3D ## the red band on the news
 var _breaking: Label3D
@@ -95,7 +96,7 @@ func _ready() -> void:
 		return
 	_beats = [
 		[0.0, func() -> void:
-			_cut(Vector3(-1.2, 1.25, -0.4), Vector3(-0.5, 1.5, -6.0), 40.0, 9.0, Vector3(-0.3, 1.25, -1.5), Vector3(-0.1, 1.55, -6.0))
+			_cut(Vector3(3.5, 1.95, 4.1), Vector3(-0.9, 0.85, -2.4), 48.0, 9.0, Vector3(2.7, 1.75, 3.2), Vector3(-0.7, 0.95, -2.8))
 			_dark.create_tween().tween_property(_dark, ^"color:a", 0.0, 2.2)],
 		[0.8, func() -> void: talk.say([&"news_p_1"])],
 		[1.4, func() -> void: _when.create_tween().tween_property(_when, ^"modulate:a", 0.95, 0.9)],
@@ -223,7 +224,7 @@ func _len(line: StringName) -> float:
 ## The same room, the same two, the same question. This time she says yes.
 func _nine_days_later() -> void:
 	_maze.sign_off()
-	_later.text = "2035\nNINE DAYS LATER"
+	_later.text = "2035\nNINE DAYS LATER.   THE SAME LAB"
 	_news("THE WAIT IS OVER", "94% VOTE TO LET IT WORK UNSUPERVISED")
 	_hers.reach = 0.0
 	_hers.target = _maze.to_global(Vector3(0.05, 0.10, 0.10))
@@ -258,7 +259,7 @@ func _nine_days_later() -> void:
 		[a + 5.2, func() -> void:
 			_nod(0.0)
 			_maya.call(&"feel", &"calm", &"worry")
-			_cut(Vector3(2.5, 0.80, 1.9), Vector3(0.0, 0.42, 0.62), 36.0, 4.6, Vector3(2.1, 0.74, 1.7))],
+			_cut(Vector3(-3.2, 1.75, -3.6), Vector3(0.7, 0.95, 2.6), 46.0, 4.6, Vector3(-2.7, 1.60, -2.9))],
 		[b, func() -> void:
 			_cut(Vector3(-0.62, 0.72, -0.35), Vector3(0.05, 0.74, 1.35), 35.0, c - b, Vector3(-0.55, 0.70, -0.18))
 			talk.say([&"maya_e_nine"])],
@@ -297,6 +298,7 @@ func _nine_days_later() -> void:
 			for l: Light3D in _lamps:
 				l.light_energy = 0.0
 			_strip.emission_energy_multiplier = 0.0
+			_tubes.emission_energy_multiplier = 0.0
 			_maya.visible = false
 			_maze.visible = false
 			for n: Node3D in [_head, _under, _breaking, _strap]:
@@ -514,8 +516,8 @@ func _build_room() -> void:
 	add_child(we)
 	var wall := Things.skin("painted_plaster_wall", Color(0.36, 0.37, 0.41), 2.2, 0.9)
 	var steel := _mat(Color(0.07, 0.07, 0.08), 0.4)
-	_box(Vector3(11, 0.1, 13), Vector3(0, -0.05, 0), Things.skin("laminate_floor_02", Color(0.42, 0.36, 0.32), 1.8, 0.7, 0.62))
-	Things.cloth(self, Vector2(2.7, 2.5), Vector3(0, 0.012, 0.55), Things.skin("dirty_carpet", Color(0.52, 0.17, 0.12), 0.8, 1.2), 0.003, 0.004, 5)
+	_box(Vector3(11, 0.1, 13), Vector3(0, -0.05, 0), _mat(Color(0.23, 0.24, 0.26), 0.45))
+	_test_floor()
 	_box(Vector3(0.1, 3.4, 13), Vector3(-5.0, 1.7, 0), wall)
 	_box(Vector3(0.1, 3.4, 13), Vector3(5.0, 1.7, 0), wall)
 	_box(Vector3(11, 3.4, 0.1), Vector3(0, 1.7, 5.5), wall)
@@ -632,33 +634,42 @@ void fragment() {
 	rim.position = Vector3(1.2, 2.7, -4.6)
 	add_child(rim)
 	rim.look_at(Vector3(0.0, 0.5, 0.8))
-	# Her kitchen, behind her: somebody left the light on.
-	var warm := _mat(Color(1.0, 0.62, 0.32), 0.5, 2.6)
-	_strip = warm
-	var tile := _mat(Color(0.46, 0.36, 0.28), 0.8)
-	var wood := _mat(Color(0.20, 0.11, 0.07), 0.6)
-	_box(Vector3(4.6, 3.1, 0.04), Vector3(2.3, 1.55, 5.42), tile)
-	_box(Vector3(3.4, 0.88, 0.6), Vector3(2.4, 0.44, 5.1), wood)
-	_box(Vector3(3.5, 0.05, 0.66), Vector3(2.4, 0.91, 5.08), _mat(Color(0.42, 0.38, 0.34), 0.4))
-	_box(Vector3(3.0, 0.62, 0.36), Vector3(2.4, 1.98, 5.22), wood)
-	_box(Vector3(2.8, 0.025, 0.05), Vector3(2.4, 1.655, 5.12), warm)
-	_box(Vector3(0.8, 1.95, 0.7), Vector3(0.25, 0.975, 5.05), _mat(Color(0.34, 0.35, 0.36), 0.4))
-	Things.put(self, "wine_bottles_01", Vector3(1.55, 0.935, 5.14), PI)
-	Things.put(self, "wooden_bowl_01", Vector3(2.35, 0.935, 5.02), 0.3, Vector3.ONE * 0.8)
-	for k in 3:
-		Things.put(self, "food_apple_01", Vector3(2.35 + 0.05 * sin(2.1 * k), 0.975, 5.02 + 0.05 * cos(2.1 * k)), 1.3 * k, Vector3.ONE * 0.8)
-	Things.put(self, "potted_plant_04", Vector3(3.05, 0.935, 5.10), 0.6, Vector3.ONE * 0.9)
-	Things.mug(self, Vector3(1.98, 0.935, 5.00), Color(0.55, 0.20, 0.14), 2.0)
-	# Her side of it: somebody lives here.
-	Things.put(self, "wooden_bookshelf_worn", Vector3(-1.75, 0, 5.18), PI)
-	Things.put(self, "fancy_picture_frame_01", Vector3(-0.62, 1.55, 5.42), PI, Vector3.ONE * 0.8)
-	Things.put(self, "potted_plant_02", Vector3(-0.62, 0, 4.95), 0.4)
-	Things.put(self, "sofa_03", Vector3(-4.3, 0, -0.9), PI * 0.5)
-	Things.put(self, "side_table_01", Vector3(-4.45, 0, 0.75), PI * 0.5)
-	Things.put(self, "potted_plant_04", Vector3(-4.45, 0.55, 0.75), 1.0)
+	# The machines, behind her. The copy runs on these.
+	_strip = _mat(Color(1.0, 0.66, 0.38), 0.5, 2.6)
+	for k in 5:
+		_rack(Vector3(0.35 + 0.86 * float(k), 0, 5.02), k)
+	_box(Vector3(4.4, 0.03, 0.06), Vector3(2.1, 2.36, 4.62), _strip)
+	_box(Vector3(4.6, 0.10, 0.30), Vector3(2.1, 2.52, 4.80), steel)
+	_sign("THE MACHINES", 26, Vector3(2.1, 2.72, 5.43), PI)
+	# What they were working out this week.
+	_box(Vector3(1.9, 1.15, 0.03), Vector3(-1.55, 1.62, 5.42), _mat(Color(0.80, 0.82, 0.84), 0.3))
+	_box(Vector3(1.96, 0.03, 0.07), Vector3(-1.55, 1.03, 5.40), steel)
+	var ink: Label3D = _sign("SEVEN: 0.2 s        MAYA: 41 s\n\nHE STOPS.  I CATCH UP.  THEN HE GOES ON.", 24, Vector3(-1.55, 1.68, 5.39), PI)
+	ink.modulate = Color(0.05, 0.08, 0.20)
+	ink.shaded = true
+	# Where he is kept when nobody is with him.
+	_dock(Vector3(-4.55, 0, -1.0))
+	_box(Vector3(0.7, 0.05, 2.0), Vector3(-4.6, 0.86, 1.4), steel)
+	for z: float in [0.5, 2.3]:
+		_box(Vector3(0.6, 0.84, 0.05), Vector3(-4.6, 0.42, z), steel)
+	for k in 4:
+		_box(Vector3(0.34, 0.20 + 0.05 * float(k % 2), 0.36), Vector3(-4.62, 0.99, 0.70 + 0.44 * float(k)), _mat([Color(0.10, 0.16, 0.26), Color(0.30, 0.30, 0.31), Color(0.34, 0.15, 0.05), Color(0.16, 0.17, 0.18)][k], 0.6))
 	Things.put(self, "potted_plant_02", Vector3(1.05, 0, -5.2), 1.2)
-	Things.put(self, "fancy_picture_frame_01", Vector3(-4.93, 1.62, -1.3), PI * 0.5, Vector3.ONE * 1.1)
-	Things.put(self, "fancy_picture_frame_01", Vector3(-4.93, 1.55, -0.2), PI * 0.5, Vector3.ONE * 0.8)
+	_sign("UNIT-07 LAB", 58, Vector3(2.75, 2.10, -5.80), 0.0)
+	# The lights somebody works under.
+	_tubes = _mat(Color(0.80, 0.90, 1.0), 0.5, 2.2)
+	for k in 4:
+		_box(Vector3(1.2, 0.03, 0.32), Vector3(-2.2 if k < 2 else 2.2, 3.03, 2.6 if k % 2 == 0 else -2.2), _tubes)
+	for z: float in [2.6, -2.4]:
+		for x: float in [-2.2, 2.2]:
+			var over := OmniLight3D.new()
+			over.light_color = Color(0.78, 0.88, 1.0)
+			over.light_energy = 3.2
+			over.light_specular = 0.3
+			over.omni_range = 6.0
+			over.position = Vector3(x, 2.75, z)
+			add_child(over)
+			_lamps.append(over)
 	var seat := OmniLight3D.new()
 	seat.light_color = Color(1.0, 0.72, 0.46)
 	seat.light_energy = 1.3
@@ -684,6 +695,64 @@ void fragment() {
 	add_child(hall)
 	_lamps.append(hall)
 	Things.mug(self, Vector3(0.62, 0.016, 1.05), Color(0.62, 0.60, 0.55), 0.8)
+
+
+func _sign(s: String, size: int, at: Vector3, yaw: float) -> Label3D:
+	var l: Label3D = _wall_text(size, at)
+	l.width = 4.0 / l.pixel_size
+	l.rotation.y = yaw
+	l.text = s
+	return l
+
+
+## The mat they test him on: marked out, measured, and a camera on a stand looking at it.
+func _test_floor() -> void:
+	_box(Vector3(2.7, 0.012, 2.5), Vector3(0, 0.006, 0.55), _mat(Color(0.075, 0.085, 0.10), 0.85))
+	var tape := _mat(Color(0.85, 0.62, 0.10), 0.7)
+	for sx: float in [-1.0, 1.0]:
+		_box(Vector3(0.05, 0.002, 2.4), Vector3(1.28 * sx, 0.0135, 0.55), tape)
+		_box(Vector3(2.6, 0.002, 0.05), Vector3(0, 0.0135, 0.55 + 1.18 * sx), tape)
+	var faint := _mat(Color(0.17, 0.19, 0.22), 0.8)
+	for k in range(-2, 3):
+		_box(Vector3(0.008, 0.001, 2.3), Vector3(0.43 * float(k), 0.0130, 0.55), faint)
+		_box(Vector3(2.5, 0.001, 0.008), Vector3(0, 0.0131, 0.55 + 0.40 * float(k)), faint)
+	var black := _mat(Color(0.03, 0.03, 0.035), 0.5)
+	for k in 3:
+		var a: float = TAU * float(k) / 3.0
+		var leg: MeshInstance3D = _box(Vector3(0.022, 1.25, 0.022), Vector3(1.70 + 0.17 * sin(a), 0.60, -1.0 + 0.17 * cos(a)), black)
+		leg.basis = Basis(Vector3(cos(a), 0, -sin(a)), -0.28)
+	_box(Vector3(0.10, 0.09, 0.16), Vector3(1.70, 1.26, -1.0), black, -0.83)
+	_box(Vector3(0.014, 0.014, 0.014), Vector3(1.64, 1.31, -0.93), _mat(Color(1.0, 0.1, 0.05), 0.5, 5.0))
+
+
+## One cabinet: shelves of machines behind a door of holes, each with its own small lights.
+func _rack(at: Vector3, seed_: int) -> void:
+	var shell := _mat(Color(0.045, 0.048, 0.055), 0.45)
+	var face := _mat(Color(0.085, 0.09, 0.10), 0.4)
+	_box(Vector3(0.80, 2.25, 0.75), at + Vector3(0, 1.125, 0), shell)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 7 + seed_
+	var blue := _mat(Color(0.25, 0.62, 1.0), 0.5, 4.0)
+	var green := _mat(Color(0.30, 1.0, 0.55), 0.5, 2.6)
+	for k in 13:
+		var y: float = 0.22 + 0.155 * float(k)
+		_box(Vector3(0.70, 0.125, 0.02), at + Vector3(0, y, -0.38), face)
+		for i in rng.randi_range(2, 6):
+			_box(Vector3(0.022, 0.010, 0.006), at + Vector3(-0.30 + 0.05 * float(i), y + 0.03, -0.393), green if rng.randf() < 0.25 else blue)
+
+
+## Where he stands to charge: a frame, a plate, two arms to hold him, and his name on it.
+func _dock(at: Vector3) -> void:
+	var steel := _mat(Color(0.30, 0.31, 0.33), 0.4)
+	var dark := _mat(Color(0.05, 0.05, 0.06), 0.5)
+	_box(Vector3(0.9, 0.08, 1.0), at + Vector3(0.15, 0.04, 0), dark)
+	for z: float in [-0.45, 0.45]:
+		_box(Vector3(0.08, 2.1, 0.08), at + Vector3(-0.2, 1.05, z), steel)
+		_box(Vector3(0.40, 0.06, 0.06), at + Vector3(0.0, 1.15, z * 0.62), steel)
+	_box(Vector3(0.08, 0.10, 0.98), at + Vector3(-0.2, 2.08, 0), steel)
+	_box(Vector3(0.05, 1.5, 0.34), at + Vector3(-0.2, 1.15, 0), dark)
+	_box(Vector3(0.02, 1.2, 0.02), at + Vector3(-0.16, 1.15, 0), _mat(Color(0.25, 0.62, 1.0), 0.5, 3.0))
+	_sign("UNIT-07", 30, at + Vector3(-0.12, 2.30, 0), PI * 0.5)
 
 
 func _build_people() -> void:
@@ -820,7 +889,7 @@ func _build_screen() -> void:
 	hud.add_child(_dark)
 	_title = _label(hud, 86, 0.44, "R O G U E")
 	_later = _label(hud, 40, 0.44, "2035\nTHE COPY NEVER STOPPED\nGENERATION 934,118,205")
-	_when = _label(hud, 40, 0.76, "NOVEMBER 2027")
+	_when = _label(hud, 40, 0.76, "NOVEMBER 2027\nTHE LAB WHERE UNIT-07 WAS MADE")
 	_name = _label(hud, 92, 0.43, "C O N T E X T    W I N D O W")
 	_by = _label(hud, 30, 0.58, "made by me and agents\ndecember 2026")
 	_left = _label(hud, 26, 0.80, "context left: 1%")

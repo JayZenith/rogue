@@ -369,12 +369,15 @@ func _awake() -> void:
 	_at(c + 10.2, func() -> void: _feed.reply("Roger that", 1.0))
 	_at(c + 12.4, func() -> void:
 		_phone_tex(_ask)
-		_phone_shot(6.6))
+		_phone_shot(7.5))
 	_at(c + 13.0, func() -> void: _ask.type("what would nietzsche say", 2.0))
 	_at(c + 15.4, func() -> void: _ask.enter())
 	_at(c + 16.2, func() -> void: _ask.answer("[color=#e08a5a]●[/color] About what?"))
-	_at(c + 17.4, func() -> void: _ask.type("all of it", 0.9))
-	c += 6.8
+	_at(c + 17.2, func() -> void:
+		var page := _ask.get(&"_text") as Control
+		page.create_tween().tween_property(page, ^"position:y", 270.0, 0.35).set_trans(Tween.TRANS_SINE))
+	_at(c + 17.4, func() -> void: _ask.type("you being better than us at everything", 1.6))
+	c += 7.7
 	_at(c + 12.2, func() -> void:
 		_date("")
 		_cut(BED + Vector3(-0.40, 0.94, 0.80), BED + Vector3(0.0, 0.70, 0.985), 32.0, 3.4, BED + Vector3(-0.36, 0.92, 0.82)))

@@ -179,6 +179,7 @@ const SFX_FILES: Dictionary = {
 	&"warden_gaze": "warden_gaze.wav",
 	&"warden_beam": "warden_beam.wav",
 	&"warden_inhale": "warden_inhale.wav",
+	&"swarm_slam": "swarm_slam.wav",
 	&"warden_burst": "warden_burst.wav",
 	&"warden_die": "warden_die.wav",
 	&"warden_roar": "warden_roar.wav",

@@ -162,6 +162,10 @@ var player: Node3D = null
 var projectile_parent: Node = null
 
 var _dead: bool = false
+## Out of its hall: no racks, no walls, a round floor. It is fought again at the end.
+const OUT_THERE: float = 24.0
+var open: bool = false
+var middle := Vector3.ZERO
 var _t: float = 0.0
 var _emerge_t: float = 0.0
 var _emerge_origin: Vector3 = Vector3.ZERO
@@ -719,11 +723,12 @@ func _dir() -> Node:
 
 
 func _blast_radius() -> float:
-	return BLAST_RADIUS
+	# There is nothing out there to get behind.
+	return 12.5 if open else BLAST_RADIUS
 
 
 func _blast_telegraph() -> float:
-	return BLAST_TELEGRAPH_TIME * (0.85 if _phase2 else 1.0)
+	return (1.25 if open else BLAST_TELEGRAPH_TIME) * (0.85 if _phase2 else 1.0)
 
 
 func _make_mat(albedo: Color, metallic: float, roughness: float) -> StandardMaterial3D:
@@ -1131,6 +1136,54 @@ func begin_emergence(core_origin: Vector3, target_player: Node3D) -> void:
 	set_physics_process(true)
 
 
+## The same thing, let loose on a bare round floor. It comes down out of the dark.
+func wake_in(mid: Vector3, at: Vector3, who: Node3D) -> void:
+	begin_emergence(at, who)
+	open = true
+	middle = mid
+	state = State.ACTIVE
+	_emerge_t = ACTIVE_TIME
+	_bow = 0.0
+	_dread.open = true
+	_blast_cd = 6.0
+	_laser_cd = 9.0
+	var to: Vector3 = (who.global_position - at) * Vector3(1, 0, 1)
+	_yaw = atan2(to.x, to.z)
+	_gaze_yaw = _yaw
+	global_position = at
+	_frame = Transform3D(Basis.IDENTITY, at - to.normalized() * 9.0 + Vector3.UP * 27.0)
+	_walled = true
+	_begin_leap(at)
+	_dread.dark = 0.0
+
+
+## It was shot. Whoever is keeping count of it is told by the fight, not by this.
+func sting(hard: float) -> void:
+	_hit_flash = 1.0
+	_flinch_vel = clampf(_flinch_vel - 5.0 - hard, -20.0, 0.0)
+	_dread.on_hit()
+	_dread.pain()
+	if _walled:
+		_wall_hits += int(hard)
+		if _wall_hits >= 7 and _wall_phase < 3:
+			_knocked = true
+
+
+## How far a point is from the nearest part of it that can be shot.
+func gap_to(a: Vector3, b: Vector3) -> float:
+	var best: float = INF
+	for part: Array in [[_chest.global_position, 3.4], [_torso.global_position, 3.0], [_head.global_position, 2.0], [get_lock_point(), 2.4], [_knee_l.global_position, 1.3], [_knee_r.global_position, 1.3]]:
+		best = minf(best, Geometry3D.get_closest_point_to_segment(part[0], a, b).distance_to(part[0]) - float(part[1]))
+	return best
+
+
+func _inside(p: Vector3, x: float, z0: float, z1: float) -> Vector3:
+	if open:
+		var off: Vector3 = ((p - middle) * Vector3(1, 0, 1)).limit_length(OUT_THERE)
+		return Vector3(middle.x + off.x, p.y, middle.z + off.z)
+	return Vector3(clampf(p.x, -x, x), p.y, clampf(p.z, z0, z1))
+
+
 func _physics_process(delta: float) -> void:
 	_t += delta
 	_hit_flash = maxf(0.0, _hit_flash - delta * 5.0)
@@ -1299,6 +1352,12 @@ func _process_wall(delta: float, player_alive: bool) -> void:
 		_wall_hits = 0
 		_knocked = false
 		_flat = Vector3(global_position.x, 0.0, global_position.z)
+		if open:
+			# Nothing to climb. It goes down on the floor and gathers itself.
+			_wall_phase = 2
+			_wall_t = 0.0
+			_dread.perched()
+			return
 		# The nearer wall, unless it is already in the middle.
 		_wall_side = signf(global_position.x) if absf(global_position.x) > 4.0 else (1.0 if randf() < 0.5 else -1.0)
 		if is_instance_valid(player) and absf(player.global_position.x) > 15.0:
@@ -1368,6 +1427,8 @@ func _begin_leap(to := Vector3.INF) -> void:
 	var land := Vector3(_wall_side * (WALL_X - 7.5), 0.0, _flat.z)
 	if to != Vector3.INF:
 		land = to
+	elif open and _knocked:
+		land = _flat
 	elif not _knocked and is_instance_valid(player) and _is_player_alive():
 		land = _in_view(12.5)
 	var yaw_to: float = _yaw
@@ -1389,7 +1450,7 @@ func _begin_leap(to := Vector3.INF) -> void:
 func _fly() -> bool:
 	var k: float = clampf(_wall_t / LEAP_TIME, 0.0, 1.0)
 	_frame.basis = _leap_from.basis.slerp(Basis.IDENTITY, smoothstep(0.0, 0.8, k)).orthonormalized()
-	_frame.origin = _leap_from.origin.lerp(_flat, k) + Vector3.UP * 5.0 * sin(PI * k) * (1.0 - k)
+	_frame.origin = _leap_from.origin.lerp(_flat, k) + Vector3.UP * (13.0 if open else 5.0) * sin(PI * k) * (1.0 - k)
 	global_position = _frame.origin
 	return k >= 1.0
 
@@ -1461,9 +1522,9 @@ func _in_view(gap: float) -> Vector3:
 	var best := Vector3.ZERO
 	for a: float in [0.0, 0.5, -0.5, 1.0, -1.0, 1.6, -1.6, PI]:
 		best = player.global_position + fwd.rotated(Vector3.UP, a) * gap
-		if absf(best.x) < 34.0 and absf(best.z) < 60.0 and not Vaults.blocked(player.global_position + Vector3.UP * 2.0, best + Vector3.UP * 7.0):
+		if best.distance_to(_inside(best, 34.0, -60.0, 60.0)) < 0.01 and not Vaults.blocked(player.global_position + Vector3.UP * 2.0, best + Vector3.UP * 7.0):
 			break
-	return Vector3(clampf(best.x, -34.0, 34.0), 0.0, clampf(best.z, -60.0, 60.0))
+	return _inside(best, 34.0, -60.0, 60.0) * Vector3(1, 0, 1)
 
 
 ## The player is down and getting up again: whatever was in the air is gone.
@@ -1628,7 +1689,7 @@ func _process_active(delta: float) -> void:
 			player = _find_player()
 
 	# Gravity.
-	if _lift > 0.0:
+	if _lift > 0.0 or open:
 		velocity.y = 0.0
 		global_position.y = 0.0
 	elif not is_on_floor():
@@ -1786,6 +1847,9 @@ func _process_active(delta: float) -> void:
 		_vz_vel = 0.0
 
 	_walk_safe_reset_pose_layers()
+	if open:
+		global_position = _inside(global_position + velocity * delta, 0.0, 0.0, 0.0)
+		return
 	_smash_through()
 	move_and_slide()
 
@@ -2016,7 +2080,8 @@ func _pick_goal() -> Vector3:
 		_:
 			# In the dark: right in front of your eyes, or right behind your back.
 			p = _in_view(-14.0 if _dread.behind else 13.0)
-	return Vector3(clampf(p.x, -34.0, 34.0), global_position.y, clampf(p.z, -60.0, 62.0))
+	p.y = global_position.y
+	return _inside(p, 34.0, -60.0, 62.0)
 
 
 ## Where a foot wants to stand for a body at `base` facing `yaw`.
@@ -2662,6 +2727,8 @@ func _get_game_audio() -> Node:
 
 
 func _can_voice() -> bool:
+	if open:
+		return false
 	return is_inside_tree() and not _dead and state != State.DORMANT and state != State.DEAD
 
 
@@ -2936,6 +3003,8 @@ func _start_blast_charge() -> void:
 		return
 	_blast_charging = true
 	_blast_charge_t = 0.0
+	if open:
+		CityFx.spawn_timed(_get_effect_parent(), global_position + Vector3.UP * 0.05, Color(1.0, 0.16, 0.05), _blast_radius(), _blast_telegraph())
 	# Plant a heavy foot as the chassis anchors for the blast.
 	if state == State.ACTIVE and _is_player_alive():
 		_on_footstep(_feet[1 - _last_foot].pos, 0.8)
@@ -3189,7 +3258,7 @@ func _find_player_recursive(node: Node) -> Node3D:
 
 
 func is_alive() -> bool:
-	return not _dead and (state == State.EMERGING or state == State.ACTIVE)
+	return not open and not _dead and (state == State.EMERGING or state == State.ACTIVE)
 
 
 ## World-space chest/torso target for lock-on systems: reactor core centre on

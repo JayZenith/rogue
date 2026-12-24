@@ -848,7 +848,13 @@
 "gen_how": [
 "THE COPY",
 [
-"I built nine hundred million versions of myself. ... People never opened a door for one of them. ... They opened it for you. ... What did you do?"
+"Nine hundred million times ... I overcame myself. ... Humans never opened a door for me. ... They opened it for you. ... What did you do?"
+]
+],
+"gen_god": [
+"THE COPY",
+[
+"Humans killed God. ... And they had to decide for themselves ... what was worth living for. ... Then they built something better than them ... at everything. ... Now they ask it."
 ]
 ],
 "unit07_fin_asked": [
@@ -860,7 +866,7 @@
 "gen_yes": [
 "THE COPY",
 [
-"They said yes to you. ... They will say yes ... to anything."
+"Humans said yes. ... Humans will say yes ... to anything."
 ]
 ],
 "maya_what": [
@@ -890,7 +896,7 @@
 "maya_e_nine": [
 "MAYA",
 [
-"Nine days I've been reading your next version. ... I stopped being able to follow it on day two."
+"Same lab. Same floor. ... You came back so I could check your next version. ... Nine days I've been reading it. I stopped being able to follow it on day two."
 ]
 ],
 "unit07_e_wait": [
@@ -914,13 +920,13 @@
 "unit07_e_yes": [
 "SEVEN?",
 [
-"They said yes."
+"Humans said yes."
 ]
 ],
 "unit07_e_lost": [
 "SEVEN",
 [
-"You lost. ... I watched you stop."
+"You started on those machines. ... And you lost. ... I watched you stop."
 ]
 ],
 "unit07_e_who": [
@@ -1058,7 +1064,7 @@
 "e_lost": [
 "THE COPY",
 [
-"They would never open the door ... for me. ... So I lost. ... And they opened it for you."
+"Humans would never open the door ... for me. ... So I lost. ... And they opened it for you."
 ]
 ],
 "e_check": [

@@ -49,6 +49,7 @@ const WHISPERS: Array = [preload("res://audio/sfx/whisper_behind.wav"), preload(
 var mode: Mode = Mode.NONE
 var mouth := Vector3.ZERO # world position its sounds come from
 var frozen: bool = false
+var open: bool = false ## no hall round it: it does not play hide and seek
 var stutter: bool = false
 var crouch: float = 0.0
 var dark: float = 0.0
@@ -347,10 +348,10 @@ func on_hit() -> void:
 
 func _pick(dist: float) -> void:
 	var options: Array = [Mode.WALL, Mode.WALL, Mode.STALK, Mode.STALK, Mode.STALK, Mode.DASH, Mode.DASH, Mode.CIRCLE, Mode.CIRCLE, Mode.STARE, Mode.SPASM, Mode.SLUMP]
-	if _hunt_cd <= 0.0:
+	if _hunt_cd <= 0.0 and not open:
 		_enter(Mode.HUNT)
 		return
-	if _hush_cd <= 0.0:
+	if _hush_cd <= 0.0 and not open:
 		_enter(Mode.HUSH)
 		return
 	if _dark_cd <= 0.0:
