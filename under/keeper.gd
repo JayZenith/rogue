@@ -58,6 +58,8 @@ var perch: int = 0
 var _busy: String = ""
 var _t: float = 0.0
 var _wait: float = 1.2
+var _again: bool = false
+var _twice: bool = false
 var _from: Transform3D
 var _to: Transform3D
 var _mid := Vector3.ZERO
@@ -193,6 +195,11 @@ func _behind(p: Vector3) -> float:
 	return 4.0 if hit.is_empty() else player.global_position.distance_to(hit.position)
 
 
+## How long it gathers itself. The hard one does not always keep the same time.
+func _tell() -> float:
+	return Difficulty.pick(1.05, 0.80, 0.62 if randf() < 0.6 else 1.05)
+
+
 ## What it lands on knows about it.
 func _thump(hard: float) -> void:
 	Burst.spawn_sparks(self, to_global(at), Color(0.75, 0.62, 0.45), int(18.0 * hard), 6.0 + 5.0 * hard)
@@ -232,7 +239,7 @@ func _process(delta: float) -> void:
 		_wait -= delta
 		if _wait <= 0.0:
 			if to_local(player.global_position).distance_to(at) < 15.0 and player.get(&"_dead") != true:
-				_begin("wind", 0.70 if alone else 0.80)
+				_begin("wind", 0.70 if alone else _tell())
 				_sound("warden_inhale", -1.0, 1.35)
 			else:
 				leap()
@@ -265,7 +272,10 @@ func _step(delta: float) -> void:
 			_crawl(sin(PI * f))
 			if f >= 1.0:
 				_busy = ""
-				_wait = maxf(_wait, randf_range(1.3, 2.2))
+				_wait = maxf(_wait, randf_range(1.3, 2.2) * Difficulty.rest())
+				if _again:
+					_again = false
+					_wait = 0.15 # straight off that wall as well
 				_sound("warden_step", -5.0, 1.3)
 				_thump(0.5)
 		"wind":
@@ -294,13 +304,16 @@ func _step(delta: float) -> void:
 				_sound("swarm_slam", 0.0, 1.0)
 				_thump(1.0)
 				# All that weight, and it has to stop. On the floor, where he can get at it.
-				_begin("rest", 0.6 if alone else 1.25)
+				_begin("rest", 0.6 if alone else Difficulty.pick(1.8, 1.25, 1.0))
 		"rest":
 			_crawl(0.4)
 			if not alone and not lit:
 				marked = maxf(marked, 0.85)
 			if f >= 1.0:
-				_wait = randf_range(0.8, 1.6)
+				_wait = randf_range(0.8, 1.6) * Difficulty.rest()
+				# Two of them, now and then, and never three.
+				_twice = Difficulty.hard and not alone and not _twice and randf() < 0.55
+				_again = _twice
 				leap()
 
 

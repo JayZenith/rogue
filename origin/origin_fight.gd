@@ -154,6 +154,8 @@ var _apart: float = 1.0 ## how far back everybody is standing
 var only: StringName = &"" ## for the test that films one of them
 # Hand to hand.
 var _pass: int = 0 ## how many it still has in it
+var _pass_n: int = 0 ## out of how many
+var _beat: float = 1.0 ## how long it waits before this one
 var _passes: int = 0 ## how many times it has done this to you
 var _leg: int = 0 ## 0 low and still, 1 going through you, 2 turning round
 var _way := Vector3.FORWARD
@@ -1201,7 +1203,8 @@ func _lamp_down() -> void:
 		_sound_on("link_tune", -5.0, 1.0, &"SFX")
 	get_tree().create_timer(2.6).timeout.connect(func() -> void:
 		if is_instance_valid(player) and player.get(&"_dead") != true:
-			player.set(&"health", player.get(&"max_health"))
+			var most: float = player.get(&"max_health")
+			player.set(&"health", minf(most, float(player.get(&"health")) + 55.0) if Difficulty.hard else most)
 			player.call(&"_update_health_hud")
 			_sound_on("link_open", -4.0, 1.0 if first else 1.18, &"SFX"))
 
@@ -1328,7 +1331,7 @@ func _fight(delta: float) -> void:
 			if _shape == S.SWARM:
 				# It comes to you.
 				want = 7.0
-				speed = 5.0 if Difficulty.easy else 6.4
+				speed = Difficulty.pick(5.0, 6.4, 7.2)
 		var go: Vector3 = side * _orbit + fwd * clampf((dist - want) * 0.4, -1.2, 1.2)
 		if _open > 0.0 or _move == &"call" or _move == &"blade" or _move == &"lane" or _lets_you():
 			speed = 0.0
@@ -1458,16 +1461,16 @@ func _choose(dist: float) -> void:
 			_passes += 1
 			# Once, so that you see it. Then twice, then three, and the last of them is late.
 			_pass = mini(_passes, 3) if round_ == 0 else 3
-			if Difficulty.easy:
-				_pass = mini(_pass, 2)
+			_pass = Difficulty.pick(1, _pass, mini(_passes + 1, 4) if round_ == 0 else 4)
+			_pass_n = _pass
 			_went_side = 0.0
 			_wind(me)
 			_tell_step()
 		&"dash":
-			_chain = 0 if _shape != S.SWARM else (1 if Difficulty.easy else 2)
+			_chain = 0 if _shape != S.SWARM else Difficulty.pick(0, 2, 3)
 			_aim_dash(me)
 		&"spear":
-			_chain = 0 if Difficulty.easy or boss.health * 2 > boss.max_health else 1
+			_chain = Difficulty.pick(0, 0, 1) if boss.health * 2 > boss.max_health else Difficulty.pick(0, 1, 2)
 			_aim_spear(me)
 		&"dive": _aim_dive(me)
 		&"volley":
@@ -1479,7 +1482,7 @@ func _choose(dist: float) -> void:
 			_m_to = _keep_out(Vector3(_m_to.x, 0, _m_to.z))
 			_sound("player_jump", 0.0, 0.7)
 		&"blade":
-			_cut_n = 1 if round_ == 0 else 2
+			_cut_n = Difficulty.pick(1, 1 if round_ == 0 else 2, 2 if round_ < 2 else 3)
 			_lay = 0.0
 			_swept = 0.0
 			mass.take(&"blade")
@@ -1488,7 +1491,7 @@ func _choose(dist: float) -> void:
 			_sound("swarm_turn", 0.0, 0.7)
 			_arm(-2.7, 0.3)
 		&"hand":
-			_cut_n = 1 if round_ == 0 else 2
+			_cut_n = Difficulty.pick(1, 1 if round_ == 0 else 2, 2 if round_ < 2 else 3)
 			mass.take(&"hand")
 			_m_to = me
 			_sound("warden_inhale", 0.0, 0.8)
@@ -1551,6 +1554,11 @@ const THROUGH: float = 30.0
 ## Down low, the hand back, and the line it is going to take on the floor. It is looking at where you go.
 func _wind(me: Vector3) -> void:
 	_leg = 0
+	_beat = 1.0
+	if _pass < _pass_n:
+		_beat = 0.66 if _pass > 1 or _passes < 3 and round_ == 0 else 1.15 # the last one waits for you to go early
+		if Difficulty.hard:
+			_beat = 1.3 if _pass == 1 or randf() < 0.3 else 0.66 # and so may any of them
 	_mt = 0.0
 	_m_hit = false
 	_near = 99.0
@@ -1568,10 +1576,8 @@ func _wind(me: Vector3) -> void:
 ## Through you, round, and through you again. It hits like something your own weight.
 func _passing(delta: float, me: Vector3) -> void:
 	_mt += delta
-	var first: bool = _pass == (mini(_passes, 3) if round_ == 0 else 3)
-	var warn: float = WIND[mini(round_, 2)] * (1.2 if Difficulty.easy else 1.0)
-	if not first:
-		warn *= 0.66 if _pass > 1 or _passes < 3 and round_ == 0 else 1.15 # the last one waits for you to go early
+	var first: bool = _pass == _pass_n
+	var warn: float = maxf(0.42, WIND[mini(round_, 2)] * Difficulty.pick(1.35, 1.0, 0.9) * _beat)
 	match _leg:
 		0:
 			var to: Vector3 = (me - _body.position) * Vector3(1, 0, 1)
@@ -1654,6 +1660,7 @@ func _kick_up(at: Vector3, way: Vector3, many: int) -> void:
 
 ## It has nothing in front of it, and it cannot get up yet. This is when.
 func _give(secs: float) -> void:
+	secs *= Difficulty.pick(1.4, 1.0, 0.85)
 	_open = secs
 	_knelt = secs
 	_body.hold(&"spent", 0.16)
@@ -1702,7 +1709,7 @@ func _answer(b: Node3D, from: Vector3) -> void:
 func _blade(delta: float, me: Vector3) -> void:
 	_mt += delta
 	var at: Vector3 = _body.position * Vector3(1, 0, 1)
-	var warn: float = LIFT[mini(round_, 2)] * (1.15 if Difficulty.easy else 1.0) * (1.0 if _swept == 0.0 else 0.8)
+	var warn: float = LIFT[mini(round_, 2)] * Difficulty.pick(1.25, 1.0, 0.9) * (1.0 if _swept == 0.0 else 0.8)
 	var stop: float = warn - 0.34
 	var to: Vector3 = (me - at) * Vector3(1, 0, 1)
 	if _mt < stop:
@@ -1800,7 +1807,7 @@ func _sweep_blade(delta: float, at: Vector3, me: Vector3, warn: float) -> void:
 func _hand(delta: float, me: Vector3) -> void:
 	_mt += delta
 	var follow: float = [1.25, 1.0, 0.85][mini(round_, 2)]
-	var hold: float = 0.62 if Difficulty.easy else 0.52
+	var hold: float = Difficulty.pick(0.72, 0.52, 0.45)
 	var falls: float = follow + hold
 	if _hand_mark == null:
 		_make_hand_mark()
@@ -1885,7 +1892,7 @@ const LANE_RUN: float = 17.0
 func _aim_lane(me: Vector3) -> void:
 	_lane = ((me - _body.position) * Vector3(1, 0, 1)).normalized()
 	var side: Vector3 = _lane.cross(Vector3.UP)
-	_cut_n = 1 if round_ == 1 else 2
+	_cut_n = Difficulty.pick(1, 1 if round_ == 1 else 2, 2)
 	_m_from = me
 	_spear_run = 0.0
 	for s: float in [-1.0, 1.0]:
@@ -1897,25 +1904,25 @@ func _aim_lane(me: Vector3) -> void:
 
 func _lane_on(delta: float, me: Vector3) -> void:
 	_mt += delta
-	const READY: float = 1.45
+	var ready_: float = Difficulty.pick(1.75, 1.45, 1.25)
 	var from: float = -_flat(_body.position, _m_from) + 1.5
 	var run: float = from
-	if _mt >= READY:
-		if _mt - delta < READY:
+	if _mt >= ready_:
+		if _mt - delta < ready_:
 			_sound("swarm_slam", 2.0, 0.9)
 			_sound("whoosh", 4.0, 0.5)
 			_spear_run = 0.0
 			_m_hit = false
-		_spear_run += delta * LANE_RUN * (0.9 if Difficulty.easy else 1.0)
+		_spear_run += delta * LANE_RUN * Difficulty.pick(0.85, 1.0, 1.1)
 		run = from + _spear_run
 		mass.heat = 1.0
 		mass.rate = 26.0
 	else:
-		mass.heat = _mt / READY
+		mass.heat = _mt / ready_
 		mass.rate = 10.0
 	mass.frame = Transform3D(Basis(Vector3.UP, atan2(_lane.x, _lane.z)) * Basis(Vector3.RIGHT, _spear_run * 1.6), _m_from * Vector3(1, 0, 1) + _lane * run + Vector3.UP * 0.55)
 	var off: Vector3 = (me - _m_from) * Vector3(1, 0, 1)
-	if _mt >= READY and not _m_hit and absf(off.dot(_lane) - run) < 0.85 and absf(off.dot(_lane.cross(Vector3.UP))) < 3.3:
+	if _mt >= ready_ and not _m_hit and absf(off.dot(_lane) - run) < 0.85 and absf(off.dot(_lane.cross(Vector3.UP))) < 3.3:
 		_m_hit = true
 		if me.y < 0.85:
 			_hurt(24.0, _lane)
@@ -1927,7 +1934,7 @@ func _lane_on(delta: float, me: Vector3) -> void:
 			mass.heat = 0.0
 			_done(1.5)
 			return
-		_mt = READY - 0.75
+		_mt = ready_ - 0.75
 		_spear_run = 0.0
 
 
@@ -1973,7 +1980,7 @@ func _aim_spear(me: Vector3) -> void:
 
 func _spear_on(delta: float, me: Vector3) -> void:
 	_mt += delta
-	var warn: float = 1.25 if Difficulty.easy else 1.0
+	var warn: float = Difficulty.pick(1.35, 1.0, 0.88)
 	_strip_mat.set_shader_parameter(&"f", minf(1.0, _mt / warn))
 	_step_v = Vector3.ZERO
 	if _mt < warn:
@@ -2032,7 +2039,7 @@ func _aim_dive(me: Vector3) -> void:
 
 func _dive_on(delta: float, me: Vector3) -> void:
 	_mt += delta
-	var warn: float = 1.9 if Difficulty.easy else 1.6
+	var warn: float = Difficulty.pick(2.0, 1.6, 1.4)
 	var stop: float = warn - 0.42
 	if _mt < stop:
 		var v: Vector3 = player.get(&"velocity")
@@ -2119,7 +2126,7 @@ func _call(delta: float, me: Vector3) -> void:
 	var kind: int = _call_kind()
 	var red: float = 1.5 if kind == 0 else 1.35 # when the floor says where it is really coming down
 	# When it lied there is only just time, if you are quick.
-	var lands: float = red + (0.95 if kind != 1 else (0.75 if Difficulty.easy else 0.62))
+	var lands: float = red + (Difficulty.pick(1.2, 0.95, 0.85) if kind != 1 else Difficulty.pick(0.85, 0.62, 0.62))
 	var falls: float = -_call_side if kind == 0 else _call_side
 	_height = 4.2 * smoothstep(0.0, 0.9, _mt) if not _call_fell else maxf(0.0, _height - delta * 26.0)
 	# All of it goes up over both halves, and then it chooses.
@@ -2152,7 +2159,7 @@ func _call(delta: float, me: Vector3) -> void:
 		var hit: bool = (me - _me0).dot(_right0) * falls > 0.4
 		if hit:
 			# Not out, but you will not trust it again.
-			_hurt(minf(58.0, maxf(18.0, float(player.get(&"health")) - 12.0)) if kind == 1 else 34.0, -_right0 * falls)
+			_hurt(minf(58.0, maxf(18.0, (float(player.get(&"health")) - 12.0) / Difficulty.harm())) if kind == 1 else 34.0, -_right0 * falls)
 			if kind == 1:
 				_gold("IT WANTED YOU THERE", 2.2)
 				_gold_note.add_theme_color_override(&"font_color", Color(1.0, 0.22, 0.14))
@@ -2195,21 +2202,21 @@ func _done(wait: float) -> void:
 	_move = &""
 	if _body.held() == &"aim":
 		_body.hold(&"", 0.3)
-	_wait = wait * [1.0, 0.85, 0.72][mini(round_, 2)] * randf_range(0.8, 1.2) * (0.85 if Difficulty.easy else 0.75)
+	_wait = wait * [1.0, 0.85, 0.72][mini(round_, 2)] * randf_range(0.8, 1.2) * Difficulty.pick(1.1, 0.75, 0.5)
 	if phase == P.TOGETHER:
-		_wait = wait * (lerpf(1.0, 2.0, float(_back) / float(BACK.size())) if _shape == S.ONE else (1.0 if Difficulty.easy else 0.6))
+		_wait = wait * (lerpf(1.0, 2.0, float(_back) / float(BACK.size())) if _shape == S.ONE else Difficulty.pick(1.3, 0.6, 0.42))
 
 
 ## Shots at where you are, and from the second time on, at where you go.
 func _volley(me: Vector3, fwd: Vector3, _side: Vector3) -> void:
 	var gap: float = [0.34, 0.26, 0.20][mini(round_, 2)]
-	var n: int = [3, 5, 7][mini(round_, 2)]
+	var n: int = [3, 5, 7][mini(round_, 2)] + int(Difficulty.pick(-1, 0, 2))
 	if phase == P.TOGETHER:
 		n = maxi(1, 5 - _back)
 		gap = 0.42
 		if _shape != S.ONE:
-			n = 4 if Difficulty.easy else 7
-			gap = 0.34 if Difficulty.easy else 0.24
+			n = Difficulty.pick(3, 7, 9)
+			gap = Difficulty.pick(0.38, 0.24, 0.21)
 	_mt += get_process_delta_time()
 	if _mt < 0.35:
 		return
@@ -2227,10 +2234,9 @@ func _volley(me: Vector3, fwd: Vector3, _side: Vector3) -> void:
 				from = _body.position + (from - _body.position).limit_length(9.0)
 			from.y = maxf(from.y, 0.8)
 		var speed: float = [15.0, 18.0, 20.0][mini(round_, 2)]
-		if Difficulty.easy:
-			speed *= 0.92
+		speed *= Difficulty.pick(0.88, 1.0, 1.08)
 		if phase == P.TOGETHER:
-			speed = lerpf(15.0, 8.0, float(_back) / float(BACK.size())) if _shape == S.ONE else (15.0 if Difficulty.easy else 19.0)
+			speed = lerpf(15.0, 8.0, float(_back) / float(BACK.size())) if _shape == S.ONE else Difficulty.pick(14.0, 19.0, 21.0)
 		var v: Vector3 = player.get(&"velocity")
 		var at: Vector3 = me + Vector3.UP * 1.1
 		var secs: float = from.distance_to(at) / speed
@@ -2500,7 +2506,7 @@ func _hurt(amount: float, way: Vector3) -> void:
 		return
 	if phase != P.FIGHT and not (phase == P.TOGETHER and _shape != S.ONE and not Difficulty.easy):
 		# It can put you down now, but not out. Except the two that nearly did it before.
-		amount = minf(amount, float(player.get(&"health")) - 8.0)
+		amount = minf(amount, (float(player.get(&"health")) - 8.0) / Difficulty.harm())
 	if amount > 0.0:
 		player.call(&"_apply_damage", amount, 0.55, 0.6, Vector3(way.x, 0, way.z) * 7.0, 1.0)
 
@@ -2532,7 +2538,7 @@ func _your_shots() -> void:
 			else:
 				_taps += 1
 			_on_fired(power, at)
-			if phase == P.FIGHT and power < 3 and _answered <= 0.0 and _open <= 0.0 and _guard <= 0.0 and _move == &"" and at.distance_to(_body.position) > 4.0 and randf() < (0.62 if round_ == 0 else 0.35) * (0.7 if Difficulty.easy else 1.0):
+			if phase == P.FIGHT and power < 3 and _answered <= 0.0 and _open <= 0.0 and _guard <= 0.0 and _move == &"" and at.distance_to(_body.position) > 4.0 and randf() < (0.62 if round_ == 0 else 0.35) * Difficulty.pick(0.6, 1.0, 1.2):
 				_answer(b, at)
 			was = at
 		if was == Vector3.INF:
@@ -3115,7 +3121,7 @@ func _one_back() -> void:
 	_strip.visible = false
 	if _shape != S.ONE:
 		# What you had left after the last one is not what decides this one.
-		player.set(&"health", minf(100.0, float(player.get(&"health")) + 40.0))
+		player.set(&"health", minf(100.0, float(player.get(&"health")) + 40.0 * Difficulty.mend()))
 		player.call(&"_update_health_hud")
 	match was:
 		S.SWARM: _flock_out(old)
@@ -3627,7 +3633,7 @@ func _process(delta: float) -> void:
 				if not _dying:
 					_fallen()
 			else:
-				player.set(&"health", minf(100.0, float(player.get(&"health")) + delta * (3.0 if Difficulty.easy or _shape == S.ONE else 0.6)))
+				player.set(&"health", minf(100.0, float(player.get(&"health")) + delta * (3.0 if _shape == S.ONE else Difficulty.pick(3.0, 0.6, 0.3))))
 		P.DOWN: _had_you(delta)
 		P.LAST: _overrun(delta)
 		P.ASK, P.SMALL: _wait_for_you(delta)
@@ -3676,7 +3682,7 @@ func _fallen() -> void:
 		player.call(&"revive", 3.0)
 		_body.position = Vector3(0, 0, 2.0)
 		if not Difficulty.easy:
-			boss.health = mini(boss.health + (6 if phase == P.FIGHT else 15), boss.max_health))
+			boss.health = mini(boss.health + Difficulty.pick(0, 6 if phase == P.FIGHT else 15, 12 if phase == P.FIGHT else 22), boss.max_health))
 	tw.tween_interval(0.25)
 	tw.tween_property(_dark, ^"color:a", 0.0, 0.6)
 	tw.tween_callback(func() -> void:

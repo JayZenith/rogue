@@ -7,6 +7,7 @@ extends Node3D
 
 signal go_down()
 
+const Difficulty = preload("res://player/difficulty.gd")
 const Station = preload("res://under/deep_station.gd")
 const Film = preload("res://city/swarm_film.gd")
 const Talk = preload("res://audio/talk.gd")
@@ -207,6 +208,9 @@ func _walk_the_line() -> void:
 func _meet() -> void:
 	act = Act.MEET
 	_gone = false
+	if Difficulty.hard:
+		# He was never going to win that one. It does not cost him the next.
+		player.set(&"health", maxf(float(player.get(&"health")), 60.0))
 	_say_hint("", 0.0)
 	_music(-22.0, 0.94, 1.2)
 	film.begin(player)
@@ -359,7 +363,7 @@ func _hunt(delta: float) -> void:
 		0:
 			if _once(&"miss", 4.0):
 				talk.say([&"unit07_under_miss"])
-			if (_st > 12.5 or (_st > 7.0 and float(player.get(&"health")) < 45.0)) and not talk.busy() and keeper._busy != "lunge":
+			if (_st > 12.5 or (_st > 7.0 and float(player.get(&"health")) < (60.0 if Difficulty.hard else 45.0))) and not talk.busy() and keeper._busy != "lunge":
 				_link_up()
 		1:
 			_mark_t -= delta
