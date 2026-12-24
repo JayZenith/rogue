@@ -137,7 +137,7 @@ func build(world: Node3D) -> void:
 		var car := Node3D.new()
 		add_child(car)
 		world.call(&"_add_car", car, "Driverless%d" % k, Vector3.ZERO, 0.0, [&"white", &"silver", &"taxi", &"dark"][k], false)
-		_movers.append([car, 58.2 if k < 2 else -51.0, (11.0 if k % 2 == 0 else 9.0) * (1.0 if k < 2 else -1.0), 45.0 * float(k)])
+		_movers.append([car, 58.2 if k < 2 else -51.0, (11.0 if k % 2 == 0 else 9.0) * (1.0 if k < 2 else -1.0), 45.0 * float(k), 1.0])
 
 
 func _shader(code: String, live: bool = true) -> ShaderMaterial:
@@ -400,9 +400,14 @@ func set_power(on: bool) -> void:
 		_turn_page())
 
 
+var _walker: Node3D ## him, if he is about
+
+
 func _process(delta: float) -> void:
 	if not is_visible_in_tree():
 		return
+	if _walker == null:
+		_walker = get_parent().call(&"get_player") as Node3D
 	_drag = move_toward(_drag, 1.0 if powered else 0.0, delta * 0.45)
 	if _fell >= 0.0 and _fell < 6.0:
 		_fell += delta
@@ -416,7 +421,15 @@ func _process(delta: float) -> void:
 	_tram_t += delta * _drag
 	_tram.position.x = -190.0 + fposmod(_tram_t * 21.0, 380.0)
 	for m: Array in _movers:
-		m[3] += delta * absf(m[2]) * _drag
+		# They stop for whoever is in the road.
+		var car: Node3D = m[0]
+		var clear: float = 1.0
+		if _walker != null and is_instance_valid(_walker):
+			var to: Vector3 = car.to_local(_walker.global_position)
+			if absf(to.z) < 1.9 and to.x > 0.0 and to.x < 13.0:
+				clear = clampf((to.x - 4.6) / 6.0, 0.0, 1.0)
+		m[4] = move_toward(m[4], clear, delta * (2.6 if clear < m[4] else 0.6))
+		m[3] += delta * absf(m[2]) * _drag * m[4]
 		var x: float = fposmod(m[3], 220.0) - 110.0
 		(m[0] as Node3D).position = Vector3(x * signf(m[2]), 0, m[1])
 		(m[0] as Node3D).rotation.y = 0.0 if m[2] > 0.0 else PI

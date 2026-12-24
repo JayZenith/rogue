@@ -134,6 +134,10 @@ static func _bake(skel: Skeleton3D, plate: Material, accent: Material, eye: Mate
 		var y0: float = chest_h * (0.1 + 0.095 * k)
 		shellp.call("chest", scaled.call([Kit.ring(y0, 0.15, 0.125, 0.012), Kit.ring(y0 + chest_h * 0.08, 0.16, 0.13, 0.014)], 1.0), 1.7 - 0.12 * k, plate, tframe)
 	limb.call("spine1", "chest", 0.161, 0.172, 0.5, 0.184, accent, 0.0, 0.75)
+	# The waist: without it there is daylight between hips and ribs when he leans.
+	limb.call("hips", "spine1", 0.15, 0.142, 0.5, 0.146, accent, 0.0, 0.78, 0.02)
+	blob.call("spine1", s1, up_spine, 0.15, 0.13, 0.118, accent)
+	blob.call("spine2", P.call("spine2"), up_spine, 0.155, 0.12, 0.12, accent)
 	# Jetpack with twin glowing thrusters.
 	var chest: Vector3 = P.call("chest")
 	var pack: Vector3 = chest + up_spine * 0.04 - fwd * 0.2

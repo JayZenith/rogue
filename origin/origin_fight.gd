@@ -1015,7 +1015,7 @@ func _fight(delta: float) -> void:
 	boss.position = pos
 	boss.at = to_global(pos + Vector3.UP * 1.25 * _body.scale.y)
 	world.call(&"light_on", Vector3(pos.x, 0, pos.z), fwd)
-	(enc.get(&"_mine") as OmniLight3D).position = me + Vector3(0, 2.4, 0) + fwd * -1.5
+	(enc.get(&"_mine") as OmniLight3D).position = me + Vector3(0, 2.4, 0) + fwd * 1.3
 	_found.light_energy = move_toward(_found.light_energy, 15.0 if phase == P.TOGETHER else 0.0, delta * 4.0)
 	_found.position = pos + Vector3(0, 2.6, 0) + fwd * 2.2
 

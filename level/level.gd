@@ -1293,7 +1293,7 @@ func add_player(id: int, spawn_point = null) -> void:
 	player.player_id = id
 	player.transform = spawn_xf
 	spawned_nodes.add_child(player)
-	player.set_edge(0.30)
+	player.set_edge(0.60)
 
 
 # ---------------------------------------------------------------------------

@@ -970,12 +970,13 @@ func _damage_player_blast(pos: Vector3, radius: float, base_dmg: float, height_l
 	return true
 
 
-func _hit_player_plain() -> bool:
+func _hit_player_plain(from: Vector3) -> bool:
 	if not bool(enc.call(&"is_player_targetable")):
 		return false
 	var player: Node3D = enc.call(&"get_player_node") as Node3D
 	if player == null or not is_instance_valid(player) or not player.has_method(&"hit"):
 		return false
+	player.set(&"hit_from", from)
 	player.call(&"hit")
 	return true
 
@@ -1781,7 +1782,7 @@ func _tick_wave(p: ActivePattern, delta: float) -> void:
 			var across: float = absf(rel.dot(perp))
 			if absf(along) <= WAVE_FRONT + 0.45 and across <= half_w + 0.42 and (ppos.y - wground) <= WAVE_HEIGHT:
 				w["hit"] = true
-				if _hit_player_plain():
+				if _hit_player_plain(origin):
 					p.player_hits += 1
 				_count(p.name, "hits")
 				_log_event("hit", p.name, p.kind)

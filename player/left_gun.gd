@@ -3,6 +3,7 @@ extends Node3D
 ## Its own clock, its own light.
 
 const EnergyFx = preload("res://effects_shared/energy_fx.gd")
+const Magazine = preload("res://player/magazine.gd")
 const BulletScene: PackedScene = preload("res://player/bullet/bullet.tscn")
 
 var weight: float = 0.0 ## how much of the arm this owns
@@ -64,17 +65,21 @@ func tick(delta: float) -> void:
 	_cool = maxf(0.0, _cool - delta)
 	_tap = maxf(0.0, _tap - delta)
 	# Whatever the right arm is doing, this one reloads and fires by itself.
-	if held:
+	var mag: Magazine = _player.left_mag
+	if held and mag.can():
 		_tap = Player.TAP_BUFFER_TIME
 	if _tap > 0.0:
 		_linger = Player.GUN_LINGER_TIME
 	else:
-		_linger = maxf(0.0, _linger - delta)
+		_linger = maxf(0.0, (minf(_linger, 0.1) if mag.reload > 0.0 else _linger) - delta)
 	weight = move_toward(lerpf(weight, 1.0 if _linger > 0.0 else 0.0, 1.0 - exp(-(30.0 if _linger > 0.0 else 9.0) * delta)), 1.0 if _linger > 0.0 else 0.0, delta * 0.4)
 	if _cool <= 0.0 and weight > 0.72:
 		if _tap > 0.0:
 			_tap = 0.0
 			_fire(0.0, 1)
+			if mag.use():
+				_tap = 0.0
+				_player._ran_dry()
 
 
 func _fire(r: float, hits: int) -> void:

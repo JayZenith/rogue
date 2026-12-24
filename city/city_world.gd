@@ -579,6 +579,8 @@ func _build() -> void:
 	_ahead = Ahead.new()
 	add_child(_ahead)
 	_ahead.build(self)
+	for part: Node in [get_node(^"PlazaProps"), get_node(^"StreetLife"), _ahead]:
+		_firm(part)
 	_build_humans()
 	set_mood(0.0)
 	_add_reflections()
@@ -775,6 +777,29 @@ func _beam_between(parent: Node, node_name: String, a: Vector3, b: Vector3, radi
 ## StaticBody3D on collision layer 1 (world solid for player + bullets).
 ## `shape_offset` lets the collider sit away from the node origin when visual
 ## children are authored in world-local coordinates (e.g. the data center).
+## Whatever stands on the street and is big enough to walk into can be walked into:
+## lamp posts, tables, boxes, charging posts. Not the litter, and nothing overhead.
+func _firm(part: Node) -> void:
+	for mi: MeshInstance3D in part.find_children("*", "MeshInstance3D", true, false):
+		if mi.mesh == null or not mi.is_visible_in_tree() and visible:
+			continue
+		var held: Node = mi
+		while held != part and not (held is CollisionObject3D) and not String(held.name).begins_with("Driverless"):
+			held = held.get_parent()
+		if held != part:
+			continue
+		var here: Transform3D = global_transform.affine_inverse() * mi.global_transform
+		var box: AABB = mi.mesh.get_aabb()
+		var out: AABB = here * box
+		var wide: float = maxf(out.size.x, out.size.z)
+		if out.position.y > 0.6 or out.end.y < 0.55 or out.size.y < 0.3 or wide > 1.6 or wide < 0.12:
+			continue
+		var by: Vector3 = here.basis.get_scale()
+		var size: Vector3 = box.size * by
+		var body := _static_box_body(self, "Firm", size * Vector3(0.9, 1.0, 0.9), Vector3.ZERO)
+		body.transform = Transform3D(here.basis.orthonormalized(), here * box.get_center())
+
+
 func _static_box_body(parent: Node, node_name: String, size: Vector3, pos: Vector3, rot_y: float = 0.0, shape_offset: Vector3 = Vector3.ZERO) -> StaticBody3D:
 	var body := StaticBody3D.new()
 	body.name = node_name
@@ -1548,9 +1573,9 @@ func _build_plaza_props() -> void:
 	# --- Parked police cruisers (solid cover) + abandoned street cars ------
 	_add_car(root, "PoliceCruiserW", Vector3(-25.0, 0.0, 12.65), 0.05, &"police", true)
 	_add_car(root, "PoliceCruiserE", Vector3(24.5, 0.0, 3.45), PI + 0.04, &"police", true)
-	_add_car(root, "PoliceSUVGate", Vector3(12.0, 0.0, 53.6), 0.34, &"police", false)
-	_add_car(root, "AbandonedSedanS1", Vector3(-15.5, 0.0, 52.8), 0.3, &"red", false)
-	_add_car(root, "AbandonedSedanS2", Vector3(27.0, 0.0, 55.2), PI - 0.2, &"silver", false)
+	_add_car(root, "PoliceSUVGate", Vector3(12.0, 0.0, 53.6), 0.34, &"police", true)
+	_add_car(root, "AbandonedSedanS1", Vector3(-15.5, 0.0, 52.8), 0.3, &"red", true)
+	_add_car(root, "AbandonedSedanS2", Vector3(27.0, 0.0, 55.2), PI - 0.2, &"silver", true)
 	_add_car(root, "AbandonedTaxiW", Vector3(-53.4, 0.0, 27.0), PI * 0.5, &"taxi", false)
 	_add_car(root, "AbandonedSedanE", Vector3(53.4, 0.0, -10.0), -PI * 0.5, &"blue", false)
 	_add_car(root, "AbandonedSedanN1", Vector3(21.0, 0.0, -47.2), PI - 0.08, &"dark", false)
@@ -1594,6 +1619,14 @@ func _add_planter(parent: Node3D, pos: Vector3, size: Vector3, planter_mat: Mate
 	hedge.material_override = leaf_c
 	hedge.position = Vector3(0.0, size.y * 0.5 - 0.06, 0.0)
 	holder.add_child(hedge)
+	if collider:
+		# Clipped that hard, it holds him up. He used to wade through it.
+		var top := CollisionShape3D.new()
+		var box := BoxShape3D.new()
+		box.size = Vector3(size.x - 0.2, 0.52, size.z - 0.2)
+		top.shape = box
+		top.position = Vector3(0.0, size.y * 0.5 + 0.26, 0.0)
+		holder.add_child(top)
 
 
 func _add_tree_at(parent: Node3D, base: Vector3, scale_k: float, trunk_mat: Material, leaf_a: Material, leaf_b: Material, leaf_c: Material, shadow: bool = true) -> void:

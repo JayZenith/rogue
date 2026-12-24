@@ -239,6 +239,8 @@ func _apply_impact_hits(collider: Object) -> void:
 		if collider == null or not is_instance_valid(collider) or not collider.has_method(&"hit"):
 			break
 		var target: Variant = collider
+		if collider is Player:
+			(collider as Player).hit_from = global_position + global_basis.z * 4.0 # it flies down -Z
 		target.hit.rpc()
 
 

@@ -260,6 +260,25 @@ func centre() -> Vector3:
 	return at.origin + out * (0.94 + radius() * 0.75)
 
 
+## From his chest to what the reticle is on. Things beside or behind him don't count.
+func aim() -> Vector3:
+	var pad: PlayerInputSynchronizer = _player.player_input
+	var ahead: Vector3 = -pad.camera_camera.global_basis.z
+	var way: Vector3 = pad.shoot_target - (_player.global_position + Vector3.UP * 1.3)
+	if Vector2(way.x, way.z).length() < 1.2 or way.normalized().dot(ahead) < 0.5:
+		return ahead
+	return way.normalized()
+
+
+## Him turned to it. The model faces +Z.
+func facing() -> Quaternion:
+	var way: Vector3 = aim()
+	way.y = 0.0
+	if way.length() < 0.05:
+		return _player.orientation.basis.get_rotation_quaternion()
+	return Basis.looking_at(-way.normalized()).get_rotation_quaternion()
+
+
 func _throw() -> void:
 	var pad: PlayerInputSynchronizer = _player.player_input
 	var from: Vector3 = centre()

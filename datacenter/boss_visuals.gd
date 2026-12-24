@@ -97,7 +97,8 @@ void fragment() {
 	float scan = 0.55 + 0.45 * sin(obj_pos.y * 1.6 - TIME * scan_speed * 6.0);
 	vec3 emit = seam_color * (1.0 - seam) * seam_energy * scan;
 	emit += rim_color * fres * rim_energy;
-	emit += vec3(1.0, 0.92, 0.85) * hit_flash * (0.6 + fres * 2.0);
+	// A shot lights its edges and the cracks. All over, it went the colour of plastic.
+	emit += vec3(1.0, 0.62, 0.42) * hit_flash * (0.05 + fres * 1.3 + (1.0 - seam) * 0.8);
 	EMISSION = emit;
 }
 """

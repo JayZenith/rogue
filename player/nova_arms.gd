@@ -6,6 +6,7 @@ var _nova: Node3D
 var _skel: Skeleton3D
 var _spine: Array[int] = []
 var _arms: Array = []
+var _head: int = -1
 
 
 func setup(nova: Node3D, skel: Skeleton3D) -> void:
@@ -13,6 +14,7 @@ func setup(nova: Node3D, skel: Skeleton3D) -> void:
 	_skel = skel
 	for n: String in ["spine1", "spine2", "chest"]:
 		_spine.append(skel.find_bone(n))
+	_head = skel.find_bone("head.001")
 	for s: String in ["L", "R"]:
 		_arms.append([skel.find_bone("upper_arm." + s), skel.find_bone("forearm." + s), skel.find_bone("hand." + s)])
 
@@ -39,6 +41,19 @@ func _process_modification() -> void:
 		var side: Vector3 = Vector3.RIGHT * signf(from.x - chest.x)
 		_reach(a, c + side * (r * 0.72 + 0.10) - out * (r * 0.72 + 0.06), side * 1.0 - Vector3.BACK * 0.3, w)
 		_nova.hands[n] = _skel.global_transform * (_skel.get_bone_global_pose(a[2]).origin)
+	_look(w)
+
+
+## His eyes stay on what he is going to hit, however far back he leans.
+func _look(w: float) -> void:
+	if _head < 0:
+		return
+	var way: Vector3 = (_skel.global_basis.inverse() * _nova.aim()).normalized()
+	var yaw: float = clampf(atan2(way.x, way.z), -1.0, 1.0)
+	var pitch: float = clampf(asin(clampf(way.y, -1.0, 1.0)), -0.7, 0.7)
+	var g: Transform3D = _skel.get_bone_global_pose(_head)
+	var to := Basis(Vector3.UP, yaw) * Basis(Vector3.RIGHT, -pitch) * _skel.get_bone_global_rest(_head).basis
+	_skel.set_bone_global_pose(_head, Transform3D(Basis(g.basis.get_rotation_quaternion().slerp(to.get_rotation_quaternion(), w)).scaled_local(g.basis.get_scale()), g.origin))
 
 
 ## Two bones, one target.

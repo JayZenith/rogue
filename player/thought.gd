@@ -30,7 +30,7 @@ func _init() -> void:
 	layer = 95
 	_head = _label(21, 0.640, HIS.darkened(0.12))
 	_head.text = "SEVEN IS THINKING"
-	_line = _label(38, 0.672, HIS.lightened(0.12))
+	_line = _label(38, 0.672, HIS.lightened(0.45))
 	_ask = _label(27, 0.742, Color.WHITE)
 	_bar = ColorRect.new()
 	_bar.color = HIS
@@ -47,8 +47,8 @@ func _label(px: int, y: float, c: Color) -> Label:
 	l.add_theme_font_override(&"font", Mono)
 	l.add_theme_font_size_override(&"font_size", px)
 	l.add_theme_color_override(&"font_color", c)
-	l.add_theme_color_override(&"font_outline_color", Color(0, 0, 0, 0.8))
-	l.add_theme_constant_override(&"outline_size", 8)
+	l.add_theme_color_override(&"font_outline_color", Color(0.0, 0.01, 0.03, 0.95))
+	l.add_theme_constant_override(&"outline_size", 14)
 	l.anchor_left = 0.05
 	l.anchor_top = y
 	l.anchor_bottom = y

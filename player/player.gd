@@ -71,6 +71,8 @@ const BulletScene: PackedScene = preload("res://player/bullet/bullet.tscn")
 const HipFireReticle = preload("res://player/hip_fire_reticle.gd")
 const LockOnReticle = preload("res://player/lock_on_reticle.gd")
 const ChargeHud = preload("res://player/charge_hud.gd")
+const Magazine = preload("res://player/magazine.gd")
+const MagazineHud = preload("res://player/magazine_hud.gd")
 const BossHealthHud = preload("res://player/boss_health_hud.gd")
 const HullHud = preload("res://player/hull_hud.gd")
 const JumpChargeHud = preload("res://player/jump_charge_hud.gd")
@@ -202,6 +204,9 @@ var nova: Node3D
 var gait: SkeletonModifier3D
 var glide: Node3D
 var left_gun: Node3D
+var hit_from := Vector3.INF ## where the next plain hit comes from, if whoever fires it says
+var left_mag := Magazine.new() ## each arm runs dry and reloads by itself
+var right_mag := Magazine.new()
 var _glide_vel := Vector3.ZERO
 var _coasts: bool = false ## just off a glide, its speed still running out
 var _knock_was := Vector3.ZERO ## the part of his speed that is a blow and not his own
@@ -384,7 +389,7 @@ func _physics_process(delta: float) -> void:
 		_land_squash = minf(0.0, _land_squash + delta * 9.0)
 	# Smooth hip-fire arm raise: quick ~0.15 s rise on firing/trigger, lingers
 	# ~0.5 s after release, then eases back down.
-	var shooting_now: bool = player_input.shooting or player_input.charging
+	var shooting_now: bool = (player_input.shooting and right_mag.reload <= 0.0) or player_input.charging
 	if shooting_now:
 		_gun_linger_t = GUN_LINGER_TIME
 		_hip_fire_buffer_t = 0.16
@@ -544,6 +549,11 @@ func apply_input(delta: float) -> void:
 	# Server-authoritative tap-vs-charge shooting runs every tick (walk/strafe/
 	# jump/idle, aiming or hip fire, mantling included so charge timing stays
 	# consistent).
+	for m: Magazine in [left_mag, right_mag]:
+		if m.tick(delta):
+			_play_sfx(&"hitmarker", -9.0, 0.6)
+	if right_mag.reload > 0.0 and charge_state == ChargeState.IDLE and _pending_charge_t <= 0.0:
+		_gun_linger_t = minf(_gun_linger_t, 0.1) # the arm comes down while it fills
 	if nova.tick(delta):
 		if charge_state != ChargeState.IDLE:
 			_cancel_charge(false)
@@ -699,7 +709,7 @@ func apply_input(delta: float) -> void:
 	elif player_input.aiming or nova.busy():
 		# Convert orientation to quaternions for interpolating rotation.
 		var q_from: Quaternion = orientation.basis.get_rotation_quaternion()
-		var q_to: Quaternion = player_input.get_camera_base_quaternion()
+		var q_to: Quaternion = nova.facing() if nova.busy() else player_input.get_camera_base_quaternion()
 		# Interpolate current rotation with desired one.
 		orientation.basis = Basis(q_from.slerp(q_to, delta * ROTATION_INTERPOLATE_SPEED))
 
@@ -723,6 +733,10 @@ func apply_input(delta: float) -> void:
 		if _strolls:
 			# The skeleton is drawn at this size, so this keeps his feet still.
 			root_motion.origin *= STROLL_GROUND * float(gait.STRIDE)
+
+	if nova.busy() and (on_air or (gliding and not player_input.aiming)):
+		# Off the ground or skating, he still turns to what he is about to throw at.
+		orientation.basis = Basis(orientation.basis.get_rotation_quaternion().slerp(nova.facing(), 1.0 - exp(-ROTATION_INTERPOLATE_SPEED * delta)))
 
 	# Apply root motion to orientation.
 	orientation *= root_motion
@@ -975,6 +989,8 @@ func _try_shoot(delta: float = 1.0 / 60.0) -> void:
 		if charge_state == ChargeState.IDLE and fire_cooldown.time_left <= 0.0 and _can_fire_now():
 			_pending_tap_t = 0.0
 			_fire_shot(false, 0.0)
+			if right_mag.use():
+				_ran_dry()
 	if _pending_charge_t > 0.0:
 		_pending_charge_t = maxf(0.0, _pending_charge_t - delta)
 		if charge_state == ChargeState.IDLE and not charge_latched and fire_cooldown.time_left <= 0.0 and _can_fire_now():
@@ -1013,10 +1029,16 @@ func _can_fire_now() -> bool:
 
 
 func _queue_tap_shot() -> void:
+	if not right_mag.can():
+		return
 	# Keep the shooting arm raised/lingering while the buffered tap resolves.
 	_gun_linger_t = maxf(_gun_linger_t, GUN_LINGER_TIME)
 	_hip_fire_buffer_t = maxf(_hip_fire_buffer_t, 0.16)
 	_pending_tap_t = TAP_BUFFER_TIME
+
+
+func _ran_dry() -> void:
+	_play_sfx(&"whoosh", -9.0, 1.5)
 
 
 func _begin_charge_feedback() -> void:
@@ -1358,7 +1380,13 @@ func _play_player_response(line_name: StringName, volume_db: float = 0.0) -> voi
 @rpc("call_local")
 func hit() -> void:
 	# Regular enemy projectile hit (bullet.gd calls hit.rpc() with no args).
-	_apply_damage(REGULAR_HIT_DAMAGE, 0.55, 0.75)
+	var push := Vector3.ZERO
+	if hit_from.is_finite():
+		push = global_position - hit_from
+		push.y = 0.0
+		push = push.normalized() * 2.5
+	hit_from = Vector3.INF
+	_apply_damage(REGULAR_HIT_DAMAGE, 0.55, 0.75, push)
 
 
 ## Boss AOE blast damage with distance falloff, strong knockback, extra
@@ -1423,6 +1451,9 @@ func _apply_damage(amount: float, flash: float, trauma: float, knockback: Vector
 	if knockback.length_squared() > 0.0001:
 		_knockback_velocity += Vector3(knockback.x, 0.0, knockback.z)
 	_flinch(knockback, amount)
+	# You hear it land, whoever else is talking.
+	var hard: float = clampf(amount / 30.0, 0.0, 1.0)
+	_play_sfx(&"hit", lerpf(3.0, 9.0, hard), lerpf(1.25, 0.85, hard) + randf_range(-0.04, 0.04))
 	if _hurt_hud != null and knockback.length_squared() > 0.01:
 		_hurt_hud.call(&"from", global_position - knockback.normalized() * 6.0)
 	if vertical_kick > 0.0 and is_on_floor():
@@ -1898,6 +1929,10 @@ func _build_charge_hud() -> void:
 	_charge_hud = ChargeHud.new()
 	_charge_hud.name = "ChargeHUD"
 	_hud_layer.add_child(_charge_hud)
+	var mags := MagazineHud.new()
+	mags.name = "MagazineHUD"
+	mags.player = self
+	_hud_layer.add_child(mags)
 
 
 func _build_jump_charge_hud() -> void:
@@ -2716,6 +2751,8 @@ func revive(grace: float = 2.5) -> void:
 	_dead = false
 	_death_timer = 0.0
 	_damage_flash = 0.0
+	left_mag.fill()
+	right_mag.fill()
 	health = max_health
 	_invulnerability = maxf(_invulnerability, grace)
 	if _death_root != null:

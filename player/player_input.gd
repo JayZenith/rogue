@@ -582,15 +582,11 @@ func _update_camera_feel(delta: float) -> void:
 		camera_rot.position.y = _bob_offset - _land_dip - _charge_dip + 1.0 * smoothstep(0.40, 1.10, -camera_rot.rotation.x) - 0.35 * nova_pull - 0.12 * glide_pull
 		# Let the existing aim animation supply its share of the shoulder offset.
 		var shoulder_x := minf(-0.95 - camera_camera.get_parent_node_3d().position.x, 0.0) if locked_on else 0.0
+		if shoulder_x < -0.01:
+			shoulder_x = _roomy_shoulder(shoulder_x)
 		var offset := lerpf(camera_rot.position.x, shoulder_x, 1.0 - exp(-12.0 * delta))
 		if absf(offset) > 0.01:
-			var origin := camera_base.global_position
-			var side := camera_base.global_basis.x.normalized() * signf(offset)
-			_shoulder_ray.from = origin
-			_shoulder_ray.to = origin + side * (absf(offset) + 0.15)
-			var wall := camera_base.get_world_3d().direct_space_state.intersect_ray(_shoulder_ray)
-			if not wall.is_empty():
-				offset = signf(offset) * maxf(0.0, origin.distance_to(wall.position) - 0.15)
+			offset = signf(offset) * minf(absf(offset), _room_beside(signf(offset), absf(offset)))
 		camera_rot.position.x = offset
 		var late: Vector3 = camera_base.global_basis.inverse() * _lag
 		camera_rot.position.z = late.z
@@ -600,6 +596,49 @@ func _update_camera_feel(delta: float) -> void:
 	_sprint_fov = lerpf(_sprint_fov, sprint_target, 1.0 - exp(-5.5 * delta))
 	if camera_camera != null:
 		camera_camera.fov = _base_fov + _fov_kick + _sprint_fov + 9.0 * nova_pull + 7.0 * glide_pull + 17.0 * _grand
+
+const ELBOW: float = 0.32 ## the view needs this much beside it, or the arm is in the wall from the start
+var _shoulder: float = -0.95
+
+
+## How far out the view can go on that side before it is too near a wall.
+func _room_beside(side: float, far: float) -> float:
+	var origin := camera_base.global_position
+	_shoulder_ray.from = origin
+	_shoulder_ray.to = origin + camera_base.global_basis.x.normalized() * side * (far + ELBOW)
+	var wall := camera_base.get_world_3d().direct_space_state.intersect_ray(_shoulder_ray)
+	return far if wall.is_empty() else maxf(0.0, origin.distance_to(wall.position) - ELBOW)
+
+
+## Over his right shoulder, unless there is a wall there or behind it. Then nearer in, or over the other one.
+func _roomy_shoulder(want: float) -> float:
+	var arm: SpringArm3D = camera_camera.get_parent() as SpringArm3D
+	if arm == null:
+		return want
+	var back: Vector3 = arm.global_basis.z.normalized()
+	var beside: Vector3 = camera_base.global_basis.x.normalized()
+	var best: float = want
+	var most: float = -INF
+	for x: float in [want, want * 0.5, 0.0, want * -0.5, -want]:
+		if absf(x) > 0.01 and _room_beside(signf(x), absf(x)) < absf(x) - 0.01:
+			continue
+		var from: Vector3 = camera_rot.global_position + beside * (x - camera_rot.position.x)
+		_shoulder_ray.from = from
+		_shoulder_ray.to = from + back * (arm.spring_length + 0.2)
+		var hit := camera_base.get_world_3d().direct_space_state.intersect_ray(_shoulder_ray)
+		var room: float = arm.spring_length if hit.is_empty() else from.distance_to(hit.position)
+		# The usual side is worth a little, and so is staying where it is.
+		var score: float = room - 0.45 * absf(x - want) - (0.0 if is_equal_approx(x, _shoulder) else 0.3)
+		# With a wall behind him the view is close, and that far to the side he would be out of it.
+		score -= maxf(0.0, absf(x) - room * 0.6) * 2.5
+		if x == 0.0:
+			score -= 0.5 # straight behind, he is in the way
+		if score > most:
+			most = score
+			best = x
+	_shoulder = best
+	return best
+
 
 ## Behind him when he goes, past him when he stops. Along the view and up and
 ## down only: sideways it would move what the reticle is on.

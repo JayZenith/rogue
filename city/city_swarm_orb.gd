@@ -176,6 +176,7 @@ func _hit_player() -> void:
 	if encounter != null and is_instance_valid(encounter) and bool(encounter.call(&"is_player_targetable")):
 		var p: Node = encounter.call(&"get_player_node") as Node
 		if p != null and is_instance_valid(p) and p.has_method(&"hit"):
+			p.set(&"hit_from", _spawn_pos)
 			p.call(&"hit")
 		if encounter.has_method(&"on_swarm_orb_player_hit"):
 			encounter.call(&"on_swarm_orb_player_hit", self)
