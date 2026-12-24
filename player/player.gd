@@ -1939,7 +1939,7 @@ func _soften_dust_particles(particles: GPUParticles3D) -> void:
 
 const ROBOT_RIM_SHADER: String = """
 shader_type spatial;
-render_mode blend_add, unshaded, cull_back, depth_draw_never, shadows_disabled;
+render_mode blend_add, unshaded, cull_back, depth_draw_never, shadows_disabled, fog_disabled;
 uniform vec3 rim_color : source_color = vec3(0.25, 0.75, 1.0);
 uniform float rim_energy = 0.9;
 uniform float hit = 0.0;

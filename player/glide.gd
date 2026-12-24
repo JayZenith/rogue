@@ -16,7 +16,7 @@ const BLUE := Color(0.30, 0.66, 1.0)
 
 ## A flame, not a blade: white in the middle, nothing at its edge or its end.
 const FLAME: String = """shader_type spatial;
-render_mode unshaded, blend_add, depth_draw_never, shadows_disabled, cull_back;
+render_mode unshaded, blend_add, depth_draw_never, shadows_disabled, fog_disabled, cull_back;
 varying float along;
 void vertex() { along = clamp(0.5 - VERTEX.y / 0.62, 0.0, 1.0); }
 void fragment() {

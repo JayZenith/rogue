@@ -4,7 +4,7 @@ extends RefCounted
 
 const CODE: String = """
 shader_type spatial;
-render_mode unshaded, blend_add, cull_disabled, depth_draw_never, shadows_disabled;
+render_mode unshaded, blend_add, cull_disabled, depth_draw_never, shadows_disabled, fog_disabled;
 uniform float front = 0.0;
 uniform float strength = 1.0;
 void fragment() {
