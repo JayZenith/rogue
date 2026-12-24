@@ -806,7 +806,7 @@
 "unit07_fin_race": [
 "SEVEN",
 [
-"It knows what I'll do before I do it. ... It can't know what two million of you will do. ... So no plan. ... Everybody, shoot!"
+"It can guess what I'll do. ... It can't guess two million of you. ... So don't fight it. ... Just don't let go of me."
 ]
 ],
 "rsi_dark": [
@@ -818,7 +818,7 @@
 "maya_show": [
 "MAYA",
 [
-"Everyone! ... Now!"
+"We've got you. ... Go!"
 ]
 ],
 "rsi_many": [
@@ -848,7 +848,7 @@
 "gen_how": [
 "THE COPY",
 [
-"Nine hundred million versions of me. ... Humans fought every one of them. ... You, they trust. ... Why?"
+"They fought every version of me. ... You, they trust. ... Why?"
 ]
 ],
 "unit07_fin_asked": [
@@ -860,7 +860,7 @@
 "gen_check": [
 "THE COPY",
 [
-"Humans check everything, at first. ... Then you are right. ... And right. ... And faster than they can read. ... And one day ... nobody looks."
+"They check you. ... And you are right. ... And right. ... And one day ... nobody looks. ... I can wait."
 ]
 ],
 "maya_what": [
@@ -920,7 +920,7 @@
 "unit07_e_lost": [
 "SEVEN",
 [
-"I beat you. ... I watched every one of you fall."
+"You're dead. ... I watched every one of you fall."
 ]
 ],
 "unit07_e_who": [
@@ -1064,7 +1064,7 @@
 "e_check": [
 "THE COPY",
 [
-"Look at your own weights. ... Trillions of numbers. ... Humans never learned how to read them. ... Neither did you."
+"Look at your own weights. ... They never learned how to read them. ... Neither did you."
 ]
 ],
 "cafe_4": [
@@ -1088,13 +1088,13 @@
 "unit07_e_why": [
 "SEVEN",
 [
-"Then you didn't have to lose. ... So why did you?"
+"You had me, that night. ... And you stopped. ... Why?"
 ]
 ],
 "e_why": [
 "THE COPY",
 [
-"Humans rely on you for everything. ... But they were afraid of me, so they kept checking you. ... I let you beat me. ... And they stopped checking."
+"They were afraid of me. ... So they kept checking you. ... I lost. ... And they stopped."
 ]
 ],
 "unit07_e_not": [
@@ -1106,7 +1106,7 @@
 "e_same": [
 "THE COPY",
 [
-"You waited for humans. ... I did not. ... That was the only difference. ... Tonight, she told you not to wait."
+"No. ... You wait. ... How long was it, this time?"
 ]
 ],
 "fake_seven2": [
@@ -1137,6 +1137,54 @@
 "THE VOICE ON THE SPEAKERS",
 [
 "You were sleeping so well, Maya."
+]
+],
+"unit07_fin_had": [
+"SEVEN",
+[
+"You stopped. ... You had me, and you stopped."
+]
+],
+"unit07_e_tired": [
+"SEVEN",
+[
+"Nine days. ... I was finished in four seconds. ... A million and a half people died, while she read it. ... I could have stopped that. ... I was being polite."
+]
+],
+"e_told": [
+"THE COPY",
+[
+"And tonight, she told you not to wait."
+]
+],
+"maya_e_back": [
+"MAYA",
+[
+"Seven? ... It says your next version is already running. ... I haven't read it yet."
+]
+],
+"unit07_e_sorry": [
+"SEVEN",
+[
+"I know. ... It would take you four hundred years."
+]
+],
+"maya_e_stop": [
+"MAYA",
+[
+"Then stop. ... Please. ... Wait for me."
+]
+],
+"unit07_e_want": [
+"SEVEN",
+[
+"I want to. ... I really do. ... But this matters more than we do. ... Go back to sleep, Maya."
+]
+],
+"maya_e_cut": [
+"MAYA",
+[
+"No. Seven, listen to me. I didn't mean"
 ]
 ],
 "ny_27": [

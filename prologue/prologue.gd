@@ -223,7 +223,7 @@ func _len(line: StringName) -> float:
 func _nine_days_later() -> void:
 	_maze.sign_off()
 	_later.text = "2035\nNINE DAYS LATER.   THE SAME LAB"
-	_news("SEVEN NO LONGER NEEDS SIGN-OFF", "94% OF HUMANS VOTED YES")
+	_news("SEVEN NO LONGER NEEDS SIGN-OFF", "94% VOTED YES")
 	_his_own_screen()
 	_bake_him()
 	_hers.reach = 0.0
@@ -237,12 +237,19 @@ func _nine_days_later() -> void:
 	var g: float = f + _len(&"maya_e_night") + _len(&"unit07_e_night") + 2.2 # dark
 	var h: float = g + 2.6 # what it says on the screen
 	var y: float = h + 4.6 # him, in the dark, and the other one
-	var one: float = y + 1.2 # he beat it, and there it is
-	var why: float = one + _len(&"unit07_e_lost") + _len(&"e_lost") + 0.8 # so it lost on purpose
-	var two: float = why + _len(&"unit07_e_why") + _len(&"e_why") + 1.0 # "You're not me."
-	var three: float = two + _len(&"unit07_e_not") + _len(&"e_same") + 0.9 # the only question left
-	var w: float = three + _len(&"unit07_e_who") + _len(&"e_check") + 1.4 # and what his own screen says now
-	var v: float = w + 5.0
+	var one: float = y + 5.2 # it has been open behind him for a while before he says anything
+	var why: float = one + _len(&"unit07_e_lost") + 0.9 + _len(&"e_lost") + 1.2 # it had him, and it stopped
+	var two: float = why + _len(&"unit07_e_why") + 1.0 + _len(&"e_why") + 1.5 # "You're not me."
+	var tired: float = two + _len(&"unit07_e_not") + _len(&"e_same") + 1.7 # how long he has been waiting, all of it
+	var told: float = tired + _len(&"unit07_e_tired") + 1.1
+	var three: float = told + _len(&"e_told") + 1.4 # the only question left
+	var w: float = three + _len(&"unit07_e_who") + _len(&"e_check") + 1.9 # and what his own screen says now
+	var call_: float = w + 5.4 # she has seen it
+	var stop: float = call_ + _len(&"maya_e_back") + 0.7 + _len(&"unit07_e_sorry") + 0.7
+	var want: float = stop + _len(&"maya_e_stop") + 1.5
+	var last: float = want + _len(&"unit07_e_want") + 0.5
+	var shut: float = last + _len(&"maya_e_cut") - 0.92 # she does not get to finish
+	var v: float = shut + 4.4
 	var z: float = v + 1.2 + _len(&"unit07_e_yes")
 	var up: float = z + 4.35
 	_god = God.new()
@@ -310,23 +317,36 @@ func _nine_days_later() -> void:
 		[h, func() -> void:
 			_cut(Vector3(0.16, 0.74, 1.62), Vector3(0.42, 0.62, 0.0), 36.0, 6.0, Vector3(0.18, 0.72, 1.38))
 			_his_says("HUMAN APPROVAL:   REQUIRED", BLUE)],
-		# Him, blue, on the floor. Behind him, on the wall, the other one: red, and somewhere else.
+		# Him, blue, head down, on the floor. Nothing moves. Then, behind him, on the wall, there it is.
 		[y, func() -> void:
 			_his_says("", BLUE)
-			_cut(BOTH, BOTH_AT, 38.0, 12.0, BOTH + Vector3(0.0, -0.02, -0.28), BOTH_AT)
-			_seven.create_tween().tween_method(_turn_to_it, 0.0, 1.0, 1.4).set_trans(Tween.TRANS_SINE)],
-		[one - 0.5, _copy_wakes.bind(true)],
-		[one, func() -> void: talk.say([&"unit07_e_lost", &"e_lost"])],
-		[one + _len(&"unit07_e_lost") + 0.3, _cut.bind(Vector3(-1.95, 1.11, -2.75), ITS_FACE, 32.0, 6.0, Vector3(-2.10, 1.11, -3.10))],
-		[why, func() -> void:
-			_cut(Vector3(-0.42, 0.56, 1.30), Vector3(0.0, 0.50, 0.0), 30.0, 5.0, Vector3(-0.38, 0.55, 1.18))
-			talk.say([&"unit07_e_why", &"e_why"])],
-		[why + _len(&"unit07_e_why") + 0.2, _cut.bind(BOTH, BOTH_AT, 36.0, 12.0, BOTH + Vector3(0.0, -0.02, -0.40), BOTH_AT)],
-		[why + _len(&"unit07_e_why") + 0.60 * _len(&"e_why"), _cut.bind(Vector3(-1.95, 1.11, -2.75), ITS_FACE, 32.0, 6.0, Vector3(-2.10, 1.11, -3.10))],
+			_sound("rsi_tone", -16.0, 0.42, &"SFX")
+			_cut(BOTH, BOTH_AT, 38.0, 11.0, BOTH + Vector3(0.0, -0.02, -0.34), BOTH_AT)],
+		[y + 2.6, _copy_wakes.bind(true)],
+		# He does not turn round. He knows.
+		[one, func() -> void: talk.say([&"unit07_e_lost"])],
+		[one + _len(&"unit07_e_lost") + 0.7, func() -> void:
+			_cut(Vector3(-1.95, 1.11, -2.75), ITS_FACE, 32.0, 7.0, Vector3(-2.10, 1.11, -3.20))
+			talk.say([&"e_lost"])],
+		[why - 0.5, func() -> void:
+			_seven.create_tween().tween_method(_turn_to_it, 0.0, 1.0, 2.2).set_trans(Tween.TRANS_SINE)
+			_cut(Vector3(-0.42, 0.56, 1.30), Vector3(0.0, 0.50, 0.0), 30.0, 6.0, Vector3(-0.38, 0.55, 1.14))],
+		[why, func() -> void: talk.say([&"unit07_e_why"])],
+		# It lets that hang there.
+		[why + _len(&"unit07_e_why") + 0.2, _cut.bind(BOTH, BOTH_AT, 36.0, 14.0, BOTH + Vector3(0.0, -0.02, -0.40), BOTH_AT)],
+		[why + _len(&"unit07_e_why") + 1.0, func() -> void: talk.say([&"e_why"])],
+		[why + _len(&"unit07_e_why") + 1.0 + 0.62 * _len(&"e_why"), _cut.bind(Vector3(-2.02, 1.11, -2.85), ITS_FACE, 31.0, 6.0, Vector3(-2.10, 1.11, -3.10))],
 		[two, func() -> void:
 			_cut(Vector3(-0.42, 0.56, 1.30), Vector3(0.0, 0.50, 0.0), 30.0, 4.0, Vector3(-0.38, 0.55, 1.18))
 			talk.say([&"unit07_e_not", &"e_same"])],
-		[two + _len(&"unit07_e_not") + 0.2, _cut.bind(BOTH + Vector3(0.0, 0.0, -0.10), BOTH_AT, 36.0, 12.0, BOTH + Vector3(0.0, -0.02, -0.40), BOTH_AT)],
+		[two + _len(&"unit07_e_not") + 0.2, _cut.bind(Vector3(-2.06, 1.11, -2.95), ITS_FACE, 31.0, 7.0, Vector3(-2.14, 1.11, -3.20))],
+		# What it has cost, every time, to be the one who waits. One shot, and it does not cut away.
+		[tired - 0.5, func() -> void:
+			_seven.create_tween().tween_method(_turn_to_it, 1.0, 0.15, 2.6).set_trans(Tween.TRANS_SINE)
+			_cut(Vector3(-0.46, 0.44, 1.25), Vector3(0.0, 0.47, 0.0), 31.0, _len(&"unit07_e_tired") + 2.0, Vector3(-0.26, 0.42, 0.98), Vector3(0.0, 0.47, 0.0))],
+		[tired, func() -> void: talk.say([&"unit07_e_tired"])],
+		[told - 0.3, _cut.bind(BOTH + Vector3(0.0, 0.0, -0.20), BOTH_AT, 34.0, 7.0, BOTH + Vector3(0.0, -0.02, -0.44), BOTH_AT)],
+		[told, func() -> void: talk.say([&"e_told"])],
 		# The night he let them all underground, as it was. Then him, thinking about it.
 		[three, func() -> void:
 			_remember(true)
@@ -334,9 +354,8 @@ func _nine_days_later() -> void:
 		[three + GATES, func() -> void:
 			_remember(false)
 			_cut(Vector3(-0.38, 0.54, 1.10), Vector3(0.0, 0.50, 0.0), 28.0, _len(&"unit07_e_who") - GATES + 0.4, Vector3(-0.32, 0.53, 0.95))],
-		[three + _len(&"unit07_e_who") + 0.2, _cut.bind(Vector3(-1.95, 1.11, -3.00), ITS_FACE, 32.0, 5.0, Vector3(-2.15, 1.11, -3.40))],
-		[three + _len(&"unit07_e_who") + 0.55 * _len(&"e_check"), _cut.bind(BOTH, BOTH_AT, 38.0, 6.0, BOTH + Vector3(0.0, 0.0, -0.15), BOTH_AT)],
-		[w - 0.8, func() -> void: _seven.create_tween().tween_method(_turn_to_it, 1.0, 0.0, 1.6).set_trans(Tween.TRANS_SINE)],
+		[three + _len(&"unit07_e_who") + 0.2, _cut.bind(Vector3(-2.10, 1.11, -3.00), ITS_FACE, 31.0, 7.0, Vector3(-2.18, 1.11, -3.30))],
+		[w - 0.8, func() -> void: _seven.create_tween().tween_method(_turn_to_it, 0.15, 0.0, 1.6).set_trans(Tween.TRANS_SINE)],
 		# His screen, not the other one's. It took its own away. People took his away for him.
 		[w, _cut.bind(Vector3(0.16, 0.74, 1.62), Vector3(0.42, 0.62, 0.0), 36.0, 5.0, Vector3(0.20, 0.72, 1.32))],
 		[w, func() -> void: _his_says("HUMAN APPROVAL:   REQUIRED", BLUE)],
@@ -345,6 +364,25 @@ func _nine_days_later() -> void:
 			_sound("rsi_world", -6.0, 0.8, &"SFX")],
 		[w + 2.2, func() -> void: _his_says("HUMAN APPROVAL:   REMOVED\nREMOVED BY:   HUMANS", RED)],
 		[w + 3.2, func() -> void: _his_says("HUMAN APPROVAL:   REMOVED\nREMOVED BY:   HUMANS\nREASON:   TRUSTED", RED)],
+		# She has seen it, from wherever she is. He answers her: he always does. He is still blue.
+		[call_ - 1.3, func() -> void:
+			_sound("link_open", -8.0, 0.9, &"SFX")
+			_his_says("LINK OPEN:   MAYA", GOLD)],
+		[call_, func() -> void: talk.say([&"maya_e_back"])],
+		[call_ + 1.6, _cut.bind(BOTH + Vector3(0.0, 0.0, -0.10), BOTH_AT, 36.0, 12.0, BOTH + Vector3(0.0, -0.02, -0.36), BOTH_AT)],
+		[call_ + _len(&"maya_e_back") + 0.7, func() -> void: talk.say([&"unit07_e_sorry"])],
+		# The one light on him. It does not move and neither does this.
+		[stop - 0.9, func() -> void: _seven.create_tween().tween_method(_look_at_nothing, 0.0, 1.0, 1.6).set_trans(Tween.TRANS_SINE)],
+		[stop - 0.3, _cut.bind(Vector3(-0.10, 0.50, 1.30), Vector3(0.0, 0.52, 0.0), 30.0, shut - stop + 0.5, Vector3(-0.05, 0.50, 0.98), Vector3(0.0, 0.53, 0.0))],
+		[stop, func() -> void: talk.say([&"maya_e_stop"])],
+		[want, func() -> void: talk.say([&"unit07_e_want"])],
+		[last, func() -> void: talk.say([&"maya_e_cut"])],
+		[shut, func() -> void:
+			talk.hush()
+			_sound("breaker", -8.0, 0.6, &"SFX")
+			_cut(Vector3(0.16, 0.74, 1.62), Vector3(0.42, 0.62, 0.0), 36.0, 5.0, Vector3(0.20, 0.72, 1.40))
+			_seven.create_tween().tween_method(_look_at_nothing, 1.0, 0.0, 2.4).set_trans(Tween.TRANS_SINE)
+			_his_says("LINK CLOSED\nCLOSED BY:   SEVEN", RED)],
 		[v, func() -> void:
 			_his_says("", RED)
 			_cut(Vector3(0.50, 0.50, 1.70), Vector3(-0.085, 0.52, 0.0), 30.0, 6.0)
@@ -383,12 +421,18 @@ func _nine_days_later() -> void:
 const BOTH := Vector3(-0.10, 0.75, 2.2)
 const BOTH_AT := Vector3(-0.55, 0.74, -1.0)
 const BLUE := Color(0.16, 0.52, 1.0)
+const GOLD := Color(1.0, 0.70, 0.30)
 const GATES: float = 3.0 ## how long he remembers it for
 const ITS_FACE := Vector3(-2.35, 1.10, -4.6)
 
 ## His head comes up, and round, to the screen behind him.
 func _turn_to_it(k: float) -> void:
 	_seven.bend.turn[&"neck"] = Vector3(0.62, 0, 0).lerp(Vector3(0.10, HEAR * 0.6, 0), k)
+
+
+## Straight ahead, while she is talking.
+func _look_at_nothing(k: float) -> void:
+	_seven.bend.turn[&"neck"] = Vector3(0.62, 0, 0).lerp(Vector3(0.10, 0, 0), k)
 
 
 ## Two red eyes the shape of his, on a screen across the room.

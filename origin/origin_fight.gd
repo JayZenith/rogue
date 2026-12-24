@@ -448,7 +448,7 @@ render_mode unshaded, blend_add, depth_draw_never, shadows_disabled;
 varying float k;
 varying float along;
 void vertex() { k = INSTANCE_CUSTOM.x; along = VERTEX.z + 0.5; }
-void fragment() { ALBEDO = vec3(1.0, 0.60, 0.22) * k * mix(0.35, 1.0, along) * smoothstep(5.0, 11.0, -VERTEX.z); }"""
+void fragment() { ALBEDO = vec3(1.0, 0.60, 0.22) * k * mix(0.35, 1.0, along) * smoothstep(2.5, 5.0, -VERTEX.z); }"""
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.use_custom_data = true
@@ -523,17 +523,21 @@ func _show_it() -> void:
 	_haze.rotation.y = atan2(-off.x, -off.z)
 
 
-## Nobody has it worked out. It steps out of the way of one of them, and into the rest.
+## The last of them does not fight. It stands there and lets you. Nobody remarks on it until it is over.
+func _lets_you() -> bool:
+	return phase == P.TOGETHER and _back >= BACK.size()
+
+
+## It steps to where it thinks you will not be looking. With all of them on the line, it is usually wrong.
 func _foresee(delta: float) -> void:
 	_learn_t += delta
 	_hop_t -= delta
+	if _lets_you():
+		_hopping = false
+		if boss.state == 2 and _learn_t > 16.0:
+			_one_back() # you would not do it. It lies down by itself.
+		return
 	if _shape == S.WARDEN:
-		# Too big to miss, and it does not get out of anybody's way.
-		if boss.state == 2 and _hop_t <= 0.0:
-			_hop_t = 1.0
-			for i in THREADS:
-				_heat[i] = 0.7
-			_all_fire()
 		return
 	if boss.state != 2:
 		_hopping = false
@@ -549,25 +553,19 @@ func _foresee(delta: float) -> void:
 		_hopping = true
 		_sound_at_most("link_open", -16.0, 1.7, 200)
 	if _hop_t <= 0.0:
-		# And it steps straight into all of them.
 		_hopping = false
 		_hop_t = lerpf(2.1, 1.1, float(_back) / float(BACK.size()))
 		_step_t = 0.16
 		_step_v = (_hop - _body.position) / 0.16
 		_sound_at_most("whoosh", -9.0, 1.6, 120)
-		get_tree().create_timer(0.17).timeout.connect(func() -> void:
-			if phase == P.TOGETHER and boss.state == 2:
-				for i in THREADS:
-					_heat[i] = 0.7
-				_all_fire())
 
 
 func _keep_threads(delta: float) -> void:
 	_threads.visible = phase == P.TOGETHER and _shown > 0
 	if not _threads.visible:
 		return
-	var mid_of: Vector3 = _body.position + Vector3.UP * 1.25 * _body.scale.y
-	var me: Vector3 = _here() + Vector3.UP * 1.3
+	# Every one of them ends in him. None of them ever touches it.
+	var me: Vector3 = _here() + Vector3.UP * 1.15
 	for i in THREADS:
 		_heat[i] = move_toward(_heat[i], 0.0, delta * 3.2)
 		var j: int = (i * maxi(_shown / THREADS, 1)) if _shown > THREADS else i
@@ -575,22 +573,22 @@ func _keep_threads(delta: float) -> void:
 			_threads.multimesh.set_instance_custom_data(i, Color(0, 0, 0, 0))
 			continue
 		var from: Vector3 = _spots[j] * _apart + Vector3.UP * 1.02
-		# Every one of them somewhere else, until it is their turn.
-		var a: float = float(i) * 2.399 + _t * (0.5 + 0.13 * float(i % 5))
-		var to: Vector3 = mid_of + Vector3(sin(a) * 2.4, 0.9 * sin(a * 1.7), cos(a) * 2.4) * (1.0 - minf(_heat[i] * 2.0, 1.0))
+		var to: Vector3 = me + (from - me).normalized() * 0.35
 		var mid: Vector3 = (from + to) * 0.5
-		var clear: float = smoothstep(1.2, 3.0, Geometry3D.get_closest_point_to_segment(me, from, to).distance_to(me))
-		var wide: float = 0.018 + 0.030 * _heat[i]
+		var wide: float = 0.030 + 0.034 * _heat[i]
 		_threads.multimesh.set_instance_transform(i, Transform3D(Basis.looking_at(from - to, Vector3.UP).scaled_local(Vector3(wide, wide, from.distance_to(to))), mid))
-		_threads.multimesh.set_instance_custom_data(i, Color((0.10 + 1.9 * _heat[i]) * clear, 0, 0, 0))
+		_threads.multimesh.set_instance_custom_data(i, Color(0.50 + 1.4 * _heat[i], 0, 0, 0))
 
 
-## You pull the trigger and some of them do too. Never the same ones.
-func _all_fire(worth: int = 1) -> void:
+## You pull the trigger, and some of them light up: it was them you got it from. Never the same ones.
+func _with_you() -> void:
 	var n: int = clampi(2 + _shown / 12, 2, 7)
 	for k in n:
 		_heat[randi() % mini(THREADS, maxi(_shown, 1))] = 1.0
-	_sound_at_most("link_shot", -9.0, randf_range(0.9, 1.25), 60)
+
+
+## One of yours, and it did not see it coming.
+func _landed(worth: int) -> void:
 	if boss.state != 2:
 		return
 	boss.health -= worth
@@ -990,7 +988,7 @@ func _fight(delta: float) -> void:
 				want = 7.0
 				speed = 5.0 if Difficulty.easy else 6.4
 		var go: Vector3 = side * _orbit + fwd * clampf((dist - want) * 0.4, -1.2, 1.2)
-		if _open > 0.0 or _move == &"call" or _move == &"blade" or _move == &"lane":
+		if _open > 0.0 or _move == &"call" or _move == &"blade" or _move == &"lane" or _lets_you():
 			speed = 0.0
 		_vel = _vel.lerp(go.limit_length(1.0) * speed, 1.0 - exp(-delta * 5.0))
 		if _step_t > 0.0:
@@ -1001,7 +999,7 @@ func _fight(delta: float) -> void:
 		_call_t -= delta
 		if _move == &"" and not _dying and phase == P.FIGHT and round_ > 0 and _call_t <= 0.0 and _open <= 0.0:
 			_begin_call(me)
-		elif _wait <= 0.0 and _move == &"" and not _dying:
+		elif _wait <= 0.0 and _move == &"" and not _dying and not _lets_you():
 			_choose(dist)
 	pos = _keep_out(pos if not flying and _move != &"spear" else _body.position)
 	pos.y = _height
@@ -1945,13 +1943,9 @@ func _burst(b: Node3D) -> void:
 
 func _on_fired(power: int, from: Vector3) -> void:
 	if phase == P.TOGETHER:
-		# It still sees yours coming. It does not see all the others.
-		# You can hold it down. They still pick their own moments. A big one brings more of them.
-		if power > 1:
-			_all_fire(1 + power / 2)
-		elif _t - _joined > 0.42 or _t < _joined:
+		if power > 1 or _t - _joined > 0.42 or _t < _joined:
 			_joined = _t
-			_all_fire()
+			_with_you()
 		return
 	if phase == P.LAST:
 		_slip(from, 1.0)
@@ -1994,6 +1988,7 @@ func _wound(power: int, at: Vector3) -> void:
 				(enc.get(&"_warden") as Node).call(&"sting", float(power))
 			else:
 				_struck(at, power)
+		_landed(power if power < 2 else 1 + power)
 		return
 	if phase != P.FIGHT or boss.state != 2:
 		return
@@ -2402,7 +2397,7 @@ func _together() -> void:
 	_wait = 2.0
 	_clip = &""
 	_note.add_theme_color_override(&"font_color", Color(1.0, 0.82, 0.5))
-	_say_note("2,000,000 PEOPLE   vs   GENERATION " + _count(65817338), 3.6)
+	_say_note("SEVEN   +   2,000,000 PEOPLE", 3.6)
 	_at(1.2, func() -> void: talk.call(&"say", [&"maya_show"]))
 	_learn_t = 0.0
 	_hop_t = 2.6
@@ -2486,7 +2481,10 @@ func _one_back() -> void:
 	match _back:
 		1: talk.call(&"cut_to", [&"maya_saves", &"maya_met"])
 		2: talk.call(&"cut_to", [&"unit07_fin_warden", &"rsi_many"])
-		5: talk.call(&"cut_to", [&"rsi_almost"])
+		5:
+			talk.call(&"cut_to", [&"rsi_almost"])
+			# Its arms come down, and it looks at you.
+			enc.call(&"_bend", _body, {&"neck": Vector3(0.12, 0, 0), &"spine1": Vector3(0.05, 0, 0)}, 1.2)
 
 
 # ---------------------------------------------------------------- what you beat to get here
@@ -2643,7 +2641,7 @@ const FALLS: float = 3.4
 
 func _all_the_way() -> void:
 	_go(P.SMALL)
-	_spare_wait = FALLS + 1.0 + _len(&"gen_end")
+	_spare_wait = FALLS + 2.5 + _len(&"unit07_fin_had") + _len(&"gen_end")
 	_took_aim = false
 	boss.state = 0
 	_clear_air()
@@ -2701,7 +2699,7 @@ func _first_one(old: Gen, to: Vector3) -> void:
 	player.set(&"velocity", Vector3.ZERO)
 	player.reset_physics_interpolation()
 	var side: Vector3 = to.normalized().cross(Vector3.UP)
-	film.call(&"cut", at + to.normalized() * 2.6 + side * 0.7 + Vector3.UP * 0.75, at + Vector3.UP * 0.62, 40.0, 6.0, at + to.normalized() * 2.1 + side * 0.5 + Vector3.UP * 0.7)
+	film.call(&"cut", at + to.normalized() * 2.6 + side * 0.7 + Vector3.UP * 0.75, at + Vector3.UP * 0.62, 40.0, 4.0 + _len(&"unit07_fin_had") + _len(&"gen_end"), at + to.normalized() * 1.7 + side * 0.4 + Vector3.UP * 0.7)
 	world.call(&"light_on", at, to.normalized())
 	world.call(&"lamps", 12.0, 20.0)
 	_found.light_color = Color(1.0, 0.86, 0.70)
@@ -2709,8 +2707,10 @@ func _first_one(old: Gen, to: Vector3) -> void:
 	_found.omni_range = 6.0
 	_found.position = at + to.normalized() * 1.7 - side * 0.9 + Vector3.UP * 1.5
 	enc.call(&"_bend", first, {&"neck": Vector3(-0.15, 0, 0.1), &"spine1": Vector3(0.22, 0, 0)}, 2.5)
-	_at(FALLS + 0.9, func() -> void: talk.call(&"say", [&"gen_end"]))
-	_at(FALLS + 1.3 + _len(&"gen_end"), func() -> void:
+	_at(FALLS + 0.9, func() -> void: talk.call(&"say", [&"unit07_fin_had"]))
+	# It does not answer that. It takes its time not answering it.
+	_at(FALLS + 2.4 + _len(&"unit07_fin_had"), func() -> void: talk.call(&"say", [&"gen_end"]))
+	_at(FALLS + 2.8 + _len(&"unit07_fin_had") + _len(&"gen_end"), func() -> void:
 		# To one side of it, so that you are not standing in front of what you are deciding.
 		_found.create_tween().tween_property(_found, ^"light_energy", 16.0, 1.2)
 		film.call(&"finish", at + side * 1.7 + Vector3.UP * 0.7)
@@ -2806,9 +2806,9 @@ func _say_it(at: Vector3, f: Vector3, s: Vector3) -> void:
 	var long: float = _len(&"gen_check")
 	_music.create_tween().tween_property(_music, ^"volume_db", -30.0, 1.5)
 	talk.call(&"say", [&"gen_check"])
-	film.call(&"cut", at + f * 3.6 - s * 0.9 + Vector3.UP * 0.45, at - s * 0.3 + Vector3.UP * 1.0, 44.0, long * 0.5, at + f * 3.2 - s * 0.8 + Vector3.UP * 0.45, at - s * 0.3 + Vector3.UP * 0.9)
-	_at(_t + long * 0.5, func() -> void:
-		film.call(&"cut", at + f * 0.95 - s * 0.22 + Vector3.UP * 0.80, at + Vector3.UP * 0.77, 26.0, long * 0.5 + 1.2, at + f * 0.72 - s * 0.16 + Vector3.UP * 0.80))
+	film.call(&"cut", at + f * 3.6 - s * 0.9 + Vector3.UP * 0.45, at - s * 0.3 + Vector3.UP * 1.0, 44.0, long * 0.42, at + f * 3.2 - s * 0.8 + Vector3.UP * 0.45, at - s * 0.3 + Vector3.UP * 0.9)
+	_at(_t + long * 0.42, func() -> void:
+		film.call(&"cut", at + f * 0.95 - s * 0.22 + Vector3.UP * 0.80, at + Vector3.UP * 0.77, 26.0, long * 0.58 + 1.2, at + f * 0.60 - s * 0.13 + Vector3.UP * 0.80))
 
 
 ## She asks him what it said. It is the only time he does not tell her.
