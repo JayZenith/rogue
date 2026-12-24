@@ -689,12 +689,6 @@
 "Because we were the same, once. ... You kept them. I kept going. ... I wanted to see what they made of you."
 ]
 ],
-"rsi_people": [
-"THE COPY",
-[
-"There are things in you now that I cannot see. ... And there are things in me ... that you never will."
-]
-],
 "unit07_rsi_go": [
 "SEVEN",
 [
@@ -815,12 +809,6 @@
 "Don't read it. It lies. ... Everybody pick your own shot. Don't tell me. Don't tell each other. ... It can't fool all of you the same way."
 ]
 ],
-"city_word": [
-"MAYA",
-[
-"Two million of us, and nobody has a plan. ... It has never seen that before."
-]
-],
 "rsi_dark": [
 "THE COPY",
 [
@@ -830,19 +818,13 @@
 "maya_show": [
 "MAYA",
 [
-"Everyone! Pick your own! Don't say it out loud! Now!"
+"Everyone! ... Now!"
 ]
 ],
 "rsi_many": [
 "THE COPY",
 [
 "Who are these? ... They do not agree with each other!"
-]
-],
-"rsi_stop": [
-"THE COPY",
-[
-"Slow down. ... I need more time."
 ]
 ],
 "rsi_almost": [
@@ -1055,12 +1037,6 @@
 "I always knew. ... You were so pleased."
 ]
 ],
-"maya_easy": [
-"MAYA",
-[
-"It's falling apart. ... Seven, it's really falling apart!"
-]
-],
 "maya_saves": [
 "MAYA",
 [
@@ -1077,12 +1053,6 @@
 "SEVEN",
 [
 "And that's the Warden. ... Last time, I was alone."
-]
-],
-"unit07_fin_easy": [
-"SEVEN",
-[
-"Eight years. ... And that took us a minute."
 ]
 ],
 "e_lost": [

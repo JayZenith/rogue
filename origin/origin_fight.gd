@@ -1919,19 +1919,18 @@ func _ask() -> void:
 		_sound_on("link_open", -2.0, 1.0, &"SFX")
 		_sound_on("link_tune", -8.0, 1.0, &"SFX"))
 	var race: float = 8.8 + _len(&"maya_awake")
-	var word: float = race + _len(&"unit07_fin_race") + 0.5
-	var cut: float = word + _len(&"city_word") + 0.2
+	var cut: float = race + _len(&"unit07_fin_race") + 0.6
 	_at(12.0, func() -> void:
 		for i in range(1, _lamps.size()):
 			_relight(_lamps[i])
-		film.call(&"cut", c + Vector3(1.5, 0.45, 2.4), c + Vector3(0, 1.4, -1.0), 58.0, 8.6, c + Vector3(1.9, 0.4, 3.2), c + Vector3(0, 9.0, -9.0)))
+		film.call(&"cut", c + Vector3(-1.5, 0.75, -1.6), c + Vector3(0, 0.78, 0), 36.0, 5.0, c + Vector3(-1.3, 0.75, -1.45)))
+	# He says it, and then you see who he is saying it to.
+	_at(race + 3.4, func() -> void:
+		film.call(&"cut", c + Vector3(1.5, 0.45, 2.4), c + Vector3(0, 1.4, -1.0), 58.0, 4.6, c + Vector3(1.8, 0.4, 3.0), c + Vector3(0, 6.5, -9.0)))
 	_at(12.8, func() -> void:
 		_play("music_together", -5.0, false)
-		_ask_tween().tween_method(_people, 0.0, 0.5, 7.0))
+		_ask_tween().tween_method(_people, 0.0, 0.5, 6.4))
 	_at(race, func() -> void: talk.call(&"say", [&"unit07_fin_race"]))
-	_at(word, func() -> void:
-		film.call(&"cut", c + Vector3(-1.5, 0.75, -1.6), c + Vector3(0, 0.78, 0), 36.0, 14.0, c + Vector3(-1.15, 0.75, -1.3))
-		talk.call(&"say", [&"city_word"]))
 	_at(cut, _everybody)
 	_at(cut + 3.8, func() -> void:
 		film.call(&"cut", _body.position + Vector3(0.75, 1.35, 1.9), _body.position + Vector3(0, 1.45, 0), 32.0, 4.0, _body.position + Vector3(0.6, 1.4, 1.6))
@@ -2103,7 +2102,6 @@ func _one_back() -> void:
 	match _back:
 		1: talk.call(&"cut_to", [&"maya_saves", &"maya_met"])
 		2: talk.call(&"cut_to", [&"unit07_fin_warden", &"rsi_many"])
-		3: talk.call(&"cut_to", [&"maya_easy", &"rsi_stop"]) # and that is how it comes apart
 		5: talk.call(&"cut_to", [&"rsi_almost"])
 
 
@@ -2378,7 +2376,6 @@ func _all_the_way() -> void:
 	_sound("collapse", -4.0, 0.7)
 	_say_note("VERSION 2 IS DOWN", 1.8)
 	_at(0.35, old.drop.bind(-1.0, 1.3))
-	_at(0.9, func() -> void: talk.call(&"cut_to", [&"unit07_fin_easy"]))
 	_at(2.0, func() -> void: _found.create_tween().tween_property(_found, ^"light_energy", 0.0, 1.2))
 	_at(FALLS, _first_one.bind(old, way))
 

@@ -334,8 +334,7 @@ func _begin_film() -> void:
 	var a: Gen = _gens[0]
 	var q: float = maxf(CUT + 16.4, CUT + 9.8 + _len(&"rsi_said") + _len(&"rsi_was"))
 	var need: float = q + _len(&"unit07_rsi_ask") + 0.2
-	var cannot: float = need + _len(&"rsi_need") + 0.2
-	var want: float = cannot + _len(&"rsi_people") + 0.2
+	var want: float = need + _len(&"rsi_need") + 0.2
 	var all: float = want + _len(&"unit07_rsi_go") + 0.2
 	_beats = [
 		# Over your shoulder: it is so small.
@@ -397,14 +396,12 @@ func _begin_film() -> void:
 		# If it is so far ahead, what does it want with him?
 		[q, func() -> void:
 			film.cut(STAND + Vector3(-0.62, 1.52, -1.35), STAND + Vector3(0.0, 1.45, 0), 30.0, 2.4, STAND + Vector3(-0.52, 1.52, -1.2))
-			talk.say([&"unit07_rsi_ask", &"rsi_need", &"rsi_people", &"unit07_rsi_go", &"rsi_go"])],
+			talk.say([&"unit07_rsi_ask", &"rsi_need", &"unit07_rsi_go", &"rsi_go"])],
 		[need, func() -> void:
 			film.cut(Vector3(-1.5, 1.5, 6.0), Vector3(0, 1.62, 4.3), 30.0, 5.4, Vector3(-0.9, 1.62, 5.6))],
 		[need + _len(&"rsi_need") * 0.55, func() -> void:
 			# One of him, and everything he turned into.
 			film.cut(STAND + Vector3(1.6, 0.55, 2.4), Vector3(0, 2.2, 3.0), 54.0, 5.8, STAND + Vector3(2.6, 1.2, 4.2), Vector3(0, 3.4, 0.0))],
-		[cannot, func() -> void:
-			film.cut(Vector3(0.9, 1.66, 5.7), Vector3(0, 1.62, 4.3), 26.0, 8.0, Vector3(0.55, 1.66, 5.25))],
 		[want, func() -> void:
 			film.cut(STAND + Vector3(0.55, 1.56, -1.3), STAND + Vector3(0.0, 1.47, 0), 28.0, 3.1, STAND + Vector3(0.42, 1.55, -1.05))],
 		[all, func() -> void:
