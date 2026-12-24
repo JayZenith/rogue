@@ -12,11 +12,11 @@ float grain(vec2 p) { return fract(sin(dot(floor(p), vec2(12.99, 78.23))) * 4375
 void fragment() {
 	float a = UV.x > PI ? UV.x - TAU : UV.x;
 	float e = UV.y;
-	vec3 c = vec3(0.040, 0.038, 0.048) * (0.8 + 0.4 * grain(UV * vec2(190.0, 330.0)));
+	vec3 c = vec3(0.021, 0.019, 0.024) * (0.8 + 0.4 * grain(UV * vec2(190.0, 330.0)));
 	ROUGHNESS = 0.95;
 	SPECULAR = 0.12;
-	float hole = pow(abs(a) / 0.60, 2.4) + pow(max(e - 0.13, 0.0) / 0.36, 2.0);
-	bool strap = abs(a) < 0.62 && e < 0.125;
+	float hole = pow(abs(a) / 0.56, 2.6) + pow(max(e - 0.13, 0.0) / 0.25, 2.0);
+	bool strap = abs(a) < 0.58 && e < 0.125;
 	if (hole < 1.0 && !strap) discard;
 	if (strap) {
 		c = vec3(0.016, 0.016, 0.015);
@@ -36,6 +36,7 @@ void fragment() {
 	ALBEDO = c;
 	if (FRONT_FACING) { ALBEDO = vec3(0.006, 0.005, 0.005); SPECULAR = 0.0; }
 }"
+const CAP_TALL: float = 0.094 ## it sits down on his head
 const HEAD: Array = ["Male_Adult_08", "m014"]
 
 var cap: Node3D
@@ -56,6 +57,7 @@ func _paint(tex: String, part: String) -> StandardMaterial3D:
 	m.albedo_texture = load(tex)
 	m.roughness = 0.62 if part == "head" else 0.86
 	m.metallic_specular = 0.32
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED # the inside of the collar
 	# Painted for a flat light; these rooms have real ones.
 	m.albedo_color = Color(0.66, 0.65, 0.65) if part == "head" else Color(0.60, 0.59, 0.58)
 	if part == "head":
@@ -156,7 +158,7 @@ func _flat(v: PackedVector3Array) -> PackedVector3Array:
 		var d: Vector3 = tilt.inverse() * (Vector3(v[i].x, v[i].z, -v[i].y) - mid) # it was made lying on its back
 		if d.y < 0.004:
 			continue
-		var k: float = (d / Vector3(0.0845, 0.0900, 0.1040)).length()
+		var k: float = (d / Vector3(0.0845, 0.0820, 0.1040)).length()
 		if k > 1.0:
 			var to: Vector3 = mid + tilt * (d / k)
 			v[i] = Vector3(to.x, -to.z, to.y)
@@ -188,6 +190,7 @@ func _build_body() -> void:
 	_face = Face.new()
 	skel.add_child(_face)
 	_face.mood = &"alert"
+	_face.hood = 1.35
 	for b: String in ["Bip01 LEye", "Bip01 REye"]:
 		var e := BoneAttachment3D.new()
 		e.bone_name = b
@@ -223,7 +226,7 @@ func _dress(skel: Skeleton3D) -> void:
 		var seam: float = 1.0 - 0.010 * pow(absf(cos(a * 3.0)), 24.0) * cos(e)
 		var c: float = pow(maxf(cos(e), 0.0), 0.80)
 		var low: float = -0.018 * sin(a) * sin(a) * (1.0 - clampf(e / 0.5, 0.0, 1.0))
-		return Vector3(0.0955 * sin(a) * c, 0.104 * pow(maxf(sin(maxf(e, 0.0)), 0.0), 0.92) + minf(e, 0.0) * 0.098 + low, (0.117 if cos(a) > 0.0 else 0.114) * cos(a) * c) * seam
+		return Vector3(0.0955 * sin(a) * c, CAP_TALL * pow(maxf(sin(maxf(e, 0.0)), 0.0), 0.92) + minf(e, 0.0) * 0.098 + low, (0.117 if cos(a) > 0.0 else 0.114) * cos(a) * c) * seam
 	for i in N:
 		for j in M:
 			for q: Array in [[0, 0], [1, 0], [1, 1], [0, 0], [1, 1], [0, 1]]:
@@ -237,7 +240,7 @@ func _dress(skel: Skeleton3D) -> void:
 	dome.radius = 0.5
 	dome.height = 1.0
 	under.mesh = dome
-	under.scale = Vector3(0.1815, 0.2010, 0.2235)
+	under.scale = Vector3(0.1815, 0.1815, 0.2235)
 	under.position = Vector3(0, 0.0, 0.0015)
 	var hair := ShaderMaterial.new()
 	hair.shader = Shader.new()
@@ -251,7 +254,7 @@ void fragment() {
 	// Combed forward and flattened by the hat.
 	float s = p.x * 150.0 + sin(p.z * 22.0 + p.x * 9.0) * 6.0 + sin(p.z * 41.0 + p.x * 14.0) * 2.5;
 	float k = mix(h(vec2(s, 1.0)), h(vec2(s * 2.7, 4.0)), 0.5);
-	ALBEDO = vec3(0.0060, 0.0045, 0.0040) * (0.45 + 1.1 * k);
+	ALBEDO = vec3(0.0036, 0.0030, 0.0030) * (0.75 + 0.5 * k);
 	NORMAL = normalize(NORMAL + vec3((k - 0.5) * 0.5, 0.0, 0.0));
 	ROUGHNESS = 0.80; SPECULAR = 0.10;
 }"""
@@ -278,7 +281,7 @@ void fragment() {
 	white.roughness = 0.3
 	for s: float in [-1.0, 1.0]:
 		var pod := Node3D.new()
-		pod.position = Vector3(0.0800 * s, 0.074, 0.016)
+		pod.position = Vector3(0.0838 * s, 0.074, 0.016)
 		pod.rotation = Vector3(-0.16, 0, 0.10 * s)
 		up.add_child(pod)
 		pods.append(pod)
@@ -309,12 +312,12 @@ func _locks() -> void:
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var on := func(a: float, e: float) -> Vector3:
 		var c: float = pow(cos(e), 0.80)
-		return Vector3(0.0955 * sin(a) * c, 0.104 * sin(e), 0.117 * cos(a) * c)
+		return Vector3(0.0955 * sin(a) * c, CAP_TALL * sin(e), 0.117 * cos(a) * c)
 	var all: Array = [] # root angle, height, which way it falls, how long, how wide
 	for k in 46:
 		var a: float = lerpf(-0.60, 0.60, (float(k) + rng.randf()) / 46.0)
 		var row: float = float(k % 3)
-		all.append([a, (0.17 + 0.09 * row) * (1.0 - 0.75 * a * a), 0.95 + 0.5 * a + rng.randf_range(-0.22, 0.22), rng.randf_range(0.016, 0.024) + 0.004 * row, rng.randf_range(0.0030, 0.0048)])
+		all.append([a, (0.27 + 0.05 * row) * (1.0 - 0.75 * a * a), 0.95 + 0.5 * a + rng.randf_range(-0.22, 0.22), rng.randf_range(0.011, 0.016) + 0.003 * row, rng.randf_range(0.0030, 0.0048)])
 	for l: Array in all:
 		var root: Vector3 = (on.call(l[0], l[1]) as Vector3) * (0.95 if float(l[1]) > 0.0 else 0.985)
 		var out: Vector3 = Vector3(root.x, root.y * 0.8, root.z).normalized()
@@ -330,7 +333,7 @@ func _locks() -> void:
 			var w: float = float(l[3]) * 0.13 * u
 			var q: Vector3 = root + fall * float(l[3]) * u + out * (lift * sin(minf(u * 2.6, PI * 0.8)) + w * cos(turn + waves * u)) + side * w * sin(turn + waves * u) * 1.3
 			# Over the skull, never into it.
-			var r: float = Vector3(q.x / 0.0915, maxf(q.y, 0.0) / 0.101, q.z / 0.1125).length()
+			var r: float = Vector3(q.x / 0.0915, maxf(q.y, 0.0) / (CAP_TALL - 0.003), q.z / 0.1125).length()
 			if r < 1.0 and q.y > -0.004:
 				q = Vector3(q.x / r, q.y, q.z / r) if q.y < 0.02 else q / r
 			line.append(q)
@@ -356,7 +359,7 @@ float h(float q) { return fract(sin(floor(q) * 12.99) * 43758.5); }
 void fragment() {
 	float k = mix(h(UV.x * 30.0 + UV.y * 2.0), h(UV.x * 77.0 + 5.0), 0.5);
 	if (UV.y > 0.30 && k < (UV.y - 0.30) * 1.15) discard; // it ends in ends
-	ALBEDO = vec3(0.0110, 0.0082, 0.0072) * (0.40 + 1.2 * k);
+	ALBEDO = vec3(0.0060, 0.0048, 0.0046) * (0.40 + 1.2 * k);
 	NORMAL = normalize(NORMAL + vec3(k - 0.5, 0.0, 0.0) * 0.6);
 	ROUGHNESS = 0.62; SPECULAR = 0.22;
 }"""

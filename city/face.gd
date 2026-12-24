@@ -34,6 +34,7 @@ var _rest: Array[Transform3D] = []
 var _heard: float = 0.0 ## where in the line we are, without the mixer's steps
 var _line: StringName = &""
 var _blink: float = 0.0
+var hood: float = 0.0 ## how heavy their upper lids are, awake
 var stare: bool = false ## cannot look away, or shut them
 var _next: float = 1.0
 var _t: float = 0.0
@@ -131,7 +132,7 @@ func _process_modification_with_delta(delta: float) -> void:
 			on = some
 			by = Vector3(side * (0.0050 * wide - 0.0085 * pout + 0.0030 * maxf(_feel[4], 0.0)), 0.0015 * wide + 0.0045 * _feel[4], 0.0045 * pout - 0.0020 * wide - 0.0015 * maxf(_feel[4], 0.0))
 		elif i <= 11:
-			by = Vector3(0, -0.0105 * lid + 0.0022 * _feel[3] * (1.0 - lid) + 0.006 * eyes.y * (1.0 - lid), 0.0015 * lid)
+			by = Vector3(0, -0.0105 * lid + 0.0022 * (_feel[3] - hood) * (1.0 - lid) + 0.006 * eyes.y * (1.0 - lid), 0.0015 * lid)
 		elif i <= 13:
 			by = Vector3(-side * 0.0030 * _feel[2], 0.0060 * _feel[0] + 0.0030 * lift, 0.0)
 		elif i <= 15:

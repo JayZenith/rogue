@@ -41,6 +41,7 @@ var _land_dip: float = 0.0
 var _charge_dip: float = 0.0
 var _charge_dip_target: float = 0.0
 var _fov_kick: float = 0.0
+var _arm_out: float = 2.4 ## how far back the camera really is
 var _sprint_fov: float = 0.0
 const LAG_MAX: float = 0.20 ## metres; the ray he is held on starts inside him, so no wall can be that near
 var _lag := Vector3.ZERO ## the camera has weight as well: it is late, and then it is there
@@ -591,10 +592,15 @@ func _update_camera_feel(delta: float) -> void:
 		var offset := lerpf(camera_rot.position.x, shoulder_x, 1.0 - exp(-12.0 * delta))
 		if absf(offset) > 0.01:
 			offset = signf(offset) * minf(absf(offset), _room_beside(signf(offset), absf(offset)))
+		# Close in, that far to the side he is out of the picture.
+		if locked_on:
+			_arm_out = lerpf(_arm_out, (camera_rot.get_child(0) as SpringArm3D).get_hit_length(), 1.0 - exp(-10.0 * delta))
+			offset = signf(offset) * minf(absf(offset), maxf(0.24, _arm_out * 0.6))
 		camera_rot.position.x = offset
 		var late: Vector3 = camera_base.global_basis.inverse() * _lag
 		camera_rot.position.z = late.z
 		camera_rot.position.y += late.y
+		_keep_him_in(p as Node3D, delta)
 	_grand = lerpf(_grand, grand, 1.0 - exp(-2.5 * delta))
 	_fov_kick = lerpf(_fov_kick, 0.0, 1.0 - exp(-13.0 * delta))
 	_sprint_fov = lerpf(_sprint_fov, sprint_target, 1.0 - exp(-5.5 * delta))
@@ -653,6 +659,18 @@ func _follow(body: CharacterBody3D, delta: float) -> void:
 	_lag_vel = _lag_vel.lerp(v, 1.0 - exp(-6.0 * delta))
 	var want: Vector3 = ((_lag_vel - v) * 0.045).limit_length(LAG_MAX) * Comfort.shake * (0.35 if aiming or locked_on else 1.0)
 	_lag = _lag.lerp(want, 1.0 - exp(-14.0 * delta))
+
+
+## Looking up at something tall from close by, he would sink under the bottom
+## edge. The camera nods down by just that much; what he aims at rides higher.
+func _keep_him_in(him: Node3D, delta: float) -> void:
+	var nod: float = 0.0
+	if locked_on and not scripted and him != null:
+		var at: Vector3 = camera_camera.global_transform.affine_inverse() * (him.global_position + Vector3.UP * 1.05)
+		if at.z < -0.05:
+			var under: float = atan2(-at.y, -at.z) - camera_camera.nod
+			nod = -clampf(under - deg_to_rad(camera_camera.fov) * 0.5 * 0.86, 0.0, 0.7)
+	camera_camera.nod = lerpf(camera_camera.nod, nod, 1.0 - exp(-12.0 * delta))
 
 
 ## Called on landing/jump feedback (player.gd).

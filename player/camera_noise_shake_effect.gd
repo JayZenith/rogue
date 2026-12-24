@@ -16,6 +16,8 @@ var trauma: float = 0.0
 var time: float = 0.0
 var recoil: float = 0.0 ## pitch, on a spring
 var recoil_v: float = 0.0
+var nod: float = 0.0 ## down, to keep him in the picture; player_input sets it
+var _nodded: float = 0.0
 var noise := FastNoiseLite.new()
 var noise_seed: int = randi()
 
@@ -37,7 +39,8 @@ func _process(delta: float) -> void:
 		var d: float = minf(delta, 0.033)
 		recoil_v += (-520.0 * recoil - 34.0 * recoil_v) * d
 		recoil += recoil_v * d
-	if trauma > 0.0 or moving:
+	if trauma > 0.0 or moving or not is_equal_approx(nod, _nodded):
+		_nodded = nod
 		decay_trauma(delta)
 		apply_shake(delta)
 
@@ -66,7 +69,7 @@ func apply_shake(delta: float) -> void:
 	var yaw: float = MAX_YAW * shake * get_noise_value(noise_seed, time)
 	var pitch: float = MAX_PITCH * shake * get_noise_value(noise_seed + 1, time)
 	var roll: float = MAX_ROLL * shake * get_noise_value(noise_seed + 2, time)
-	rotation = start_rotation + Vector3(pitch + recoil * lerpf(0.4, 1.0, Comfort.shake), yaw, roll)
+	rotation = start_rotation + Vector3(nod + pitch + recoil * lerpf(0.4, 1.0, Comfort.shake), yaw, roll)
 
 
 # Return a random float in range(-1, 1) using OpenSimplex noise.
