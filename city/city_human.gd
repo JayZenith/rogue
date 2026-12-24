@@ -408,7 +408,7 @@ func go(pts: PackedVector2Array, speed: float, at: Vector2) -> void:
 func rush_from(at: Vector2) -> void:
 	position.x = at.x
 	position.z = at.y
-	var gate: float = clampf(at.x * 0.6, -2.8, 2.8)
+	var gate: float = clampf(at.x * 0.55, -2.1, 2.1)
 	_flee_points = PackedVector2Array([Vector2(at.x, 33.0), Vector2(gate, 42.0), Vector2(gate * 0.6, 50.4)])
 	while _flee_points.size() > 1 and _flee_points[0].y < at.y + 1.0:
 		_flee_points.remove_at(0)
@@ -619,7 +619,7 @@ func run_out() -> void:
 	empty_hands()
 	feel(&"tense", &"fear")
 	_flee_speed = _rng.randf_range(4.7, 5.9) - 0.4 * _her
-	var gate: float = _rng.randf_range(-2.6, 2.6)
+	var gate: float = _rng.randf_range(-2.1, 2.1)
 	_flee_points = PackedVector2Array() if position.z > 41.0 else _way(Vector2(position.x, position.z), Vector2(gate, 42.0)) # nobody goes back for it
 	_flee_points.append(Vector2(gate * 0.5, 50.4)) # down into the subway
 	_flee_index = 0
@@ -816,6 +816,9 @@ func _flee(delta: float) -> void:
 	_stride(speed)
 	stop_at_end = last
 	_steer(to / dist, dist, speed, delta)
+	if position.z > 41.0 and absf(position.x) < 4.0:
+		# The way in has sides, and somebody's elbow is not a reason to be in one.
+		position.x = lerpf(position.x, clampf(position.x, -2.2, 2.2), 1.0 - exp(-9.0 * delta))
 
 
 func _face_toward(dir: Vector2, delta: float, rate: float) -> void:

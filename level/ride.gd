@@ -21,9 +21,41 @@ const TUNNEL: String = """
 shader_type spatial;
 render_mode cull_front, shadows_disabled;
 uniform float along = 0.0;
+uniform float open = 0.0;
 varying vec3 lp;
+varying vec3 eye;
 float h(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5); }
-void vertex() { lp = VERTEX; }
+void vertex() { lp = VERTEX; eye = (inverse(MODEL_MATRIX) * vec4(CAMERA_POSITION_WORLD, 1.0)).xyz; }
+// The next tunnel over, where the wall between is only pillars: the ones who left
+// before him, sled after sled of them standing in rows.
+vec3 others(vec3 from, vec3 dir) {
+	float t = (sign(dir.x) * 9.5 - from.x) / dir.x;
+	vec3 p = from + dir * t;
+	float up = -p.z + 1.7; // the tube lies on its back: -z of it is up
+	float s = p.y + TIME * 5.0; // a little faster than he is
+	float car = floor(s / 7.0);
+	float in_car = s - car * 7.0;
+	// A wall behind them with their light on it: they are what is dark in front.
+	float beat = 0.6 + 0.4 * sin(s * 0.9);
+	vec3 c = mix(vec3(0.02, 0.012, 0.012), vec3(0.46, 0.065, 0.032), exp(-pow((up - 1.25) * 0.85, 2.0)) * beat);
+	c += vec3(1.0, 0.60, 0.30) * 1.6 * smoothstep(0.06, 0.02, abs(up - 3.0)) * step(0.35, fract(p.y / 9.0 + 0.0));
+	float here = step(0.6, in_car);
+	c += vec3(1.0, 0.07, 0.03) * here * exp(-pow((up - 0.42) * 16.0, 2.0)) * 2.4;
+	c += vec3(1.0, 0.07, 0.03) * exp(-abs(up - 0.5) * 1.1) * 0.13;
+	float k = fract(in_car / 0.8) - 0.5;
+	float who = h(vec2(car, floor(in_car / 0.8)));
+	float b = up - 0.55 - who * 0.10;
+	float x = abs(k) * 0.8;
+	float body = step(x, mix(0.12, 0.21, smoothstep(0.95, 1.4, b))) * step(0.85, b) * step(b, 1.47);
+	body = max(body, step(abs(x - 0.10), 0.065) * step(0.0, b) * step(b, 0.9)); // legs, and the light between them
+	body = max(body, step(abs(x - 0.285), 0.045) * step(0.62, b) * step(b, 1.44));
+	body = max(body, step(max(x - 0.115, abs(b - 1.70) - 0.10), 0.0)); // the same head he has
+	body = max(body, step(x, 0.05) * step(1.4, b) * step(b, 1.65));
+	c = mix(c, vec3(0.02, 0.004, 0.003), body * here);
+	c += here * vec3(1.0, 0.10, 0.05) * 5.0 * step(abs(b - 1.74), 0.022) * step(abs(abs(k * 0.8) - 0.055), 0.028);
+	c += here * vec3(1.0, 0.10, 0.05) * 2.0 * step(abs(b - 1.12), 0.03) * step(abs(k * 0.8), 0.04);
+	return c;
+}
 void fragment() {
 	float z = lp.y - along; // +y of the tube is behind him: the walls go back past him
 	float a = atan(lp.x, lp.z) / 6.2832 + 0.5;
@@ -32,7 +64,7 @@ void fragment() {
 	float seam = 1.0 - smoothstep(0.0, 0.05, min(min(f.x, 1.0 - f.x), min(f.y, 1.0 - f.y) * 1.6));
 	float rib = 1.0 - smoothstep(0.30, 0.36, abs(mod(z, 13.0) - 6.5));
 	float t = h(cell);
-	ALBEDO = vec3(0.070, 0.076, 0.088) * (0.55 + 0.7 * t) * (1.0 - 0.75 * seam) + rib * 0.02;
+	ALBEDO = vec3(0.12, 0.13, 0.15) * (0.55 + 0.7 * t) * (1.0 - 0.75 * seam) + rib * 0.02;
 	ROUGHNESS = 0.32 + 0.4 * t;
 	METALLIC = 0.55;
 	// A ring of lamps on every rib, most of them out, and three red lines.
@@ -41,7 +73,22 @@ void fragment() {
 	float lamp = rib * lit * step(0.32, f.x) * step(f.x, 0.68) * step(0.18, abs(a - 0.5));
 	float road = exp(-pow((abs(fract(a * 3.0 + 0.5) - 0.5)) * 90.0, 2.0)) * (0.55 + 0.45 * sin(z * 0.35 + TIME * 3.0));
 	float near = exp(-pow(abs(mod(z, 13.0) - 6.5) / 2.4, 1.4)) * step(0.18, abs(a - 0.5));
-	EMISSION = vec3(1.0, 0.60, 0.28) * near * (0.035 + 0.055 * t) * (1.0 - 0.8 * seam) + vec3(1.0, 0.66, 0.34) * lamp * 5.0 + vec3(1.0, 0.07, 0.03) * road * 2.2;
+	EMISSION = vec3(1.0, 0.60, 0.28) * near * (0.09 + 0.11 * t) * (1.0 - 0.8 * seam) + vec3(1.0, 0.66, 0.34) * lamp * 5.0 + vec3(1.0, 0.07, 0.03) * road * 2.2;
+	// Going by this fast the pillars are a haze and what is behind them is not.
+	float height = -lp.z;
+	float gap = open * smoothstep(-1.9, -1.7, height) * (1.0 - smoothstep(1.5, 1.7, height)) * smoothstep(3.0, 3.4, abs(lp.x));
+	if (gap > 0.0) {
+		float pillar = smoothstep(0.55, 1.0, abs(mod(z, 13.0) - 6.5) / 6.5) * 0.35 + 0.18;
+		vec3 there = others(eye, normalize(lp - eye));
+		ALBEDO *= 1.0 - gap * 0.9;
+		EMISSION = mix(EMISSION, there * (1.0 - pillar) + EMISSION * pillar, gap);
+		SPECULAR = 0.5 * (1.0 - gap);
+	}
+	// It has rained up there, and it comes down here: the floor carries every lamp as a streak.
+	float floor_ = smoothstep(-1.5, -2.6, height);
+	float wetz = exp(-pow(abs(mod(z - 2.0, 13.0) - 6.5) / 4.6, 2.0));
+	EMISSION += vec3(1.0, 0.55, 0.25) * floor_ * wetz * 0.30 * smoothstep(0.25, 0.7, h(vec2(floor(lp.x * 9.0), 3.0)));
+	ROUGHNESS = mix(ROUGHNESS, 0.14, floor_);
 }
 """
 
@@ -165,14 +212,14 @@ func _air() -> Environment:
 	e.background_color = Color(0.004, 0.005, 0.008)
 	e.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	e.ambient_light_color = Color(0.45, 0.55, 0.75)
-	e.ambient_light_energy = 0.75
+	e.ambient_light_energy = 1.7
 	e.tonemap_mode = Environment.TONE_MAPPER_AGX
 	e.tonemap_exposure = 1.2
 	e.glow_enabled = true
 	e.glow_intensity = 0.55
 	e.glow_hdr_threshold = 1.1
 	e.fog_enabled = true
-	e.fog_light_color = Color(0.030, 0.022, 0.020)
+	e.fog_light_color = Color(0.075, 0.050, 0.040)
 	e.fog_density = 0.012
 	Look.dress(e, &"station")
 	return e
@@ -266,7 +313,9 @@ func _process(delta: float) -> void:
 	# The real lamp keeps up with whichever ring is going over him.
 	var phase: float = fposmod(_along, GAP)
 	_lamp.position = Vector3(0.6, 4.6, phase - GAP * 0.5)
-	_lamp.light_energy = 1.2 + 15.0 * exp(-pow(_lamp.position.z / 3.2, 2.0))
+	_lamp.light_energy = 2.6 + 17.0 * exp(-pow(_lamp.position.z / 3.2, 2.0))
+	# Halfway, the wall stops being a wall.
+	_mat.set_shader_parameter(&"open", smoothstep(5.2, 5.6, _t) * (1.0 - smoothstep(13.2, 13.8, _t)))
 	_sled.position = Vector3(sin(_t * 1.7) * 0.03, 0.012 * sin(_t * 37.0) + 0.02 * sin(_t * 5.3), 0)
 	_sled.rotation = Vector3(0, 0, 0.012 * sin(_t * 1.3))
 	_film.shake = maxf(_film.shake, 0.22)
@@ -277,7 +326,7 @@ func _process(delta: float) -> void:
 	if left > 122.0:
 		_end.position.z = -122.0
 	if _end.visible:
-		_we.environment.ambient_light_energy = lerpf(0.75, 2.8, smoothstep(150.0, 0.0, left))
+		_we.environment.ambient_light_energy = lerpf(1.7, 3.2, smoothstep(150.0, 0.0, left))
 
 
 func _out() -> void:

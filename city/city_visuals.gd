@@ -32,6 +32,11 @@ uniform sampler2D wall_nor : hint_normal, filter_linear_mipmap_anisotropic, repe
 uniform sampler2D wall_rough : hint_roughness_g, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform float wall_m = 3.0;
 uniform float own_colour = 0.0;
+uniform float power = 1.0;
+// A building on its way down takes its windows with it: how far it has dropped,
+// and how far it has leaned over which edge.
+instance uniform vec4 drop = vec4(0.0);
+instance uniform vec4 hinge = vec4(0.0);
 
 varying vec3 wpos;
 varying vec3 wnrm;
@@ -44,6 +49,14 @@ void vertex() {
 	vec4 wp = MODEL_MATRIX * vec4(VERTEX, 1.0);
 	wpos = wp.xyz;
 	wnrm = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
+	if (drop.w != 0.0 || drop.y != 0.0) {
+		vec3 ax = vec3(cos(hinge.w), 0.0, sin(hinge.w));
+		float c = cos(-drop.w);
+		float s = sin(-drop.w);
+		vec3 v = wpos - drop.xyz - hinge.xyz;
+		wpos = v * c + cross(ax, v) * s + ax * dot(ax, v) * (1.0 - c) + hinge.xyz;
+		wnrm = wnrm * c + cross(ax, wnrm) * s + ax * dot(ax, wnrm) * (1.0 - c);
+	}
 }
 
 float vnoise(vec2 p) {
@@ -120,7 +133,17 @@ void fragment() {
 		}
 		// Rooms darken with depth (no interior light by day) and some are lit.
 		interior *= mix(0.55, 0.22, clamp(hp.z, 0.0, 1.0));
-		interior = mix(interior, interior * 3.0 * glass_warm, step(1.0 - lit_amount * 2.5, rh));
+		interior = mix(interior, interior * 5.5 * glass_warm, step(1.0 - lit_amount * 2.5, rh) * power);
+		// Somebody is in, here and there: standing at the back of the room, or going across it.
+		float home = step(1.0 - lit_amount * 2.5, rh) * (1.0 - far_fade) * power;
+		if (home > 0.5) {
+			float who = hash21(cell + 31.0);
+			float tb = (0.62 - rp.z) / max(rdir.z, 1e-3);
+			vec3 bp = rp + rdir * tb;
+			vec2 b = vec2((bp.x - 0.5 - 0.30 * sin(TIME * 0.10 * (who - 0.4) + who * 40.0)) * (1.0 - 2.0 * ex) * win_w, bp.y * (et - ey) * floor_h * 1.15);
+			float man = min(length((b - vec2(0.0, 1.62)) * vec2(1.15, 1.0)) - 0.12, max(abs(b.x) - mix(0.13, 0.23, smoothstep(0.7, 1.4, b.y)), abs(b.y - 0.74) - 0.74));
+			interior = mix(interior, glass_warm * 0.05, smoothstep(0.02, -0.01, man) * step(0.45, who) * step(tb, t));
+		}
 		float blind = step(0.72, hash21(cell + vec2(2.0, face))) * step(1.0 - 0.45 * hash21(cell + 9.0), f.y);
 		interior = mix(interior, vec3(0.78, 0.76, 0.7) * 0.55, blind);
 		interior = mix(interior, glass_color * 0.2, far_fade);
@@ -148,7 +171,7 @@ void fragment() {
 		float edge = min(inx, iny);
 		float frame_m = (1.0 - smoothstep(0.05, 0.06 + fw.x * win_w, edge)) * step(0.0, edge) * hole * (1.0 - far_fade);
 		shade = mix(1.0, 0.45 + 0.55 * smoothstep(0.0, 0.45, (et - q.y) * floor_h), 1.0 - far_fade);
-		vec3 lit_col = glass_warm * lit * 0.35;
+		vec3 lit_col = glass_warm * lit * 0.16 * power;
 		if (storefront > 0.5 && y < 4.4) {
 			float sy = fract(y / 4.4);
 			float sx = smoothstep(0.03, 0.05, f.x) * (1.0 - smoothstep(0.95, 0.97, f.x));
@@ -162,17 +185,27 @@ void fragment() {
 			vec2 sh = vec2(hp.x * 14.0, hp.y * 5.0);
 			vec3 goods = vec3(hash21(floor(sh) + rnd), hash21(floor(sh) + rnd + 5.0), hash21(floor(sh) + rnd + 11.0));
 			if (t == tz) { 
-				goods = mix(vec3(dot(goods, vec3(0.33))), goods, 0.35) * vec3(1.0, 0.86, 0.68);
+				goods = mix(vec3(dot(goods, vec3(0.33))), goods, 0.6) * vec3(1.0, 0.86, 0.68);
 				float stock = step(fract(sh.y), 0.35 + 0.4 * hash21(floor(sh) + 3.0)) * step(0.12, fract(sh.x));
-				interior = mix(vec3(0.045, 0.035, 0.028), goods * 0.26, stock) * (1.0 - far_fade);  }
+				interior = mix(vec3(0.045, 0.035, 0.028) * mix(1.0, 6.0, power), goods * mix(0.12, 2.6, power), stock) * (1.0 - far_fade);  }
 			interior *= 1.5;
-			lit_col = glass_warm * step(0.45, rnd) * 0.22 * smoothstep(0.1, 0.7, sy);
+			// Lit from the ceiling at the back, brightest up there.
+			interior *= mix(vec3(1.0), glass_warm * (0.55 + 0.9 * rnd), power);
+			// Whoever is in there, between the light and you.
+			float who = u * 0.42 + seed * 7.0;
+			float wi = floor(who);
+			float wx = (fract(who) - 0.5 - 0.28 * sin(TIME * 0.13 + wi * 9.0)) / 0.42;
+			float man = min(length(vec2(wx * 1.15, y - 1.62)) - 0.12, max(abs(wx) - mix(0.14, 0.24, smoothstep(0.7, 1.4, y)), abs(y - 0.74) - 0.74));
+			float there = smoothstep(0.03, -0.02, man) * step(0.62, hash21(vec2(wi, face + 3.0))) * (1.0 - far_fade);
+			interior *= 1.0 - 0.9 * there;
+			lit_col = (1.0 - there) * glass_warm * mix(0.35, 1.0, step(0.25, rnd)) * (0.05 + 0.10 * smoothstep(0.2, 0.7, sy) + 1.1 * smoothstep(0.70, 0.73, sy)) * power;
 		}
 		pane *= 1.0 - frame_m;
 		vec3 solid = mix(wall, wall * (q.y < ey ? 0.95 : (q.y > et ? 0.32 : 0.55)), reveal);
 		solid = mix(solid, frame, frame_m);
 		// Glass is a dark mirror: F0 in ALBEDO with METALLIC 1, room as emission.
 		vec3 f0 = mix(vec3(0.20, 0.22, 0.23), glass_color * 0.72, glassy);
+		if (own_colour > 0.0) { solid = mix(vec3(dot(solid, vec3(0.33))), solid, 0.72); } // brick, not oranges
 		ALBEDO = mix(solid, f0, pane);
 		METALLIC = pane;
 		ROUGHNESS = mix(mix(w_rough, 0.4, glassy), 0.03, pane);
@@ -194,7 +227,7 @@ const FENCE_SHADER_CODE: String = """
 shader_type spatial;
 render_mode cull_disabled, shadows_disabled;
 
-uniform vec3 tint : source_color = vec3(0.62, 0.68, 0.77);
+uniform vec3 tint : source_color = vec3(0.26, 0.28, 0.31);
 uniform vec2 tile = vec2(13.0, 18.0);
 
 void fragment() {
@@ -266,31 +299,31 @@ static var _shader_cache: Dictionary = {}
 const FACADE_PALETTES: Array[Dictionary] = [
 	{   # 0 - limestone office
 		"wall": Color(0.70, 0.65, 0.57), "wall_b": Color(0.62, 0.57, 0.49), "trim": Color(0.36, 0.33, 0.29), "glass": Color(0.5, 0.58, 0.64),
-		"warm": Color(1.0, 0.85, 0.62), "win_w": 2.4, "floor_h": 3.4, "lit": 0.035, "seed": 0.0, "store": 1.0,
+		"warm": Color(1.0, 0.85, 0.62), "win_w": 2.4, "floor_h": 3.4, "lit": 0.13, "seed": 0.0, "store": 1.0,
 	},
 	{   # 1 - blue-grey curtain wall
 		"wall": Color(0.30, 0.32, 0.35), "wall_b": Color(0.26, 0.28, 0.31), "trim": Color(0.22, 0.24, 0.27), "glass": Color(0.50, 0.62, 0.74),
-		"warm": Color(1.0, 0.88, 0.7), "win_w": 1.8, "floor_h": 3.6, "lit": 0.03, "seed": 0.37, "store": 1.0, "glassy": 1.0,
+		"warm": Color(1.0, 0.88, 0.7), "win_w": 1.8, "floor_h": 3.6, "lit": 0.16, "seed": 0.37, "store": 1.0, "glassy": 1.0,
 	},
 	{   # 2 - weathered concrete
 		"wall": Color(0.60, 0.60, 0.59), "wall_b": Color(0.52, 0.52, 0.52), "trim": Color(0.28, 0.29, 0.31), "glass": Color(0.5, 0.58, 0.64),
-		"warm": Color(1.0, 0.86, 0.62), "win_w": 2.2, "floor_h": 3.3, "lit": 0.03, "seed": 0.61, "store": 1.0,
+		"warm": Color(1.0, 0.86, 0.62), "win_w": 2.2, "floor_h": 3.3, "lit": 0.13, "seed": 0.61, "store": 1.0,
 	},
 	{   # 3 - red brick
 		"wall": Color(0.55, 0.33, 0.25), "wall_b": Color(0.48, 0.28, 0.22), "trim": Color(0.36, 0.32, 0.28), "glass": Color(0.5, 0.58, 0.64),
-		"warm": Color(1.0, 0.86, 0.62), "win_w": 2.0, "floor_h": 3.2, "lit": 0.035, "seed": 0.83, "store": 1.0, "set": "brick_wall_006", "metres": 1.9, "own": 1.0,
+		"warm": Color(1.0, 0.86, 0.62), "win_w": 2.0, "floor_h": 3.2, "lit": 0.14, "seed": 0.83, "store": 1.0, "set": "brick_wall_006", "metres": 1.9, "own": 1.0,
 	},
 	{   # 4 - green-tinted curtain wall
 		"wall": Color(0.30, 0.33, 0.33), "wall_b": Color(0.26, 0.29, 0.29), "trim": Color(0.22, 0.25, 0.25), "glass": Color(0.46, 0.62, 0.60),
-		"warm": Color(1.0, 0.88, 0.68), "win_w": 2.0, "floor_h": 3.5, "lit": 0.028, "seed": 1.31, "store": 1.0, "glassy": 1.0,
+		"warm": Color(1.0, 0.88, 0.68), "win_w": 2.0, "floor_h": 3.5, "lit": 0.16, "seed": 1.31, "store": 1.0, "glassy": 1.0,
 	},
 	{   # 5 - distant glass towers
 		"wall": Color(0.38, 0.40, 0.43), "wall_b": Color(0.33, 0.35, 0.38), "trim": Color(0.3, 0.32, 0.35), "glass": Color(0.50, 0.58, 0.68),
-		"warm": Color(0.9, 0.85, 0.75), "win_w": 3.2, "floor_h": 4.2, "lit": 0.015, "seed": 1.77, "store": 0.0, "glassy": 0.8,
+		"warm": Color(0.9, 0.85, 0.75), "win_w": 3.2, "floor_h": 4.2, "lit": 0.10, "seed": 1.77, "store": 0.0, "glassy": 0.8,
 	},
 	{   # 6 - distant stone towers
 		"wall": Color(0.62, 0.59, 0.54), "wall_b": Color(0.54, 0.52, 0.48), "trim": Color(0.36, 0.35, 0.33), "glass": Color(0.5, 0.58, 0.64),
-		"warm": Color(0.92, 0.86, 0.76), "win_w": 3.6, "floor_h": 4.6, "lit": 0.012, "seed": 2.11, "store": 0.0,
+		"warm": Color(0.92, 0.86, 0.76), "win_w": 3.6, "floor_h": 4.6, "lit": 0.08, "seed": 2.11, "store": 0.0,
 	},
 ]
 
@@ -397,6 +430,26 @@ static func fence_material() -> ShaderMaterial:
 		_fence_mat.shader = _shader("fence")
 	_fence_mat.shader = _shader("fence")
 	return _fence_mat
+
+
+## Dust: puffs with an edge to them, lit by whatever light there is.
+static func dust() -> StandardMaterial3D:
+	var m: StandardMaterial3D = _soft_mats.get("dust")
+	if m == null:
+		m = StandardMaterial3D.new()
+		m.shading_mode = BaseMaterial3D.SHADING_MODE_PER_VERTEX
+		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		m.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+		m.billboard_keep_scale = true
+		m.vertex_color_use_as_albedo = true
+		m.albedo_texture = (load("res://city/city_details.gd") as Script).call(&"_puff")
+		m.proximity_fade_enabled = true
+		m.proximity_fade_distance = 1.2
+		m.distance_fade_mode = BaseMaterial3D.DISTANCE_FADE_PIXEL_ALPHA # not in your face
+		m.distance_fade_min_distance = 1.5
+		m.distance_fade_max_distance = 7.0
+		_soft_mats["dust"] = m
+	return m
 
 
 ## Soft radial billboard particle material (dust = additive false, sparks = true).

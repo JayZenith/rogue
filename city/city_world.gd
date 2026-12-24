@@ -74,6 +74,9 @@ const AGENT_SPAWNS_LOCAL: Array[Vector3] = [
 	Vector3(0.0, 0.0, 0.0),
 ]
 const HUMAN_COUNT: int = 18
+## Late in the day: the sun is in the gap over the north-west corner, low, and in your eyes.
+const SUN_AZIMUTH: float = 40.0 ## degrees west of north
+const SUN_HIGH: float = 21.0
 const CITY_RENDER_SCALE: float = 0.56
 
 # --- Runtime state -----------------------------------------------------------
@@ -321,8 +324,8 @@ func get_agent_spawn_transforms() -> Array[Transform3D]:
 	return out
 
 
-## 0 = an ordinary day. 1 = the grid is theirs: smoke over the sun, no light but
-## what comes off them.
+## 0 = an ordinary day. 1 = the grid is theirs: smoke over the sun, and what is left is
+## cold, so that whatever is red is them.
 func set_mood(k: float) -> void:
 	if _environment == null:
 		return
@@ -334,19 +337,25 @@ func set_mood(k: float) -> void:
 		_sun.directional_shadow_max_distance = 90.0 if dim else 150.0
 	_mood = k
 	_environment.ssao_enabled = dim
-	_environment.background_energy_multiplier = lerpf(1.0, 0.20, k)
-	_environment.ambient_light_energy = lerpf(2.15, 1.35, k)
-	_environment.ambient_light_sky_contribution = lerpf(1.0, 0.45, k)
-	_environment.ambient_light_color = Color(0.34, 0.38, 0.50)
-	_environment.fog_light_color = Color(0.72, 0.79, 0.9).lerp(Color(0.30, 0.13, 0.11), k)
-	_environment.fog_light_energy = lerpf(0.55, 0.38, k)
-	_environment.fog_density = lerpf(0.0012, 0.0060, k)
+	_environment.background_energy_multiplier = lerpf(1.0, 0.24, k)
+	_environment.ambient_light_energy = lerpf(2.4, 2.9 if ViewQuality.high else 4.0, k)
+	if _probe != null:
+		_probe.intensity = lerpf(1.1, 0.22, k) # it remembers the sky as it was
+	_environment.ambient_light_sky_contribution = lerpf(0.62, 0.30, k)
+	_environment.ambient_light_color = Color(0.62, 0.64, 0.74).lerp(Color(0.40, 0.46, 0.58), k)
+	_environment.fog_light_color = HAZE.lerp(Color(0.15, 0.18, 0.235), k)
+	_environment.fog_light_energy = lerpf(0.75, 0.60 if ViewQuality.high else 1.0, k)
+	_environment.fog_density = lerpf(0.0017, 0.0045 if ViewQuality.high else 0.0078, k) # where there is no volume to it, more of the flat kind
+	if ViewQuality.high:
+		_environment.volumetric_fog_density = lerpf(0.0035, 0.007, k)
+		_environment.volumetric_fog_albedo = Color(0.95, 0.93, 0.90).lerp(Color(0.62, 0.66, 0.74), k)
 	_environment.fog_sky_affect = 0.62 * k
-	_environment.fog_sun_scatter = lerpf(0.1, 0.06, k)
+	_environment.fog_sun_scatter = lerpf(0.20, 0.08, k)
 	_environment.glow_intensity = lerpf(0.35, 0.75, k)
 	_environment.glow_hdr_threshold = lerpf(1.3, 1.0, k)
-	_sun.light_energy = lerpf(3.7, 1.75, k)
-	_sun.light_color = Color(1.0, 0.95, 0.87).lerp(Color(1.0, 0.70, 0.52), k)
+	_sun.light_energy = lerpf(4.4, 2.3, k)
+	_sun.light_specular = lerpf(1.0, 0.25, k)
+	_sun.light_color = Color(1.0, 0.83, 0.64).lerp(Color(0.74, 0.83, 1.0), k)
 	_dc_glow.emission = Color(0.55, 0.80, 1.0).lerp(Color(1.0, 0.045, 0.025), k)
 	_dc_glow.emission_energy_multiplier = lerpf(1.1, 2.6, k)
 	_dc_glow.albedo_color = Color(0.5, 0.6, 0.7).lerp(Color(0.9, 0.1, 0.1), k)
@@ -355,14 +364,21 @@ func set_mood(k: float) -> void:
 	_dc_fill.omni_range = lerpf(13.0, 26.0, k)
 
 
+const HAZE := Color(0.80, 0.70, 0.64)
+var _probe: ReflectionProbe
+
+
 ## Every window in the block, out or on.
 func set_power(on: bool) -> void:
 	_ahead.set_power(on)
+	for m: ShaderMaterial in _wet:
+		m.set_shader_parameter(&"power", 1.0 if on else 0.0)
 	for v in 5:
 		var m: ShaderMaterial = Visuals.facade(v)
 		if not m.has_meta(&"lit"):
 			m.set_meta(&"lit", m.get_shader_parameter(&"lit_amount"))
 		m.set_shader_parameter(&"lit_amount", m.get_meta(&"lit") if on else 0.0)
+		m.set_shader_parameter(&"power", 1.0 if on else 0.0)
 	var amb := get_node_or_null(^"Ambience") as AudioStreamPlayer
 	if amb != null:
 		create_tween().tween_property(amb, ^"volume_db", -15.0 if on else -50.0, 0.25)
@@ -593,14 +609,15 @@ func _build() -> void:
 func _create_environment() -> Environment:
 	var env := Environment.new()
 	env.background_mode = Environment.BG_SKY
-	env.sky = Real.sky()
-	# The photographed sky drives ambient and reflections; the sun below matches
-	# the sun in the photo (48 degrees up).
+	env.sky = Real.sky(_sun_way())
+	# The sky drives ambient and reflections, and the sun in it is the one below.
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	env.ambient_light_energy = 2.15
+	env.ambient_light_energy = 2.4
+	env.ambient_light_sky_contribution = 0.62
+	env.ambient_light_color = Color(0.62, 0.64, 0.74)
 	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
 	env.tonemap_mode = Environment.TONE_MAPPER_AGX
-	env.tonemap_exposure = 1.72
+	env.tonemap_exposure = 1.5
 	env.glow_enabled = true
 	env.glow_intensity = 0.35
 	env.glow_bloom = 0.0
@@ -613,14 +630,29 @@ func _create_environment() -> Environment:
 	env.adjustment_contrast = 1.05
 	env.adjustment_saturation = 1.06
 	env.fog_enabled = true
-	env.fog_light_color = Color(0.72, 0.79, 0.9)
+	env.fog_light_color = HAZE
 	env.fog_light_energy = 0.55
 	env.fog_density = 0.0012
 	env.fog_sky_affect = 0.0
 	env.fog_aerial_perspective = 0.5
 	env.fog_sun_scatter = 0.1
 	(load("res://effects_shared/look.gd") as Script).call(&"dress", env, &"city")
+	if ViewQuality.high:
+		# Air you can see the light in.
+		env.volumetric_fog_enabled = true
+		env.volumetric_fog_density = 0.0035
+		env.volumetric_fog_anisotropy = 0.45
+		env.volumetric_fog_length = 130.0
+		env.volumetric_fog_detail_spread = 1.6
+		env.volumetric_fog_ambient_inject = 0.25
+		env.volumetric_fog_sky_affect = 0.25
 	return env
+
+
+static func _sun_way() -> Vector3:
+	var a: float = deg_to_rad(SUN_AZIMUTH)
+	var h: float = deg_to_rad(SUN_HIGH)
+	return Vector3(-sin(a) * cos(h), sin(h), -cos(a) * cos(h))
 
 
 ## One-shot reflection capture of the plaza so cars, glass and robots mirror the
@@ -635,7 +667,8 @@ func _add_reflections() -> void:
 	probe.origin_offset = Vector3(0.0, -24.0, 8.0)
 	probe.max_distance = 400.0
 	probe.blend_distance = 6.0
-	probe.intensity = 1.5
+	probe.intensity = 1.1
+	_probe = probe
 	add_child(probe)
 
 
@@ -661,13 +694,11 @@ func _exit_tree() -> void:
 func _create_sun() -> DirectionalLight3D:
 	var sun := DirectionalLight3D.new()
 	sun.name = "CitySun"
-	# High golden midday sun from the south-west: floods the plaza, road, data
-	# center facade and most of the block, throwing crisp shadows toward the
-	# north-east so the playable centre stays sunlit while towers shade only the
-	# west edge.
-	sun.rotation_degrees = Vector3(-47.9, -34.2, 0.0)
-	sun.light_color = Color(1.0, 0.95, 0.87)
-	sun.light_energy = 3.7
+	# Low, from behind the data center on the left: long shadows down the plaza, an
+	# edge of light on everybody, and the wet street on fire.
+	sun.basis = Basis.looking_at(-_sun_way(), Vector3.UP)
+	sun.light_color = Color(1.0, 0.83, 0.64)
+	sun.light_energy = 4.4
 	sun.light_specular = 1.0
 	# A soft edge of fixed width: a sun with a size costs more and cuts teeth in
 	# every shadow a roof throws down a wall.
@@ -681,7 +712,7 @@ func _create_sun() -> DirectionalLight3D:
 	sun.directional_shadow_fade_start = 0.85
 	sun.directional_shadow_max_distance = 150.0
 	sun.shadow_bias = 0.05
-	sun.shadow_normal_bias = 1.8
+	sun.shadow_normal_bias = 2.2
 	sun.shadow_blur = 1.5
 	sun.sky_mode = DirectionalLight3D.SKY_MODE_LIGHT_ONLY
 	add_child(sun)
@@ -866,6 +897,8 @@ func _flat(parent: Node, node_name: String, sx: float, sz: float, x: float, z: f
 # Ground, streets, markings, external sidewalks
 # ===========================================================================
 
+var _wet: Array[ShaderMaterial] = [] ## whatever the shops shine on
+
 func _build_ground_and_roads() -> void:
 	var root := Node3D.new()
 	root.name = "Ground"
@@ -882,6 +915,9 @@ func _build_ground_and_roads() -> void:
 	var yellow: Material = Real.ground("asphalt_02", 4.0, Color.WHITE, 1.0, 0.0, Color(0.78, 0.52, 0.10, 1.0))
 	var hazard_y: Material = Real.ground("asphalt_02", 4.0, Color.WHITE, 1.0, 0.0, Color(0.80, 0.55, 0.08, 1.0))
 	var seam: Material = Visuals.col(Color(0.2, 0.19, 0.18), 0.0, 0.95)
+	for m: ShaderMaterial in [asphalt, asphalt_lane, sidewalk, plaza, slate, plaza_disc, white, yellow]:
+		m.set_shader_parameter(&"power", 1.0)
+		_wet.append(m)
 
 	# Base asphalt plate (visual top at y = 0, collider below).
 	# In four pieces, round the way down to the subway.
@@ -1067,6 +1103,8 @@ func _append_sky_tower(buckets: Dictionary, variant: int, cx: float, cz: float, 
 	if not buckets.has(variant):
 		buckets[variant] = []
 	var arr: Array = buckets[variant]
+	if Vector2(cx, cz).normalized().dot(Vector2(_sun_way().x, _sun_way().z).normalized()) > 0.965:
+		height = minf(height, 21.0) # that is where the sun is
 	# One to three stepped tiers for a classic downtown silhouette.
 	var tiers: int = 1
 	var hr: float = rng.randf()
@@ -1176,7 +1214,7 @@ func _build_background_skyline() -> void:
 		var unit := BoxMesh.new()
 		unit.size = Vector3.ONE
 		unit.material = Visuals.facade(int(variant))
-		_multimesh(root, "SkylineNear_%d" % int(variant), unit, buckets[variant] as Array, true)
+		_multimesh(root, "SkylineNear_%d" % int(variant), unit, buckets[variant] as Array, false)
 
 	# --- Distant haze skyline ring (far depth, cheap, no shadows) ----------
 	var far_a: Array = []
@@ -1196,6 +1234,8 @@ func _build_background_skyline() -> void:
 		var fh: float = rng.randf_range(64.0, 150.0)
 		if rng.randf() < 0.28:
 			fh = rng.randf_range(150.0, 215.0)
+		if Vector2(fx, fz).normalized().dot(Vector2(_sun_way().x, _sun_way().z).normalized()) > 0.965:
+			fh = minf(fh, 58.0)
 		var xf := Transform3D(Basis.IDENTITY.scaled(Vector3(fw, fh, fw * rng.randf_range(0.8, 1.15))), Vector3(fx, fh * 0.5 - 1.0, fz))
 		if i % 2 == 0:
 			far_a.append(xf)
