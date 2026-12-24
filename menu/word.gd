@@ -254,6 +254,7 @@ var _slip: int = -1
 var _slip_t: float = 0.0
 var _order: int = 0
 var _fall_t: float = -1.0
+var _boomed: bool = false
 var _spray: Array[GPUParticles3D] = []
 var _sheets: Array = [] ## of each letter: [the sheets, what they are drawn with, how long ago]
 var _grit: GPUParticles3D
@@ -395,7 +396,7 @@ func _settle(delta: float) -> void:
 		_slip = [0, 3, 1, 4, 0, 5, 2][_order % 7]
 		_order += 1
 		_slip_t = 0.0
-		_sound("dread_groan", -23.0, 0.5)
+		_sound("iron_let_go", -19.0, 0.98) # it gives as the letter does, HOLD later
 	for i in 6:
 		if i != _slip:
 			_hang[i] = lerpf(_hang[i], _rest[i] + 0.05 * sin(_t * 0.21 + float(i) * 1.9), 1.0 - exp(-delta * 0.28))
@@ -416,7 +417,7 @@ func _settle(delta: float) -> void:
 	if _hang[_slip] <= _rest[_slip] - 0.42:
 		_speed[_slip] = 0.0
 		_ring(_mid(_slip), 0.0, 0.8)
-		_sound("boss_step", -11.0, 0.55)
+		_sound("iron_fall", -17.0, 0.8)
 		_slip = -1
 		_next = 8.0 + 3.0 * float(_order % 3)
 
@@ -441,7 +442,8 @@ func fall() -> void:
 		_speed[i] = 0.0
 	on_word = true
 	go(&"play", 1.25)
-	_sound("dread_groan", -9.0, 0.62)
+	_boomed = false
+	_sound("iron_let_go", -5.0, 1.0)
 
 
 func _let_go(delta: float) -> void:
@@ -462,10 +464,9 @@ func _let_go(delta: float) -> void:
 		_sheets[i][2] = 0.0
 		_shake = 0.35 if i > 0 else 1.0
 		if i > 0:
-			_sound("boss_step", -12.0 + 1.6 * float(5 - i), 0.62)
+			_sound("iron_fall", -18.0 + 1.6 * float(5 - i), 1.0 - 0.05 * float(5 - i))
 		else:
-			_sound("boss_step", 1.0, 0.42)
-			_sound("collapse", -7.0, 0.5)
+			_boom()
 	for q: Array in _sheets:
 		if float(q[2]) < 0.0:
 			continue
@@ -481,6 +482,16 @@ func _let_go(delta: float) -> void:
 func skip() -> void:
 	_dark.color.a = 1.0
 	_fall_t = maxf(_fall_t, 2.3)
+	_boom()
+
+
+## The last of it on the water. Heard once, also by who did not wait for it, and
+## it rings out over the dark: the menu is gone before it is.
+func _boom() -> void:
+	if _boomed:
+		return
+	_boomed = true
+	_sound("iron_land", 0.0, 1.0, get_tree().root)
 
 
 ## It did not come to anything: back up with it.
@@ -935,12 +946,13 @@ func _puff(mat: Material, n: int, life: float, box: Vector3, size: Vector2, spee
 	return p
 
 
-func _sound(n: String, db: float, pitch: float) -> void:
+func _sound(n: String, db: float, pitch: float, over: Node = self) -> AudioStreamPlayer:
 	var a := AudioStreamPlayer.new()
 	a.stream = load("res://audio/sfx/%s.wav" % n)
 	a.bus = &"SFX"
 	a.volume_db = db
 	a.pitch_scale = pitch
-	add_child(a)
+	over.add_child(a)
 	a.finished.connect(a.queue_free)
 	a.play()
+	return a
