@@ -18,7 +18,19 @@ const Bend = preload("res://origin/gen_body.gd").Bend
 const PEOPLE: String = "res://city/real/people/"
 const AVATARS: Array[Array] = [
 	["Male_Adult_08", "m014"], ["Female_Adult_01", "f001"], ["Male_Adult_04", "m006"],
-	["Female_Adult_08", "f008"], ["Male_Adult_12", "m007"], ["Female_Adult_14", "f017"]]
+	["Female_Adult_08", "f008"], ["Male_Adult_12", "m007"], ["Female_Adult_14", "f017"],
+	# Everyone from here on is somebody else. Him, her, him, her, so that odd is still a woman.
+	["Male_Adult_01", "m002"], ["Female_Adult_02", "f002"],
+	["Male_Adult_02", "m003"], ["Female_Adult_03", "f003"],
+	["Male_Adult_03", "m004"], ["Female_Adult_04", "f004"],
+	["Male_Adult_05", "m009"], ["Female_Adult_05", "f005"],
+	["Male_Adult_06", "m011"], ["Female_Adult_07", "f007"],
+	["Male_Adult_07", "m013"], ["Female_Adult_09", "f009"],
+	["Male_Adult_09", "m017"], ["Female_Adult_11", "f011"],
+	["Male_Adult_10", "m024"], ["Female_Adult_13", "f019"],
+	["Male_Adult_11", "m001"], ["Female_Adult_15", "f018"],
+	["Male_Adult_13", "m010"], ["Female_Adult_17", "f006"],
+	]
 const STANDS: Dictionary = {&"calm": [&"idle", &"idle3", &"wait", &"idle2"], &"tense": [&"nervous", &"tense", &"nervous2", &"tense"]}
 const TALKS: Dictionary = {&"calm": [&"talk", &"talk2", &"excited"], &"tense": [&"worried", &"low", &"worried"], &"hot": [&"angry", &"excited", &"angry"]}
 const HEARS: Dictionary = {&"calm": [&"listen", &"listen2"], &"tense": [&"tense", &"nervous"]}
@@ -27,7 +39,6 @@ const RESTS: Array[StringName] = [&"idle", &"idle2", &"idle3", &"listen", &"list
 
 static var _libs: Dictionary = {}
 static var _mats: Dictionary = {}
-static var loose := Vector2(24.0, 37.0) ## how far down the street they run about when there is no way out
 static var round_him: Node3D ## the robot in the road
 
 var human_index: int = 0
@@ -81,7 +92,6 @@ var _escaped_t: float = -1.0
 var _freeze: float = 0.0 ## before the legs get the message
 var _back: float = 3.0 ## until they look over their shoulder
 var _limp: bool = false
-var lost: bool = false ## running, and nowhere to run to
 var _push := Vector3.ZERO
 
 
@@ -400,7 +410,6 @@ func rush_from(at: Vector2) -> void:
 	while _flee_points.size() > 1 and _flee_points[0].y < at.y + 1.0:
 		_flee_points.remove_at(0)
 	_flee_index = 0
-	lost = false
 	_freeze = 0.0
 	_turn = null
 	_still = false
@@ -553,34 +562,53 @@ func is_fleeing() -> bool:
 
 
 # ---------------------------------------------------------------- getting out
-## Anywhere. `at`: already running, from here.
-func run_wild(at: Vector2 = Vector2.INF) -> void:
+var _press: bool = false ## up against the gates, or on the way to it
+
+## To the gates, which are shut. This is their place in the crush. `now`: already there.
+func press(slot: Vector2, now: bool = false) -> void:
 	run_out()
 	if state != STATE_FLEE:
 		return
-	lost = true
-	if at != Vector2.INF:
-		rush_from(at)
-	_flee_points = PackedVector2Array([_anywhere()])
-	_flee_index = 0
-	lost = true
-	if at != Vector2.INF:
-		_yaw = atan2(_flee_points[0].x - at.x, _flee_points[0].y - at.y)
+	_press = true
+	_flee_points = _way(Vector2(position.x, position.z), slot)
+	_freeze = 0.0 if now else _freeze
+	if now:
+		position.x = slot.x
+		position.z = slot.y
+		_flee_index = _flee_points.size()
+		_yaw = 0.35 * sin(float(human_index) * 2.1)
 		rotation.y = _yaw
+		_crush(0.0)
+		_anim.seek(_rng.randf() * _anim.current_animation_length)
 
 
-## Up to the gates, which are shut, or over to the other side.
-func _anywhere() -> Vector2:
-	if loose.x > 30.0 and position.z < 46.0 and _rng.randf() < 0.35:
-		return Vector2(_rng.randf_range(-2.0, 2.0), 47.3)
-	return Vector2(-signf(position.x + 0.01) * _rng.randf_range(2.5, 9.0), _rng.randf_range(loose.x, loose.y))
+## They have opened. In, this side of it, `after` whoever is in front.
+func through(x: float, after: float) -> void:
+	if state != STATE_FLEE:
+		return
+	_press = false
+	_still = false
+	_turn = null
+	_once = -1.0
+	face_at = Vector2.INF
+	_flee_points = PackedVector2Array([Vector2(x * 0.75, 50.4)])
+	_flee_index = 0
+	_freeze = after
+
+
+## Nowhere further to go. Most of them are at the bars; some cannot stop looking back.
+func _crush(delta: float) -> void:
+	if not _still:
+		_stand()
+	face_at = Vector2(position.x, 60.0) if human_index % 3 else Vector2(position.x * 0.5, 20.0)
+	_stay(delta)
 
 
 ## Straight for the gate, round the data center and not through it.
 func run_out() -> void:
-	if state != STATE_WALK and state != STATE_STARE and not lost:
+	if state != STATE_WALK and state != STATE_STARE and not _press:
 		return
-	lost = false
+	_press = false
 	fleeing = true
 	state = STATE_FLEE
 	mates = []
@@ -701,6 +729,8 @@ func _walk(delta: float) -> void:
 			_stand()
 		if not mates.is_empty() and mates[0] == self:
 			_pass_it_on(delta)
+		if _in_my_way():
+			return
 		_stay(delta)
 		return
 	if dist < (0.22 if last else 0.6) and not (stop_at_end and last):
@@ -722,6 +752,20 @@ func _walk(delta: float) -> void:
 	_steer(dir, dist, want, delta)
 
 
+## Somebody seven stone heavier is coming through. Half a step, and back to what they were saying.
+func _in_my_way() -> bool:
+	if not is_instance_valid(round_him) or not round_him.is_inside_tree() or _low():
+		return false
+	var at: Vector3 = (get_parent() as Node3D).to_local(round_him.global_position)
+	var d := Vector2(position.x - at.x, position.z - at.z)
+	if absf(at.y - position.y) > 1.5 or d.length() > 0.80:
+		return false
+	d = d.normalized() if d.length() > 0.05 else Vector2.RIGHT
+	var to: Vector2 = Vector2(at.x, at.z) + d.rotated(0.35 if human_index % 2 else -0.35) * 1.25
+	go(PackedVector2Array([to]), 1.6, face_at)
+	return true
+
+
 func _stand() -> void:
 	_pace = 0.0
 	_still = true
@@ -739,9 +783,9 @@ func _flee(delta: float) -> void:
 		return
 	if _swinging(delta):
 		return
-	if lost and _flee_index >= _flee_points.size():
-		_flee_points = PackedVector2Array([_anywhere()])
-		_flee_index = 0
+	if _press and _flee_index >= _flee_points.size():
+		_crush(delta)
+		return
 	if _flee_index >= _flee_points.size():
 		escaped = true
 		state = STATE_GONE
@@ -749,13 +793,16 @@ func _flee(delta: float) -> void:
 		return
 	var to: Vector2 = _flee_points[_flee_index] - Vector2(position.x, position.z)
 	var dist: float = to.length()
-	if dist < 1.0:
+	var last: bool = _press and _flee_index == _flee_points.size() - 1
+	if dist < (0.2 if last else 1.0):
 		_flee_index += 1
 		return
 	if not _set_off(to / dist, _flee_speed):
 		return
-	_stride(_flee_speed)
-	_steer(to / dist, dist, _flee_speed, delta)
+	var speed: float = _flee_speed if not last else clampf(sqrt(9.0 * dist), 0.6, _flee_speed)
+	_stride(speed)
+	stop_at_end = last
+	_steer(to / dist, dist, speed, delta)
 
 
 func _face_toward(dir: Vector2, delta: float, rate: float) -> void:

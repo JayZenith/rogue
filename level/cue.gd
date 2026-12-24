@@ -25,7 +25,6 @@ const SCENES: Array = [
 	["MIDNIGHT", "The end", "desk", "midnight"],
 ]
 
-static var copy_waits: bool = true ## what was decided about it in the end
 static var now: String = "" ## which cue the next level is for
 static var visiting: bool = false ## looking around: CONTINUE stays where it was
 

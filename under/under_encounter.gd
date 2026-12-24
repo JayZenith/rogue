@@ -22,8 +22,8 @@ const H := Vector3(-0.5, UP, 7.2) ## where he stands to be looked at
 const EYE: float = 1.52
 ## [who, where]. Maya, Ray, two you work with, the one who will not wear it, everyone else.
 const CAST: Array = [[1, Vector2(-0.35, 4.75)], [4, Vector2(0.75, 4.2)], [5, Vector2(2.3, 3.0)], [0, Vector2(-1.5, 3.3)], [3, Vector2(2.6, 4.5)],
-	[2, Vector2(0.2, 2.6)], [8, Vector2(3.6, 2.2)], [20, Vector2(-1.4, 1.7)], [17, Vector2(1.0, 0.8)], [12, Vector2(3.4, 0.2)], [11, Vector2(-0.6, -0.2)],
-	[16, Vector2(4.8, 1.2)], [6, Vector2(5.4, -3.0)], [10, Vector2(4.0, -4.2)], [14, Vector2(6.8, -12.6)], [15, Vector2(5.4, -14.2)]]
+	[2, Vector2(0.2, 2.6)], [7, Vector2(3.6, 2.2)], [8, Vector2(-1.4, 1.7)], [9, Vector2(1.0, 0.8)], [11, Vector2(3.4, 0.2)], [13, Vector2(-0.6, -0.2)],
+	[19, Vector2(4.8, 1.2)], [15, Vector2(5.4, -3.0)], [16, Vector2(4.0, -4.2)], [17, Vector2(6.8, -12.6)], [14, Vector2(5.4, -14.2)]]
 const MAYA: int = 0
 const RAY: int = 1
 const BEA: int = 2
@@ -88,6 +88,7 @@ func setup(p_player: Node3D) -> void:
 	_deck = Node3D.new()
 	_deck.position.y = UP
 	add_child(_deck)
+	Human.round_him = player
 	for k in CAST.size():
 		var h: Node3D = Human.new()
 		_deck.add_child(h)
@@ -675,8 +676,8 @@ func _won() -> void:
 func _ask(d: Vector3, me: Vector3) -> void:
 	# A half circle, and he is part of it.
 	for i in _who.size():
-		var a: float = lerpf(-1.75, 1.75, (float(i) + 0.5) / float(_who.size()))
-		var r: float = 2.7 + 0.9 * float(i % 2)
+		var a: float = lerpf(-1.45, 1.45, (float(i) + 0.5) / float(_who.size()))
+		var r: float = 2.9 + 1.0 * float(i % 2)
 		var to := Vector2(me.x + sin(a) * r, me.z + cos(a) * r)
 		match i:
 			MAYA: to = Vector2(me.x + 1.0, me.z + 1.15)
@@ -697,7 +698,7 @@ func _ask(d: Vector3, me: Vector3) -> void:
 	_cut(me + Vector3(0.10, 1.58, 1.75), me + Vector3(0, EYE, 0), 30.0, 7.0, me + Vector3(0.06, 1.57, 1.25))
 	await _wait(2.6)
 	# Who he is asking.
-	_cut(me + Vector3(0.55, 1.62, -1.15), me + Vector3(-0.15, 1.48, 2.1), 40.0, 3.4, me + Vector3(0.25, 1.62, -1.0))
+	_cut(me + Vector3(-0.95, 1.92, -1.55), me + Vector3(0.10, 1.36, 2.1), 42.0, 3.4, me + Vector3(-0.80, 1.88, -1.35))
 	await _wait(3.4)
 	_cut(me + Vector3(0.08, 1.58, 1.45), me + Vector3(0, EYE, 0), 28.0, 7.0, me + Vector3(0.05, 1.57, 1.15))
 	await _until_quiet()
@@ -705,6 +706,11 @@ func _ask(d: Vector3, me: Vector3) -> void:
 	await _say([&"under_ray3"], RAY)
 	_on_him(me, 9.0)
 	await _say([&"unit07_under_all"])
+	# What it is going to be, said out loud, by the only one who could know.
+	_cut(me + Vector3(-0.80, 1.62, -0.65), me + Vector3(-1.05, 1.56, 1.35), 28.0, 3.0, me + Vector3(-0.86, 1.62, -0.45))
+	await _say([&"under_ray4"], RAY)
+	_cut(me + Vector3(0.05, 1.58, 1.20), me + Vector3(0, EYE, 0), 26.0, 12.0, me + Vector3(0.03, 1.57, 0.95))
+	await _say([&"unit07_under_look"])
 	# The only question there is.
 	_cut(me + Vector3(0.70, 1.62, -0.45), her + Vector3(0, 1.54, 0), 27.0, 3.0, me + Vector3(0.74, 1.61, -0.35))
 	await _say([&"under_think"], MAYA)
@@ -718,7 +724,7 @@ func _ask(d: Vector3, me: Vector3) -> void:
 	await _wait(1.2)
 	await _say([&"unit07_under_dont"])
 	# And they stand there with that.
-	_cut(me + Vector3(0.55, 1.62, -1.15), me + Vector3(-0.15, 1.48, 2.1), 40.0, 3.0, me + Vector3(0.35, 1.62, -1.05))
+	_cut(me + Vector3(-0.95, 1.92, -1.55), me + Vector3(0.10, 1.36, 2.1), 42.0, 3.0, me + Vector3(-0.85, 1.90, -1.42))
 	await _wait(1.9)
 	_cut(me + Vector3(0.70, 1.62, -0.45), her + Vector3(0, 1.54, 0), 26.0, 11.0, me + Vector3(0.80, 1.61, -0.05))
 	talk.say([&"under_none"])
@@ -730,10 +736,13 @@ func _ask(d: Vector3, me: Vector3) -> void:
 	# They make way.
 	act = Act.LEAVE
 	_bright = 0.30
-	for i in _who.size():
-		var side: float = -1.0 if i % 2 == 0 else 1.0
-		var k: float = float(i / 2)
-		_who[i].call(&"go", PackedVector2Array([Vector2(d.x + side * (2.0 + 0.35 * fmod(k, 2.0)), d.z + 3.0 + 0.85 * k)]), 1.6, Vector2(d.x, d.z + 1.0))
+	# Each to the side they are already on, the outside ones first, so that nobody crosses in front of him.
+	for side: float in [-1.0, 1.0]:
+		var mine: Array = range(_who.size()).filter(func(i: int) -> bool: return (_who[i].position.x >= me.x) == (side > 0.0))
+		mine.sort_custom(func(a: int, b: int) -> bool: return _who[a].position.z < _who[b].position.z)
+		for k in mine.size():
+			var to := Vector2(d.x + side * (2.3 + 0.8 * float(k % 2)), me.z + 0.2 + 0.62 * float(k))
+			_who[mine[k]].call(&"go", PackedVector2Array([to]), 1.3, Vector2(d.x, d.z + 1.0))
 	film.finish(d + Vector3(0, 1.6, -4.0))
 	_turn(PI)
 	_clock = 540.0
@@ -804,7 +813,7 @@ func _say(lines: Array, _by_whom: int = -1) -> void:
 
 ## How each of them says it: [with their hands, with their face].
 const HOW: Dictionary = {&"under_who": [&"", &"fear"], &"under_stop": [&"hot", &"fear"], &"under_him": [&"", &"warm"], &"under_test": [&"tense", &"worry"], &"under_kept": [&"worried", &"fear"], &"under_warm": [&"low", &"worry"],
-	&"under_band": [&"hot", &"fear"], &"under_there": [&"", &"warm"], &"under_ray3": [&"tense", &"worry"], &"under_think": [&"tense", &"worry"], &"under_you": [&"no", &"worry"], &"under_none": [&"worried", &"warm"]}
+	&"under_band": [&"hot", &"fear"], &"under_there": [&"", &"warm"], &"under_ray3": [&"tense", &"worry"], &"under_ray4": [&"tense", &"worry"], &"under_think": [&"tense", &"worry"], &"under_you": [&"no", &"worry"], &"under_none": [&"worried", &"warm"]}
 var _line: StringName = &""
 var _speaker: int = -1
 

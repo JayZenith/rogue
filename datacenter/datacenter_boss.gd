@@ -56,6 +56,7 @@ const BossVisuals = preload("res://datacenter/boss_visuals.gd")
 const Kit = preload("res://effects_shared/android_kit.gd")
 const Sculpt = preload("res://datacenter/boss_sculpt.gd")
 const Vaults = preload("res://datacenter/vaults.gd")
+const CityFx = preload("res://city/city_swarm_fx.gd")
 const DreadScript = preload("res://datacenter/boss_dread.gd")
 const HITS_TO_KILL: int = 34
 const HEALTH_BAR_SEGMENTS: int = 10
@@ -91,7 +92,7 @@ const SHOULDER_Y: float = 19.0
 
 # Huge periodic AOE blast.
 const BLAST_RADIUS: float = 17.0
-const BLAST_COOLDOWN: float = 7.5
+const BLAST_COOLDOWN: float = 5.4
 const BLAST_FIRST_DELAY: float = 2.6
 const BLAST_TELEGRAPH_TIME: float = 0.85
 const BLAST_DAMAGE: float = 42.0
@@ -99,10 +100,10 @@ const BLAST_OBSTACLE_DAMAGE: float = 8.0
 const BLAST_KNOCKBACK: float = 22.0
 
 # Sweeping low laser attack (independent timer from the blast).
-const LASER_COOLDOWN_MIN: float = 8.0
-const LASER_COOLDOWN_MAX: float = 10.5
+const LASER_COOLDOWN_MIN: float = 5.5
+const LASER_COOLDOWN_MAX: float = 8.0
 const LASER_FIRST_DELAY: float = 3.5
-const LASER_DAMAGE: float = 24.0
+const LASER_DAMAGE: float = 30.0
 const LASER_FLOOR_Y: float = 0.0
 # It lays one arm out along the floor and drags the beam round with the hand.
 const LASER_HAND: int = 1 # boss-left, +X
@@ -115,7 +116,7 @@ const LASER_REACH: float = 5.5
 const WALL_X: float = 40.4
 const WALL_SPEED: float = 26.0
 const LEAP_TIME: float = 0.62
-const LAND_DAMAGE: float = 14.0
+const LAND_DAMAGE: float = 26.0
 
 # Boss voice-over pacing. `*_LEN` are conservative spoken lengths used as a
 # local "mouth busy" timer so lines never talk over each other.
@@ -1657,6 +1658,7 @@ func _process_active(delta: float) -> void:
 	if _dread.scare:
 		_dread.scare = false
 		_scare()
+	_swipe(delta, player_alive)
 	_hold_view(delta)
 	_dread.gloom = 1.0 - clampf(float(health) / float(HITS_TO_KILL), 0.0, 1.0)
 	if _dread.wall or _wall_phase != 0:
@@ -1897,7 +1899,7 @@ func _update_animation(delta: float) -> void:
 	_tilt = r.x
 	_tilt_vel = r.y
 
-	var crawling: bool = _emerge_t < DROP_TIME if state == State.EMERGING else state == State.ACTIVE and (_dread.crawl or laser_alive) and not _blast_charging
+	var crawling: bool = _emerge_t < DROP_TIME if state == State.EMERGING else state == State.ACTIVE and (_dread.crawl or laser_alive or _swipe_t >= 0.0 or Vaults.nearest(global_position.x, global_position.z) < 6.5) and (not _blast_charging or Vaults.nearest(global_position.x, global_position.z) < 6.5)
 	_crawl = move_toward(lerpf(_crawl, 1.0 if crawling else 0.0, 1.0 - exp(-4.5 * delta)), 1.0 if crawling else 0.0, delta * 0.15)
 	_lean = lerpf(_lean, 1.0 if _dread.lean and state == State.ACTIVE else 0.0, 1.0 - exp(-12.0 * delta))
 	_limp = lerpf(_limp, 1.0 if _dread.limp and state == State.ACTIVE else 0.0, 1.0 - exp(-9.0 * delta))
@@ -2019,7 +2021,14 @@ func _pick_goal() -> Vector3:
 
 ## Where a foot wants to stand for a body at `base` facing `yaw`.
 func _foot_home(i: int, base: Vector3, yaw: float) -> Vector3:
-	return base + Basis(Vector3.UP, yaw) * Vector3((-STANCE_X if i == 0 else STANCE_X) * (1.0 + 0.4 * _crouch + 0.75 * _crawl), 0.0, 0.3 - 1.5 * _crawl)
+	return _on_top(base + Basis(Vector3.UP, yaw) * Vector3((-STANCE_X if i == 0 else STANCE_X) * (1.0 + 0.4 * _crouch + 0.75 * _crawl), 0.0, 0.3 - 1.5 * _crawl))
+
+
+## Beside a rack wall there is only the wall: a hand or a foot goes on top of it.
+func _on_top(p: Vector3) -> Vector3:
+	if state != State.ACTIVE or _walled or _crawl < 0.3:
+		return p
+	return Vaults.grip(p, 2.6)
 
 
 ## Plants, lifts and places the feet. Steps are chosen from where the body is
@@ -2094,6 +2103,51 @@ func _update_feet(delta: float) -> void:
 		_feet[next].from_yaw = _feet[next].yaw
 
 
+const SWIPE_UP: float = 0.34
+const SWIPE_AT: float = 0.72 ## when it lands
+const SWIPE_REACH: float = 4.8
+var _swipe_t: float = -1.0
+var _swipe_hand: int = 0
+var _swipe_mark := Vector3.ZERO
+
+## What the rushes were for. The nearer hand goes up, the floor lights where it is coming down, and it does.
+func _swipe(delta: float, player_alive: bool) -> void:
+	if _dread.swipe:
+		_dread.swipe = false
+		if not player_alive or _walled or _airborne:
+			return
+		_swipe_t = 0.0
+		var right: Vector3 = Basis(Vector3.UP, _yaw).x
+		_swipe_hand = 1 if (player.global_position - global_position).dot(right) > 0.0 else 0
+		_hands[_swipe_hand].from = _hands[_swipe_hand].pos
+		_swipe_mark = player.global_position
+		_play_sfx(&"warden_inhale", 1.0, 1.5)
+	if _swipe_t < 0.0:
+		return
+	var was: float = _swipe_t
+	_swipe_t += delta
+	if is_instance_valid(player) and _swipe_t < SWIPE_UP:
+		# Follows you, then commits.
+		var v: Vector3 = player.get(&"velocity")
+		var to: Vector3 = player.global_position + Vector3(v.x, 0, v.z).limit_length(10.0) * (0.18 if Difficulty.easy else 0.30)
+		var off: Vector3 = (to - global_position) * Vector3(1, 0, 1)
+		_swipe_mark = global_position + off.normalized() * clampf(off.length(), 6.0, 15.5)
+		_swipe_mark.y = 0.0
+	if was < SWIPE_UP and _swipe_t >= SWIPE_UP:
+		CityFx.spawn_timed(_get_effect_parent(), _swipe_mark + Vector3.UP * 0.05, Color(1.0, 0.12, 0.05), SWIPE_REACH, SWIPE_AT - SWIPE_UP)
+	if was < SWIPE_AT and _swipe_t >= SWIPE_AT:
+		_on_footstep(_swipe_mark, 1.5, true)
+		_play_sfx(&"swarm_slam", 1.0, 1.0)
+		CityFx.spawn_shock(_get_effect_parent(), _swipe_mark + Vector3.UP * 0.1, Color(1.0, 0.20, 0.08), SWIPE_REACH * 1.25, 0.4)
+		var host: Node = _get_effect_parent()
+		if host != null and host.has_method(&"destroy_obstacles_in_radius"):
+			host.call(&"destroy_obstacles_in_radius", _swipe_mark, 3.4, _swipe_mark, 9.0)
+		if player_alive and player.global_position.y < 3.0 and not Vaults.blocked(_swipe_mark + Vector3.UP * 1.2, player.global_position + Vector3.UP * 1.2):
+			player.rpc(&"apply_blast_damage", 32.0, _swipe_mark, SWIPE_REACH, 17.0)
+	if _swipe_t > 1.15:
+		_swipe_t = -1.0
+
+
 ## Two-bone solve from each hip to its foot, in rig space.
 func _solve_legs() -> void:
 	if not is_inside_tree():
@@ -2138,7 +2192,7 @@ func _solve_legs() -> void:
 
 ## Where a hand wants to be planted while crawling.
 func _hand_home(i: int, base: Vector3) -> Vector3:
-	return base + Basis(Vector3.UP, _yaw) * Vector3(-5.9 if i == 0 else 5.9, 0.0, 7.4)
+	return _on_top(base + Basis(Vector3.UP, _yaw) * Vector3(-5.9 if i == 0 else 5.9, 0.0, 7.4))
 
 
 ## The arms are front legs in the crawl: same rule as the feet, planted or moving.
@@ -2158,9 +2212,13 @@ func _update_hands(delta: float) -> void:
 			_hands[i].pos = (rim + Vector3(0.0, -13.0, -4.5)).lerp(rim, up) + Vector3.UP * 4.0 * sin(PI * up)
 			if up >= 1.0 and _hands[i].t < 1.0:
 				_on_footstep(rim, 0.9, true)
+				# Whatever was stood there is not stood there now.
+				var near: Node = _get_effect_parent()
+				if near != null and near.has_method(&"destroy_obstacles_in_radius"):
+					near.call(&"destroy_obstacles_in_radius", rim, 6.5, _emerge_origin, 9.0)
 			_hands[i].t = 1.0 if up >= 1.0 or up <= 0.0 else 0.999
 		return
-	if _crawl < 0.25:
+	if _crawl < 0.25 and _swipe_t < 0.0:
 		for i in 2:
 			_hands[i].pos = _hand_home(i, base)
 			_hands[i].t = 1.0
@@ -2171,6 +2229,14 @@ func _update_hands(delta: float) -> void:
 	var laser_on: bool = is_instance_valid(_active_laser)
 	for i in 2:
 		var h: Foot = _hands[i]
+		if _swipe_t >= 0.0 and i == _swipe_hand:
+			# Up over its head, and down through where you are.
+			var up: Vector3 = base + Basis(Vector3.UP, _yaw) * Vector3(-3.4 if i == 0 else 3.4, 13.0, 5.0)
+			var k: float = smoothstep(0.0, SWIPE_UP, _swipe_t)
+			var hit: float = clampf((_swipe_t - SWIPE_AT + 0.11) / 0.11, 0.0, 1.0)
+			h.pos = h.from.lerp(up, k).lerp(_swipe_mark, hit * hit)
+			h.t = 1.0
+			continue
 		h.pos.y = base.y
 		if h.t >= 1.0:
 			continue
@@ -2185,7 +2251,7 @@ func _update_hands(delta: float) -> void:
 	var worst: float = 1.6
 	var next: int = -1
 	for i in 2:
-		if laser_on and i == LASER_HAND:
+		if laser_on and i == LASER_HAND or _swipe_t >= 0.0 and i == _swipe_hand:
 			continue
 		var off: float = _hands[i].pos.distance_to(_hand_home(i, base))
 		if off > worst:
@@ -2222,6 +2288,8 @@ func _solve_arms() -> void:
 		var l: float = clampf(d.length(), 1.5, (UPPER_ARM + FOREARM) * 0.997)
 		var dn: Vector3 = d.normalized()
 		var pole: Vector3 = inv.basis * (out * (-1.0 if i == 0 else 1.0) + _frame.basis.y * 0.7 - ahead * 0.5)
+		if state == State.EMERGING and _emerge_t < RISE_TIME:
+			pole = inv.basis * (Vector3.UP * 1.6 + out * (-0.12 if i == 0 else 0.12))
 		pole = (pole - dn * pole.dot(dn)).normalized()
 		var a: float = acos(clampf((UPPER_ARM * UPPER_ARM + l * l - FOREARM * FOREARM) / (2.0 * UPPER_ARM * l), -1.0, 1.0))
 		var upper: Vector3 = dn * cos(a) + pole * sin(a)

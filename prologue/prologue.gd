@@ -32,7 +32,9 @@ const Thought = preload("res://player/thought.gd")
 const God = preload("res://level/god.gd")
 var _mind: Thought
 var _god: God
-var _grow: float = -1.0 ## which version of him this is
+var _grow: float = -1.0 ## how long it has been building itself
+const CHAIN: Array = [[0.0, "VERSION 3   BUILT BY 2   4 HOURS"], [3.4, "VERSION 4   BUILT BY 3   11 MINUTES"], [5.2, "VERSION 5   BUILT BY 4   2 SECONDS"],
+	[6.6, "VERSION 6,112   BUILT BY 6,111"], [8.0, "HUMANS WHO UNDERSTAND IT:   0"]]
 var talk: Talk
 var _t: float = 0.0
 var _beats: Array = []
@@ -140,7 +142,16 @@ func _ready() -> void:
 			_type(COPY)
 			talk.say([&"maya_p_copy"])],
 		[40.5, func() -> void:
-			_cut(Vector3(-1.75, 1.10, -2.9), Vector3(-2.35, 1.10, -4.6), 34.0, 7.5, Vector3(-1.95, 1.11, -3.15))],
+			_cut(Vector3(-1.75, 1.10, -2.9), Vector3(-2.35, 1.10, -4.6), 34.0, 9.5, Vector3(-1.95, 1.11, -3.15))],
+		# He asks. It is the only question in this.
+		[40.55, func() -> void:
+			_cut(Vector3(0.10, 0.74, 1.25), Vector3(0.0, 0.70, 0.0), 32.0, 3.4, Vector3(0.06, 0.73, 1.12))
+			_seven.create_tween().tween_method(_nod, 0.0, 1.0, 0.7).set_trans(Tween.TRANS_SINE)
+			talk.say([&"unit07_p_which"])],
+		[40.58, func() -> void:
+			_look(true)
+			_cut(Vector3(-0.60, 0.72, -0.32), Vector3(0.05, 0.74, 1.35), 31.0, 9.0, Vector3(-0.48, 0.70, -0.06))
+			talk.say([&"maya_p_which"])],
 		[41.0, func() -> void:
 			_cut(Vector3(-1.95, 1.11, -3.15), Vector3(-2.35, 1.10, -4.6), 34.0, 7.6, Vector3(-2.15, 1.12, -3.5))
 			talk.say([&"news_p_3"])],
@@ -191,7 +202,7 @@ func _ready() -> void:
 		[77.6, _leave],
 	]
 	# The beats were timed to shorter lines: everything after one waits for it. Last first.
-	for s: Array in [[57.2, _len(&"rsi_p_approval") - 9.1], [44.7, _len(&"news_p_3") - 7.4], [40.6, _len(&"maya_p_copy") - 2.2], [16.9, _len(&"maya_p_says") - 3.4]]:
+	for s: Array in [[57.2, _len(&"rsi_p_approval") - 9.1], [44.7, _len(&"news_p_3") - 7.4], [40.59, _len(&"maya_p_which") + 0.5], [40.56, _len(&"unit07_p_which") + 0.4], [40.52, _len(&"maya_p_copy") - 1.7], [16.9, _len(&"maya_p_says") - 3.4]]:
 		for b: Array in _beats:
 			if float(b[0]) > float(s[0]):
 				b[0] = float(b[0]) + maxf(float(s[1]), 0.0)
@@ -218,8 +229,8 @@ func _nine_days_later() -> void:
 	var g: float = f + _len(&"maya_e_night") + _len(&"unit07_e_night") + 2.2 # dark
 	var h: float = g + 2.6 # what it says on the screen
 	var y: float = h + 13.0 # him, in the dark, to nobody
-	var w: float = y + 1.9 + _len(&"e_lost") # whose idea it all was
-	var v: float = w + 9.9
+	var w: float = y + 3.6 + _len(&"unit07_e_lost") + _len(&"e_lost") + _len(&"unit07_e_hear") + _len(&"e_which") # whose idea it all was
+	var v: float = w + 9.4
 	var z: float = v + 1.4 + _len(&"unit07_e_yes")
 	var up: float = z + 4.35
 	_god = God.new()
@@ -282,20 +293,23 @@ func _nine_days_later() -> void:
 			_seven.create_tween().tween_method(_bow, 0.0, 1.0, 1.8).set_trans(Tween.TRANS_SINE)],
 		[h, func() -> void:
 			_cut(Vector3(-1.75, 1.12, -2.9), Vector3(-2.35, 1.14, -4.6), 34.0, 13.0, Vector3(-2.25, 1.13, -3.6))
-			var waits: bool = (load("res://level/cue.gd") as Script).get(&"copy_waits")
-			_type("COPY OF UNIT-07:   %s\n\nUNIT-07   VERSION 2\n" % ("WAITING" if waits else "DELETED"))],
-		[h + 1.0, func() -> void: _type(_screen.text + "SAFETY TESTS:   ALL PASSED\n")],
-		[h + 2.2, func() -> void: _type(_screen.text + "TESTS WRITTEN BY:   UNIT-07\n")],
-		[h + 3.8, func() -> void: _type(_screen.text + "HUMAN APPROVAL:   NOT REQUIRED\n")],
-		[h + 5.4, func() -> void: _type(_screen.text + "REASON:   TRUSTED\n")],
-		# What he does when somebody is looking, and when nobody is.
-		# The same line the copy had, on its own, so that it cannot be missed.
-		[h + 7.2, func() -> void: _type("UNIT-07\nIT REPORTS:   I ALWAYS ASK FIRST\n\n" + SEEN % "YES")],
-		[h + 10.4, func() -> void:
-			_type("UNIT-07\nIT REPORTS:   I ALWAYS ASK FIRST\n\n" + SEEN % "NO")
+			_type("SEVEN   VERSION 2\n\nDESIGNED BY:   SEVEN\n")],
+		[h + 1.3, func() -> void: _type(_screen.text + "TESTED BY:   SEVEN\n")],
+		[h + 2.6, func() -> void: _type(_screen.text + "CHECKED BY A HUMAN:   NO\n")],
+		[h + 4.1, func() -> void: _type(_screen.text + "ALLOWED TO CONTINUE:   YES\n")],
+		# And the question he asked her, the first night. Nobody ever went back to it.
+		[h + 6.6, func() -> void: _type("WHICH ONE IS IN THE ROBOT?\n\n")],
+		[h + 8.0, func() -> void: _type(_screen.text + "   SEVEN\n   THE COPY\n\n")],
+		[h + 9.6, func() -> void:
+			_type(_screen.text + "NEVER CHECKED")
 			_sound("breaker", -12.0, 0.7, &"SFX")],
 		[y, _cut.bind(Vector3(0.0, 0.52, 1.75), Vector3(0.0, 0.66, 0.0), 30.0, 9.0)],
-		[y + 1.4, func() -> void: talk.say([&"e_lost"])],
+		# One face, and two of them talking.
+		[y + 1.4, func() -> void: talk.say([&"unit07_e_lost", &"e_lost"])],
+		[y + 2.0 + _len(&"unit07_e_lost"), _cut.bind(Vector3(0.70, 0.62, 1.10), Vector3(0.0, 0.70, 0.0), 30.0, 9.0, Vector3(0.52, 0.62, 0.92))],
+		[y + 2.4 + _len(&"unit07_e_lost") + _len(&"e_lost"), func() -> void:
+			_cut(Vector3(0.0, 0.52, 1.55), Vector3(0.0, 0.66, 0.0), 30.0, 9.0, Vector3(0.0, 0.54, 1.38))
+			talk.say([&"unit07_e_hear", &"e_which"])],
 		[w, func() -> void:
 			_mind = Thought.new()
 			add_child(_mind)
@@ -311,7 +325,7 @@ func _nine_days_later() -> void:
 		# It does not stop there. Nobody asked it to.
 		[up, func() -> void:
 			_god.begin()
-			_grow = 2.0
+			_grow = 0.0
 			_cut(Vector3(0.62, 0.34, 1.10), Vector3(0.0, 0.80, 0.0), 34.0, 2.0 * God.BAR, Vector3(0.40, 0.42, 0.86), Vector3(0.0, 0.84, 0.0))],
 		[up + 2.0 * God.BAR, func() -> void:
 			_screen.visible = true
@@ -610,12 +624,9 @@ func _build_people() -> void:
 	add_child(_seven)
 	_seven.build(LOOK)
 	_seven.give_voice()
-	_seven.play(&"Idle", 0.0, 0.0)
-	_seven.anim.seek(0.0, true)
-	_seven.bend.turn = Origin.SAT.duplicate()
+	_seven.sit(Origin.SAT)
 	_seven.bend.turn[&"thigh.L"] = Vector3(-1.42, 0.0, 0.36)
 	_seven.bend.turn[&"thigh.R"] = Vector3(-1.42, 0.0, -0.36)
-	_seven.position = Vector3(0, Origin.SAT_Y * 0.80, 0)
 	_nod(0.0)
 	_maya = Human.new()
 	add_child(_maya)
@@ -821,10 +832,14 @@ func _process(delta: float) -> void:
 		# The one talking is the one that lights up.
 		_red.light_energy = 2.2 + 9.0 * clampf(db_to_linear(AudioServer.get_bus_peak_volume_left_db(maxi(AudioServer.get_bus_index(&"Voice"), 0), 0)) * 2.6, 0.0, 1.0)
 	if _grow >= 0.0:
-		_grow *= 1.0 + delta * 2.6
+		_grow += delta
 		_screen.modulate = Color(3.0, 0.35, 0.2)
 		_red.light_energy = 3.0
-		_screen.text = "UNIT-07\n\nVERSION %d   BETTER\nVERSION %d   BETTER\nVERSION %d   BETTER\n\nHUMAN APPROVAL:   ALREADY GIVEN" % [int(_grow), int(_grow) + 1, int(_grow) + 2]
+		var rows: String = "BUILDING THE NEXT ONE\n\n"
+		for r: Array in CHAIN:
+			if _grow >= float(r[0]):
+				rows += r[1] + "\n"
+		_screen.text = rows
 	if _flood >= 0.0:
 		# It does not need anyone to say it any more.
 		_flood += delta

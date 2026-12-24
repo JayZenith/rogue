@@ -87,6 +87,8 @@ var _feet: AudioStreamPlayer
 var _wings: AudioStreamPlayer
 var _time: float = 0.0
 var _tilt := PackedFloat32Array()
+var keep: bool = false ## the last of them: whatever falls now stays there
+var heap := Vector3.INF ## and there are a lot of them here, so they lie on one another
 
 
 func _ready() -> void:
@@ -657,6 +659,8 @@ func _leap(i: int, delta: float) -> void:
 func _down(i: int, delta: float) -> void:
 	t[i] += delta
 	var floor_y: float = height(pos[i]) + 0.22
+	if keep and heap != Vector3.INF:
+		floor_y += 1.5 * maxf(1.0 - Vector2(pos[i].x - heap.x, pos[i].z - heap.z).length() / 4.5, 0.0) * fposmod(float(i) * 0.618, 1.0)
 	if pos[i].y > floor_y or vel[i].y > 0.0:
 		vel[i].y -= 20.0 * delta
 		pos[i] += vel[i] * delta
@@ -677,9 +681,10 @@ func _down(i: int, delta: float) -> void:
 		var face: Vector3 = Vector3.UP if b.z.y >= 0.0 else Vector3.DOWN
 		pose[i].basis = b.slerp(Basis(lie.cross(face), lie, face), 1.0 - exp(-9.0 * delta))
 	pose[i].origin = pos[i] - pose[i].basis.y * 0.95
-	if t[i] > 3.4:
-		pos[i].y -= delta * 0.5
-		if t[i] > 4.6:
+	if t[i] > 2.2 and not keep:
+		# Nothing of it is wasted: it burns away from the edges in, where it lies.
+		glow[i] = -clampf((t[i] - 2.2) / 1.1, 0.001, 1.0)
+		if t[i] > 3.3:
 			state[i] = OFF
 	# Limbs where they were: a stopped stride, not a curled-up one.
 	_set_clip(i, &"hurt" if t[i] < 0.25 else &"walk", 0.0 if t[i] > 0.6 else 1.2)

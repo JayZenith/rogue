@@ -249,14 +249,15 @@ void vertex() { p = VERTEX; }
 void fragment() {
 	if (p.y < 0.035) discard; // only what the gap in the cap shows
 	// Combed forward and flattened by the hat.
-	float s = p.x * 150.0 + sin(p.z * 9.0) * 5.0 + sin(p.z * 23.0 + p.x * 14.0) * 2.0;
+	float s = p.x * 150.0 + sin(p.z * 22.0 + p.x * 9.0) * 6.0 + sin(p.z * 41.0 + p.x * 14.0) * 2.5;
 	float k = mix(h(vec2(s, 1.0)), h(vec2(s * 2.7, 4.0)), 0.5);
-	ALBEDO = vec3(0.0085, 0.0062, 0.0055) * (0.55 + 0.9 * k);
+	ALBEDO = vec3(0.0060, 0.0045, 0.0040) * (0.45 + 1.1 * k);
 	NORMAL = normalize(NORMAL + vec3((k - 0.5) * 0.5, 0.0, 0.0));
 	ROUGHNESS = 0.80; SPECULAR = 0.10;
 }"""
 	under.material_override = hair
 	cap.add_child(under)
+	_locks()
 	# The brim, down the back of his neck.
 	var b := func(u: float, w: float) -> Vector3:
 		var a: float = PI + u * 0.92
@@ -281,15 +282,88 @@ void fragment() {
 		pod.rotation = Vector3(-0.16, 0, 0.10 * s)
 		up.add_child(pod)
 		pods.append(pod)
-		for k in 2:
-			var c := CapsuleMesh.new()
-			c.radius = 0.0075 if k == 0 else 0.0032
-			c.height = 0.017 if k == 0 else 0.034
-			var mi := MeshInstance3D.new()
-			mi.mesh = c
-			mi.material_override = white
-			mi.position = Vector3(0, 0 if k == 0 else -0.017, 0 if k == 0 else 0.005)
-			pod.add_child(mi)
+		var bud := MeshInstance3D.new()
+		var ball := SphereMesh.new()
+		ball.radius = 0.5
+		ball.height = 1.0
+		bud.mesh = ball
+		bud.scale = Vector3(0.0078, 0.0128, 0.0118)
+		bud.material_override = white
+		pod.add_child(bud)
+		var stem := MeshInstance3D.new()
+		var c := CapsuleMesh.new()
+		c.radius = 0.0024
+		c.height = 0.024
+		stem.mesh = c
+		stem.material_override = white
+		stem.position = Vector3(0.0010 * s, -0.0125, 0.0042)
+		stem.rotation.x = -0.10
+		pod.add_child(stem)
+
+
+## It is wavy, and a little of it gets out through the gap in the cap.
+func _locks() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 11
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var on := func(a: float, e: float) -> Vector3:
+		var c: float = pow(cos(e), 0.80)
+		return Vector3(0.0955 * sin(a) * c, 0.104 * sin(e), 0.117 * cos(a) * c)
+	var all: Array = [] # root angle, height, which way it falls, how long, how wide
+	for k in 46:
+		var a: float = lerpf(-0.60, 0.60, (float(k) + rng.randf()) / 46.0)
+		var row: float = float(k % 3)
+		all.append([a, (0.17 + 0.09 * row) * (1.0 - 0.75 * a * a), 0.95 + 0.5 * a + rng.randf_range(-0.22, 0.22), rng.randf_range(0.016, 0.024) + 0.004 * row, rng.randf_range(0.0030, 0.0048)])
+	for l: Array in all:
+		var root: Vector3 = (on.call(l[0], l[1]) as Vector3) * (0.95 if float(l[1]) > 0.0 else 0.985)
+		var out: Vector3 = Vector3(root.x, root.y * 0.8, root.z).normalized()
+		var side: Vector3 = Vector3.UP.cross(out).normalized()
+		var fall: Vector3 = (Vector3.DOWN + side * float(l[2]) * 0.8).normalized()
+		var lift: float = 0.0065
+		var turn: float = float(l[0]) * 7.0 + rng.randf_range(-0.5, 0.5) # it waves together
+		var waves: float = rng.randf_range(4.6, 6.0)
+		var N: int = 13
+		var line := PackedVector3Array()
+		for i in N:
+			var u: float = float(i) / float(N - 1)
+			var w: float = float(l[3]) * 0.13 * u
+			var q: Vector3 = root + fall * float(l[3]) * u + out * (lift * sin(minf(u * 2.6, PI * 0.8)) + w * cos(turn + waves * u)) + side * w * sin(turn + waves * u) * 1.3
+			# Over the skull, never into it.
+			var r: float = Vector3(q.x / 0.0915, maxf(q.y, 0.0) / 0.101, q.z / 0.1125).length()
+			if r < 1.0 and q.y > -0.004:
+				q = Vector3(q.x / r, q.y, q.z / r) if q.y < 0.02 else q / r
+			line.append(q)
+		for i in N - 1:
+			for f in 6:
+				for tri: Array in [[0, 0], [1, 0], [1, 1], [0, 0], [1, 1], [0, 1]]:
+					var j: int = i + int(tri[0])
+					var th: float = TAU * float(f + int(tri[1])) / 6.0
+					var way: Vector3 = (line[mini(j + 1, N - 1)] - line[maxi(j - 1, 0)]).normalized()
+					var x: Vector3 = way.cross(out).normalized()
+					var y: Vector3 = x.cross(way).normalized()
+					var u: float = float(j) / float(N - 1)
+					var thick: float = float(l[4]) * pow(1.0 - u, 0.70) * (0.55 + 0.45 * minf(u * 4.0, 1.0))
+					var n: Vector3 = x * cos(th) + y * sin(th) * 0.30
+					st.set_uv(Vector2(float(f + int(tri[1])) / 6.0, u))
+					st.set_normal(n.normalized())
+					st.add_vertex(line[j] + n * thick)
+	var m := ShaderMaterial.new()
+	m.shader = Shader.new()
+	m.shader.code = """shader_type spatial;
+render_mode cull_disabled;
+float h(float q) { return fract(sin(floor(q) * 12.99) * 43758.5); }
+void fragment() {
+	float k = mix(h(UV.x * 30.0 + UV.y * 2.0), h(UV.x * 77.0 + 5.0), 0.5);
+	if (UV.y > 0.30 && k < (UV.y - 0.30) * 1.15) discard; // it ends in ends
+	ALBEDO = vec3(0.0110, 0.0082, 0.0072) * (0.40 + 1.2 * k);
+	NORMAL = normalize(NORMAL + vec3(k - 0.5, 0.0, 0.0) * 0.6);
+	ROUGHNESS = 0.62; SPECULAR = 0.22;
+}"""
+	var mi := MeshInstance3D.new()
+	mi.mesh = st.commit()
+	mi.material_override = m
+	cap.add_child(mi)
 
 
 ## What the fingers do: over the keys, going down one at a time.

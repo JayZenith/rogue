@@ -40,6 +40,15 @@ void vertex() {
 	else if (COLOR.a < 0.5) { VERTEX += NORMAL * reach * length((MODELVIEW_MATRIX * vec4(VERTEX, 1.0)).xyz); }
 }
 """
+## Glow under nothing: burning away, from no particular place, with a hot edge.
+const BURN: String = """void fragment() {
+	float burning = 0.0;
+	if (glow < 0.0) {
+		vec3 bq = floor(op * 60.0);
+		float bh = fract(sin(dot(bq, vec3(12.99, 78.23, 37.7))) * 43758.5) * 0.40 + 0.60 * (0.5 + 0.5 * sin(op.x * 31.0 + op.y * 23.0 + 3.0 * sin(op.z * 27.0)));
+		if (bh < -glow * 1.05) discard;
+		burning = smoothstep(0.16, 0.0, bh + glow * 1.05);
+	}"""
 const FAR: String = """
 shader_type spatial;
 uniform vec3 seam_color : source_color = vec3(1.0, 0.07, 0.03);
@@ -53,7 +62,7 @@ void fragment() {
 	METALLIC = 0.45;
 	float eye = 1.0 - vc.a;
 	float rim = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 3.0);
-	EMISSION = (seam_color * (smoothstep(0.72, 0.9, vc.g) * 2.4 + eye * 14.0) + vec3(0.5, 0.05, 0.03) * rim * 0.12) * glow + vec3(1.0, 0.75, 0.6) * max(glow - 2.0, 0.0) * (0.10 + rim * 0.8);
+	EMISSION = vec3(3.2, 0.62, 0.14) * burning + (seam_color * (smoothstep(0.72, 0.9, vc.g) * 2.4 + eye * 14.0) + vec3(0.5, 0.05, 0.03) * rim * 0.12) * max(glow, 0.0) + vec3(1.0, 0.75, 0.6) * max(glow - 2.0, 0.0) * (0.10 + rim * 0.8);
 }
 """
 
@@ -124,8 +133,9 @@ static func bake() -> void:
 	var fine := ShaderMaterial.new()
 	fine.shader = Shader.new()
 	fine.shader.code = Kit.SHADER.replace("void vertex() { vc = COLOR; uvv = UV; op = baked ? CUSTOM0.xyz : VERTEX; }", VERTEX) \
-		.replace("EMISSION = seam_color * seam_energy * glow", "float seam = glow_band * 1.0; float eye = 1.0 - vc.a;\n\tEMISSION = (seam_color * (seam_energy * seam + eye * 11.0)) * glow + vec3(1.0, 0.75, 0.6) * max(glow - 2.0, 0.0) * (0.10 + rim * 0.8)") \
-		.replace("float glow = smoothstep(0.72, 0.9, vc.g);", "float glow_band = smoothstep(0.72, 0.9, vc.g);")
+		.replace("EMISSION = seam_color * seam_energy * glow", "float seam = glow_band * 1.0; float eye = 1.0 - vc.a;\n\tEMISSION = vec3(3.2, 0.62, 0.14) * burning + (seam_color * (seam_energy * seam + eye * 11.0)) * max(glow, 0.0) + vec3(1.0, 0.75, 0.6) * max(glow - 2.0, 0.0) * (0.10 + rim * 0.8)") \
+		.replace("float glow = smoothstep(0.72, 0.9, vc.g);", "float glow_band = smoothstep(0.72, 0.9, vc.g);") \
+		.replace("void fragment() {", BURN)
 	fine.set_shader_parameter(&"plate_color", Color(0.03, 0.03, 0.034))
 	fine.set_shader_parameter(&"suit_color", Color(0.012, 0.012, 0.014))
 	fine.set_shader_parameter(&"seam_color", Color(1.0, 0.07, 0.03))
@@ -137,7 +147,7 @@ static func bake() -> void:
 	fine.set_shader_parameter(&"clearcoat_amount", 0.35)
 	var coarse := ShaderMaterial.new()
 	coarse.shader = Shader.new()
-	coarse.shader.code = FAR % VERTEX
+	coarse.shader.code = (FAR % VERTEX).replace("void fragment() {", BURN)
 	for m: ShaderMaterial in [fine, coarse]:
 		m.set_shader_parameter(&"bones", tex)
 	coarse.set_shader_parameter(&"reach", 0.0014)

@@ -32,6 +32,16 @@ static func nearest(x: float, z: float) -> float:
 	return best
 
 
+## The nearest place on top of a wall, if this is hard up against one.
+static func grip(p: Vector3, near: float) -> Vector3:
+	for r in WALLS:
+		var d: float = gap(r, p.x, p.z)
+		if d > 0.0 and d < near:
+			var c: Rect2 = r.grow(-0.75)
+			return Vector3(clampf(p.x, c.position.x, c.end.x), p.y, clampf(p.z, c.position.y, c.end.y))
+	return p
+
+
 ## Where something put down at x, z would come to rest.
 static func top(x: float, z: float) -> float:
 	return HEIGHT * smoothstep(0.7, 0.0, nearest(x, z))

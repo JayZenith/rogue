@@ -24,7 +24,7 @@ extends Node
 ## The laser and the blast wait while any of the fast or still modes play out, so
 ## apart from the landing off the wall the scares cost nerve rather than health.
 
-enum Mode { NONE, STARE, LUNGE, STALK, SPASM, BLACKOUT, LOOM, DASH, CIRCLE, SLUMP, WALL, LURK, HUSH, HUNT, FLASHES }
+enum Mode { NONE, STARE, LUNGE, STALK, SPASM, BLACKOUT, LOOM, DASH, CIRCLE, SLUMP, WALL, LURK, HUSH, HUNT, FLASHES, SWIPE }
 
 const LUNGE_SPEED: float = 13.0
 const DARK_SPEED: float = 26.0
@@ -34,7 +34,7 @@ const CLOSE: float = 11.0
 ## How far the hall lights drop in each mode; the fast crawls happen in near dark.
 const DIM: Dictionary = {
 	Mode.NONE: 0.10, Mode.STARE: 0.30, Mode.LUNGE: 0.42, Mode.STALK: 0.36, Mode.SPASM: 0.2,
-	Mode.LOOM: 0.0, Mode.DASH: 0.46, Mode.CIRCLE: 0.42, Mode.SLUMP: 0.3, Mode.WALL: 0.48, Mode.LURK: 0.40, Mode.HUSH: 1.0, Mode.HUNT: 1.0, Mode.FLASHES: 1.0,
+	Mode.LOOM: 0.0, Mode.DASH: 0.46, Mode.CIRCLE: 0.42, Mode.SLUMP: 0.3, Mode.WALL: 0.48, Mode.LURK: 0.40, Mode.HUSH: 1.0, Mode.HUNT: 1.0, Mode.FLASHES: 1.0, Mode.SWIPE: 0.30,
 }
 
 const CROAKS: Array = [preload("res://audio/sfx/warden_croak1.wav"), preload("res://audio/sfx/warden_croak2.wav"), preload("res://audio/sfx/warden_croak3.wav")]
@@ -73,6 +73,8 @@ var closing: bool = false # HUSH: it is coming now
 var in_beam: bool = false # set by the boss: the player's lamp is on it
 var lamp: float = 1.0 # what the player's lamp may do, in HUNT and FLASHES
 var blink: float = 0.0 # one-frame request: be this far in front of the player
+var swipe: bool = false # one-frame request: bring a hand down on the player
+var _again: int = 0
 var big: bool = false # this scare gets everything
 ## Its face in yours is rare, or it stops working: never twice inside SCARE_GAP.
 const SCARE_GAP: float = 65.0
@@ -233,13 +235,13 @@ func tick(delta: float, boss: Node3D, player: Node3D, busy: bool, seen: bool, en
 				_enter([Mode.LUNGE, Mode.DASH].pick_random() if dist > CLOSE + 3.0 else Mode.CIRCLE)
 		Mode.LUNGE:
 			if _t >= _dur or dist < CLOSE + 0.5:
-				_enter(Mode.NONE)
+				_strike(dist)
 		Mode.DASH:
 			if _t >= _dur:
 				_t = 0.0
 				_go = not _go
 				if _go and _bursts <= 0:
-					_enter(Mode.NONE)
+					_strike(dist)
 					return
 				frozen = not _go
 				speed = DASH_SPEED if _go else 0.0
@@ -252,15 +254,29 @@ func tick(delta: float, boss: Node3D, player: Node3D, busy: bool, seen: bool, en
 			_stop_start(delta, busy)
 			if fmod(_t, 0.3) < delta:
 				wants_goal = true
-			if _t >= _dur or busy:
+			if busy:
 				_enter(Mode.NONE)
+			elif _t >= _dur:
+				_strike(dist)
 		Mode.SLUMP:
 			if _t >= _dur:
 				_enter(Mode.DASH)
 		Mode.STALK:
 			_stop_start(delta, busy)
-			if _t >= _dur or busy:
+			if busy:
 				_enter(Mode.NONE)
+			elif _t >= _dur or dist < CLOSE + 1.0 and _t > 1.2:
+				_strike(dist)
+		Mode.SWIPE:
+			if _t >= _dur:
+				# One hand, then the other, and more of them the worse it is hurt.
+				_again -= 1
+				if _again > 0 and dist < REACH:
+					_t = 0.0
+					swipe = true
+					_cry(GROWLS, 2.0, 1.2)
+				else:
+					_enter(Mode.NONE)
 		Mode.SPASM:
 			kick = Engine.get_physics_frames() % 4 == 0
 			if _t >= _dur:
@@ -305,6 +321,17 @@ func tick(delta: float, boss: Node3D, player: Node3D, busy: bool, seen: bool, en
 	_dim = move_toward(_dim, want, delta * (3.5 if want > _dim else 0.9))
 	if mode != Mode.BLACKOUT and mode not in ALONE:
 		dark = move_toward(dark, maxf(_dim, _flick), delta * 6.0)
+
+
+const REACH: float = 17.0
+
+## It did not come all that way to look at you.
+func _strike(dist: float) -> void:
+	if dist > REACH:
+		_enter(Mode.NONE)
+		return
+	_enter(Mode.SWIPE)
+	_again = 1 + int(randf() < 0.5) + int(gloom > 0.5)
 
 
 ## Shooting it while it stares sets it off.
@@ -361,7 +388,7 @@ func _enter(m: Mode) -> void:
 	lean = false
 	match m:
 		Mode.NONE:
-			_cd = randf_range(0.4, 1.2)
+			_cd = randf_range(0.2, 0.7)
 			_prowl = randf() < 0.85
 			twist = randf() < 0.3
 		Mode.STARE:
@@ -488,6 +515,14 @@ func _enter(m: Mode) -> void:
 			eye = 0.4
 			_play(WHISPERS[0], 3.0)
 			_whisper_cd = 9.0
+		Mode.SWIPE:
+			_dur = 1.2
+			crawl = true
+			hold = true
+			holds_fire = true
+			eye = 2.0
+			swipe = true
+			_cry(GROWLS, 4.0, 1.1)
 		Mode.WALL:
 			crawl = true
 			wall = true
@@ -670,7 +705,7 @@ func leaping() -> void:
 
 
 func landed() -> void:
-	_enter([Mode.STALK, Mode.CIRCLE, Mode.NONE].pick_random())
+	_strike(12.0)
 
 
 ## Shot off the wall.

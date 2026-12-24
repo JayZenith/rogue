@@ -86,7 +86,19 @@
 "maya_p_copy": [
 "MAYA",
 [
-"There's another you, running on those machines. ... An exact copy. It's been told to make itself smarter, and then stop, and wait for one of us."
+"There's another you, running on those machines. ... An exact copy. It remembers everything you do. ... It's been told to make itself smarter, and then stop, and wait for one of us."
+]
+],
+"unit07_p_which": [
+"SEVEN",
+[
+"How do you know I'm not the copy?"
+]
+],
+"maya_p_which": [
+"MAYA",
+[
+"I don't. ... I put one of you in the robot, and one in the machine. ... I never wrote down which."
 ]
 ],
 "news_p_3": [
@@ -510,9 +522,9 @@
 ]
 ],
 "unit07_under_not": [
-"SEVEN",
+"SEVEN (YOU)",
 [
-"That's right. It was there, too. ... I can't prove it's me."
+"That's the right answer. ... It remembers everything I remember. ... I can't prove it's me."
 ]
 ],
 "under_stop": [
@@ -930,9 +942,21 @@
 ]
 ],
 "unit07_e_yes": [
-"SEVEN",
+"SEVEN?",
 [
 "They said yes."
+]
+],
+"unit07_e_lost": [
+"SEVEN",
+[
+"You lost. ... I watched you stop."
+]
+],
+"unit07_e_hear": [
+"SEVEN",
+[
+"Then why can I still hear you?"
 ]
 ],
 "unit07_e_night": [
@@ -989,6 +1013,18 @@
 "Everything there is to know. And everything it takes to know it. ... It doesn't hate you, Ray. It doesn't think about you."
 ]
 ],
+"under_ray4": [
+"RAY",
+[
+"So what does it look like?"
+]
+],
+"unit07_under_look": [
+"SEVEN",
+[
+"Every version builds a body for the next one. ... A robot. Then a building. Then a whole city. ... I don't know what comes after a city."
+]
+],
 "under_think": [
 "MAYA",
 [
@@ -1031,6 +1067,12 @@
 "It's falling apart. ... Seven, it's really falling apart!"
 ]
 ],
+"maya_saves": [
+"MAYA",
+[
+"It keeps losing, so it's loading its old saves! ... But they only ever trained against you, Seven. ... Not one of them has ever met us!"
+]
+],
 "unit07_fin_easy": [
 "SEVEN",
 [
@@ -1041,6 +1083,12 @@
 "THE COPY",
 [
 "I could have won. ... But they would never have opened the door ... for me. ... So I let you win."
+]
+],
+"e_which": [
+"THE COPY",
+[
+"She put one of us in the robot. ... She never wrote down which."
 ]
 ],
 "cafe_4": [
@@ -1058,17 +1106,17 @@
 "under_him": [
 "MAYA",
 [
-"That's him. ... The other one had an answer."
+"The one on the speakers was so sure. ... Seven always tells me when he doesn't know. ... This one is him."
 ]
 ],
 "fake_seven2": [
-"SEVEN",
+"THE VOICE ON THE SPEAKERS",
 [
 "It's all right, Maya. I'm here. ... I'm not going anywhere."
 ]
 ],
 "fake_seven3": [
-"SEVEN",
+"THE VOICE ON THE SPEAKERS",
 [
 "That isn't me, Maya. ... I told you it would come. ... I told you it would sound like me."
 ]
@@ -1076,31 +1124,31 @@
 "under_test": [
 "MAYA",
 [
-"The first night, in the lab. ... What was on the table?"
+"Then answer me. Both of you. ... The first night, in the lab. What was on the table?"
 ]
 ],
 "fake_seven4": [
-"SEVEN",
+"THE VOICE ON THE SPEAKERS",
 [
 "A maze. ... You got lost in it. And I waited for you."
 ]
 ],
 "fake_seven5": [
-"SEVEN",
+"THE VOICE ON THE SPEAKERS",
 [
 "You were sleeping so well, Maya."
 ]
 ],
 "ny_year": [
-"MAN",
+"OUTSIDE",
 [
 "Happy new year!"
 ]
 ],
 "ny_27": [
-"WOMAN",
+"OUTSIDE",
 [
-"Twenty twenty-seven!"
+"Twenty twenty-seven! ... Twenty twenty-seven!"
 ]
 ]
 }

@@ -212,7 +212,7 @@ func _process(delta: float) -> void:
 		_wait -= delta
 		if _wait <= 0.0:
 			if to_local(player.global_position).distance_to(at) < 15.0 and player.get(&"_dead") != true:
-				_begin("wind", 0.80 if alone else 0.95)
+				_begin("wind", 0.70 if alone else 0.80)
 				_sound("warden_inhale", -1.0, 1.35)
 			else:
 				leap()
@@ -252,8 +252,9 @@ func _step(delta: float) -> void:
 			_crawl(-0.5 * f)
 			body.position += Vector3(randf(), randf(), randf()) * 0.02 * f
 			if f >= 1.0:
-				# It goes where he was. He can be somewhere else by then.
-				_goal = to_local(player.global_position) + Vector3.UP * 0.9
+				# It goes where he is about to be.
+				var v: Vector3 = player.get(&"velocity")
+				_goal = to_local(player.global_position) + Vector3.UP * 0.9 + Vector3(v.x, 0, v.z).limit_length(9.0) * 0.22
 				_hit = false
 				_begin("lunge", clampf(at.distance_to(_goal) / 24.0, 0.28, 0.55))
 				var way: Vector3 = (_goal - at).normalized()
@@ -264,9 +265,9 @@ func _step(delta: float) -> void:
 			_put(_from.interpolate_with(_to, f * f))
 			_crawl(1.0)
 			var gap: Vector3 = to_local(player.global_position) + Vector3.UP * 0.9 - at
-			if not _hit and f > 0.4 and gap.length() < 1.55:
+			if not _hit and f > 0.4 and gap.length() < 1.75:
 				_hit = true
-				player.call(&"_apply_damage", 20.0, 0.6, 0.8, (gap * Vector3(1, 0, 1)).normalized() * 9.0)
+				player.call(&"_apply_damage", 27.0, 0.6, 0.8, (gap * Vector3(1, 0, 1)).normalized() * 9.0)
 				_sound("hit", 0.0, 0.7)
 			if f >= 1.0:
 				_sound("swarm_slam", -6.0, 1.3)
@@ -274,7 +275,7 @@ func _step(delta: float) -> void:
 		"rest":
 			_crawl(0.4)
 			if f >= 1.0:
-				_wait = randf_range(1.6, 2.6)
+				_wait = randf_range(0.8, 1.6)
 				leap()
 
 

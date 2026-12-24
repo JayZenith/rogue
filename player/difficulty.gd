@@ -2,8 +2,8 @@ extends RefCounted
 ## Easy or medium. Medium is the game as it was made; easy hits you less, and
 ## what you shoot goes down sooner. Kept in the settings file.
 
-const HARM: float = 0.45 ## how much of a hit gets through on easy
-const BITE: float = 1.6 ## how much more your shots count for on easy
+const HARM: float = 0.85 ## how much of a hit gets through on easy
+const BITE: float = 1.25 ## how much more your shots count for on easy
 
 static var easy: bool = false
 

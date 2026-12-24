@@ -34,11 +34,90 @@ class Bend extends SkeletonModifier3D:
 				var now: Vector3 = (s.get_bone_global_pose(s.find_bone(limbs[b][0])).origin - x.origin).normalized()
 				x.basis = Basis(Quaternion.IDENTITY.slerp(Quaternion(now, (limbs[b][1] as Vector3).normalized()), limp)) * x.basis
 				s.set_bone_global_pose(i, x)
+		if seat > 0.0:
+			_sit_down(s)
 		if floor_of != null:
-			var low: float = INF
-			for b: String in ["hips", "chest", "head.001", "hand.L", "hand.R", "knee.L", "knee.R", "foot.L", "foot.R", "forearm.L", "forearm.R"]:
-				low = minf(low, (s.global_transform * s.get_bone_global_pose(s.find_bone(b))).origin.y - (0.13 if b in ["hips", "chest", "head.001"] else 0.05) * pow(floor_of.scale.y, 0.6))
-			floor_of.global_position.y += (floor_y - low) * 0.5
+			floor_of.global_position.y += (floor_y - _low(s, ALL)) * 0.5
+
+	const ALL: Array[StringName] = []
+	const CORE: Array[StringName] = [&"hips", &"spine1"]
+	var body: MeshInstance3D
+	var seat: float = 0.0 ## 1: sat on the ground at `floor_y`, whatever the pose and the size
+	static var _edge: Dictionary = {} ## bone -> its outermost points
+
+	## Where every part of the body really ends, so that it can rest on something.
+	func _edges() -> void:
+		var pts: Dictionary = {}
+		for f in body.mesh.get_surface_count():
+			var arr: Array = body.mesh.surface_get_arrays(f)
+			var v: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+			var w: PackedInt32Array = arr[Mesh.ARRAY_BONES]
+			var per: int = w.size() / v.size()
+			for i in v.size():
+				var b: int = w[i * per]
+				if not pts.has(b):
+					pts[b] = PackedVector3Array()
+				(pts[b] as PackedVector3Array).append(v[i])
+		for b: int in pts:
+			var keep: Dictionary = {}
+			for x: float in [-1.0, -0.5, 0.0, 0.5, 1.0]:
+				for y: float in [-1.0, -0.5, 0.0, 0.5, 1.0]:
+					for z: float in [-1.0, 0.0, 1.0]:
+						var way := Vector3(x, y, z)
+						var best: float = -INF
+						var at := Vector3.ZERO
+						for q: Vector3 in pts[b]:
+							if q.dot(way) > best:
+								best = q.dot(way)
+								at = q
+						keep[at] = true
+			_edge[b] = PackedVector3Array(keep.keys())
+
+	func _low(s: Skeleton3D, names: Array[StringName]) -> float:
+		if _edge.is_empty():
+			_edges()
+		var low: float = INF
+		var g: Transform3D = s.global_transform
+		var which: Array = _edge.keys() if names.is_empty() else names.map(func(n: StringName) -> int: return s.find_bone(n))
+		for b: int in which:
+			if not _edge.has(b):
+				continue
+			var bind: Transform3D = body.skin.get_bind_pose(b)
+			if bind.basis.x.length_squared() < 0.001:
+				continue # it has lost that
+			var x: Transform3D = g * s.get_bone_global_pose(b) * bind
+			for q: Vector3 in _edge[b]:
+				low = minf(low, (x * q).y)
+		return low
+
+	## Turn one joint until what hangs from it only just touches the floor.
+	func _rest(s: Skeleton3D, joint_: StringName, parts: Array[StringName], most: float, lift_only: bool) -> void:
+		if lift_only and _low(s, parts) >= floor_y:
+			return
+		var i: int = s.find_bone(joint_)
+		var was: Transform3D = s.get_bone_global_pose(i)
+		var a: float = -most
+		var b: float = 0.0 if lift_only else most
+		for n in 10:
+			var m: float = (a + b) * 0.5
+			s.set_bone_global_pose(i, Transform3D(Basis(Vector3.RIGHT, m) * was.basis, was.origin))
+			if _low(s, parts) > floor_y:
+				a = m
+			else:
+				b = m
+
+	func _sit_down(s: Skeleton3D) -> void:
+		var i: int = s.find_bone(&"hips")
+		var x: Transform3D = s.get_bone_global_pose(i)
+		var up: float = s.global_basis.y.length()
+		x.origin.y += (floor_y - _low(s, CORE)) / up * seat
+		s.set_bone_global_pose(i, x)
+		if seat < 1.0:
+			return
+		for side: String in ["L", "R"]:
+			_rest(s, StringName("thigh." + side), [StringName("thigh." + side), StringName("knee." + side), StringName("foot." + side)], 0.9, false)
+			_rest(s, StringName("upper_arm." + side), [StringName("forearm." + side), StringName("hand." + side)], 1.2, true)
+
 
 
 var skel: Skeleton3D
@@ -74,6 +153,7 @@ func build(look: Dictionary) -> void:
 				m.set_shader_parameter(p, look[p])
 	_seams = Vector2.ONE * float(look.get("seam_energy", 3.0))
 	bend = Bend.new()
+	bend.body = mesh
 	skel.add_child(bend)
 	for part: String in look.get("thick", {}):
 		thicken(part, look["thick"][part])
@@ -163,6 +243,7 @@ func drop(dir: float, secs: float = 0.9) -> void:
 	var buckle: Dictionary = {&"thigh.L": Vector3(-0.85, 0, 0.1), &"thigh.R": Vector3(-0.6, 0, -0.1), &"knee.L": Vector3(1.5, 0, 0), &"knee.R": Vector3(1.2, 0, 0), &"spine1": Vector3(0.3, 0, 0.1), &"neck": Vector3(0.5, 0.2, 0)}
 	var yaw: float = rotation.y
 	bend.floor_of = self
+	var sat: float = bend.seat
 	tw.tween_method(func(f: float) -> void:
 		var down: float = smoothstep(0.0, 0.42, f)
 		var over: float = smoothstep(0.30, 1.0, f)
@@ -170,6 +251,7 @@ func drop(dir: float, secs: float = 0.9) -> void:
 		for b: StringName in buckle.keys() + was.keys():
 			bend.turn[b] = (was.get(b, Vector3.ZERO) as Vector3).lerp(buckle.get(b, Vector3.ZERO), down) * (1.0 - over)
 		bend.limp = over
+		bend.seat = minf(sat * (1.0 - down), 0.999)
 		rotation = Vector3(dir * PI * 0.5 * over, yaw + 0.25 * over, 0.0), 0.0, 1.0, secs)
 	get_tree().create_timer(secs + 0.6).timeout.connect(func() -> void:
 		if is_instance_valid(self):
@@ -180,7 +262,15 @@ func drop(dir: float, secs: float = 0.9) -> void:
 ## Already sitting: over on its back.
 func fold() -> void:
 	drop(-1.0, 0.8)
-	bend.floor_y -= position.y # it was sat lower than it stood
+
+
+## On the floor, properly: its weight on it, and nothing of it through it.
+func sit(turn: Dictionary) -> void:
+	play(&"Idle", 0.0, 0.0)
+	anim.seek(0.0, true)
+	bend.turn = turn.duplicate()
+	bend.floor_y = global_position.y
+	bend.seat = 1.0
 
 
 ## On its feet again, as it was before anything happened to it.
@@ -188,6 +278,7 @@ func wake() -> void:
 	bend.turn = {}
 	bend.limp = 0.0
 	bend.floor_of = null
+	bend.seat = 0.0
 	rotation.x = 0.0
 	rotation.z = 0.0
 	eye.emission_energy_multiplier = eye_energy

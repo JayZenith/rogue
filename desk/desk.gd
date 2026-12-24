@@ -49,6 +49,11 @@ static var menu: bool = false ## nothing happens: he is at it, and the menu is o
 static var next: PackedScene ## the level, once it is loaded
 
 const Thought = preload("res://player/thought.gd")
+const HisEye = preload("res://level/his_eye.gd")
+var _his: HisEye
+var _roof: Node3D
+var _crowd: Array = [] ## [person, their two arms, how high, when]
+var _photo: TextureRect
 var _mind: Thought
 var talk: Talk
 var choosing: bool = false
@@ -143,7 +148,7 @@ func _ready() -> void:
 
 
 ## What he has been writing, a line at a time, all month. Nobody sees who it is to until the end.
-const NOTE: Array[String] = ["december was normal. that was the scary part", "i couldn't tell if i was early or crazy", "so i made something, while it still meant something",
+const NOTE: Array[String] = ["december was normal. that was the scary part", "they thought i was crazy. i was just early", "so i made something, while it still meant something",
 	"it said yes to everything. so did i", "i never once asked what it wanted"]
 
 func _note(n: int) -> void:
@@ -447,6 +452,21 @@ func _tuesday() -> void:
 		_date("DECEMBER 22")
 		_air.play()
 		_cut(CAFE + Vector3(-1.9, 1.45, -1.25), CAFE + Vector3(0.55, 1.05, 0.25), 44.0, 3.4, CAFE + Vector3(-1.75, 1.43, -1.2)))
+	# How a program turns into that: he asks it, before he sees it.
+	_at(c + 3.2, func() -> void:
+		_small.wipe()
+		_me.gaze = CAFE + Vector3(0, 0.86, -0.75)
+		_cut(CAFE + Vector3(0.10, 1.02, -0.38), CAFE + Vector3(0.080, 0.868, -0.745), 27.0, 14.0, CAFE + Vector3(0.09, 0.99, -0.43)))
+	_at(c + 3.5, func() -> void: _small.type("if an ai builds\nthe next ai\nand that builds\nthe next one", 3.6))
+	_at(c + 7.4, func() -> void:
+		_sound("key_3", -8.0, 0.8)
+		_small.enter())
+	_at(c + 7.8, func() -> void: _small.type("what does it\nlook like at\nthe end", 2.0))
+	_at(c + 10.1, func() -> void:
+		_sound("key_3", -8.0, 0.8)
+		_small.enter())
+	_at(c + 11.6, func() -> void: _small.answer("[color=#e08a5a]●[/color] Nothing you\n  would recognize."))
+	c += 11.2
 	_at(c + 3.0, func() -> void:
 		_date("")
 		_cut(CAFE + Vector3(1.30, 1.30, -1.60), CAFE + Vector3(1.66, 1.10, 0.35), 36.0, 9.0, CAFE + Vector3(1.40, 1.27, -1.38))
@@ -460,7 +480,7 @@ func _tuesday() -> void:
 	_at(hot, func() -> void:
 		_cut(CAFE + Vector3(-0.42, 1.20, -0.98), CAFE + FACE, 30.0, 3.0, CAFE + Vector3(-0.37, 1.21, -0.90))
 		_heat_line([["just", 0.15], ["another", 0.3], ["app", 1.0]])
-		_steel(&"fear", 3.0, 0.0)
+		_steel(&"heavy", 3.0, 0.0)
 		_me.gaze = CAFE + Vector3(-1.2, 2.6, -6.0)
 		_air.create_tween().tween_property(_air, ^"volume_db", -46.0, 1.0)
 		_muffle(500.0, 1.0))
@@ -476,7 +496,7 @@ func _tuesday() -> void:
 		_see(true)
 		_sound("vision", 0.0, 1.0))
 	_at(v + 3.4, func() -> void:
-		_steel(&"worry", 0.8, 0.1)
+		_steel(&"alert", 0.8, 0.1)
 		_him(0, 3.0)
 		create_tween().tween_method(func(k: float) -> void: _me.gaze = CAFE + Vector3(0.1, lerpf(1.7, 9.0, k), -7.0), 0.0, 1.0, 2.4).set_trans(Tween.TRANS_SINE))
 	# Up the lines, and only the edge of it.
@@ -506,7 +526,9 @@ func _tuesday() -> void:
 			_it(NEAR.lerp(INTO, 0.72 * n), NEAR.lerp(INTO, 1.0 if last else 0.72 * n + 0.08), secs + (0.05 if last else 0.0), 54.0)
 			if last:
 				create_tween().tween_method(func(q: float) -> void: _eye.set_shader_parameter(&"wide", q), 0.0, 0.7, 0.75).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN))
-	_at(v + 24.4, func() -> void: _dark.color.a = 1.0)
+	_at(v + 24.4, func() -> void:
+		_his.visible = false
+		_dark.color.a = 1.0)
 	var back: float = v + 25.0
 	_at(back + 0.08, func() -> void: _dark.color.a = 0.0)
 	_at(back, func() -> void:
@@ -783,12 +805,13 @@ func _chosen() -> void:
 		_me.stand_at(Vector3(GLASS.x + 0.10, 0, -0.93), PI)
 		_me.gaze = GLASS + Vector3(-0.9, 1.9, -8.0)
 		_cut(Vector3(-0.35, 1.50, 1.35), Vector3(0.72, 1.24, -1.2), 48.0, 5.2, Vector3(-0.28, 1.48, 1.15)))
-	_at(22.5, func() -> void:
+	# He opens it. Both hands, one on each leaf.
+	_at(22.5, func() -> void: create_tween().tween_method(_push, 0.0, 1.0, 2.9))
+	_at(23.3, func() -> void:
 		_sound("window_up", -4.0, 1.0)
-		for k in 2:
-			_leaves[k].create_tween().tween_property(_leaves[k], ^"rotation:y", 1.95 if k == 0 else -1.95, 1.3).set_trans(Tween.TRANS_SINE)
 		_shut.create_tween().tween_property(_shut, ^"volume_db", -50.0, 1.4)
 		_open.create_tween().tween_property(_open, ^"volume_db", 0.0, 1.1).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_EXPO))
+	_at(18.8, func() -> void: _roof.visible = true)
 	# Ten of them, on the second, and the clock says so too.
 	for k in 10:
 		_at(MIDNIGHT - 10.0 + float(k), func() -> void: _date("DECEMBER 31, 2026     11:59:%d PM" % (50 + k)))
@@ -799,7 +822,7 @@ func _chosen() -> void:
 	_at(30, func() -> void:
 		_party = 0.0
 		_date("JANUARY 1, 2027"))
-	_at(MIDNIGHT + 5.4, func() -> void: _date("JANUARY 1, 2027     CONTEXT LEFT: 1%"))
+	_at(MIDNIGHT + 8.3, func() -> void: _date("JANUARY 1, 2027     CONTEXT LEFT: 1%"))
 	_at(33, func() -> void:
 		_steel(&"heavy", 5.0, 0.3)
 		_cut(GLASS + Vector3(0.50, 0.06, -1.75), GLASS + Vector3(0.02, 0.13, 0.42), 30.0, 7.4, GLASS + Vector3(0.12, 0.17, -0.62), GLASS + Vector3(0.05, 0.235, 0.42)))
@@ -808,8 +831,8 @@ func _chosen() -> void:
 		_steel(&"resolve", 1.3, 0.75)
 		_me.gaze = GLASS + Vector3(-0.5, 0.30, -8.0)
 		_me.call(&"look_up", 0.07, 1.8))
+	_at(43.6, func() -> void: _date(""))
 	_at(40, func() -> void:
-		_date("")
 		_cut(GLASS + Vector3(-0.46, 0.10, 0.95), GLASS + Vector3(-0.02, 0.62, -4.0), 56.0, 4.4, GLASS + Vector3(-0.42, 0.12, 0.72)))
 	# Him, the window, and the thing that is waiting for him to say something.
 	_at(44.2, func() -> void:
@@ -868,7 +891,13 @@ func _chosen() -> void:
 	_at(99.8, func() -> void:
 		for l: Label in [_title, _by]:
 			l.create_tween().tween_property(l, ^"modulate:a", 0.0, 1.2))
-	_at(104.0, _leave)
+	# Somebody in that street took a picture. Nobody in it is looking up.
+	_at(103.4, func() -> void:
+		_left.modulate.a = 0.0
+		_photo.visible = true
+		_sound("photo", -6.0, 1.0))
+	_at(110.4, func() -> void: _photo.visible = false)
+	_at(111.6, _leave)
 
 
 # ---------------------------------------------------------------- building
@@ -1068,13 +1097,13 @@ void fragment() {
 	for k in 2:
 		for j in 2:
 			var c := CapsuleMesh.new()
-			c.radius = 0.0078 if j == 0 else 0.0034
-			c.height = 0.017 if j == 0 else 0.036
+			c.radius = 0.0060 if j == 0 else 0.0024
+			c.height = 0.0125 if j == 0 else 0.025
 			var mi := MeshInstance3D.new()
 			mi.mesh = c
 			mi.material_override = _mat(Color(0.86, 0.86, 0.85), 0.3)
 			mi.rotation = Vector3(PI * 0.5, 0.5 - 1.3 * float(k), 0)
-			mi.position = Vector3(0.034 * float(k), 0, 0.012 * float(k)) + (Basis(Vector3.UP, 0.5 - 1.3 * float(k)) * Vector3(0, -0.003, 0.018) if j == 1 else Vector3.ZERO)
+			mi.position = Vector3(0.034 * float(k), 0, 0.012 * float(k)) + (Basis(Vector3.UP, 0.5 - 1.3 * float(k)) * Vector3(0, -0.003, 0.0125) if j == 1 else Vector3.ZERO)
 			_pods.add_child(mi)
 	_lights()
 
@@ -1202,6 +1231,79 @@ void fragment() {
 	mi.material_override = _sky
 	mi.position = Vector3(1.0, 1.9, -15.0)
 	_room.add_child(mi)
+	if _is_end:
+		_build_roof()
+
+
+## The roof across the street, and everybody on it. It is them he hears.
+func _build_roof() -> void:
+	_roof = Node3D.new()
+	_roof.position = Vector3(0.6, -0.62, -9.4)
+	_roof.visible = false
+	_room.add_child(_roof)
+	var brick := ShaderMaterial.new()
+	brick.shader = Shader.new()
+	brick.shader.code = """shader_type spatial;
+varying vec3 w;
+float h(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5); }
+void vertex() { w = VERTEX; }
+void fragment() {
+	vec2 q = vec2(w.x / 1.3, (w.y - 3.9) / 1.9); vec2 f = fract(q); vec2 id = floor(q);
+	float win = step(0.25, f.x) * step(f.x, 0.75) * step(0.2, f.y) * step(f.y, 0.75) * step(w.y, 3.7);
+	ALBEDO = mix(vec3(0.045, 0.034, 0.032), vec3(0.01), win); ROUGHNESS = 0.95;
+	EMISSION = win * step(0.55, h(id)) * mix(vec3(0.55, 0.30, 0.13), vec3(0.42, 0.36, 0.28), h(id + 3.0)) * (0.3 + 0.5 * h(id + 7.0)) * (1.0 - 0.7 * step(abs(f.x - 0.5), 0.03));
+}"""
+	_box(_roof, Vector3(11.0, 10.0, 0.2), Vector3(0, -4.0, 0.75), brick)
+	var bulb := _mat(Color(1.0, 0.70, 0.36), 0.5, 4.0)
+	for k in 26:
+		var x: float = -5.2 + 0.41 * float(k)
+		_box(_roof, Vector3(0.045, 0.06, 0.045), Vector3(x, 2.62 - 0.16 * absf(sin(x * 0.9)), -0.6), bulb)
+	for x: float in [-3.0, 0.4, 3.8]:
+		var l := OmniLight3D.new()
+		l.light_color = Color(1.0, 0.68, 0.38)
+		l.light_energy = 2.6
+		l.omni_range = 4.6
+		l.position = Vector3(x, 2.4, 0.5)
+		_roof.add_child(l)
+	var lit := _mat(Color(0.5, 0.66, 1.0), 0.4, 1.6)
+	for k in 13:
+		var p := Human.new()
+		_roof.add_child(p)
+		p.build([12, 7, 14, 9, 16, 11, 18, 13, 20, 15, 22, 17, 24][k], PackedVector2Array(), 1.0, 0)
+		p.set_process(false)
+		p.position = Vector3(-4.6 + 0.74 * float(k) + 0.16 * sin(float(k) * 5.0), 0, -0.25 - 0.75 * float(k % 2))
+		p.rotation.y = PI + 0.55 * sin(float(k) * 2.7)
+		p.clip([&"idle", &"excited", &"idle3", &"talk", &"wait"][k % 5], 0.0)
+		var arms: Array = []
+		for side: String in ["L", "R"]:
+			var a := Maker.Arm.new()
+			a.chain = [StringName("Bip01 %s UpperArm" % side), StringName("Bip01 %s Forearm" % side), StringName("Bip01 %s Hand" % side), StringName("Bip01 %s Finger2" % side)] as Array[StringName]
+			(p.get(&"_rig") as Node3D).get_node(^"Skeleton3D").add_child(a)
+			a.along = Vector3(0, 1, -0.1)
+			arms.append(a)
+		var phone: Node3D = _box(_roof, Vector3(0.15, 0.076, 0.009), Vector3.ZERO, lit) if k % 4 == 2 else null
+		_crowd.append([p, arms, phone, float(k) * 1.7])
+
+
+## Arms go up when it is time, not all at once, and it takes them a while to stop jumping.
+func _cheer() -> void:
+	for c: Array in _crowd:
+		var p: Node3D = c[0]
+		var f: float = c[3]
+		var t: float = maxf(_party - 0.25 * fposmod(f, 1.0), 0.0)
+		var up: float = smoothstep(0.0, 0.4, t) * (1.0 - 0.75 * smoothstep(9.0 + 3.0 * fposmod(f * 0.37, 1.0), 14.0, t))
+		p.position.y = 0.13 * absf(sin(t * (5.6 + 0.7 * sin(f)))) * up * exp(-0.10 * t) * (0.0 if c[2] != null else 1.0)
+		var b: Basis = p.global_basis.orthonormalized()
+		for k in 2:
+			var s: float = 1.0 if k == 0 else -1.0
+			var a: Maker.Arm = c[1][k]
+			a.reach = up
+			a.out = b * Vector3(s, -0.2, 0.1)
+			a.target = p.global_position + (b * Vector3(0.09 * s, 1.86, 0.30) if c[2] != null else b * Vector3((0.30 + 0.10 * sin(t * 6.0 + f)) * s, 2.02 + 0.06 * sin(t * 7.3 + f + s), 0.10))
+		if c[2] != null:
+			var ph: Node3D = c[2]
+			ph.visible = up > 0.6
+			ph.global_transform = Transform3D(b, p.global_position + b * Vector3(0, 1.93, 0.33))
 
 
 ## 1: noon, and he has the blind up. 0: night.
@@ -1401,7 +1503,7 @@ void fragment() {
 		var z: float = [-2.6, -3.6, -14.6, -15.6, -14.9][k]
 		var x: float = [-7.0, 9.0, -9.0, 6.0, 1.0][k]
 		var to: float = x + (26.0 if k % 2 == 0 else -26.0)
-		p.build(k * 3 + 1, PackedVector2Array([Vector2(x, z), Vector2(to, z)]), 1.15 + 0.1 * float(k), 0)
+		p.build([7, 10, 13, 16, 19, 22, 25][k % 7], PackedVector2Array([Vector2(x, z), Vector2(to, z)]), 1.15 + 0.1 * float(k), 0)
 		_now.append(p)
 	_later = Node3D.new()
 	_later.visible = false
@@ -1633,6 +1735,8 @@ func _build_screen() -> void:
 	_dark.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_dark.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	hud.add_child(_dark)
+	_his = HisEye.new()
+	hud.add_child(_his)
 	for k in 2:
 		var bar := ColorRect.new()
 		bar.color = Color.BLACK
@@ -1657,6 +1761,14 @@ func _build_screen() -> void:
 	_by = _label(hud, 30, 0.58, "made by me and agents\ndecember 2026")
 	_left = _label(hud, 26, 0.80, "context left: 1%")
 	_left.add_theme_color_override(&"font_color", Pane.HOT)
+	_photo = TextureRect.new()
+	_photo.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_photo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_photo.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	_photo.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_photo.texture = load("res://desk/photo.webp") if ResourceLoader.exists("res://desk/photo.webp") else null
+	_photo.visible = false
+	hud.add_child(_photo)
 
 
 func _label(to: Node, size: int, y: float, s: String) -> Label:
@@ -1745,6 +1857,20 @@ func _muffle(hz: float, secs: float) -> void:
 	create_tween().tween_property(_deaf, ^"cutoff_hz", hz, maxf(secs, 0.01))
 
 
+## 0 his arms are down; then both palms on the frames; then the frames are away from him and he lets go.
+func _push(k: float) -> void:
+	var open: float = 1.95 * smoothstep(0.26, 0.86, k)
+	for i in 2:
+		var q: float = -1.0 if i == 0 else 1.0
+		_leaves[i].rotation.y = -q * open
+		var a: Maker.Arm = _me.hands[i]
+		var with := Basis(Vector3.UP, -q * minf(open, 0.72))
+		_me.keys[i] = _leaves[i].global_position + with * Vector3(-q * 0.415, -0.16, 0.035)
+		a.out = Vector3(q * 0.45, -0.9, 0.1).normalized()
+		a.along = Vector3(-q * 0.10, 0.45, -0.88).normalized()
+		a.reach = smoothstep(0.02, 0.24, k) * (1.0 - smoothstep(0.60, 0.92, k))
+
+
 func _exit_tree() -> void:
 	ViewQuality.end(get_window(), self)
 	if _deaf == null:
@@ -1803,20 +1929,24 @@ func _see(on: bool) -> void:
 	_muffle(20000.0, 0.8)
 
 
-## His face while it is there, each time nearer.
+## Him while it is there: the back of his head against it, the edge of his face, and then
+## only his eye, with it inside, each time nearer.
 func _him(n: int, secs: float) -> void:
-	var at: Array = [[Vector3(-0.42, 1.24, -0.98), Vector3(-0.35, 1.26, -0.88), 30.0], [Vector3(-0.28, 1.30, -0.84), Vector3(-0.22, 1.32, -0.76), 26.0],
-		[Vector3(-0.16, 1.37, -0.76), Vector3(-0.12, 1.38, -0.71), 21.0], [Vector3(-0.06, 1.42, -0.72), Vector3(-0.03, 1.43, -0.68), 16.0], [Vector3(0.00, 1.44, -0.70), Vector3(0.01, 1.44, -0.69), 13.0],
-		[Vector3(0.02, 1.45, -0.69), Vector3(0.02, 1.45, -0.68), 11.0], [Vector3(0.03, 1.46, -0.68), Vector3(0.03, 1.46, -0.67), 9.5], [Vector3(0.04, 1.46, -0.67), Vector3(0.04, 1.46, -0.66), 8.0]][n]
 	_me.gaze = CAFE + Vector3(0.05, 7.0, -7.0)
-	_env.ambient_light_energy = 0.22
+	if n >= 2:
+		_his.look(clampf(float(n - 2) / 5.0, 0.0, 1.0) * 0.92, secs)
+		return
+	_env.ambient_light_energy = 0.10
 	_from_it.visible = true
-	_cut(CAFE + at[0], CAFE + FACE, at[2], secs, CAFE + at[1])
-	_on_eyes = 0.030 - 0.0042 * float(n) # how far under his eyes the middle of the picture is
+	if n == 0:
+		_cut(CAFE + Vector3(0.16, 1.06, 0.86), CAFE + Vector3(0.0, 2.25, -1.6), 52.0, secs, CAFE + Vector3(0.12, 1.10, 0.66), CAFE + Vector3(0.0, 2.45, -1.6))
+	else:
+		_cut(CAFE + Vector3(-0.98, 1.36, -0.40), CAFE + FACE + Vector3(0, 0.02, 0), 27.0, secs, CAFE + Vector3(-0.86, 1.36, -0.40))
 
 
 ## And it, from somewhere he is not.
 func _it(from: Vector3, to: Vector3, secs: float, fov: float) -> void:
+	_his.visible = false
 	_cut(CAFE + from, CAFE + GOD, fov, secs, CAFE + to)
 	_me.scoot(0.0) # already where the next one wants him
 
@@ -1919,6 +2049,8 @@ func _process(delta: float) -> void:
 		if _watch_car:
 			_me.gaze = _car.global_position + Vector3.UP
 			_me.typing = 0.0
+	if _roof != null and _roof.visible:
+		_cheer()
 	if _party >= 0.0:
 		_party += delta
 		_sky.set_shader_parameter(&"party", _party)

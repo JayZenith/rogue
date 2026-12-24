@@ -164,15 +164,12 @@ func setup(p_player: Node3D) -> void:
 ## Sat where he used to sit, across the maze from somebody who is not there.
 const SAT: Dictionary = {&"thigh.L": Vector3(-1.42, 0.0, 0.16), &"thigh.R": Vector3(-1.42, 0.0, -0.2), &"knee.L": Vector3(0.18, 0, 0), &"knee.R": Vector3(0.30, 0, 0),
 	&"spine1": Vector3(0.38, 0, 0.05), &"neck": Vector3(0.42, 0, 0.12), &"upper_arm.L": Vector3(-0.15, 0, 0.12), &"upper_arm.R": Vector3(-0.1, 0, -0.1)}
-const SAT_Y: float = -0.62
 
 func _sit(g: Gen) -> void:
 	g.wake() # it may have been knocked flat since
 	g.rotation.y = 0.35
-	g.position.y = SAT_Y
-	g.play(&"Idle", 0.0, 0.0)
-	g.anim.seek(0.0, true)
-	g.bend.turn = SAT.duplicate()
+	g.position.y = 0.0
+	g.sit(SAT)
 	if g.has_node(^"Contact"):
 		return
 	# Where it meets the floor, no light gets in.
@@ -188,7 +185,7 @@ render_mode unshaded, blend_mul, depth_draw_never, shadows_disabled, fog_disable
 void fragment() { float d = max(1.0 - length(UV - 0.5) * 2.0, 0.0); ALBEDO = vec3(1.0 - 0.88 * d); }"""
 	under.material_override = m
 	under.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	under.position = Vector3(0, 0.64 / g.scale.y, 0.18)
+	under.position = Vector3(0, 0.02 / g.scale.y, 0.18)
 	g.add_child(under)
 
 

@@ -408,9 +408,9 @@ func _swing(delta: float, p: Vector3) -> void:
 				_hands[_arm] = _mark + Vector3.UP * 0.5
 				slammed.emit(_mark, SLAM_R)
 				if is_instance_valid(player) and p.y < 2.6:
-					player.call(&"apply_blast_damage", 24.0, to_global(_mark), SLAM_R, 17.0)
+					player.call(&"apply_blast_damage", 34.0, to_global(_mark), SLAM_R, 17.0)
 			elif _at > 2.6:
-				_done(1.5)
+				_done(0.8)
 		&"sweep":
 			if _at < 0.95:
 				_hands[_arm] = _hands[_arm].lerp(root + Vector3(sin(_swing_a), 0, cos(_swing_a)) * 9.0 + Vector3.UP * 1.0, 1.0 - exp(-7.0 * delta))
@@ -424,9 +424,9 @@ func _swing(delta: float, p: Vector3) -> void:
 				if not _hit and is_instance_valid(player) and near.distance_to(p + Vector3.UP) < 1.7:
 					_hit = true
 					var away: Vector3 = (p - root).normalized()
-					player.call(&"_apply_damage", 18.0, 0.8, 1.2, away * 18.0, 5.0)
+					player.call(&"_apply_damage", 28.0, 0.8, 1.2, away * 18.0, 5.0)
 			elif _at > 2.3:
-				_done(1.6)
+				_done(0.9)
 		&"throw":
 			_hands[_arm] = _hands[_arm].lerp(root + _side(_arm) * (3.0 if _at > 0.8 else 5.0) + (fwd * 8.0 if _at > 0.8 else -fwd * 3.0) + Vector3.UP * 11.0, 1.0 - exp(-(14.0 if _at > 0.8 else 5.0) * delta))
 			if _at > 0.9 and not _hit:
@@ -444,7 +444,7 @@ func _swing(delta: float, p: Vector3) -> void:
 						crowd.tag[i] = 1
 						Fx.spawn_timed(get_parent(), to_global(spot), RED, 1.9, 0.95 + 0.12 * float(n))
 			if _at > 1.7:
-				_done(1.8)
+				_done(0.9)
 
 
 func _done(wait: float) -> void:

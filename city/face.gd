@@ -10,10 +10,10 @@ const BONES: Array[StringName] = [&"MJaw", &"MBottomLip", &"LMouthBottom", &"RMo
 const MOODS: Dictionary = {&"": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0], &"warm": [0.15, 0.25, 0.0, 0.0, 0.75, 0.0], &"worry": [0.85, -0.25, 0.5, 0.15, -0.35, 0.0],
 	&"fear": [1.0, 0.45, 0.35, 1.0, -0.35, 0.22], &"anger": [-0.9, 0.15, 1.0, 0.1, -0.3, 0.0],
 	# Awake, and taking all of it in.
-	&"alert": [0.10, 0.35, 0.20, 4.0, -0.02, 0.0],
-	&"dread": [0.9, 0.55, 0.30, 5.0, -0.30, 0.25],
+	&"alert": [0.05, 0.12, 0.15, 3.6, 0.0, 0.0],
+	&"dread": [0.32, 0.10, 0.32, 4.1, -0.06, 0.05],
 	# It has not got any lighter. He has stopped putting it down.
-	&"heavy": [0.45, -0.10, 0.45, 3.2, -0.30, 0.0], &"resolve": [-0.85, 0.10, 1.15, 3.4, -0.12, 0.0]}
+	&"heavy": [0.18, -0.04, 0.28, 3.2, -0.10, 0.0], &"resolve": [-0.40, 0.05, 0.60, 3.4, -0.03, 0.0]}
 
 static var _lines: Dictionary = {}
 static var _fps: float = 40.0

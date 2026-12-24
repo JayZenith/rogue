@@ -2041,9 +2041,8 @@ func _person(root: Node3D, idx: int, pts: PackedVector2Array, speed: float, from
 	human.name = "Pedestrian%02d" % idx
 	root.add_child(human)
 	human.set(&"fine", true)
-	# Nobody up here has Maya's face.
-	var who: int = idx + 4 if idx % 6 == 1 else idx + 6 if idx % 6 == 5 else idx
-	human.call(&"build", who, pts, speed, from)
+	# Nobody up here has the face of anybody he knows, and nobody has anybody else's.
+	human.call(&"build", idx + 6, pts, speed, from)
 	human.set(&"world_origin", CITY_ORIGIN)
 	_humans.append(human)
 	return human

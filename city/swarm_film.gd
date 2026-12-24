@@ -5,6 +5,7 @@ extends Node3D
 signal ended()
 
 const Comfort = preload("res://effects_shared/comfort.gd")
+const Pace = preload("res://effects_shared/pace.gd")
 var on: bool = false
 var skipped: bool = false
 var can_skip: bool = true
@@ -26,10 +27,19 @@ const HOME: float = 0.85
 
 
 ## In headless runs there is no camera, but the timing is the same.
+## People close to, in the one place nobody needs sixty frames.
+func _sharp() -> void:
+	var w: Window = get_window()
+	if w != null and DisplayServer.get_name() != "headless":
+		w.scaling_3d_scale = maxf(w.scaling_3d_scale, 0.70)
+
+
 func begin(player: Node3D) -> void:
 	_drop_cam()
 	_player = player
 	on = true
+	Pace.film = true
+	_sharp()
 	skipped = false
 	_t = 0.0
 	if is_instance_valid(player):
@@ -54,7 +64,7 @@ func begin(player: Node3D) -> void:
 	# What it is looking at is sharp. What is behind that is not.
 	_lens = CameraAttributesPractical.new()
 	_lens.dof_blur_far_enabled = true
-	_lens.dof_blur_amount = 0.055
+	_lens.dof_blur_amount = 0.035
 	cam.attributes = _lens
 	add_child(cam)
 	cam.make_current()
@@ -92,6 +102,7 @@ func finish(face: Vector3, straight: bool = false) -> void:
 	if not on:
 		return
 	on = false
+	Pace.film = false
 	if is_instance_valid(_player):
 		_player.set(&"_invulnerability", 2.0)
 		var pad: Node = _player.get(&"player_input")
@@ -136,6 +147,7 @@ func _drop_cam() -> void:
 
 
 func _exit_tree() -> void:
+	Pace.film = false
 	if on and is_instance_valid(_player):
 		_player.set(&"_invulnerability", 0.0)
 		_player.get(&"player_input").set(&"at_ease", false)

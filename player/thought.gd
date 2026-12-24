@@ -1,7 +1,7 @@
 extends CanvasLayer
 ## What he is thinking, while he thinks it. Down the left, in his own blue, in his
 ## own words. He was copied once, and whatever it is knows exactly how he would
-## put it. So not all of these are his. Nothing here says which, until the end.
+## put it. So not all of these are his. Nothing here ever says which.
 
 const Bar = preload("res://player/thin_bar.gd")
 const Comfort = preload("res://effects_shared/comfort.gd")
@@ -107,31 +107,44 @@ func _process(delta: float) -> void:
 		said_yes.emit()
 
 
-## The end: everything he thought, and whose it was.
-func whose(step: float = 1.15) -> float:
-	_head.text = "WHAT SEVEN WAS THINKING"
+## The end: everything he thought of, and nobody to say which of them thought it.
+func whose(step: float = 0.95) -> float:
+	_head.text = "WHO THOUGHT OF THIS?"
 	_head.anchor_top = 0.30
 	_head.anchor_bottom = 0.30
 	_head.modulate.a = 1.0
 	var t: float = 0.7
-	var all: Array = [THANKS, GATES, LINK, ALL, HOME]
+	var all: Array = [GATES, LINK, ALL, HOME]
 	var rows: Array[Label] = []
+	var who: Array[Label] = []
 	for k in all.size():
-		var l: Label = _label(34, 0.36 + 0.062 * float(k), HIS)
+		var l: Label = _label(32, 0.37 + 0.068 * float(k), HIS)
 		l.text = all[k]
 		l.create_tween().tween_property(l, ^"modulate:a", 1.0, 0.2).set_delay(t)
 		rows.append(l)
-		t += 0.55
-	t += 1.0
+		var w: Label = _label(32, 0.37 + 0.068 * float(k), Color.WHITE)
+		w.anchor_left = 0.66
+		w.modulate.a = 1.0
+		who.append(w)
+		t += 0.5
+	t += 0.7
+	# It goes from one to the other, slower and slower, and does not settle.
 	var tw := create_tween()
 	tw.tween_interval(t)
-	for k in range(1, all.size()):
+	for k in all.size():
+		tw.tween_callback(_click.bind(0.9 - 0.08 * float(k)))
+		for n in 6:
+			tw.tween_callback(func() -> void:
+				var his: bool = n % 2 == 0
+				who[k].text = "SEVEN" if his else "THE COPY"
+				for l: Label in [who[k], rows[k]]:
+					l.add_theme_color_override(&"font_color", HIS if his else NOT_HIS))
+			tw.tween_interval(step * (0.05 + 0.03 * float(n)))
 		tw.tween_callback(func() -> void:
-			rows[k].add_theme_color_override(&"font_color", NOT_HIS)
-			rows[k].text = all[k] + "     NOT SEVEN"
-			_click(0.9 - 0.08 * float(k)))
-		tw.tween_interval(step)
-	return t + step * float(all.size() - 1) + 0.6
+			who[k].text = "CANNOT TELL"
+			for l: Label in [who[k], rows[k]]:
+				l.add_theme_color_override(&"font_color", Color(0.86, 0.86, 0.88)))
+	return t + step * 0.75 * float(all.size()) + 0.6
 
 
 func _click(pitch: float) -> void:

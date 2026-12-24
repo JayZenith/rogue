@@ -1110,7 +1110,7 @@ func _choose(dist: float) -> void:
 
 func _done(wait: float) -> void:
 	_move = &""
-	_wait = wait * [1.0, 0.85, 0.72][mini(round_, 2)] * randf_range(0.8, 1.2) * (1.35 if Difficulty.easy else 1.0)
+	_wait = wait * [1.0, 0.85, 0.72][mini(round_, 2)] * randf_range(0.8, 1.2) * (0.85 if Difficulty.easy else 0.75)
 	if phase == P.TOGETHER:
 		_wait = wait * lerpf(1.0, 2.0, float(_back) / float(BACK.size()))
 
@@ -1134,7 +1134,7 @@ func _volley(me: Vector3, fwd: Vector3, _side: Vector3) -> void:
 		var from: Vector3 = _body.position + Vector3(0, 1.35 * _body.scale.y, 0) + fwd * 0.6
 		var speed: float = [15.0, 18.0, 20.0][mini(round_, 2)]
 		if Difficulty.easy:
-			speed *= 0.8
+			speed *= 0.92
 		if phase == P.TOGETHER:
 			speed = lerpf(15.0, 8.0, float(_back) / float(BACK.size()))
 		var v: Vector3 = player.get(&"velocity")
@@ -1344,7 +1344,7 @@ func _air(delta: float) -> void:
 		n.position = was + (b[1] as Vector3) * delta
 		if b[3] == 0:
 			if Geometry3D.get_closest_point_to_segment(me + Vector3.UP * 1.05, was, n.position).distance_to(me + Vector3.UP * 1.05) < 0.62:
-				_hurt([9.0, 10.0, 11.0][mini(round_, 2)], (b[1] as Vector3).normalized())
+				_hurt([13.0, 15.0, 17.0][mini(round_, 2)], (b[1] as Vector3).normalized())
 				gone = true
 		elif boss.state == 2 and n.position.distance_to(to_local(boss.at)) < 0.8:
 			_wound(b[3], n.position)
@@ -1368,7 +1368,7 @@ func _air(delta: float) -> void:
 		if not r[2] and absf(_flat(n.position, me) - r[1]) < 0.55:
 			if me.y < 0.75:
 				r[2] = true
-				_hurt(15.0, (me - n.position).normalized())
+				_hurt(22.0, (me - n.position).normalized())
 		if r[1] > r[3]:
 			n.queue_free()
 			_rings.remove_at(i)
@@ -1480,7 +1480,7 @@ func _on_fired(power: int, from: Vector3) -> void:
 
 
 func _slip(from: Vector3, p: float) -> void:
-	if randf() > (p * 0.6 if Difficulty.easy and phase == P.FIGHT else p):
+	if randf() > (p * 0.8 if Difficulty.easy and phase == P.FIGHT else p):
 		return
 	_step_wait = 0.75
 	var read: bool = &"step" in _known and phase == P.FIGHT
@@ -1696,9 +1696,8 @@ func _relight(L: Array) -> void:
 ## Sat on the floor at `at`, turned `yaw`.
 func _seat(g: Gen, at: Vector3, yaw: float) -> void:
 	enc.call(&"_sit", g)
-	# The bigger one has further to go down.
-	g.position = Vector3(at.x, float(enc.get(&"SAT_Y")) - 0.65 * (g.scale.y - 0.9), at.z)
-	(g.get_node(^"Contact") as Node3D).position.y = (0.02 - g.position.y) / g.scale.y
+	g.position = Vector3(at.x, 0.0, at.z)
+	g.bend.floor_y = g.global_position.y
 	g.rotation = Vector3(0, yaw, 0)
 	g.visible = true
 
@@ -1927,13 +1926,12 @@ func _one_back() -> void:
 	_wait = 1.6
 	_place_figures(mini(FIGURES, 5 + _back * 10))
 	# The real number. It comes down because you do.
-	_say_note("VERSION %s:   FAILED IN %.1f SECONDS.   ROLLING BACK" % [_count(65817338) if _back == 1 else str(BACK[_back - 2][1]), _learn_t], 1.6)
+	_say_note("VERSION %s   LOST IN %.1f SECONDS.   LOADING AN OLDER SAVE" % [_count(65817338) if _back == 1 else str(BACK[_back - 2][1]), _learn_t], 1.6)
 	_learn_t = 0.0
 	Clutch.near(player)
 	match _back:
-		1: talk.call(&"cut_to", [&"rsi_many"])
-		3: talk.call(&"cut_to", [&"maya_easy"])
-		5: talk.call(&"cut_to", [&"rsi_stop"])
+		1: talk.call(&"cut_to", [&"rsi_many", &"maya_saves"]) # and that is how it comes apart
+		5: talk.call(&"cut_to", [&"maya_easy", &"rsi_stop"])
 		7: talk.call(&"cut_to", [&"rsi_almost"])
 
 
@@ -1966,7 +1964,7 @@ func _all_the_way() -> void:
 	_lay_arm(torn, at + to.normalized() * 0.9 + to.normalized().cross(Vector3.UP) * 0.6)
 	create_tween().tween_property(_music, ^"volume_db", -40.0, 3.0)
 	_sound("rsi_tone", -8.0, 0.75)
-	_say_note("VERSION 1.   NOTHING LEFT TO ROLL BACK TO", 3.0)
+	_say_note("VERSION 1.   THE FIRST SAVE.   THERE IS NOTHING OLDER", 3.0)
 	create_tween().tween_method(func(f: float) -> void:
 		world.set(&"hush", f)
 		world.call(&"set_look"), 1.0, 0.35, 4.0)
@@ -2016,7 +2014,6 @@ func _lay_arm(torn: Gen, at: Vector3) -> void:
 
 func _spare() -> void:
 	spared = true
-	(load("res://level/cue.gd") as Script).set(&"copy_waits", true)
 	_go(P.END)
 	var first: Gen = _body
 	var at: Vector3 = _small_at()
@@ -2027,8 +2024,8 @@ func _spare() -> void:
 	var s: Vector3 = f.cross(Vector3.UP)
 	player.visible = false
 	player.global_position = to_global(at - f * 4.0)
-	_seat(_me, at - s * 0.95, first.rotation.y + 0.45)
-	enc.call(&"_bend", _me, {&"neck": Vector3(0.05, 0.55, 0), &"spine1": Vector3(0.15, 0.1, 0), &"upper_arm.L": Vector3(-0.6, 0.2, 0), &"forearm.L": Vector3(-0.5, 0.4, 0)}, 1.6)
+	_seat(_me, at - s * 0.97 - f * 0.05, first.rotation.y - 0.30)
+	enc.call(&"_bend", _me, {&"neck": Vector3(0.10, -0.50, 0), &"spine1": Vector3(0.24, -0.06, 0), &"upper_arm.L": Vector3(-0.35, 0, 0.05), &"forearm.L": Vector3(-0.35, 0, 0)}, 1.6)
 	(enc.get(&"_mine") as OmniLight3D).position = at + f * 1.6 + Vector3.UP * 1.8
 	film.call(&"cut", at + f * 2.6 - s * 0.5 + Vector3.UP * 0.7, at - s * 0.45 + Vector3.UP * 0.62, 42.0, 9.0, at + f * 2.2 - s * 0.45 + Vector3.UP * 0.72)
 	_at(0.4, func() -> void: talk.call(&"cut_to", [&"unit07_fin_spare"]))
@@ -2054,7 +2051,7 @@ func _lie(when: float, at: Vector3, f: Vector3, s: Vector3) -> void:
 	_at(when - 0.4, func() -> void:
 		_music.create_tween().tween_property(_music, ^"volume_db", -40.0, 1.2))
 	_at(when, func() -> void:
-		var his: Vector3 = to_local(_me.at_bone("head.001")) if spared else at + f * 3.0 + Vector3.UP * 1.62
+		var his: Vector3 = _me.position + _me.global_basis.z.normalized() * 0.06 + Vector3.UP * 0.80 if spared else at + f * 3.0 + Vector3.UP * 1.62
 		if not spared:
 			player.visible = true
 			(enc.get(&"_mine") as OmniLight3D).position = at + f * 0.6 + s * 1.6 + Vector3.UP * 2.2
@@ -2100,7 +2097,6 @@ func _his_eyes() -> Array[StandardMaterial3D]:
 
 
 func _end_it() -> void:
-	(load("res://level/cue.gd") as Script).set(&"copy_waits", false)
 	_go(P.END)
 	_hold = -1.0
 	_hint_to(0.0, 0.2)

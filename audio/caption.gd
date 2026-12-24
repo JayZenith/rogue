@@ -4,7 +4,8 @@ extends CanvasLayer
 
 const INK: Dictionary = {
 	"SEVEN": Color(0.42, 0.80, 1.0), "MAYA": Color(1.0, 0.80, 0.46), "RAY": Color(1.0, 0.72, 0.40), "BEA": Color(1.0, 0.76, 0.52), "NORA": Color(0.95, 0.78, 0.62),
-	"NEWS": Color(0.72, 0.76, 0.80), "THE WARDEN": Color(1.0, 0.24, 0.20), "THE SWARM": Color(1.0, 0.34, 0.26), "THE KEEPER": Color(1.0, 0.42, 0.34), "THE COPY": Color(1.0, 0.30, 0.34)}
+	"NEWS": Color(0.72, 0.76, 0.80), "THE WARDEN": Color(1.0, 0.24, 0.20), "THE SWARM": Color(1.0, 0.34, 0.26), "THE KEEPER": Color(1.0, 0.42, 0.34), "THE COPY": Color(1.0, 0.30, 0.34),
+	"SEVEN (YOU)": Color(0.42, 0.80, 1.0), "THE VOICE ON THE SPEAKERS": Color(1.0, 0.42, 0.34), "SEVEN?": Color(1.0, 0.30, 0.34), "OUTSIDE": Color(1.0, 0.86, 0.62)}
 
 static var _one: CanvasLayer
 static var _lines: Dictionary = {}
