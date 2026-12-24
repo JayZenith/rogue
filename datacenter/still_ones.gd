@@ -26,6 +26,7 @@ const PLACES: Array[Vector2] = [
 	Vector2(-4.6, 24.5), Vector2(6.0, 20.5),
 	Vector2(6.7, -1.0), Vector2(-6.6, -4.5), Vector2(6.5, -16.5), Vector2(-6.9, -18.0),
 	Vector2(-6.4, -26.5), Vector2(6.9, -27.5), Vector2(-7.4, -33.5), Vector2(7.4, -34.5),
+	Vector2(3.7, 41.0), Vector2(-4.4, 39.6), # the way in is lined with them: "those"
 ]
 
 

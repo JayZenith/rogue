@@ -29,8 +29,9 @@ var director: Node = null
 const OBSTACLE_GROUP: StringName = &"destructible_obstacles"
 
 const PROBE_SHARE: float = 0.6 # how much of the ambient light reaches the floor
-const HALL_LIGHT: float = 8.50
-const AMBIENT_CALM: float = 0.28
+const HALL_LIGHT: float = 23.0 ## a working day: it has to have something to lose
+const HALL_ALERT: float = 1.70
+const AMBIENT_CALM: float = 0.60
 const AMBIENT_ALERT: float = 0.85 # a cold emergency level: dark, and still a room
 const FILL := Color(0.78, 0.87, 1.0) # cold on the side facing the player, against the warm key behind it
 const HALL_HALF_WIDTH: float = 42.0
@@ -1487,7 +1488,7 @@ func _update_alert(delta: float) -> void:
 			(a[0] as Label3D).modulate = Color(1.0, 0.16, 0.08) if on else a[3]
 	for i in _hall_lights.size():
 		var gone: float = smoothstep(0.0, 0.14, _alert * 1.3 - float(i) / 7.0)
-		_hall_lights[i].light_energy = lerpf(HALL_LIGHT, HALL_LIGHT * 0.20, gone) * lerpf(0.05, 1.0, lit) * (1.0 - smoothstep(_scares.cut - 2.0, _scares.cut + 2.0, _hall_lights[i].position.z))
+		_hall_lights[i].light_energy = lerpf(HALL_LIGHT, HALL_ALERT, gone) * lerpf(0.05, 1.0, lit) * (1.0 - smoothstep(_scares.cut - 2.0, _scares.cut + 2.0, _hall_lights[i].position.z))
 		_hall_lights[i].light_color = Color(0.93, 0.96, 1.0).lerp(Color(0.62, 0.76, 1.0), gone)
 	for i in _beacons.size():
 		# Sweeping-beacon rhythm, staggered along the hall.
