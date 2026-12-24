@@ -702,10 +702,6 @@ func _ask(d: Vector3, me: Vector3) -> void:
 	await _wait(3.4)
 	_cut(me + Vector3(0.08, 1.58, 1.45), me + Vector3(0, EYE, 0), 28.0, 7.0, me + Vector3(0.05, 1.57, 1.15))
 	await _until_quiet()
-	_cut(me + Vector3(-0.80, 1.62, -0.65), me + Vector3(-1.05, 1.56, 1.35), 30.0, 3.0, me + Vector3(-0.86, 1.62, -0.45))
-	await _say([&"under_ray3"], RAY)
-	_on_him(me, 9.0)
-	await _say([&"unit07_under_all"])
 	# What it is going to be, said out loud, by the only one who could know.
 	_cut(me + Vector3(-0.80, 1.62, -0.65), me + Vector3(-1.05, 1.56, 1.35), 28.0, 3.0, me + Vector3(-0.86, 1.62, -0.45))
 	await _say([&"under_ray4"], RAY)

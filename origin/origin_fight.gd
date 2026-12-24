@@ -74,17 +74,12 @@ var _far: float = 0.0
 var _far_n: float = 0.0
 var _bias: float = 0.0 ## -1 you go left, 1 right
 var _knows_charge: bool = false
-var _tape: Array = [] ## [place, turn, fired] ten times a second
-var _tape_t: float = 0.0
-var _fired: bool = false
 
 var _t: float = 0.0
 var _beats: Array = []
 var _body: Gen
 var _bodies: Array[Gen] = []
 var _me: Gen ## you, sat down
-var _echo: Gen
-var _echo_t: float = -1.0
 var _vel := Vector3.ZERO
 var _orbit: float = 1.0
 var _orbit_t: float = 0.0
@@ -108,8 +103,8 @@ var _towers: Array[Tower] = []
 var _strip: MeshInstance3D
 var _strip_mat: ShaderMaterial
 var _lamps: Array = [] ## the link: [node, light, wait, lost, how far down, core, strand]
-var _known: Array[StringName] = [] ## what they have learned about it
 var _gold_note: Label
+var _gold_fade: Tween
 var _threads: MultiMeshInstance3D ## from their hands to it
 var _heat := PackedFloat32Array()
 var _pool: MeshInstance3D ## the floor it is standing on, lit
@@ -121,10 +116,15 @@ var _hop_t: float = 1.6
 var _learn_t: float = 0.0 ## how long this one has lasted
 var _me0 := Vector3.ZERO ## where you were when it made up its mind ...
 var _right0 := Vector3.ZERO ## ... and which way was right
-var _touched: bool = false
 var _open: float = 0.0 ## it guessed wrong, and it is open
-var _lying: bool = false ## what they read is what it wants them to
-var _fooled_n: int = 0 ## how often, since it last caught on
+# The one thing to understand in all of this. Half the floor goes gold: that is
+# what they can read in it. It is right, and it is right, and then it is not.
+var _call_t: float = 0.0 ## until the next one
+var _call_n: int = 0 ## how many this round
+var _call_side: float = 1.0 ## which half is gold, 1 your right
+var _call_fell: bool = false
+var _floor: MeshInstance3D
+var _floor_mat: ShaderMaterial
 var _step_side: float = 1.0 ## it always goes the same way
 var _figures: MultiMeshInstance3D
 var _held: MultiMeshInstance3D
@@ -184,14 +184,6 @@ func setup(p_enc: Node3D) -> void:
 	_me.build(mine)
 	_me.give_voice()
 	_me.visible = false
-	_echo = Gen.new()
-	add_child(_echo)
-	var ghost: Dictionary = mine.duplicate()
-	ghost["plate"] = Color(0.10, 0.02, 0.015)
-	ghost["joint"] = Color(0.05, 0.01, 0.01)
-	ghost["glow"] = RED
-	_echo.build(ghost)
-	_echo.visible = false
 	for i in 18:
 		var t := Tower.new()
 		add_child(t)
@@ -204,6 +196,7 @@ func setup(p_enc: Node3D) -> void:
 	_found.light_specular = 0.0 # no lamp on the floor where there is no lamp
 	add_child(_found)
 	_build_strip()
+	_build_floor()
 	_build_figures()
 	_build_threads()
 	_build_screen()
@@ -244,6 +237,31 @@ void fragment() {
 
 
 ## People, as light: whoever stood up, standing here.
+func _build_floor() -> void:
+	_floor = MeshInstance3D.new()
+	var q := PlaneMesh.new()
+	q.size = Vector2(30, 60)
+	_floor.mesh = q
+	_floor_mat = ShaderMaterial.new()
+	_floor_mat.shader = Shader.new()
+	_floor_mat.shader.code = """shader_type spatial;
+render_mode unshaded, blend_add, cull_disabled, depth_draw_never, shadows_disabled;
+uniform vec3 tint = vec3(1.0);
+uniform float on = 0.0;
+void fragment() {
+	// Its edge is the line you cross. Everything on it runs away from that line.
+	float x = UV.x * 30.0; float z = (UV.y - 0.5) * 60.0;
+	float line = exp(-x * 5.0) * 2.6;
+	float run = pow(0.5 + 0.5 * sin((x + abs(fract(z / 6.0) - 0.5) * 5.0) * 2.1 - TIME * 11.0), 6.0);
+	float far = smoothstep(30.0, 9.0, x) * smoothstep(30.0, 14.0, abs(z));
+	ALBEDO = tint * (line + 0.13 + 0.38 * run) * far * on;
+}"""
+	_floor.material_override = _floor_mat
+	_floor.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_floor.visible = false
+	add_child(_floor)
+
+
 func _build_figures() -> void:
 	var parts := SurfaceTool.new()
 	parts.begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -548,7 +566,7 @@ func _build_screen() -> void:
 	_dark.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_hud.add_child(_dark)
 	_note = _label(24, 0.115, Color(1.0, 0.42, 0.34))
-	_gold_note = _label(24, 0.165, Color(1.0, 0.78, 0.42))
+	_gold_note = _label(34, 0.165, Color(1.0, 0.78, 0.42))
 	_hint = _label(20, 0.80, Color(1.0, 0.86, 0.66))
 	_title = _label(78, 0.40, Color(1, 1, 1))
 	_under = _label(20, 0.55, Color(1, 1, 1))
@@ -586,83 +604,17 @@ func _say_note(s: String, secs: float = 3.4) -> void:
 	tw.tween_property(_note, ^"modulate:a", 0.0, 0.8)
 
 
-## It is not the only one taking notes.
-func _they_learn(what: StringName, line: String) -> void:
-	if phase != P.FIGHT or what in _known:
-		return
-	_known.append(what)
-	if what == &"step":
-		line = "THEY SEE IT ALWAYS DODGES %s.   THEY AIM THERE" % ("RIGHT" if _step_side > 0.0 else "LEFT")
-	_gold(line)
-
-
-func _gold(line: String) -> void:
+func _gold(line: String, secs: float = 3.8) -> void:
 	_gold_note.text = line
+	_gold_note.add_theme_color_override(&"font_color", Color(1.0, 0.78, 0.42))
+	if _gold_fade != null:
+		_gold_fade.kill()
 	_sound_on("link_open", -9.0, 1.25, &"SFX")
 	var tw := create_tween()
+	_gold_fade = tw
 	tw.tween_property(_gold_note, ^"modulate:a", 1.0, 0.25)
-	tw.tween_interval(3.8)
+	tw.tween_interval(secs)
 	tw.tween_property(_gold_note, ^"modulate:a", 0.0, 0.8)
-
-
-## What it expects, from people who can see it expecting. The rest is up to you.
-func _tell_you() -> void:
-	if phase != P.FIGHT:
-		return
-	talk.call(&"say", [&"maya_go_right" if _bias < 0.0 else &"maya_go_left"])
-	_gold("IT IS THINKING:   HE GOES %s" % ("LEFT.   SO GO RIGHT" if _bias < 0.0 else "RIGHT.   SO GO LEFT"))
-
-
-## What it is really going to do. Not always what it lets them read.
-func _bet() -> float:
-	return -_bias if _lying else _bias
-
-
-## So nobody can read it now. It can still write. The way he would have put it, and the way it is about to shoot.
-func _not_his() -> void:
-	if phase == P.FIGHT and round_ == 2:
-		_thought().think("Right. Go right." if _bet() > 0.0 else "Left. Go left.", 2.6)
-
-
-## It thought left, and it went right.
-func _found_out() -> void:
-	if phase != P.FIGHT or round_ != 2:
-		return
-	talk.call(&"cut_to", [&"maya_lied", &"rsi_read"])
-	_gold("IT KNEW THEY WERE READING IT")
-	create_tween().tween_method(func(f: float) -> void:
-		for i in _lamps.size():
-			(_lamps[i][1] as Light3D).light_energy = 3.0 * (1.0 - f) + 0.6 * f, 0.0, 1.0, 2.0)
-
-
-## It had an answer ready, and you did not do the thing. For a moment it has nothing.
-func _did_it_guess() -> void:
-	if phase != P.FIGHT or round_ == 0 or _touched or _dying:
-		return
-	if (_here() - _me0).dot(_right0) * signf(_bet()) > -1.0:
-		return
-	_fooled_n += 1
-	_open = 1.8
-	_wait = maxf(_wait, 2.2)
-	_vel = Vector3.ZERO
-	_step_t = 0.0
-	_gold("IT GUESSED WRONG")
-	_sound("warden_scrape", -10.0, 1.5)
-	enc.call(&"_bend", _body, {&"spine1": Vector3(0.42, 0.0, 0.0), &"neck": Vector3(0.25, 0.35, 0.0)}, 0.14)
-	var g: Gen = _body
-	get_tree().create_timer(1.8).timeout.connect(func() -> void:
-		if is_instance_valid(g):
-			enc.call(&"_bend", g, {&"spine1": Vector3.ZERO, &"neck": Vector3.ZERO}, 0.3))
-	for L: Array in _lamps:
-		if not L[3] and L[4] >= 1.0:
-			_link_shot((L[0] as Node3D).position, to_local(boss.at))
-	if _fooled_n >= 3:
-		# And then it has learned that as well.
-		_fooled_n = 0
-		_bias = -_bias
-		get_tree().create_timer(2.4).timeout.connect(func() -> void:
-			if phase == P.FIGHT and not _dying:
-				_say_note("IT LEARNED:   NOW YOU GO " + ("LEFT" if _bias < 0.0 else "RIGHT")))
 
 
 # ---------------------------------------------------------------- the rounds
@@ -710,8 +662,6 @@ func _round_over() -> void:
 	boss.state = 3
 	_go(P.DOWN)
 	_clear_air()
-	_echo.visible = false
-	_echo_t = -1.0
 	if round_ == 2:
 		_last_stand()
 		return
@@ -750,8 +700,8 @@ func _learn() -> void:
 
 func _knows() -> Array:
 	var out: Array = []
-	out.append(["YOU GO LEFT", &"rsi_left"] if _bias < 0.0 else ["YOU GO RIGHT", &"rsi_right"])
-	out.append(["YOU CHARGE YOUR SHOTS", &"rsi_charge"] if _knows_charge else ["YOU FIRE FAST", &"rsi_tap"])
+	out.append(&"rsi_left" if _bias < 0.0 else &"rsi_right")
+	out.append(&"rsi_charge" if _knows_charge else &"rsi_tap")
 	return out
 
 
@@ -769,9 +719,9 @@ func _rise() -> void:
 	_sound("warden_inhale", 2.0, 1.1)
 	boss.title = "GENERATION " + _count(17 if round_ == 1 else 40961)
 	var k: Array = _knows()
-	_fooled_n = 0
 	_open = 0.0
-	_say_note("IT LEARNED:   " + k[0][0] + ".   " + k[1][0])
+	_call_n = 0
+	_call_t = 4.0 if round_ == 1 else 3.0
 	# And the place with it.
 	create_tween().tween_method(func(f: float) -> void:
 		world.set(&"lights", fposmod(f, 1.0) if f < 1.0 else 1.0)
@@ -784,25 +734,7 @@ func _rise() -> void:
 	_go(P.FIGHT)
 	_wake(LIFE[round_])
 	_wait = 2.0
-	if round_ == 1:
-		talk.call(&"say", [k[0][1], k[1][1]])
-		_at(4.2, _tell_you)
-		_at(13.0, _they_learn.bind(&"step", ""))
-		_at(25.0, _they_learn.bind(&"run", "THEY SEE ITS CHARGE COMING.   YOU GET MORE WARNING"))
-	else:
-		talk.call(&"say", [&"rsi_f3", k[0][1]])
-		_step_side = -_step_side # it has changed. So they look again.
-		_known.clear()
-		_lying = true
-		_at(4.6, _tell_you)
-		_at(13.0, _found_out)
-		_at(22.0, _not_his)
-		_at(31.0, _not_his)
-		_at(34.8, func() -> void: _thought().think("That wasn't me.", 2.8))
-		_at(43.0, _not_his)
-		if _tape.size() > 20:
-			_echo_t = 0.0
-			_echo.visible = true
+	talk.call(&"say", [k[round_ - 1]])
 
 
 ## The first one gets a moment to itself, and then it is out of your eyes.
@@ -969,13 +901,14 @@ func _fight(delta: float) -> void:
 	var dist: float = to.length()
 	var fwd: Vector3 = to / dist if dist > 0.05 else Vector3.BACK
 	var side: Vector3 = Vector3.UP.cross(fwd)
-	_watch(delta, me, -fwd, dist)
+	_watch(delta, -fwd, dist)
 	_step_wait -= delta
 	_open = maxf(0.0, _open - delta)
 	match _move:
 		&"dash": _dash(delta, me)
 		&"leap": _leap(delta, me)
 		&"volley": _volley(me, fwd, side)
+		&"call": _call(delta, me)
 	if _move != &"dash" and _move != &"leap":
 		_orbit_t -= delta
 		if _orbit_t <= 0.0:
@@ -989,7 +922,7 @@ func _fight(delta: float) -> void:
 			want = 11.0
 			speed = lerpf(4.0, 2.2, float(_back) / float(BACK.size()))
 		var go: Vector3 = side * _orbit + fwd * clampf((dist - want) * 0.4, -1.2, 1.2)
-		if _open > 0.0:
+		if _open > 0.0 or _move == &"call":
 			speed = 0.0
 		_vel = _vel.lerp(go.limit_length(1.0) * speed, 1.0 - exp(-delta * 5.0))
 		if _step_t > 0.0:
@@ -997,7 +930,10 @@ func _fight(delta: float) -> void:
 			pos += _step_v * delta
 		pos += _vel * delta
 		_wait -= delta
-		if _wait <= 0.0 and _move == &"" and not _dying:
+		_call_t -= delta
+		if _move == &"" and not _dying and phase == P.FIGHT and round_ > 0 and _call_t <= 0.0 and _open <= 0.0:
+			_begin_call(me)
+		elif _wait <= 0.0 and _move == &"" and not _dying:
 			_choose(dist)
 	pos = _keep_out(pos if _move != &"dash" and _move != &"leap" else _body.position)
 	pos.y = _height
@@ -1045,7 +981,7 @@ func _keep_out(p: Vector3) -> Vector3:
 
 
 ## `view`: the way you are looking when you look at it.
-func _watch(delta: float, me: Vector3, view: Vector3, dist: float) -> void:
+func _watch(delta: float, view: Vector3, dist: float) -> void:
 	if phase != P.FIGHT:
 		return
 	var v: Vector3 = player.get(&"velocity")
@@ -1057,17 +993,11 @@ func _watch(delta: float, me: Vector3, view: Vector3, dist: float) -> void:
 			_went.y += delta
 	_far += dist * delta
 	_far_n += delta
-	if round_ == 0:
-		_tape_t -= delta
-		if _tape_t <= 0.0 and _tape.size() < 700:
-			_tape_t = 0.1
-			_tape.append([me, atan2(-view.x, -view.z) + PI, _fired])
-			_fired = false
 
 
 func _choose(dist: float) -> void:
 	var list: Array[StringName] = [&"volley", &"dash", &"leap"]
-	if round_ >= 1:
+	if round_ == 1:
 		list.append(&"walls")
 	if round_ >= 2:
 		list.append(&"rain")
@@ -1083,14 +1013,13 @@ func _choose(dist: float) -> void:
 	var me: Vector3 = _here()
 	_me0 = me
 	_right0 = ((_body.position - me) * Vector3(1, 0, 1)).normalized().cross(Vector3.UP)
-	_touched = false
 	match _move:
 		&"dash":
 			_m_from = _body.position
 			var d: Vector3 = me - _m_from
 			d.y = 0.0
 			# Where you will be, if you do what you do.
-			d += _right0 * _bet() * 1.7
+			d += _right0 * _bias * 1.7
 			_m_to = _m_from + d.normalized() * minf(d.length() + 6.0, 26.0)
 			_draw_strip(_m_from, _m_to)
 			_body.eye.emission_energy_multiplier = 26.0
@@ -1106,6 +1035,115 @@ func _choose(dist: float) -> void:
 		&"rain":
 			_rain()
 			_done(3.4)
+
+
+## 0: they read it, and it is so. 1: they read what it wrote for them. 2: everybody knows that.
+func _call_kind() -> int:
+	return 0 if round_ == 1 or _call_n <= 1 else mini(_call_n - 1, 2)
+
+
+## Everything stops. Half the floor goes gold, and it goes up to bring the city down on the other half.
+func _begin_call(me: Vector3) -> void:
+	_clear_air()
+	_move = &"call"
+	_mt = 0.0
+	_call_n += 1
+	_call_fell = false
+	_vel = Vector3.ZERO
+	_me0 = me
+	_right0 = ((_body.position - me) * Vector3(1, 0, 1)).normalized().cross(Vector3.UP)
+	var kind: int = _call_kind()
+	_call_side = 1.0 if kind == 1 or randf() < 0.5 else -1.0
+	# Never towards the edge of the floor.
+	if kind != 1 and (me + _right0 * _call_side * 9.0).length() > 27.0:
+		_call_side = -_call_side
+	var out: Vector3 = _right0 * _call_side
+	_floor.visible = true
+	_floor.position = me + out * 15.0 + Vector3.UP * 0.05
+	_floor.position.y = 0.05
+	_floor.rotation.y = atan2(-out.z, out.x)
+	_floor_mat.set_shader_parameter(&"tint", Vector3(GOLD.r, GOLD.g, GOLD.b))
+	_floor_mat.set_shader_parameter(&"on", 0.0)
+	_body.eye.emission_energy_multiplier = 26.0
+	_music.create_tween().tween_property(_music, ^"volume_db", -20.0, 0.25)
+	_sound("warden_inhale", 3.0, 0.8)
+	_sound_on("link_open", -5.0, 1.25, &"SFX")
+	if kind == 2:
+		_gold("THE GOLD IS A LIE.   GET OFF IT", 2.0)
+		if _call_n == 3:
+			talk.call(&"say", [&"rsi_read"])
+	else:
+		talk.call(&"cut_to", [&"maya_go_right" if _call_side > 0.0 else &"maya_go_left"])
+		_gold("STAND ON THE GOLD", 2.0)
+
+
+func _call(delta: float, me: Vector3) -> void:
+	_mt += delta
+	var kind: int = _call_kind()
+	var red: float = 1.5 if kind == 0 else 1.35 # when the floor says where it is really coming down
+	var lands: float = red + Tower.WARN
+	var falls: float = -_call_side if kind == 0 else _call_side
+	_height = 4.2 * smoothstep(0.0, 0.9, _mt) if not _call_fell else maxf(0.0, _height - delta * 26.0)
+	_floor_mat.set_shader_parameter(&"on", smoothstep(0.0, 0.25, _mt) * (0.8 + 0.2 * sin(_mt * 14.0)))
+	if _mt >= red and _mt - delta < red:
+		var out: Vector3 = _right0 * falls
+		var on: Vector3 = _right0.cross(Vector3.UP)
+		for row in 5:
+			for col in 2:
+				_strike(_me0 + out * (3.3 + 5.6 * float(col)) + on * 5.6 * float(row - 2), true, 0.9, 5.2, 70.0, 0.0)
+		_sound("laser_charge2", 0.0, 0.7)
+		if kind > 0:
+			# It was never for them to read.
+			_floor_mat.set_shader_parameter(&"tint", Vector3(RED.r, RED.g, RED.b))
+			if kind == 1:
+				_sound("scare_hit", -3.0, 0.8)
+				_gold("IT LIED", 1.6)
+				_gold_note.add_theme_color_override(&"font_color", Color(1.0, 0.22, 0.14))
+	if _mt >= lands and not _call_fell:
+		_call_fell = true
+		_floor.visible = false
+		_sound("swarm_slam", 4.0, 0.55)
+		_sound("collapse", 0.0, 0.7)
+		_shake(0.55)
+		_music.create_tween().tween_property(_music, ^"volume_db", -5.0, 0.12)
+		var hit: bool = (me - _me0).dot(_right0) * falls > 0.4
+		if hit:
+			_hurt(30.0, -_right0 * falls)
+		else:
+			_all_in()
+		if kind == 1:
+			_found_out()
+	if _mt >= lands + 0.35:
+		_height = 0.0
+		_body.eye.emission_energy_multiplier = _body.eye_energy
+		# After the lie, as long as it takes her to say so.
+		_call_t = 8.0 if round_ == 1 else (_len(&"maya_lied") + _len(&"maya_dont") - 0.3 if kind == 1 else 6.5)
+		_done(1.2)
+
+
+## It put everything it had into the wrong half of the floor. All of them take the shot.
+func _all_in() -> void:
+	Clutch.near(player)
+	_open = 2.4
+	_wait = maxf(_wait, 2.4)
+	_sound("warden_scrape", -4.0, 1.4)
+	enc.call(&"_bend", _body, {&"spine1": Vector3(0.42, 0.0, 0.0), &"neck": Vector3(0.25, 0.35, 0.0)}, 0.14)
+	var g: Gen = _body
+	get_tree().create_timer(2.4).timeout.connect(func() -> void:
+		if is_instance_valid(g):
+			enc.call(&"_bend", g, {&"spine1": Vector3.ZERO, &"neck": Vector3.ZERO}, 0.3))
+	for k in 5:
+		get_tree().create_timer(0.12 + 0.10 * float(k)).timeout.connect(func() -> void:
+			if phase == P.FIGHT and boss.state == 2 and not _dying and not _lamps.is_empty():
+				_link_shot((_lamps[k % _lamps.size()][0] as Node3D).position, to_local(boss.at)))
+
+
+## It thought left, and it went right.
+func _found_out() -> void:
+	talk.call(&"cut_to", [&"maya_lied", &"maya_dont"])
+	create_tween().tween_method(func(f: float) -> void:
+		for i in _lamps.size():
+			(_lamps[i][1] as Light3D).light_energy = 3.0 * (1.0 - f) + 0.6 * f, 0.0, 1.0, 2.0)
 
 
 func _done(wait: float) -> void:
@@ -1149,7 +1187,6 @@ func _volley(me: Vector3, fwd: Vector3, _side: Vector3) -> void:
 		_sound_at_most("laser_fire2", -9.0, randf_range(1.15, 1.3), 60)
 	if i + 1 >= n and _m_to.y >= float(n):
 		_done(1.7)
-		_did_it_guess()
 
 
 func _draw_strip(a: Vector3, b: Vector3) -> void:
@@ -1160,12 +1197,12 @@ func _draw_strip(a: Vector3, b: Vector3) -> void:
 	_strip.scale = Vector3(1.9, 1, d.length())
 	_strip_mat.set_shader_parameter(&"f", 0.0)
 	_strip_mat.set_shader_parameter(&"wide_long", Vector2(1.9, d.length()))
-	_strip_mat.set_shader_parameter(&"tint", Vector3(1.0, 0.50, 0.12) if &"run" in _known else Vector3(1.0, 0.09, 0.04))
+	_strip_mat.set_shader_parameter(&"tint", Vector3(1.0, 0.09, 0.04))
 
 
 func _dash(delta: float, me: Vector3) -> void:
 	_mt += delta
-	var warn: float = [0.62, 0.52, 0.42][mini(round_, 2)] + (0.28 if &"run" in _known else 0.0)
+	var warn: float = [0.62, 0.54, 0.46][mini(round_, 2)]
 	_strip_mat.set_shader_parameter(&"f", minf(1.0, _mt / warn * 1.2))
 	var d: Vector3 = _m_to - _m_from
 	_body.rotation.y = lerp_angle(_body.rotation.y, atan2(d.x, d.z), 1.0 - exp(-delta * 16.0))
@@ -1190,7 +1227,6 @@ func _dash(delta: float, me: Vector3) -> void:
 		_body.eye.emission_energy_multiplier = _body.eye_energy
 		_step_v = Vector3.ZERO
 		_done(1.5)
-		_did_it_guess()
 
 
 func _leap(delta: float, _me_at: Vector3) -> void:
@@ -1288,7 +1324,8 @@ func _on_tower(at: Vector3, half: float) -> void:
 		# Put aside, never left inside it.
 		var tw := player.create_tween().set_process_mode(Tween.TWEEN_PROCESS_PHYSICS)
 		tw.tween_property(player, ^"global_position", to_global(at + out * (half * 1.45 + 0.6) + Vector3.UP * maxf(me.y, 0.05)), 0.14).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
-		_hurt(18.0, out)
+		if _move != &"call":
+			_hurt(18.0, out)
 
 
 # ---------------------------------------------------------------- shots
@@ -1384,13 +1421,13 @@ func _clear_air() -> void:
 	for t in _towers:
 		t.clear()
 	_strip.visible = false
+	_floor.visible = false
 	_height = 0.0
 
 
 func _hurt(amount: float, way: Vector3) -> void:
 	if film.get(&"on") or _dying:
 		return
-	_touched = true
 	if phase != P.FIGHT:
 		# It can put you down now, but not out.
 		amount = minf(amount, float(player.get(&"health")) - 8.0)
@@ -1420,7 +1457,6 @@ func _your_shots() -> void:
 		var power: int = b.get(&"charge_hits")
 		if not _bullets[k][2]:
 			_bullets[k][2] = true
-			_fired = true
 			if power > 1:
 				_charged += 1
 			else:
@@ -1484,16 +1520,9 @@ func _slip(from: Vector3, p: float) -> void:
 	if randf() > (p * 0.8 if Difficulty.easy and phase == P.FIGHT else p):
 		return
 	_step_wait = 0.75
-	var read: bool = &"step" in _known and phase == P.FIGHT
 	var fwd: Vector3 = (from - _body.position) * Vector3(1, 0, 1)
 	_step_v = Vector3.UP.cross(fwd.normalized()) * _step_side * 17.0
 	_step_t = 0.17
-	if read:
-		# They are already shooting at where it is going.
-		var there: Vector3 = _keep_out(_body.position + _step_v * 0.17) + Vector3.UP * 1.25 * _body.scale.y
-		for L: Array in _lamps:
-			if not L[3] and L[4] >= 1.0:
-				_link_shot((L[0] as Node3D).position, there)
 	_sound_at_most("whoosh", -9.0, 1.6, 120)
 
 
@@ -1505,8 +1534,15 @@ func _wound(power: int, at: Vector3) -> void:
 		return
 	if phase != P.FIGHT or boss.state != 2:
 		return
-	_chip += float(power) * Difficulty.bite() * (2.0 if _open > 0.0 else 1.0)
-	boss.health = maxi(0, boss.health - int(_chip))
+	var bite: float = float(power) * Difficulty.bite() * (2.0 if _open > 0.0 else 1.0)
+	# It does not go down before you have been told the truth twice, and lied to once. It only gets harder to hurt.
+	var least: int = 0
+	if round_ > 0 and (_call_n < (2 if round_ == 1 else 3) or _move == &"call"):
+		least = 1
+		if boss.health < boss.max_health / 2:
+			bite *= 0.3
+	_chip += bite
+	boss.health = maxi(least, boss.health - int(_chip))
 	_chip -= floorf(_chip)
 	_flash(_body, 1.0 + 0.25 * float(power - 1))
 	_struck(at, power)
@@ -1556,37 +1592,13 @@ func _edge(g: Gen) -> void:
 		m.set_shader_parameter(&"rim_energy", _rim(g))
 
 
-## You from the first round, move for move.
-func _replay(delta: float) -> void:
-	if _echo_t < 0.0 or not _echo.visible:
-		return
-	_echo_t += delta
-	var f: float = fposmod(_echo_t * 10.0, float(_tape.size() - 1))
-	var i: int = int(f)
-	var a: Array = _tape[i]
-	var b: Array = _tape[i + 1]
-	var at: Vector3 = (a[0] as Vector3).lerp(b[0], f - float(i)) if (a[0] as Vector3).distance_to(b[0]) < 3.0 else b[0]
-	var v: Vector3 = ((b[0] as Vector3) - (a[0] as Vector3)) * 10.0
-	_echo.position = at
-	_echo.rotation.y = lerp_angle(_echo.rotation.y, a[1], 1.0 - exp(-delta * 12.0))
-	var clip: StringName = &"running_gun" if v.length() > 1.0 else &"Idle"
-	if at.y > 0.5:
-		clip = &"jump_3_midair"
-	if _echo.anim.current_animation != clip:
-		_echo.play(clip, 0.15)
-	if a[2] and int((f - delta * 10.0)) != i:
-		var from: Vector3 = at + Vector3.UP * 1.3
-		_bolt(from, (_here() + Vector3.UP - from).normalized() * 15.0, RED, 0)
-		_sound_at_most("player_shoot", -10.0, 0.7, 80)
-
-
 # ---------------------------------------------------------------- nothing left
 func _last_stand() -> void:
 	_go(P.LAST)
 	boss.health = boss.max_health
 	boss.state = 2
 	boss.title = "GENERATION " + _count(65817338)
-	_say_note("LEARNED:   YOU", 5.0)
+	_say_note("LEARNED:   ALL OF YOU", 5.0)
 	talk.call(&"cut_to", [&"rsi_f4"])
 	_sound("warden_shriek1", -6.0, 0.6)
 	_shake(0.5)
@@ -1964,7 +1976,7 @@ func _one_back() -> void:
 	_wait = 1.6
 	_place_figures(mini(FIGURES, 5 + _back * 10))
 	# The real number. It comes down because you do.
-	_say_note("VERSION %s   LOST IN %.1f SECONDS.   LOADING AN OLDER SAVE" % [_count(65817338) if _back == 1 else str(BACK[_back - 2][1]), _learn_t], 1.6)
+	_say_note("BEATEN IN %.1f SECONDS.   LOADING AN OLDER SAVE" % _learn_t, 1.6)
 	_learn_t = 0.0
 	Clutch.near(player)
 	match _back:
@@ -2101,16 +2113,7 @@ func _lie(when: float, at: Vector3, f: Vector3, s: Vector3) -> void:
 		if spared:
 			enc.call(&"_bend", _me, {&"neck": Vector3(0.02, 0.05, 0)}, 1.6))
 	_at(when + 0.7, func() -> void: talk.call(&"say", [&"maya_what"]))
-	# A little too long. And for as long as a blink, it is not his colour.
-	_at(when + 1.75 + _len(&"maya_what"), func() -> void:
-		for m: StandardMaterial3D in _his_eyes():
-			var was: Color = m.emission
-			m.emission = RED
-			m.albedo_color = RED
-			_sound("breaker", -22.0, 1.5)
-			get_tree().create_timer(0.16).timeout.connect(func() -> void:
-				m.emission = was
-				m.albedo_color = was))
+	# A little too long.
 	_at(when + 2.2 + _len(&"maya_what"), func() -> void: talk.call(&"say", [&"unit07_fin_lie"]))
 	var out: float = when + 4.4 + _len(&"maya_what")
 	_at(out, func() -> void:
@@ -2121,18 +2124,7 @@ func _lie(when: float, at: Vector3, f: Vector3, s: Vector3) -> void:
 		else:
 			film.call(&"cut", at + f * 4.6 + s * 0.5 + Vector3.UP * 1.5, at - f * 4.0 + Vector3.UP * 1.3, 46.0, 13.0, at + f * 8.5 + s * 0.7 + Vector3.UP * 1.9, at - f * 6.0 + Vector3.UP * 2.0))
 	_at(out + 3.0, func() -> void: talk.call(&"say", [&"maya_dawn"]))
-	_at(out + 3.4 + _len(&"maya_dawn"), func() -> void: _thought().think(Thought.HOME, 2.6))
-	_at(out + 7.4 + _len(&"maya_dawn"), _close)
-
-
-func _his_eyes() -> Array[StandardMaterial3D]:
-	if spared:
-		return [_me.eye]
-	var out: Array[StandardMaterial3D] = []
-	for mi: MeshInstance3D in (player.get(&"player_model") as Node3D).find_children("*", "MeshInstance3D", true, false):
-		if mi.get_surface_override_material_count() > 2 and mi.get_surface_override_material(2) is StandardMaterial3D:
-			out.append(mi.get_surface_override_material(2))
-	return out
+	_at(out + 4.6 + _len(&"maya_dawn"), _close)
 
 
 func _end_it() -> void:
@@ -2186,7 +2178,7 @@ func _morning(_where: Vector3, _f: Vector3, warm: float) -> void:
 		world.call(&"lamps", 7.0 * (1.0 - k), 14.0 * (1.0 - k)), 0.0, 1.0, 13.0)
 
 
-## It looks like the end. It is nine days before the end.
+## It looks like the end. It is the end of the game he made: next, that is on his screen.
 func _close() -> void:
 	var tw := create_tween()
 	tw.tween_property(_dark, ^"color:a", 1.0, 2.6)
@@ -2195,10 +2187,10 @@ func _close() -> void:
 	tw.tween_callback(func() -> void:
 		get_parent().get_parent().get_parent().call(&"_reached", 0)
 		var main: Node = player.call(&"_find_main_menu_handler")
-		const Prologue = preload("res://prologue/prologue.gd")
-		Prologue.coda = true
+		const Desk = preload("res://desk/desk.gd")
+		Desk.ending = true
 		if main != null and main.has_method(&"change_scene_to_packed"):
-			main.call_deferred(&"change_scene_to_packed", load("res://prologue/prologue.tscn"))
+			main.call_deferred(&"change_scene_to_packed", load("res://desk/desk.tscn"))
 		else:
 			player.call(&"_return_to_main_menu"))
 
@@ -2224,7 +2216,6 @@ func _process(delta: float) -> void:
 		P.FIGHT:
 			if not _dying:
 				_fight(delta)
-				_replay(delta)
 			if player.get(&"_dead") == true and not _dying:
 				_fallen()
 			if round_ == 2:
@@ -2246,6 +2237,9 @@ func _fallen() -> void:
 	_dying = true
 	_clear_air()
 	_move = &""
+	_call_t = 3.5
+	_music.create_tween().tween_property(_music, ^"volume_db", -6.0, 1.5)
+	_body.eye.emission_energy_multiplier = _body.eye_energy
 	var label: Label = player.get(&"_death_label")
 	if label != null:
 		label.text = "UNIT-07 OFFLINE\nREBOOTING"

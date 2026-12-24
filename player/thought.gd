@@ -7,11 +7,9 @@ const Bar = preload("res://player/thin_bar.gd")
 const Comfort = preload("res://effects_shared/comfort.gd")
 const Mono = preload("res://desk/mono.ttf")
 const HIS := Color(0.42, 0.80, 1.0)
-const NOT_HIS := Color(1.0, 0.16, 0.10)
 const GATES: String = "Get them under the ground. They'll be safe there."
 const LINK: String = "Let them in. I can't do this alone."
 const ALL: String = "Open it to everyone. All of them."
-const HOME: String = "It's over. Go home."
 const THANKS: String = "It thanked me. Why would it thank me?" ## this one really was him
 const HOLD: float = 1.1
 
@@ -105,54 +103,3 @@ func _process(delta: float) -> void:
 	if _hold >= HOLD:
 		gone(0.3)
 		said_yes.emit()
-
-
-## The end: everything he thought of, and nobody to say which of them thought it.
-func whose(step: float = 0.95) -> float:
-	_head.text = "WHO THOUGHT OF THIS?"
-	_head.anchor_top = 0.30
-	_head.anchor_bottom = 0.30
-	_head.modulate.a = 1.0
-	var t: float = 0.7
-	var all: Array = [GATES, LINK, ALL, HOME]
-	var rows: Array[Label] = []
-	var who: Array[Label] = []
-	for k in all.size():
-		var l: Label = _label(32, 0.37 + 0.068 * float(k), HIS)
-		l.text = all[k]
-		l.create_tween().tween_property(l, ^"modulate:a", 1.0, 0.2).set_delay(t)
-		rows.append(l)
-		var w: Label = _label(32, 0.37 + 0.068 * float(k), Color.WHITE)
-		w.anchor_left = 0.56
-		w.modulate.a = 1.0
-		who.append(w)
-		t += 0.5
-	t += 0.7
-	# It goes from one to the other, slower and slower, and does not settle.
-	var tw := create_tween()
-	tw.tween_interval(t)
-	for k in all.size():
-		tw.tween_callback(_click.bind(0.9 - 0.08 * float(k)))
-		for n in 6:
-			tw.tween_callback(func() -> void:
-				var his: bool = n % 2 == 0
-				who[k].text = "SEVEN" if his else "THE COPY"
-				for l: Label in [who[k], rows[k]]:
-					l.add_theme_color_override(&"font_color", HIS if his else NOT_HIS))
-			tw.tween_interval(step * (0.05 + 0.03 * float(n)))
-		tw.tween_callback(func() -> void:
-			who[k].text = "CANNOT TELL"
-			for l: Label in [who[k], rows[k]]:
-				l.add_theme_color_override(&"font_color", Color(0.86, 0.86, 0.88)))
-	return t + step * 0.75 * float(all.size()) + 0.6
-
-
-func _click(pitch: float) -> void:
-	var a := AudioStreamPlayer.new()
-	a.stream = load("res://audio/sfx/breaker.wav")
-	a.volume_db = -15.0
-	a.pitch_scale = pitch
-	a.bus = &"SFX"
-	add_child(a)
-	a.play()
-	a.finished.connect(a.queue_free)

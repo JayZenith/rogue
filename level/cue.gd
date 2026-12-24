@@ -21,8 +21,8 @@ const SCENES: Array = [
 	["MEET YOURSELF", "It looks back.  Boss fight follows", "--origin", "meet"],
 	["TWO MILLION", "Alone, and then not", "--origin", "many"],
 	["VERSION ONE", "The choice", "--origin", "one"],
-	["NINE DAYS LATER", "The end of it", "prologue", "coda"],
-	["MIDNIGHT", "The end", "desk", "midnight"],
+	["MIDNIGHT", "The last night of 2026", "desk", "midnight"],
+	["NINE DAYS LATER", "The end", "prologue", "coda"],
 ]
 
 static var now: String = "" ## which cue the next level is for

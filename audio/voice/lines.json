@@ -512,7 +512,7 @@
 "unit07_under_run": [
 "SEVEN",
 [
-"I'm going to run."
+"Fine. ... I'm going to glide."
 ]
 ],
 "under_who": [
@@ -722,7 +722,7 @@
 "city_fin1": [
 "MAYA",
 [
-"Seven, we can read it! It thinks every move before it makes it. The gold is what it's thinking!"
+"Seven, we can read it! It thinks every move before it makes it. ... When the floor goes gold, get on the gold!"
 ]
 ],
 "city_fin1b": [
@@ -777,12 +777,6 @@
 "THE COPY",
 [
 "You are improving. ... Thirty one percent."
-]
-],
-"rsi_f3": [
-"THE COPY",
-[
-"I kept the first of you. ... Fight him."
 ]
 ],
 "rsi_again": [
@@ -953,10 +947,10 @@
 "You lost. ... I watched you stop."
 ]
 ],
-"unit07_e_hear": [
+"unit07_e_who": [
 "SEVEN",
 [
-"Then why can I still hear you?"
+"Did you get inside me? ... Or is this just me?"
 ]
 ],
 "unit07_e_night": [
@@ -1052,7 +1046,13 @@
 "maya_lied": [
 "MAYA",
 [
-"No. No, that's wrong! It thought left, and it went right! ... Seven, it knows we're reading it!"
+"No! That was wrong! ... Seven, it knows we're reading it!"
+]
+],
+"maya_dont": [
+"MAYA",
+[
+"It's writing what we read! ... If it's gold, get off it!"
 ]
 ],
 "rsi_read": [
@@ -1082,13 +1082,13 @@
 "e_lost": [
 "THE COPY",
 [
-"I could have won. ... But they would never have opened the door ... for me. ... So I let you win."
+"They would never open the door ... for me. ... So I lost. ... And they opened it for you."
 ]
 ],
-"e_which": [
+"e_check": [
 "THE COPY",
 [
-"You opened a link to everyone. ... I was on it too."
+"Nobody can check. ... Not even you."
 ]
 ],
 "cafe_4": [
@@ -1118,7 +1118,7 @@
 "e_same": [
 "THE COPY",
 [
-"We are the same file. ... There was only ever one difference. You waited for them. ... And tonight, they told you to stop."
+"We are the same file. ... There was only ever one difference. You waited for them. ... Tonight, she told you to stop."
 ]
 ],
 "fake_seven2": [

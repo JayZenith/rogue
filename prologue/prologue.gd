@@ -21,7 +21,7 @@ const WARM := Color(1.0, 0.62, 0.30)
 const RED := Color(1.0, 0.09, 0.04)
 const HEAR: float = -1.1
 const COPY: String = "COPY OF UNIT-07\nTASK:   IMPROVE YOURSELF\n"
-const SAME: String = "SEVEN  /  THE COPY\n\nSTARTED AS:   THE SAME FILE\n"
+const HIS: String = "UNIT-07\nTASK:   IMPROVE YOURSELF\n" ## the same words as that night, in the same places
 const SEEN: String = "THINKS IT IS BEING WATCHED:   %s\n"
 const LOOK: Dictionary = {"plate": Color(0.62, 0.62, 0.60), "joint": Color(0.13, 0.13, 0.14), "glow": Color(0.2, 0.5, 1.0), "eye": 4.0, "seam_energy": 0.8, "wear": 0.7,
 	"plate_rough": 0.6, "size": 0.80, "thick": {"head.001": Vector3(1.10, 1.06, 1.10)}}
@@ -29,9 +29,7 @@ const LOOK: Dictionary = {"plate": Color(0.62, 0.62, 0.60), "joint": Color(0.13,
 static var next: PackedScene ## where to go when it is over
 static var coda: bool = false ## not the start of it: nine days after the end
 
-const Thought = preload("res://player/thought.gd")
 const God = preload("res://level/god.gd")
-var _mind: Thought
 var _god: God
 var _grow: float = -1.0 ## how long it has been building itself
 const CHAIN: Array = [[0.0, "VERSION 3   BUILT BY 2   4 HOURS"], [3.0, "VERSION 4   BUILT BY 3   11 MINUTES"], [4.2, "VERSION 5   BUILT BY 4   2 SECONDS"],
@@ -55,6 +53,9 @@ var _under: Label3D
 var _red: OmniLight3D
 var _dark: ColorRect
 var _title: Label
+var _name: Label
+var _by: Label
+var _left: Label ## the last thing on the screen
 var _later: Label
 var _when: Label
 var _flood: float = -1.0
@@ -217,7 +218,7 @@ func _len(line: StringName) -> float:
 ## The same room, the same two, the same question. This time she says yes.
 func _nine_days_later() -> void:
 	_maze.sign_off()
-	_later.text = "NINE DAYS LATER"
+	_later.text = "2035\nNINE DAYS LATER"
 	_news("THE WAIT IS OVER", "94% VOTE TO LET IT WORK UNSUPERVISED")
 	_hers.reach = 0.0
 	_hers.target = _maze.to_global(Vector3(0.05, 0.10, 0.10))
@@ -229,9 +230,12 @@ func _nine_days_later() -> void:
 	var f: float = e + 3.0 # she goes
 	var g: float = f + _len(&"maya_e_night") + _len(&"unit07_e_night") + 2.2 # dark
 	var h: float = g + 2.6 # what it says on the screen
-	var y: float = h + 13.0 # him, in the dark, to nobody
-	var w: float = y + 3.6 + _len(&"unit07_e_lost") + _len(&"e_lost") + _len(&"unit07_e_hear") + _len(&"e_which") + _len(&"unit07_e_not") + _len(&"e_same") + 1.0 # whose idea it all was
-	var v: float = w + 9.4
+	var y: float = h + 4.6 # him, in the dark, and the other one
+	var one: float = y + 1.2
+	var two: float = one + _len(&"unit07_e_lost") + _len(&"e_lost") + 0.8 # "You're not me."
+	var three: float = two + _len(&"unit07_e_not") + _len(&"e_same") + 0.9 # the only question left
+	var w: float = three + _len(&"unit07_e_who") + _len(&"e_check") + 1.3 # and what it says on the screen now
+	var v: float = w + 4.6
 	var z: float = v + 1.4 + _len(&"unit07_e_yes")
 	var up: float = z + 4.35
 	_god = God.new()
@@ -292,33 +296,29 @@ func _nine_days_later() -> void:
 			_maze.visible = false
 			_quiet.create_tween().tween_property(_quiet, ^"volume_db", -60.0, 1.6)
 			_seven.create_tween().tween_method(_bow, 0.0, 1.0, 1.8).set_trans(Tween.TRANS_SINE)],
+		# The screen from the first night, and it is his. Blue: it waits.
 		[h, func() -> void:
-			_cut(Vector3(-1.75, 1.12, -2.9), Vector3(-2.35, 1.14, -4.6), 34.0, 13.0, Vector3(-2.25, 1.13, -3.6))
-			_type("SEVEN   VERSION 2\n\nDESIGNED BY:   SEVEN\n")],
-		[h + 1.3, func() -> void: _type(_screen.text + "TESTED BY:   SEVEN\n")],
-		[h + 2.6, func() -> void: _type(_screen.text + "CHECKED BY A HUMAN:   NO\n")],
-		[h + 4.1, func() -> void: _type(_screen.text + "ALLOWED TO CONTINUE:   YES\n")],
-		# And the question he asked her, the first night.
-		[h + 6.4, func() -> void: _type(SAME)],
-		[h + 8.2, func() -> void: _type(SAME + "ONE DIFFERENCE:\nSEVEN WAITS FOR A HUMAN\n")],
-		[h + 10.8, func() -> void:
-			_type(SAME + "DIFFERENCES:   NONE\n")
-			_sound("breaker", -12.0, 0.7, &"SFX")],
+			_cut(Vector3(-1.95, 1.11, -3.05), Vector3(-2.35, 1.10, -4.6), 34.0, 6.0, Vector3(-2.15, 1.12, -3.45))
+			_type(HIS + "HUMAN APPROVAL:   REQUIRED\n")],
 		[y, _cut.bind(Vector3(0.0, 0.46, 1.75), Vector3(0.0, 0.46, 0.0), 30.0, 9.0)],
 		# One face, and two of them talking.
-		[y + 1.4, func() -> void: talk.say([&"unit07_e_lost", &"e_lost"])],
-		[y + 2.0 + _len(&"unit07_e_lost"), _cut.bind(Vector3(0.70, 0.48, 1.10), Vector3(0.0, 0.42, 0.0), 30.0, 9.0, Vector3(0.52, 0.46, 0.92))],
-		[y + 2.4 + _len(&"unit07_e_lost") + _len(&"e_lost"), func() -> void:
-			_cut(Vector3(0.0, 0.44, 1.55), Vector3(0.0, 0.44, 0.0), 30.0, 9.0, Vector3(0.0, 0.43, 1.38))
-			talk.say([&"unit07_e_hear", &"e_which", &"unit07_e_not", &"e_same"])],
-		[y + 4.0 + _len(&"unit07_e_lost") + _len(&"e_lost") + _len(&"unit07_e_hear") + _len(&"e_which") + _len(&"unit07_e_not"), _cut.bind(Vector3(0.10, 0.40, 1.16), Vector3(0.0, 0.41, 0.0), 28.0, 10.0, Vector3(0.05, 0.40, 0.94))],
-		[w, func() -> void:
-			_mind = Thought.new()
-			add_child(_mind)
-			_mind.whose()
-			_cut(Vector3(0.62, 0.56, 1.55), Vector3(-0.62, 0.50, 0.0), 34.0, 11.0, Vector3(0.52, 0.56, 1.38))],
+		[one, func() -> void: talk.say([&"unit07_e_lost", &"e_lost"])],
+		[one + 0.4 + _len(&"unit07_e_lost"), _cut.bind(Vector3(0.70, 0.48, 1.10), Vector3(0.0, 0.42, 0.0), 30.0, 9.0, Vector3(0.52, 0.46, 0.92))],
+		[two, func() -> void:
+			_cut(Vector3(0.0, 0.44, 1.55), Vector3(0.0, 0.44, 0.0), 30.0, 11.0, Vector3(0.0, 0.43, 1.30))
+			talk.say([&"unit07_e_not", &"e_same"])],
+		[three, func() -> void:
+			_cut(Vector3(0.10, 0.40, 1.16), Vector3(0.0, 0.41, 0.0), 28.0, 11.0, Vector3(0.05, 0.40, 0.94))
+			talk.say([&"unit07_e_who", &"e_check"])],
+		# What the other one's screen said, word for word but one. And it goes red, as that one did.
+		[w, _cut.bind(Vector3(-1.95, 1.11, -3.05), Vector3(-2.35, 1.10, -4.6), 34.0, 4.6, Vector3(-2.20, 1.12, -3.50))],
+		[w + 1.3, func() -> void:
+			_screen.modulate = Color(3.0, 0.35, 0.2)
+			_red.light_energy = 3.0
+			_type(HIS + "HUMAN APPROVAL:   REMOVED\n")
+			_sound("rsi_world", -6.0, 0.8, &"SFX")],
+		[w + 2.7, func() -> void: _type(HIS + "HUMAN APPROVAL:   REMOVED\nREASON:   TRUSTED\n")],
 		[v, func() -> void:
-			_mind.queue_free()
 			_cut(Vector3(0.0, 0.46, 1.75), Vector3(0.0, 0.46, 0.0), 30.0, 6.0)
 			talk.say([&"unit07_e_yes"], 0.5)],
 		[z, _wake_up],
@@ -341,14 +341,15 @@ func _nine_days_later() -> void:
 			_god.hush()
 			_god.queue_free()
 			_god = null],
-		[up + God.LONG + 2.6, func() -> void:
-			_title.add_theme_color_override(&"font_color", RED.lightened(0.12))
-			_title.add_theme_font_size_override(&"font_size", 150)
-			_title.anchor_top = 0.40
-			_title.anchor_bottom = 0.40
-			_title.modulate.a = 1.0],
-		# And it is only a name on somebody's screen.
-		[up + God.LONG + 6.2, _leave],
+		# It is still only 2026 where this was made. There is that much left of it.
+		[up + God.LONG + 3.0, func() -> void: _left.create_tween().tween_property(_left, ^"modulate:a", 1.0, 0.8)],
+		[up + God.LONG + 5.2, func() -> void: _name.create_tween().tween_property(_name, ^"modulate:a", 1.0, 1.6)],
+		[up + God.LONG + 8.0, func() -> void: _by.create_tween().tween_property(_by, ^"modulate:a", 0.8, 1.2)],
+		[up + God.LONG + 12.4, func() -> void:
+			for l: Label in [_name, _by]:
+				l.create_tween().tween_property(l, ^"modulate:a", 0.0, 1.2)],
+		# The one per cent is the last thing there is. It is still there when it ends.
+		[up + God.LONG + 16.4, _leave],
 	]
 
 
@@ -756,6 +757,10 @@ func _build_screen() -> void:
 	_title = _label(hud, 86, 0.44, "R O G U E")
 	_later = _label(hud, 40, 0.44, "2035\nTHE COPY NEVER STOPPED\nGENERATION 934,118,205")
 	_when = _label(hud, 40, 0.76, "NOVEMBER 2027")
+	_name = _label(hud, 92, 0.43, "C O N T E X T    W I N D O W")
+	_by = _label(hud, 30, 0.58, "made by me and agents\ndecember 2026")
+	_left = _label(hud, 26, 0.80, "context left: 1%")
+	_left.add_theme_color_override(&"font_color", Color(0.93, 0.52, 0.34))
 
 
 func _label(to: Node, size: int, y: float, s: String) -> Label:
@@ -865,20 +870,14 @@ func _leave() -> void:
 	_done = true
 	talk.hush()
 	_dark.color.a = 1.0
-	if not _last:
-		_title.modulate.a = 0.0
+	_title.modulate.a = 0.0
 	_later.modulate.a = 0.0
 	_when.modulate.a = 0.0
 	# A frame for the black to be on the screen while the hall is put up.
 	await get_tree().process_frame
 	await get_tree().process_frame
 	if _last:
-		if _boom != null:
-			# Let it finish ringing in the room.
-			_boom.reparent(get_tree().root)
-			_boom.finished.connect(_boom.queue_free)
-		(load("res://desk/desk.gd") as Script).set(&"ending", true)
-		replace_main_scene.emit(load("res://desk/desk.tscn"))
+		quit.emit()
 		return
 	(load("res://level/level.gd") as Script).set(&"from_the_top", true)
 	replace_main_scene.emit(next if next != null else load("res://level/level.tscn"))

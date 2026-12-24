@@ -89,9 +89,6 @@ var _car_v: float = 0.0
 var _card: Label
 var _dark: ColorRect
 var _when: Label
-var _title: Label
-var _by: Label
-var _left: Label ## the last thing on the screen
 var _bed_music: AudioStreamPlayer
 var _air: AudioStreamPlayer
 var _shut: AudioStreamPlayer
@@ -347,66 +344,7 @@ func _days() -> void:
 	_at(c + 5.6, func() -> void: _write("games and arts like this is all that humans will really have", 3.8))
 	_at(c + 9.7, _enter)
 	_at(c + 10.9, func() -> void: _term.answer("[color=#e08a5a]●[/color] Launching."))
-	_by_hand(c + 12.4)
-
-
-## Later the same night he opens an empty file. He used to be good at this. No music, nothing said.
-func _by_hand(c: float) -> void:
-	var mine: Array = ["func", "func _ready", "func _ready():"]
-	var rest: String = """
-    var robot = load("robot.tscn").instantiate()
-    robot.position = Vector3(0, 0, 4)
-    add_child(robot)
-    for i in 100:
-        var agent = robot.duplicate()
-        agent.position = ring(i, 12.0)
-        agent.target = robot
-        add_child(agent)
-    $Music.play()
-    robot.wake()"""
-	var page := func(s: String, ghost: String) -> void:
-		_term.lines = [s + "[color=#d8d8d4]▏[/color]" + "[color=#5a5a60]" + ghost.replace("[", "[lb]") + "[/color]"] as Array[String]
-		_term.redraw()
-	_at(c, func() -> void:
-		_bed_music.create_tween().tween_property(_bed_music, ^"volume_db", -50.0, 0.8)
-		_term.wipe()
-		_term.cursor = false
-		_term.status("untitled.gd", 60)
-		page.call("", "")
-		_date("DECEMBER 22     3:12 AM")
-		_cut(Vector3(-0.17, 1.24, -0.78), FACE, 28.0, 3.0, Vector3(-0.15, 1.25, -0.74)))
-	_at(c + 3.0, func() -> void: _close_up(0.74, 9.0, 0.66))
-	# One key at a time, and one of them wrong.
-	var by: String = "func _raedy"
-	var at: float = c + 3.8
-	for k in by.length():
-		_at(at, func() -> void:
-			_sound("key_%d" % (1 + k % 4), -7.0, 0.95)
-			page.call(by.left(k + 1), ""))
-		at += [0.34, 0.22, 0.27, 0.19, 0.52, 0.30, 0.41, 0.24, 0.26, 0.33, 0.6][k]
-	for k in 4:
-		_at(at, func() -> void:
-			_sound("key_2", -9.0, 0.8)
-			page.call(by.left(by.length() - 1 - k), ""))
-		at += 0.16
-	for k in 4:
-		_at(at + 0.3, func() -> void:
-			_sound("key_%d" % (1 + k % 4), -7.0, 0.95)
-			page.call("func _r" + "eady".left(k + 1), ""))
-		at += 0.30
-	at += 0.75
-	# It already knows. It is better than what he was going to write.
-	_at(at, func() -> void: page.call("func _ready", "():" + rest))
-	_at(at + 2.2, func() -> void:
-		_steel(&"heavy", 2.0, 0.4)
-		_cut(Vector3(-0.28, 1.17, -0.84), FACE, 27.0, 5.0, Vector3(-0.22, 1.18, -0.76)))
-	_at(at + 6.0, func() -> void: _close_up(0.62, 3.6, 0.60))
-	_at(at + 7.4, func() -> void:
-		_sound("key_3", -2.0, 0.7)
-		_date("")
-		page.call("func _ready():" + rest.replace("[", "[lb]"), ""))
-	_at(at + 9.2, func() -> void: _steel(&"alert", 2.0, 0.0))
-	_in(at + 9.3)
+	_in(c + 12.4)
 
 
 func _awake() -> void:
@@ -746,13 +684,6 @@ func _chosen() -> void:
 			if not _term.lines.is_empty():
 				_term.lines.pop_front()
 				_term.redraw())
-	_at(22.2, func() -> void: _write("what would nietzsche say", 1.9))
-	_at(24.5, _enter)
-	_at(26.2, func() -> void: _term.answer("[color=#e08a5a]●[/color] He'd ask if you would live it all again."))
-	_at(28.4, func() -> void: _term.amend("[color=#e08a5a]●[/color] He'd ask if you would live it all again.\n  Every hour of it. Exactly the same."))
-	_at(31.2, func() -> void:
-		_term.lines.clear()
-		_term.redraw())
 	# He said yes. So did everybody, to the other one. This is who noticed.
 	var more: float = 0.0
 	if choice != 2:
@@ -781,8 +712,8 @@ func _chosen() -> void:
 			_term.redraw()
 			_close_up(0.80, 14.0, 0.74))
 	for b: Array in _beats:
-		b[0] = float(b[0]) - 15.2 - more
-	_t = -15.2 - more
+		b[0] = float(b[0]) - 6.2 - more
+	_t = -6.2 - more
 	_at(17.6, func() -> void:
 		# Outside, through the glass, they have started counting.
 		_shut.volume_db = -4.0
@@ -880,21 +811,9 @@ func _chosen() -> void:
 	_at(76.6, func() -> void:
 		_term.amend("[color=#e08a5a]●[/color] Do you want me to wait?")
 		_once("res://audio/voice/unit07_e_wait.wav", -7.0).play())
-	_at(80.0, func() -> void: _cut(Vector3(-0.22, 1.165, -0.78), FACE, 24.0, 4.2, Vector3(-0.19, 1.175, -0.74)))
-	_at(84.0, func() -> void: _close_up(0.78, 8.0, 0.73))
-	_at(85.2, func() -> void: _write("yes", 1.3))
-	# And he does not press it. There is one per cent left, and nobody can say how long that is.
-	_at(89.6, func() -> void:
-		_dark.color.a = 1.0
-		_term.cursor = false)
-	_at(90.4, func() -> void: _left.create_tween().tween_property(_left, ^"modulate:a", 1.0, 0.8))
-	_at(92.4, func() -> void: _title.create_tween().tween_property(_title, ^"modulate:a", 1.0, 1.6))
-	_at(95.4, func() -> void: _by.create_tween().tween_property(_by, ^"modulate:a", 0.8, 1.2))
-	_at(99.8, func() -> void:
-		for l: Label in [_title, _by]:
-			l.create_tween().tween_property(l, ^"modulate:a", 0.0, 1.2))
-	# The one per cent is the last thing there is. It is still there when it ends.
-	_at(104.4, _leave)
+	_at(77.6, func() -> void: _cut(Vector3(-0.22, 1.165, -0.78), FACE, 24.0, 5.0, Vector3(-0.19, 1.175, -0.74)))
+	# Nobody hears what he says. The same question is asked again in 2035, and there somebody answers it.
+	_at(81.6, _leave)
 
 
 # ---------------------------------------------------------------- building
@@ -1754,10 +1673,6 @@ func _build_screen() -> void:
 	_heat.add_theme_constant_override(&"separation", 10)
 	_heat.visible = false
 	hud.add_child(_heat)
-	_title = _label(hud, 92, 0.43, "C O N T E X T    W I N D O W")
-	_by = _label(hud, 30, 0.58, "made by me and agents\ndecember 2026")
-	_left = _label(hud, 26, 0.80, "context left: 1%")
-	_left.add_theme_color_override(&"font_color", Pane.HOT)
 
 
 func _label(to: Node, size: int, y: float, s: String) -> Label:
@@ -2079,12 +1994,11 @@ func _leave() -> void:
 	talk.hush()
 	_dark.color.a = 1.0
 	_when.text = ""
-	_title.modulate.a = 0.0
-	_by.modulate.a = 0.0
 	await get_tree().process_frame
 	await get_tree().process_frame
 	if _is_end:
-		quit.emit()
+		(load("res://prologue/prologue.gd") as Script).set(&"coda", true)
+		replace_main_scene.emit(load("res://prologue/prologue.tscn"))
 		return
 	if _part > 0:
 		(load("res://level/level.gd") as Script).set(&"start_at", ["", "--orb", "--city", "--under", "--origin"][_part])
