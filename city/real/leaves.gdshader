@@ -16,8 +16,13 @@ void fragment() {
 	ALBEDO = t.rgb * tint * mix(0.45, 1.25, COLOR.r) * mix(vec3(0.9, 1.0, 0.8), vec3(1.15, 1.05, 0.8), COLOR.g);
 	ALPHA = t.a;
 	ALPHA_SCISSOR_THRESHOLD = 0.38;
+	// Right against the lens it lets him be seen through it. (Not in the sun's shadow.)
+	if (PROJECTION_MATRIX[3][3] == 0.0) {
+		float near = smoothstep(0.7, 2.6, length(VERTEX));
+		if (near < 0.98 && near < fract(52.9829189 * fract(dot(FRAGCOORD.xy, vec2(0.06711056, 0.00583715))))) { discard; }
+	}
 	if (!FRONT_FACING) { NORMAL = -NORMAL; }
-	ROUGHNESS = 0.55;
-	SPECULAR = 0.3;
-	BACKLIGHT = t.rgb * vec3(0.9, 1.1, 0.4) * COLOR.r;
+	ROUGHNESS = 0.72;
+	SPECULAR = 0.12;
+	BACKLIGHT = t.rgb * vec3(0.9, 1.1, 0.4) * COLOR.r * 0.7;
 }

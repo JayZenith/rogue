@@ -398,7 +398,9 @@ func _build_trail() -> void:
 	var last: Vector3 = path[-1]
 	for k in range(1, 22):
 		path.append(_rail(float(k) * 1.4, last.y))
-	_dock(last.y)
+	# The last step of the path is the lip of the balcony; the sled stands on the floor behind it.
+	var under: Dictionary = _floor(BRIDGE * DOCK + Vector3.UP * (last.y + 2.0), 4.0)
+	_dock(to_local(under["position"]).y + 0.03 if not under.is_empty() else last.y)
 	_path = path
 	_road = PackedFloat32Array([0.0])
 	for i in range(1, path.size()):

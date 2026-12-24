@@ -379,6 +379,13 @@ func set_power(on: bool) -> void:
 			m.set_meta(&"lit", m.get_shader_parameter(&"lit_amount"))
 		m.set_shader_parameter(&"lit_amount", m.get_meta(&"lit") if on else 0.0)
 		m.set_shader_parameter(&"power", 1.0 if on else 0.0)
+	# The signs over the doors and the lamps are on the same grid.
+	for n: String in ["EntranceSign", "EntranceDoor", "LampLens", "KioskRoofTrim", "BoothRoofLip"]:
+		for mi: MeshInstance3D in find_children(n, "MeshInstance3D", true, false):
+			var m := (mi.mesh as BoxMesh).material as StandardMaterial3D
+			if not m.has_meta(&"e"):
+				m.set_meta(&"e", m.emission_energy_multiplier)
+			m.emission_energy_multiplier = float(m.get_meta(&"e")) if on else 0.0
 	var amb := get_node_or_null(^"Ambience") as AudioStreamPlayer
 	if amb != null:
 		create_tween().tween_property(amb, ^"volume_db", -15.0 if on else -50.0, 0.25)
@@ -599,6 +606,7 @@ func _build() -> void:
 		_firm(part)
 	_build_humans()
 	set_mood(0.0)
+	set_power(true) # the last time anybody was here it went out
 	_add_reflections()
 
 

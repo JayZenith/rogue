@@ -80,6 +80,7 @@ var _legacy_transitioning: bool = false
 var _legacy_fade_tween: Tween = null
 var _legacy_transition_deadline_msec: int = 0
 var _city_transition_deadline_msec: int = 0
+var _ticked_msec: int = 0
 var _legacy_exit_queued: bool = false
 var _legacy_robots_spawned: bool = false
 ## Orb portal (legacy sector) + metropolitan city sector state.
@@ -298,9 +299,16 @@ func _physics_process(delta: float) -> void:
 		if not _in_legacy_world:
 			_perform_legacy_teleport(stuck_a)
 		_finish_legacy_transition()
+	if _city_transition_deadline_msec > 0 and now_msec - _ticked_msec > 250:
+		_city_transition_deadline_msec += now_msec - _ticked_msec # paused, or loading: that does not count
+	_ticked_msec = now_msec
 	if _city_transitioning and _city_transition_deadline_msec > 0 and now_msec > _city_transition_deadline_msec:
 		var stuck_b: Node3D = _get_local_player()
 		if not _in_city_world:
+			if _ride != null:
+				_ride.call(&"leave")
+				_ride = null
+				stuck_b.visible = true
 			_perform_city_teleport(stuck_b)
 		_finish_city_transition()
 	if _legacy_transitioning or _city_transitioning:
@@ -938,6 +946,8 @@ func _begin_city_transition(player: Node3D) -> void:
 	if player is CharacterBody3D:
 		(player as CharacterBody3D).velocity = Vector3.ZERO
 	await _ride_out(player)
+	if _in_city_world:
+		return # it took so long that somebody else has put him there
 	_ensure_legacy_fade_overlay()
 	_fade_rect.color = Color(CITY_FADE_COLOR.r, CITY_FADE_COLOR.g, CITY_FADE_COLOR.b, 0.0)
 	_fade_layer.visible = true

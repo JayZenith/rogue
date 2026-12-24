@@ -291,7 +291,10 @@ func _opening() -> void:
 			_sound("swarm_turn", 0.0, 1.0)
 			talk.say([&"swarm_open1"])],
 		[w + 0.4, func() -> void:
-			film.cut(Vector3(3.6, 12.6, -8.0), Vector3(-1.5, 4.0, 20.0), 52.0, 5.0, Vector3(2.0, 12.0, -6.9))],
+			# From behind them, clear of the stays of the mast.
+			_lamp(Vector3(5.0, 13.6, -2.2), 9.0, 11.0, 5.0) # round the edges of them
+			_lamp(Vector3(-2.0, 13.0, 19.0), 5.0, 30.0, 5.0) # and on the people
+			film.cut(Vector3(8.6, 13.7, -7.8), Vector3(0.0, 3.9, 18.0), 50.0, 5.0, Vector3(7.7, 13.1, -7.0))],
 	]
 	_beats.append_array(_the_pet(w + _len(&"swarm_open1") - 2.1))
 	_beats.append_array(_the_offer(_pet_over))
@@ -496,10 +499,7 @@ func _drop_one() -> void:
 func _think() -> void:
 	player.global_position = to_global(STOOD)
 	player.set(&"velocity", Vector3.ZERO)
-	var o: Transform3D = player.get(&"orientation")
-	o.basis = Basis.IDENTITY
-	player.set(&"orientation", o)
-	(player.get(&"player_model") as Node3D).global_transform.basis = o.basis
+	_turn_him(0.0)
 	player.reset_physics_interpolation()
 	if _skipping:
 		_all_of(_saved(_t))
@@ -516,6 +516,14 @@ func _think() -> void:
 	add_child(_thought)
 	_thought.said_yes.connect(_answered)
 	_thought.act(Thought.GATES, "OPEN THE SUBWAY GATES")
+
+
+## Which way he is stood: 0 is down the street, to the gates.
+func _turn_him(yaw: float) -> void:
+	var o: Transform3D = player.get(&"orientation")
+	o.basis = Basis(Vector3.UP, yaw)
+	player.set(&"orientation", o)
+	(player.get(&"player_model") as Node3D).global_transform.basis = o.basis
 
 
 func _answered() -> void:
@@ -700,6 +708,7 @@ func _the_pet(from: float) -> Array:
 			film.cut(at + Vector3(0.88, 1.58, -0.74), at + Vector3(0, 1.74, 0), 31.0, roofs - two, at + Vector3(0.82, 1.60, -0.66), at + Vector3(0, 1.74, 0))],
 		[roofs, func() -> void:
 			# And all of the others, at the same moment.
+			_lamp(Vector3(4.4, 12.6, -1.6), 9.0, 9.0, 2.0)
 			film.cut(Vector3(2.6, 10.55, 0.9), Vector3(0.9, 10.95, -4.75), 30.0, 2.0, Vector3(2.4, 10.6, 0.5))],
 		[roofs + 0.45, func() -> void:
 			crowd.heed = 1.0
@@ -794,6 +803,18 @@ func _the_offer(from: float) -> Array:
 	]
 
 
+## Something to see them by, for as long as the shot is.
+func _lamp(at: Vector3, energy: float, reach: float, secs: float) -> void:
+	var l := OmniLight3D.new()
+	l.light_color = Color(0.72, 0.84, 1.0)
+	l.light_energy = energy
+	l.omni_attenuation = 0.6
+	l.omni_range = reach
+	l.position = at
+	add_child(l)
+	l.create_tween().tween_callback(l.queue_free).set_delay(secs)
+
+
 func _stand_up(lane: int, k: int) -> void:
 	crowd.perch(lane, randf_range(-1.3, 1.3))
 	if k % 9 == 0:
@@ -867,6 +888,7 @@ func _hand_over() -> void:
 	if is_instance_valid(_zoo):
 		_zoo.queue_free()
 	film.cam_look(null)
+	_turn_him(PI) # the gates were behind it
 	film.finish(Vector3(0.0, 3.0, -4.0))
 	_mood = 1.0
 	world.set_mood(1.0)
@@ -1479,10 +1501,12 @@ func _begin_shape() -> void:
 		film.begin(player)
 		talk.cut_to([&"swarm_shape", &"unit07_city_shape"])
 		var side: float = -1.0 if at.x >= 0.0 else 1.0
-		film.cut(at + Vector3(side * 6.0, 1.2, 19.0), at + Vector3.UP * 11.0, 66.0, 3.0, at + Vector3(side * 4.0, 1.0, 17.0), at + Vector3.UP * 6.0)
+		var one: Array = _open_shot(at, Vector3(side * 6.0, 1.2, 19.0), Vector3(side * 4.0, 1.0, 17.0))
+		film.cut(one[0], at + Vector3.UP * 11.0, 66.0, 3.0, one[1], at + Vector3.UP * 6.0)
 		_beats.append_array([
 			[3.0, func() -> void:
-				film.cut(at + Vector3(5.5, 1.0, 13.5), at + Vector3.UP * 5.0, 62.0, 3.6, at + Vector3(4.0, 0.9, 15.0), at + Vector3.UP * 11.0)
+				var two: Array = _open_shot(at, Vector3(5.5, 1.0, 13.5), Vector3(4.0, 0.9, 15.0))
+				film.cut(two[0], at + Vector3.UP * 5.0, 62.0, 3.6, two[1], at + Vector3.UP * 11.0)
 				_sound("warden_growl1", 3.0, 0.7)],
 			[2.7, func() -> void:
 				# They were holding that one up. It goes down behind it, and there is the
@@ -1855,6 +1879,46 @@ func _begin_end() -> void:
 	_beats.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
 
 
+const CROWNS: Array[Vector3] = [Vector3(-18.6, 4.6, 27.4), Vector3(18.6, 4.6, 27.4), Vector3(-10.5, 4.6, 46.2)]
+
+## The arena goes where he goes, so a shot of it has to look for room: as it was
+## meant, or from the other side, or further round, or over the top of things.
+func _open_shot(c: Vector3, from: Vector3, to: Vector3) -> Array:
+	for up: float in [0.0, 1.6, 3.4]:
+		for turn: float in [0.0, 0.35, -0.35, 0.75, -0.75, 1.2, -1.2, PI, PI - 0.5, PI + 0.5]:
+			for side: float in [1.0, -1.0]:
+				var b := Basis(Vector3.UP, turn)
+				var pair: Array = [c + b * Vector3(from.x * side, from.y + up, from.z), c + b * Vector3(to.x * side, to.y + up, to.z)]
+				if _sees(pair[0], c) and _sees(pair[1], c):
+					return pair
+	var p := Vector3(clampf(c.x, -12, 12), 6.0, clampf(c.z + 18.0, 3, 41))
+	return [p, p + Vector3(0, -0.5, -1.0)]
+
+
+## All of it, and nothing in front of the lens to either side of that.
+func _sees(p: Vector3, c: Vector3) -> bool:
+	if absf(p.x) > 17.5 or p.z < 3.0 or p.z > 40.5 or p.distance_to(to_local(player.global_position)) < 2.5:
+		return false
+	var space: PhysicsDirectSpaceState3D = get_world_3d().direct_space_state
+	var ahead: Vector3 = (Vector3(c.x, p.y, c.z) - p).normalized()
+	var ends: Array[Vector3] = [c + Vector3.UP * 10.0, c + Vector3.UP * 5.0, c + Vector3.UP * 2.0]
+	for a: float in [-0.75, -0.4, 0.4, 0.75]:
+		ends.append(p + ahead.rotated(Vector3.UP, a) * 5.0)
+	for a: float in [-PI * 0.5, PI * 0.5, PI]:
+		ends.append(p + ahead.rotated(Vector3.UP, a) * 0.8)
+	for to: Vector3 in ends:
+		var q := PhysicsRayQueryParameters3D.create(to_global(p), to_global(to), 1)
+		q.hit_from_inside = true
+		q.exclude = [(player as CollisionObject3D).get_rid()]
+		if not space.intersect_ray(q).is_empty():
+			return false
+	for t: Vector3 in CROWNS:
+		for to: Vector3 in ends.slice(0, 3):
+			if Geometry3D.get_closest_point_to_segment(t, p, to).distance_to(t) < 2.3:
+				return false
+	return true
+
+
 ## The first of these places that can see all of it, with nothing against the lens.
 func _clear_of(c: Vector3, from: Array) -> Vector3:
 	var space: PhysicsDirectSpaceState3D = get_world_3d().direct_space_state
@@ -1913,10 +1977,7 @@ func _after() -> void:
 		for at: Vector2 in [Vector2(-7.5, 20.5), Vector2(-6.3, 21.6), Vector2(-3.5, 26.0), Vector2(QUIET.x, QUIET.z), Vector2(QUIET.x + 0.8, QUIET.z + 1.8), Vector2(0, 36), Vector2(0, 40.6), Vector2(0, 45.4)]:
 			if Vector2(crowd.pos[i].x, crowd.pos[i].z).distance_to(at) < 2.1:
 				crowd.state[i] = Crowd.OFF
-	var o: Transform3D = player.get(&"orientation")
-	o.basis = Basis.IDENTITY
-	player.set(&"orientation", o)
-	(player.get(&"player_model") as Node3D).global_transform.basis = o.basis
+	_turn_him(0.0)
 	player.global_position = to_global(QUIET)
 	player.set(&"velocity", Vector3.ZERO)
 	player.reset_physics_interpolation()
@@ -2141,10 +2202,7 @@ func _restart() -> void:
 	player.global_position = to_global(SAFE)
 	player.set(&"velocity", Vector3.ZERO)
 	player.set(&"_knockback_velocity", Vector3.ZERO)
-	var o: Transform3D = player.get(&"orientation")
-	o.basis = Basis.IDENTITY
-	player.set(&"orientation", o)
-	(player.get(&"player_model") as Node3D).global_transform.basis = o.basis
+	_turn_him(PI)
 	player.reset_physics_interpolation()
 	player.call(&"revive", 3.0)
 	# Looking at it, like the first time.

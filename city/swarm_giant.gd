@@ -311,7 +311,19 @@ func _walk(delta: float) -> void:
 		_lift = ""
 
 
+## While it is being made there is nothing to see of a limb nobody has got to yet.
+func _bare() -> void:
+	var on: Dictionary = {}
+	for s: Array in slots:
+		if s[3] >= 0 and crowd.state[s[3]] == crowd.CLING:
+			on[s[0]] = int(on.get(s[0], 0)) + 1
+	for l in _cores.size():
+		_cores[l].visible = up_time > 5.0 or int(on.get(l, 0)) > 1
+
+
 func _solve(delta: float) -> void:
+	if up_time < 5.2:
+		_bare()
 	var grow: float = smoothstep(0.0, 2.8, up_time)
 	var sink: float = 2.6 * smoothstep(0.0, 0.4, stagger)
 	var fwd: Vector3 = _ahead()
