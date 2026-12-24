@@ -11,11 +11,6 @@ extends RefCounted
 enum { EASY, MEDIUM, HARD }
 
 const NAMES: Array[String] = ["STORY", "ACTION", "SOULSLIKE"]
-const LINES: Array[String] = [
-	"Fights go easy on you.",
-	"A fair fight.",
-	"Two big hits and you're dead.",
-]
 const HARM: Array[float] = [0.55, 1.0, 1.7] ## how much of a hit gets through
 const BITE: Array[float] = [1.4, 1.0, 0.9] ## how much your shots count for
 const WARN: Array[float] = [1.25, 1.0, 0.85] ## how long a tell lasts
@@ -68,8 +63,3 @@ static func pick(on_easy: Variant, on_medium: Variant, on_hard: Variant) -> Vari
 
 static func label() -> String:
 	return "MODE:  " + NAMES[level]
-
-
-## The one plain sentence that goes under it.
-static func line() -> String:
-	return LINES[level]
