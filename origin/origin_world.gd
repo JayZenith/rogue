@@ -182,10 +182,10 @@ void vertex() {
 	q = vec2(VERTEX.x, VERTEX.y + 0.5);
 	tall = d;
 	float front = exp(-pow((far - shot) / 7.0, 2.0)) * hard;
-	mine = here * (0.75 + 0.25 * sin(clock * (0.8 + id.y) + id.x * 40.0) + front * 2.6) * smoothstep(5.0, 11.0, d);
+	mine = here * (0.75 + 0.25 * sin(clock * (0.8 + id.y) + id.x * 40.0) + front * 2.6);
 	mine *= mix(1.0, 0.42, hush);
 	vec3 w = p + (side * VERTEX.x * 0.95 + n * (VERTEX.y + 0.5) * 1.95) * big + n * 0.25 * front;
-	VERTEX = (inverse(MODEL_MATRIX) * vec4(here > 0.01 ? w : vec3(0.0, -90.0, 0.0), 1.0)).xyz;
+	VERTEX = (inverse(MODEL_MATRIX) * vec4(here > 0.01 && d > 6.0 ? w : vec3(0.0, -90.0, 0.0), 1.0)).xyz;
 }
 void fragment() {
 	// Head, shoulders, legs; and what they are holding up.
@@ -480,7 +480,8 @@ func _make_blocks() -> void:
 func _make_sea() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 2000000
-	var n: int = 60000 if ViewQuality.high else 11000
+	var n: int = 60000 if ViewQuality.high else 14000
+	var near: int = n / (7 if ViewQuality.high else 3)
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.use_custom_data = true
@@ -489,9 +490,9 @@ func _make_sea() -> void:
 	mm.instance_count = n
 	for i in n:
 		var p := Vector2.ZERO
-		if i * 7 < n:
+		if i < near:
 			# On the edge of the floor, shoulder to shoulder.
-			p = Vector2.from_angle(rng.randf() * TAU) * sqrt(rng.randf_range(27.0 * 27.0, 45.0 * 45.0))
+			p = Vector2.from_angle(rng.randf() * TAU) * sqrt(rng.randf_range(pow(RADIUS + 1.6, 2.0), 47.0 * 47.0))
 		else:
 			# In the streets: along one of them, somewhere across it. Nobody inside a building.
 			p = Vector2.from_angle(rng.randf() * TAU) * lerpf(44.0, 268.0, pow(rng.randf(), 0.72))
