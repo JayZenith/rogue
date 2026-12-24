@@ -1330,6 +1330,7 @@ func _build_datacenter() -> void:
 	_box(main_body, "FrontCanopyGlow", Vector3(20.2, 0.08, 0.12), Vector3(0.0, 4.44, 9.12), glow_amber, Vector3.ZERO, false)
 	for cx in [-10.2, -5.1, 0.0, 5.1, 10.2]:
 		_box(main_body, "CanopyStrut", Vector3(0.24, 3.85, 1.2), Vector3(cx, 2.72, 8.5), trim_mat)
+		_static_box_body(main_body, "StrutBody", Vector3(0.34, 4.6, 1.25), Vector3(cx, 2.3, 8.5))
 
 	# --- Rooftop server vault (solid, 9 x 7 x 9; local y 9.5..16.5) ---------
 	# Origin at the vault base centre; children are vault-local (y 0..~7.8).

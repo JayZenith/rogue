@@ -276,7 +276,10 @@ func _sign(at: Vector3, seen_from: Vector3, size: float) -> void:
 	back.mesh = slab
 	back.position = Vector3(0, 0, -0.09)
 	back.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	# It goes after the words, never before them.
 	back.visibility_range_begin = 9.0 * size
+	back.visibility_range_begin_margin = 1.5
+	back.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
 	board.add_child(back)
 	var red := Color(1.0, 0.12, 0.07)
 	var rows: Array = [["DATA HALL", "TAKEN", red], ["STATION", "TAKEN", red], ["CITY / 2.1M PEOPLE", "NEXT", Color(1.0, 0.93, 0.86)]]
@@ -300,8 +303,8 @@ func _text(on: Node3D, words: String, at: Vector3, side: HorizontalAlignment, co
 	l.position = at
 	l.double_sided = false
 	# Nobody wants to look at the back of a letter from inside it.
-	l.visibility_range_begin = 9.0 * on.scale.x
-	l.visibility_range_begin_margin = 3.0
+	l.visibility_range_begin = 9.0 * on.scale.x + 2.0
+	l.visibility_range_begin_margin = 1.5
 	l.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
 	on.add_child(l)
 	return l
