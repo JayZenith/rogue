@@ -776,7 +776,7 @@ func _add_difficulty() -> void:
 	b.text = Difficulty.label()
 	_plain(b)
 	b.pressed.connect(func() -> void:
-		Settings.set_easy(not Difficulty.easy)
+		Settings.next_difficulty()
 		b.text = Difficulty.label())
 	main.add_child(b)
 	main.move_child(b, play_button.get_index() + 1)
