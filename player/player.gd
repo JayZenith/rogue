@@ -42,8 +42,8 @@ const STEP_INTERVAL: float = 0.25
 const STROLL_CYCLE: float = 1.25 ## seconds
 const STROLL_GROUND: float = 0.804 ## the size the skeleton is drawn at
 const STROLL_PER_MOTION: float = 2.84 ## how fast to play it to cover the ground asked for
-const FIRE_INTERVAL: float = 0.26 ## holding it down
-const FIRE_BOTH: float = 0.34 ## each arm, with both going
+const FIRE_INTERVAL: float = 0.26 ## the right arm, held down
+const FIRE_LEFT: float = 0.29 ## the left has its own clock, so the two never march in step
 const LAND_RING_TIME: float = 0.38
 const GUN_RAISE_RATE: float = 42.0
 const GUN_LOWER_RATE: float = 6.0
@@ -963,7 +963,6 @@ func _try_shoot(delta: float = 1.0 / 60.0) -> void:
 				_release_charged_shot()
 	# The other trigger just keeps going, unless the arm is busy with the big one.
 	if player_input.shooting and charge_state == ChargeState.IDLE and _pending_charge_t <= 0.0 and fire_cooldown.time_left <= 0.0 and not _dead and not _menu_return_requested:
-		fire_cooldown.wait_time = FIRE_BOTH if player_input.left_shooting else FIRE_INTERVAL
 		_queue_tap_shot()
 	# Resolve buffered releases as soon as cooldown / arm readiness allow.
 	if _pending_tap_t > 0.0:

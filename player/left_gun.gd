@@ -63,7 +63,7 @@ func tick(delta: float) -> void:
 	var held: bool = _player.player_input.left_shooting and not _player.player_input.scripted
 	_cool = maxf(0.0, _cool - delta)
 	_tap = maxf(0.0, _tap - delta)
-	# With both arms going they take turns.
+	# Whatever the right arm is doing, this one reloads and fires by itself.
 	if held:
 		_tap = Player.TAP_BUFFER_TIME
 	if _tap > 0.0:
@@ -95,7 +95,7 @@ func _fire(r: float, hits: int) -> void:
 	b.global_position = from
 	b.look_at(from + way, Vector3.UP if absf(way.y) < 0.98 else Vector3.RIGHT)
 	b.add_collision_exception_with(_player)
-	_cool = Player.FIRE_BOTH if _player.player_input.shooting else Player.FIRE_INTERVAL
+	_cool = Player.FIRE_LEFT
 	_flash_t = 0.12 + 0.12 * r
 	_muzzle.call(&"fire", r)
 	recoil = 0.55 + 0.45 * r
