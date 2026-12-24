@@ -46,17 +46,22 @@ static func set_high(w: Window, on: bool, plain: float, filter: int) -> void:
 	high = on
 	if w == null or DisplayServer.get_name() == "headless":
 		return
-	var size: int = 4096 if on else int(ProjectSettings.get_setting("rendering/lights_and_shadows/directional_shadow/size"))
+	var size: int = 8192 if on else int(ProjectSettings.get_setting("rendering/lights_and_shadows/directional_shadow/size"))
 	RenderingServer.directional_shadow_atlas_set_size(size, true)
-	w.positional_shadow_atlas_size = 4096 if on else int(ProjectSettings.get_setting("rendering/lights_and_shadows/positional_shadow/atlas_size"))
-	RenderingServer.directional_soft_shadow_filter_set_quality(RenderingServer.SHADOW_QUALITY_SOFT_HIGH if on else int(ProjectSettings.get_setting("rendering/lights_and_shadows/directional_shadow/soft_shadow_filter_quality")))
-	RenderingServer.positional_soft_shadow_filter_set_quality(RenderingServer.SHADOW_QUALITY_SOFT_HIGH if on else int(ProjectSettings.get_setting("rendering/lights_and_shadows/positional_shadow/soft_shadow_filter_quality")))
+	w.positional_shadow_atlas_size = 8192 if on else int(ProjectSettings.get_setting("rendering/lights_and_shadows/positional_shadow/atlas_size"))
+	RenderingServer.directional_soft_shadow_filter_set_quality(RenderingServer.SHADOW_QUALITY_SOFT_ULTRA if on else int(ProjectSettings.get_setting("rendering/lights_and_shadows/directional_shadow/soft_shadow_filter_quality")))
+	RenderingServer.positional_soft_shadow_filter_set_quality(RenderingServer.SHADOW_QUALITY_SOFT_ULTRA if on else int(ProjectSettings.get_setting("rendering/lights_and_shadows/positional_shadow/soft_shadow_filter_quality")))
 	if is_instance_valid(_pace):
 		_pace.queue_free()
 	_pace = null
 	if is_instance_valid(_shone) and not on:
 		_shone.ssr_enabled = false
+		_shone.ssil_enabled = false
 	_shone = null
+	RenderingServer.environment_glow_set_use_bicubic_upscale(true)
+	RenderingServer.sub_surface_scattering_set_quality(RenderingServer.SUB_SURFACE_SCATTERING_QUALITY_HIGH if on else RenderingServer.SUB_SURFACE_SCATTERING_QUALITY_MEDIUM)
+	w.anisotropic_filtering_level = Viewport.ANISOTROPY_16X if on else Viewport.ANISOTROPY_4X
+	w.mesh_lod_threshold = 0.5 if on else 1.0
 	w.scaling_3d_mode = (Viewport.SCALING_3D_MODE_BILINEAR if on else filter) as Viewport.Scaling3DMode
 	w.scaling_3d_scale = 1.0 if on else plain
 	if not _saved.is_empty():
@@ -79,6 +84,10 @@ static func _shine(who: Node) -> void:
 	var e: Environment = who.get_viewport().find_world_3d().environment
 	if e != null and not e.ssr_enabled:
 		e.ssr_enabled = true
+		e.ssr_max_steps = 96
+		# Light off one thing onto the next.
+		RenderingServer.environment_set_ssil_quality(RenderingServer.ENV_SSIL_QUALITY_HIGH, false, 0.5, 4, 50.0, 300.0)
+		e.ssil_enabled = true
 		_shone = e
 
 

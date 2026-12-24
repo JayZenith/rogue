@@ -282,6 +282,9 @@ func _fit_windowed(window: Window) -> void:
 
 ## A real graphics card gets all of it unless somebody says otherwise.
 func wants_high() -> bool:
+	var forced: String = OS.get_environment("ROGUE_LOOK") # "low" or "high", to see one on the other's machine
+	if forced != "":
+		return forced == "high"
 	return config_file.get_value("game", "graphics_high", RenderingServer.get_video_adapter_type() == RenderingDevice.DEVICE_TYPE_DISCRETE_GPU) == true
 
 
