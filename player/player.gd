@@ -147,6 +147,10 @@ var _muzzle_light_t: float = 0.0
 var _muzzle: Node3D
 var arm_recoil: float = 0.0 ## the right arm, driven back by its own shot
 var _body_mats: Array[ShaderMaterial] = []
+var _eye_mat: StandardMaterial3D
+var _guns: SkeletonModifier3D
+var _sting: float = 0.0 ## just hit: 1, and gone in a fifth of a second
+var _sputter: float = 2.0
 var _hitmarker_root: Control
 var _hitmarker_bars: Array[ColorRect] = []
 var _hitmarker_t: float = 0.0
@@ -275,6 +279,7 @@ func _ready() -> void:
 		var bm := (body as MeshInstance3D).get_surface_override_material(i) as ShaderMaterial
 		bm.set_shader_parameter(&"fill", [0.11, 0.30][i])
 		_body_mats.append(bm)
+	_eye_mat = (body as MeshInstance3D).get_surface_override_material(2) as StandardMaterial3D
 	if not multiplayer.is_server():
 		set_process(false)
 	# Fresh player instance always starts alive and at full hull.
@@ -364,6 +369,9 @@ func _ready() -> void:
 	glide.name = "Glide"
 	add_child(glide)
 	glide.call(&"setup", self, skeleton)
+	_guns = skeleton.get_node_or_null(^"Guns") as SkeletonModifier3D
+	if _guns != null:
+		skeleton.move_child(_guns, -1) # after everything that moves his arms
 	(load("res://effects_shared/warm_fx.gd") as Script).call(&"draw", self)
 	_build_movement_fx()
 	_build_charge_fx()
@@ -453,9 +461,45 @@ func _process(delta: float) -> void:
 		_jump_ring_mat.set_shader_parameter(&"fade", 1.0 - jk)
 		if _jump_ring_t <= 0.0:
 			_jump_ring.visible = false
+	_show_state(delta)
 	_update_charge_fx(delta)
 	_update_jump_flight_fx(delta)
 	_update_jump_charge_fx(delta)
+
+
+const SHOT_BLUE := Color(0.25, 0.60, 1.0)
+const DRY := Color(1.0, 0.36, 0.08)
+
+
+## He wears it: what is left in each arm along that arm, his health up his spine.
+func _show_state(delta: float) -> void:
+	_sting = maxf(0.0, _sting - delta * 5.0)
+	var part: float = clampf(health / maxf(max_health, 1.0), 0.0, 1.0)
+	var bad: bool = part < LOW_HEALTH_FRACTION and not _dead
+	var back: Color = SHOT_BLUE.lerp(Color(1.0, 0.50, 0.10), smoothstep(0.75, 0.45, part)).lerp(Color(1.0, 0.07, 0.03), smoothstep(0.42, 0.30, part))
+	if bad:
+		back *= 0.75 + 0.35 * sin(Time.get_ticks_msec() * 0.007)
+	back = back.lerp(Color(2.2, 0.5, 0.3), _sting)
+	for m: ShaderMaterial in _body_mats:
+		m.set_shader_parameter(&"load_l", left_mag.part())
+		m.set_shader_parameter(&"load_r", right_mag.part())
+		m.set_shader_parameter(&"strip_l", DRY if left_mag.reload > 0.0 else SHOT_BLUE.lerp(Color(1.6, 1.8, 2.0), left_mag.flash))
+		m.set_shader_parameter(&"strip_r", DRY if right_mag.reload > 0.0 else SHOT_BLUE.lerp(Color(1.6, 1.8, 2.0), right_mag.flash))
+		m.set_shader_parameter(&"hull", part)
+		m.set_shader_parameter(&"strip_hull", back)
+		m.set_shader_parameter(&"hit_flash", 0.20 * _sting * _sting)
+	if _guns != null:
+		_guns.kick[0] = float(left_gun.recoil)
+		_guns.kick[1] = arm_recoil
+		_guns.fill[0] = left_mag.part() if left_mag.reload > 0.0 else 1.0
+		_guns.fill[1] = right_mag.part() if right_mag.reload > 0.0 else 1.0
+	# Badly hurt, something in him keeps shorting.
+	if bad and not player_input.scripted:
+		_sputter -= delta
+		if _sputter <= 0.0:
+			_sputter = randf_range(1.1, 2.6)
+			var way := Vector3(randf_range(-1.0, 1.0), 0.5, randf_range(-1.0, 1.0)).normalized()
+			Impact.land(get_parent(), global_position + Vector3.UP * randf_range(0.8, 1.35) + way * 0.2, way, 0.0, Color(1.0, 0.55, 0.25), self)
 
 
 var _state_age: float = 1.0 ## since the pose last changed
@@ -924,6 +968,7 @@ func _apply_model_visual_basis(delta: float) -> void:
 		gait.sink_to = 0.13 * _jump_brace
 		gait.walk = move_toward(gait.walk, smoothstep(0.3, 1.0, pace) if walking and _strolls else 0.0, delta * 3.5)
 		gait.run = move_toward(gait.run, smoothstep(1.2, 3.6, pace) if walking and not _strolls and not glide.on else 0.0, delta * 4.0)
+		gait.tall = move_toward(gait.tall, 1.0 if current_animation == Animations.STRAFE and is_on_floor() and not _dead else 0.0, delta * 5.0)
 		gait.glide = glide.k
 		gait.arms = busy
 		gait.bank = lerpf(gait.bank, clampf(_body_lean.y * 5.0, -0.5, 0.5), 1.0 - exp(-6.0 * delta))
@@ -1482,8 +1527,16 @@ func _flinch(push: Vector3, amount: float) -> void:
 		way = Vector3(randf_range(-0.8, 0.8), 0.0, -1.0) # a shot nobody told us the side of
 	way = way.normalized()
 	var hard: float = clampf(amount / 24.0, 0.35, 1.0)
-	gait.jolt_v += Vector3(way.z, way.x * 0.9, -way.x) * 5.2 * hard
-	gait.give(0.5 * hard)
+	gait.jolt_v += Vector3(way.z, way.x * 0.9, -way.x) * 7.6 * hard
+	gait.give(0.75 * hard)
+	# All of him goes with it, off the foot that is nearer.
+	_body_lean_v += Vector2(way.z, -way.x) * 3.4 * hard
+	_sting = 1.0
+	# Where it went in.
+	var from: Vector3 = -(orientation.basis * way)
+	Impact.land(get_parent(), global_position + Vector3.UP * 1.15 + from * 0.30, from, 0.15 + 0.35 * hard, Color(1.0, 0.45, 0.18), self)
+	if amount >= 18.0:
+		Impact.stop(self, 0.05)
 
 
 func _handle_death() -> void:
