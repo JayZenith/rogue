@@ -7,6 +7,7 @@ extends Node3D
 signal stepped(at: Vector3)
 signal slammed(at: Vector3, radius: float)
 
+const Difficulty = preload("res://player/difficulty.gd")
 const Kit = preload("res://effects_shared/android_kit.gd")
 const Fx = preload("res://city/city_swarm_fx.gd")
 const Burst = preload("res://city/city_combat_fx.gd")
@@ -373,8 +374,12 @@ static func _bend(a: Vector3, b: Vector3, la: float, lb: float, hint: Vector3) -
 
 
 # ---------------------------------------------------------------- hitting
+const TELL: Dictionary = {&"slam": 1.4, &"sweep": 0.95, &"throw": 0.9}
+var _hold: float = 0.0
+
 func _begin(p: Vector3, far: float) -> void:
 	_nth += 1
+	_hold = 0.45 if Difficulty.hard and _nth % 4 == 0 else 0.0
 	_at = 0.0
 	_hit = false
 	_arm = "l" if (p - root).dot(_side("l")) > 0.0 else "r"
@@ -388,7 +393,14 @@ func _begin(p: Vector3, far: float) -> void:
 
 
 func _swing(delta: float, p: Vector3) -> void:
-	_at += delta
+	# The way up is the tell: that is what is longer or shorter. How it comes down is not.
+	var w: float = Difficulty.warn()
+	var was: float = _at
+	_at += delta / (w if _at < TELL[_attack] else 1.0)
+	if _hold > 0.0 and _attack == &"slam" and was < 0.70 and _at >= 0.70:
+		# Up, and not yet. It has not picked the place either.
+		_hold -= delta
+		_at = 0.699
 	var fwd: Vector3 = _ahead()
 	match _attack:
 		&"slam":
@@ -397,8 +409,8 @@ func _swing(delta: float, p: Vector3) -> void:
 				_mark = _mark.lerp(Vector3(p.x, 0.0, p.z), 1.0 - exp(-8.0 * delta))
 				_mark = root + (_mark - root).limit_length(11.5)
 				_hands[_arm] = _hands[_arm].lerp(root + fwd * 1.0 + _side(_arm) * 3.0 + Vector3.UP * 15.0, 1.0 - exp(-6.0 * delta))
-				if _at + delta >= 0.75:
-					Fx.spawn_timed(get_parent(), to_global(_mark), RED, SLAM_R, 0.65)
+				if _at + delta / w >= 0.75:
+					Fx.spawn_timed(get_parent(), to_global(_mark), RED, SLAM_R, 0.65 * w)
 			elif _at < 1.4:
 				_hands[_arm] = _hands[_arm].lerp(root + fwd * 1.5 + _side(_arm) * 2.6 + Vector3.UP * 16.0, 1.0 - exp(-6.0 * delta))
 			elif _at < 1.56:
@@ -409,7 +421,7 @@ func _swing(delta: float, p: Vector3) -> void:
 				slammed.emit(_mark, SLAM_R)
 				if is_instance_valid(player) and p.y < 2.6:
 					player.call(&"apply_blast_damage", 34.0, to_global(_mark), SLAM_R, 17.0)
-			elif _at > 2.6:
+			elif _at > (3.3 if Difficulty.easy else 2.6):
 				_done(0.8)
 		&"sweep":
 			if _at < 0.95:
@@ -440,16 +452,18 @@ func _swing(delta: float, p: Vector3) -> void:
 						n += 1
 						var spot: Vector3 = _ground(p + Vector3(randf_range(-3, 3), 0, randf_range(-3, 3)) * float(n - 1) * 0.6)
 						crowd.pos[i] = crowd.pose[i].origin
-						crowd.leap(i, spot, 0.95 + 0.12 * float(n), 0.9)
+						crowd.leap(i, spot, (0.95 + 0.12 * float(n)) * w, 0.9)
 						crowd.tag[i] = 1
-						Fx.spawn_timed(get_parent(), to_global(spot), RED, 1.9, 0.95 + 0.12 * float(n))
+						Fx.spawn_timed(get_parent(), to_global(spot), RED, 1.9, (0.95 + 0.12 * float(n)) * w)
 			if _at > 1.7:
 				_done(0.9)
 
 
 func _done(wait: float) -> void:
 	_attack = &""
-	_wait = wait
+	_wait = wait * Difficulty.rest()
+	if Difficulty.hard and _nth % 3 == 1:
+		_wait = 0.12 # and the other arm
 
 
 func _sound(n: StringName, db: float, pitch: float) -> void:

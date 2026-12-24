@@ -9,6 +9,7 @@ signal struck(i: int, at: Vector3, power: int) ## one of the player's shots reac
 signal landed(i: int, at: Vector3)
 
 const Flesh = preload("res://city/swarm_body.gd")
+const Difficulty = preload("res://player/difficulty.gd")
 const Fx = preload("res://city/city_combat_fx.gd")
 
 const MAX: int = 270
@@ -295,6 +296,8 @@ func spawn(at: Vector3, how: int, face: float = 0.0) -> int:
 			_clip[i] = &"idle"
 			_lane[i] = -1
 			_tilt[i] = 0.0
+			for s in TRAIL:
+				_trail[i * TRAIL + s] = at
 			return i
 	return -1
 
@@ -736,7 +739,7 @@ func _strikes(delta: float, p: Vector3) -> void:
 					best = i
 		if best >= 0:
 			_striking[best] = 0.0
-			_strike_wait = randf_range(1.2, 2.0)
+			_strike_wait = randf_range(1.2, 2.0) * Difficulty.rest()
 
 
 func _hurt(amount: float, push: Vector3) -> void:

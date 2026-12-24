@@ -1055,7 +1055,8 @@ func _begin_mind() -> void:
 		mind.visible = true
 		mind.state = 2
 		_move_mind()
-		if _round == 0:
+		if _round == 0 and not _said.has(&"mind"):
+			_said[&"mind"] = true # once, however often it starts again
 			talk.say([&"unit07_city_mind"])]]
 	_form_wait = 2.4
 
@@ -1120,6 +1121,7 @@ func _mind_act(delta: float) -> void:
 ## Mostly the spear. An odd number of them, so each comes from its other side next time.
 const FORMS: Array[StringName] = [&"spear", &"gaze", &"spear", &"curtain", &"spear", &"strafe", &"storm", &"spear", &"rain"]
 const CHARGE: float = 1.55 ## how long the spear points before it goes
+var _charge: float = CHARGE
 const SPEED: float = 38.0
 
 ## Where he will be, if he goes on doing what he is doing.
@@ -1131,8 +1133,8 @@ func _ahead(p: Vector3, secs: float) -> Vector3:
 func _formations(delta: float) -> void:
 	# There is always one of them on its way down to you, whatever the rest are doing.
 	_pick_wait -= delta
-	if _pick_wait <= 0.0 and not _form in [&"rain", &"curtain"]:
-		_pick_wait = randf_range(1.1, 1.9) - 0.12 * float(_round)
+	if _pick_wait <= 0.0 and not _form in [&"rain", &"curtain"] and (_form == &"" or not Difficulty.easy):
+		_pick_wait = (randf_range(1.1, 1.9) - 0.12 * float(_round)) * Difficulty.rest()
 		var up: Array = range(Crowd.MAX).filter(func(i: int) -> bool: return crowd.state[i] == Crowd.FLY and i != crowd.mind and not _members.has(i))
 		if not up.is_empty():
 			_dive(up.pick_random())
@@ -1149,6 +1151,7 @@ func _formations(delta: float) -> void:
 			_call_form()
 		return
 	_ft += delta
+	var w: float = Difficulty.warn()
 	var p: Vector3 = to_local(player.global_position)
 	var alive: Array[int] = []
 	for i in _members:
@@ -1160,7 +1163,7 @@ func _formations(delta: float) -> void:
 		&"curtain": _curtain(p, alive)
 		&"strafe":
 			# Two arrowheads, one from each side, through where you stood.
-			var s: float = -27.0 + maxf(_ft - 0.9, 0.0) * 19.0
+			var s: float = -27.0 + maxf(_ft - 0.9 * w, 0.0) * 19.0
 			for k in _members.size():
 				var i: int = _members[k]
 				if crowd.state[i] != Crowd.FLY:
@@ -1176,19 +1179,19 @@ func _formations(delta: float) -> void:
 				if not _form_hit and crowd.chest(i).distance_to(p + Vector3.UP) < 1.75:
 					_form_hit = true
 					player.call(&"_apply_damage", 24.0, 0.8, 1.1, dir * 13.0, 4.0)
-			if _ft > 1.9 and _ft - delta <= 1.9:
+			if _ft > 1.0 + 0.9 * w and _ft - delta <= 1.0 + 0.9 * w:
 				_sound("whoosh", 3.0, 0.7)
-			if _ft > 4.1:
+			if _ft > 3.2 + 0.9 * w:
 				_end_form(alive)
 		&"storm":
 			# All of the sky, standing on one foot, walking at you.
 			_sky_as = &"funnel"
 			var foot := Vector3(p.x, 0, p.z)
-			if _ft > 1.4:
+			if _ft > 1.4 * w:
 				_sky_at = _sky_at.move_toward(foot, delta * (6.6 + 0.5 * float(_round)))
 			_sky_at.y = move_toward(_sky_at.y, 0.0, delta * 14.0)
 			_storm_wait -= delta
-			if _ft > 1.4 and _storm_wait <= 0.0:
+			if _ft > 1.4 * w and _storm_wait <= 0.0:
 				_storm_wait = 0.55
 				Fx.spawn_shock(self, to_global(Vector3(_sky_at.x, 0.1, _sky_at.z)), RED, 3.4, 0.5)
 				if Vector2(p.x - _sky_at.x, p.z - _sky_at.z).length() < 3.3 and p.y < 7.0:
@@ -1212,7 +1215,7 @@ func _call_form() -> void:
 	match _form:
 		&"strafe":
 			_sound("warden_inhale", -3.0, 1.5)
-			_form_at = _ahead(p, 0.9) * Vector3(1, 0, 1)
+			_form_at = _ahead(p, 0.9 * Difficulty.warn()) * Vector3(1, 0, 1)
 			var a: float = randf_range(-0.5, 0.5) + (PI * 0.5 if _form_n % 2 else 0.0)
 			_form_dir = Vector3(sin(a), 0, cos(a))
 			for i in _wing.slice(0, 14):
@@ -1228,6 +1231,9 @@ func _call_form() -> void:
 			_form_at = _sky_at
 			_target = _sky_at
 			_turned_back = false
+			_charge = CHARGE * Difficulty.warn()
+			if Difficulty.hard and _form_n % 4 == 3:
+				_charge += 0.6 # it holds. The line on the ground still comes when it always does
 			for i in _wing:
 				_members.append(i)
 		&"gaze":
@@ -1255,8 +1261,8 @@ func _call_form() -> void:
 
 
 func _lane(at: Vector3, dir: Vector3) -> void:
-	var l: Node3D = Fx.spawn_lane(self, to_global(at), dir, 36.0, 1.1, RED, 0.0)
-	get_tree().create_timer(1.6).timeout.connect(func() -> void:
+	var l: Node3D = Fx.spawn_lane(self, to_global(at), dir, 36.0, 1.1 * Difficulty.warn(), RED, 0.0)
+	get_tree().create_timer(1.6 * Difficulty.warn()).timeout.connect(func() -> void:
 		if is_instance_valid(l):
 			l.call(&"fizzle"))
 
@@ -1269,25 +1275,26 @@ func _dive(i: int) -> void:
 	spot = Vector3(clampf(spot.x, -40, 40), 0, clampf(spot.z, -2.5, 40))
 	if not crowd.is_open(spot):
 		return
-	crowd.leap(i, spot, 1.25, 1.2)
+	var secs: float = 1.25 * Difficulty.warn()
+	crowd.leap(i, spot, secs, 1.2)
 	crowd.tag[i] = 1
 	crowd.glow[i] = 2.2
-	Fx.spawn_timed(self, to_global(spot), RED, 2.0, 1.25)
+	Fx.spawn_timed(self, to_global(spot), RED, 2.0, secs)
 
 
 ## All of them in one line, and the line is pointed at you.
 func _spear(p: Vector3, alive: Array[int]) -> void:
-	if _ft < CHARGE:
+	if _ft < _charge:
 		var aim: Vector3 = _ahead(p, 0.40) + Vector3.UP
 		_form_dir = (aim - _form_at).normalized()
 		_way_out = aim
-		if _ft > CHARGE - 0.45 and not _form_hit:
+		if _ft > _charge - 0.45 * maxf(Difficulty.warn(), 1.0) and not _form_hit:
 			_form_hit = true
 			_lane(Vector3(_form_at.x, 0, _form_at.z), Vector3(_form_dir.x, 0, _form_dir.z).normalized())
 			_sound("swarm_spear", 4.0, 1.0)
 	elif _form_hit:
 		_form_hit = false
-	crowd.haste = 1.3 if _ft < CHARGE else 2.4
+	crowd.haste = 1.3 if _ft < _charge else 2.4
 	# Down to where you stood, then up and out the other side.
 	var flat := Vector3(_form_dir.x, 0, _form_dir.z).normalized()
 	var far: Vector3 = _way_out + flat * 24.0
@@ -1297,7 +1304,7 @@ func _spear(p: Vector3, alive: Array[int]) -> void:
 	far.y = 9.0
 	var down: float = _form_at.distance_to(_way_out)
 	var up: float = _way_out.distance_to(far)
-	var head: float = maxf(_ft - CHARGE, 0.0) * SPEED
+	var head: float = maxf(_ft - _charge, 0.0) * SPEED
 	var n: float = float(maxi(_members.size(), 1))
 	var side: Vector3 = _form_dir.cross(Vector3.UP).normalized()
 	var top: Vector3 = side.cross(_form_dir)
@@ -1320,14 +1327,14 @@ func _spear(p: Vector3, alive: Array[int]) -> void:
 		at += (side * cos(a) + top * sin(a)) * (0.25 + 2.3 * sqrt(f)) * (1.0 + 2.0 * smoothstep(down + up * 0.6, down + up, s))
 		at.y = maxf(at.y, 0.5)
 		crowd.goal[i] = at
-		crowd.glow[i] = 1.6 + 1.2 * smoothstep(0.0, CHARGE, _ft)
-		if _ft > CHARGE and not _spent:
+		crowd.glow[i] = 1.6 + 1.2 * smoothstep(0.0, _charge, _ft)
+		if _ft > _charge and not _spent:
 			_near = minf(_near, crowd.chest(i).distance_to(p + Vector3.UP))
-		if _ft > CHARGE and not _spent and crowd.chest(i).distance_to(p + Vector3.UP) < 2.1:
+		if _ft > _charge and not _spent and crowd.chest(i).distance_to(p + Vector3.UP) < 2.1:
 			_spent = true
 			_shake(0.5)
 			player.call(&"_apply_damage", 34.0, 0.9, 1.3, flat * 17.0 + Vector3.UP * 3.0, 6.0)
-	if head > down and _near < 3.0 and not _spent and _ft > CHARGE:
+	if head > down and _near < 3.0 and not _spent and _ft > _charge:
 		_near = 99.0
 		_spent = true
 		Clutch.near(player)
@@ -1336,7 +1343,7 @@ func _spear(p: Vector3, alive: Array[int]) -> void:
 		crowd.haste = 0.5
 		_sky_at = far
 	if head > down + up + 16.0 + SPEED * 1.6 or alive.is_empty():
-		if _round >= 2 and not _turned_back and alive.size() > 24:
+		if _round >= (0 if Difficulty.hard else 2) and not Difficulty.easy and not _turned_back and alive.size() > 24:
 			# The second time it is whole it turns round up there and comes back.
 			_turned_back = true
 			_form_at = far
@@ -1356,7 +1363,8 @@ func _gaze(p: Vector3, delta: float) -> void:
 	if ahead.z < -20.0 or ahead.z > 58.0:
 		ahead.z = p.z + (21.0 if p.z < 24.0 else -21.0)
 	_sky_at = _sky_at.lerp(ahead, 1.0 - exp(-2.0 * delta))
-	var on: bool = _ft > 1.3 and _ft < 6.0
+	var w: float = Difficulty.warn()
+	var on: bool = _ft > 1.3 * w and _ft < 6.0
 	var me := Vector3(p.x, 0, p.z)
 	if on:
 		var there: Vector3 = _ahead(p, 0.55)
@@ -1390,10 +1398,11 @@ func _curtain(p: Vector3, alive: Array[int]) -> void:
 	const WIDE: int = 18
 	const GAP: float = 2.2
 	crowd.haste = 1.5
-	var go: float = maxf(_ft - 1.9, 0.0) * 10.5
+	var w: float = Difficulty.warn()
+	var go: float = maxf(_ft - 1.9 * w, 0.0) * 10.5
 	var z: float = _form_at.z + _form_dir.z * go
 	_target = Vector3(_door + 6.0 * sin(_ft * 0.8), 9.0, z - _form_dir.z * 1.5)
-	if _ft > 1.9 and _ft - get_process_delta_time() <= 1.9:
+	if _ft > 1.9 * w and _ft - get_process_delta_time() <= 1.9 * w:
 		_sound("swarm_spear", 0.0, 0.62)
 	var door: float = _door + (3.0 * sin(_ft * 1.1) if _round >= 2 else 0.0)
 	for k in _members.size():
@@ -1407,7 +1416,7 @@ func _curtain(p: Vector3, alive: Array[int]) -> void:
 		var at := Vector3(x, 0.1 + float(k / WIDE) * 2.05 + 0.25 * sin(_ft * 3.0 + float(k % WIDE) * 0.5), z)
 		crowd.goal[i] = at
 		crowd.glow[i] = 1.2 + 1.2 * pow(maxf(sin(_ft * 5.0 - absf(x - door) * 0.5), 0.0), 4.0)
-		if _ft > 1.9 and not _spent and crowd.chest(i).distance_to(p + Vector3.UP) < 1.45:
+		if _ft > 1.9 * w and not _spent and crowd.chest(i).distance_to(p + Vector3.UP) < 1.45:
 			_spent = true
 			_shake(0.4)
 			player.call(&"_apply_damage", 26.0, 0.8, 1.1, _form_dir * 15.0, 4.0)
@@ -1425,7 +1434,7 @@ func _end_form(alive: Array[int]) -> void:
 	_beam_light.light_energy = 0.0
 	_hum.stop()
 	_members.clear()
-	_form_wait = randf_range(0.7, 1.3) if FORMS[_form_n % FORMS.size()] == &"spear" else randf_range(1.1, 1.9)
+	_form_wait = (randf_range(0.7, 1.3) if FORMS[_form_n % FORMS.size()] == &"spear" else randf_range(1.1, 1.9)) * Difficulty.rest()
 
 
 # ---------------------------------------------------------------- 3. the shape
@@ -1445,7 +1454,8 @@ func _begin_shape() -> void:
 			crowd.drop(i, Vector3.ZERO, false)
 	var p: Vector3 = to_local(player.global_position)
 	var at := Vector3(0.0, 0.0, 6.0)
-	var first: bool = _round == 1
+	var first: bool = _round == 1 and not _said.has(&"shape")
+	_said[&"shape"] = true
 	if not first or p.distance_to(at) < 12.0:
 		at = _place_in_view(p)
 	# The whole sky comes down in a screw, and the square runs in under it.
@@ -1658,7 +1668,7 @@ func _cut_off(i: int) -> void:
 	_wear(6.0)
 	crowd.glow[i] = 1.0
 	crowd.mind = -1
-	_dark = 1.7
+	_dark = 1.7 * (1.5 if Difficulty.easy else 1.0) # an opening is never shorter than this
 	_struck_t = 0.0
 	Impact.stop(self, 0.10)
 	Burst.spawn_burst(self, to_global(c), RED, 1.9, false)
@@ -1726,6 +1736,8 @@ func _on_tower(b: Node3D, tier: int) -> void:
 
 # ---------------------------------------------------------------- 4. the end of it
 func _begin_end() -> void:
+	if _dying or player.get(&"_dead") == true:
+		_get_up()
 	mind.state = 3
 	mind.visible = false
 	crowd.hunting = false
@@ -1985,6 +1997,8 @@ func _process(delta: float) -> void:
 			world.set_sign(SIGNS[_sign_n][0], SIGNS[_sign_n][1])
 	if act > Act.OPEN and act < Act.END:
 		_watch_people(delta)
+	if act == Act.END and player.get(&"_dead") == true:
+		_get_up() # the same moment it went. It still went
 	if not _dying:
 		match act:
 			Act.MIND: _mind_act(delta)
@@ -2058,35 +2072,87 @@ func _draw_links() -> void:
 	_link_mesh.surface_end()
 
 
-## You go down here, you get up here.
+## He is down, and that is the end of that try: black, and then both of them are
+## where they were when it began. No film, nothing anybody has said already.
 func _fallen() -> void:
 	_dying = true
 	crowd.hunting = false
+	_beats.clear()
 	if _form != &"":
-		_end_form(_members)
+		_end_form(_members.duplicate())
 	var label: Label = player.get(&"_death_label")
 	if label != null:
 		label.text = "UNIT-07 OFFLINE\nREBOOTING"
-	var tw := create_tween()
-	tw.tween_interval(1.1)
-	tw.tween_property(_fade, ^"color:a", 1.0, 0.45)
-	tw.tween_callback(func() -> void:
-		player.global_position = to_global(SAFE)
-		player.set(&"velocity", Vector3.ZERO)
-		player.set(&"_knockback_velocity", Vector3.ZERO)
-		player.reset_physics_interpolation()
-		player.call(&"revive", 3.0)
-		if not Difficulty.easy and (act == Act.MIND or act == Act.SHAPE):
-			mind.health = mini(mind.health + 8, ROUNDS[_round])
-		for i in Crowd.MAX:
-			if crowd.state[i] == Crowd.HUNT and crowd.pos[i].distance_to(SAFE) < 14.0:
-				crowd.pos[i] = Vector3(randf_range(-18, 18), 0, randf_range(1, 12)))
-	tw.tween_interval(0.25)
-	tw.tween_property(_fade, ^"color:a", 0.0, 0.6)
-	tw.tween_interval(2.0)
-	tw.tween_callback(func() -> void:
-		_dying = false
-		crowd.hunting = false)
+	_down_tw = create_tween()
+	_down_tw.tween_interval(0.85)
+	_down_tw.tween_property(_fade, ^"color:a", 1.0, 0.35)
+	_down_tw.tween_callback(_restart)
+	_down_tw.tween_interval(0.15)
+	_down_tw.tween_property(_fade, ^"color:a", 0.0, 0.4)
+
+
+var _down_tw: Tween
+
+
+## One of his shots was still in the air and it was the last one. That counts.
+func _get_up() -> void:
+	if _down_tw != null:
+		_down_tw.kill()
+	_dying = false
+	_fade.color.a = 0.0
+	player.call(&"revive", 3.0)
+
+
+## Round one, all of it: the mind whole, the sky full, the street empty.
+func _restart() -> void:
+	if film.on:
+		film.finish(Vector3(0.0, 3.0, -4.0), true)
+	_end_form([])
+	giant.fall(false)
+	for i in Crowd.MAX:
+		crowd.state[i] = Crowd.OFF
+	crowd.mind = -1
+	crowd.core_r = 0.0
+	crowd.haste = 1.0
+	crowd.watching = false
+	_ranks.clear()
+	_wing.clear()
+	_round = 0
+	_form_n = 0
+	_pat_n = 0
+	_chip = 0.0
+	_shot_sum = 0
+	_struck_t = 0.0
+	_take_more = 0.0
+	_turned_back = false
+	mind.visible = false
+	mind.state = 1
+	mind.health = ROUNDS[0]
+	_mood = 1.0
+	_mood_to = 1.0
+	world.set_mood(1.0)
+	player.global_position = to_global(SAFE)
+	player.set(&"velocity", Vector3.ZERO)
+	player.set(&"_knockback_velocity", Vector3.ZERO)
+	var o: Transform3D = player.get(&"orientation")
+	o.basis = Basis.IDENTITY
+	player.set(&"orientation", o)
+	(player.get(&"player_model") as Node3D).global_transform.basis = o.basis
+	player.reset_physics_interpolation()
+	player.call(&"revive", 3.0)
+	# Looking at it, like the first time.
+	var pad: Node = player.get(&"player_input")
+	pad.set(&"lock_point", to_global(Vector3(0.0, 6.0, -4.0)))
+	for i in 90:
+		pad.call(&"_track_lock_camera", 1.0 / 60.0)
+	_sky_at = Vector3(0, 14.5, 4)
+	_begin_mind()
+	# Already up there, and already something.
+	_sky_as = &"eye"
+	for k in WING:
+		crowd.spawn(_sky_at + Pattern.in_sky(_sky_as, k, WING, _sky_t, SAFE - _sky_at), Crowd.FLY)
+	_pick_wait = 3.0
+	_dying = false
 
 
 # ---------------------------------------------------------------- bits
