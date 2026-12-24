@@ -542,6 +542,11 @@ func _make_walls() -> void:
 	floor_.shape = b
 	floor_.position.y = -2.0
 	body.add_child(floor_)
+	# There is nothing there to see, so it only stops him, and not the view behind him.
+	var edge := StaticBody3D.new()
+	edge.collision_layer = 4
+	edge.collision_mask = 0
+	add_child(edge)
 	for k in 24:
 		var a: float = TAU * float(k) / 24.0
 		var w := CollisionShape3D.new()
@@ -550,4 +555,4 @@ func _make_walls() -> void:
 		w.shape = s
 		w.position = Vector3(sin(a) * RADIUS, 20.0, cos(a) * RADIUS)
 		w.rotation.y = a
-		body.add_child(w)
+		edge.add_child(w)

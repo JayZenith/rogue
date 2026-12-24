@@ -685,6 +685,7 @@ func _clash() -> void:
 	_clear_air()
 	_move = &"clash"
 	_clash_t = 0.0
+	mass.visible = false # what is left of the big one, on the floor
 	if _hand_mark != null:
 		_hand_mark.visible = false
 	var me: Vector3 = _here() * Vector3(1, 0, 1)
@@ -860,7 +861,7 @@ func _build_screen() -> void:
 	_note = _label(24, 0.115, Color(1.0, 0.42, 0.34))
 	_gold_note = _label(34, 0.165, Color(1.0, 0.78, 0.42))
 	_hint = _label(20, 0.80, Color(1.0, 0.86, 0.66))
-	_title = _label(104, 0.14, Color(1, 1, 1))
+	_title = _label(104, 0.72, Color(1, 1, 1))
 	_under = _label(20, 0.55, Color(1, 1, 1))
 	_bar = ColorRect.new()
 	_bar.color = GOLD
@@ -1364,7 +1365,14 @@ func _fight(delta: float) -> void:
 		if _knelt <= 0.0 and _move != &"pass":
 			_body.hold(&"", 0.28)
 	boss.position = pos
-	boss.at = to_global(pos + Vector3.UP * 1.25 * _body.scale.y)
+	if _move == &"dive":
+		# It is over his head. He keeps looking where he was looking, so that he can see the floor.
+		if _dive_way == Vector3.ZERO:
+			_dive_way = ((to_local(boss.at) - me) * Vector3(1, 0, 1)).normalized()
+		boss.at = to_global(me * Vector3(1, 0, 1) + _dive_way * 9.0 + Vector3.UP * 2.2)
+	else:
+		_dive_way = Vector3.ZERO
+		boss.at = to_global(pos + Vector3.UP * 1.25 * _body.scale.y)
 	world.call(&"light_on", Vector3(pos.x, 0, pos.z), fwd)
 	(enc.get(&"_mine") as OmniLight3D).position = me + Vector3(0, 2.4, 0) + fwd * 1.3
 	_found.light_energy = move_toward(_found.light_energy, 15.0 if phase == P.TOGETHER else 0.0, delta * 4.0)
@@ -2006,6 +2014,7 @@ func _spear_on(delta: float, me: Vector3) -> void:
 
 
 var _plough: float = 0.0
+var _dive_way := Vector3.ZERO
 
 ## Straight up, all of them, out of the top of the picture. And then the same thing, down.
 func _aim_dive(me: Vector3) -> void:
@@ -3011,7 +3020,7 @@ const ALL_OF_THEM: float = 7.2
 
 ## The rest of them. Every street there is, up the sides and over the top; and one of him.
 func _everybody() -> void:
-	film.call(&"cut", Vector3(0.9, 1.5, 11.6), Vector3(0, 1.3, 2.0), 64.0, ALL_OF_THEM, Vector3(3.0, 22.0, 33.0), Vector3(0, 3.0, -12.0))
+	film.call(&"cut", Vector3(0.9, 1.5, 11.6), Vector3(0, 1.3, 2.0), 64.0, ALL_OF_THEM, Vector3(3.0, 22.0, 33.0), Vector3(0, 0.0, -12.0))
 	for k in 5:
 		get_tree().create_timer(0.7 + 0.62 * float(k)).timeout.connect(_sound.bind("breaker", 3.0, 0.70 + 0.06 * float(k)))
 	_ask_tween().tween_method(_people, 0.17, 1.0, 5.4).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN)

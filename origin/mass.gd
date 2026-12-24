@@ -112,6 +112,7 @@ func colour(c: Color) -> void:
 func gather(n: int, at: Vector3) -> void:
 	var from: int = many if on else 0
 	on = true
+	visible = true
 	_mi.visible = true
 	many = mini(n, MOST)
 	frame.origin = at
