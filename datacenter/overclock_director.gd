@@ -211,12 +211,9 @@ func enter_phase2() -> void:
 		return
 	_phase2 = true
 	hit_stop(0.22)
-	_glitch = 1.0
-	_flash = 0.3
-	_show_callout("OVERCLOCK PROTOCOL", "THE WARDEN IS RUNNING HOT", Color(1.0, 0.25, 0.12))
+	_glitch = 0.6
+	# No words for it. It goes and gets a pillar.
 	pulse(_boss_pos(), Color(1.0, 0.1, 0.03), 1.6)
-	_log("> THERMAL LIMITS DISABLED")
-	_log("> IT IS NOT SLOWING DOWN")
 
 
 func perfect_dodge(kind: String) -> void:
@@ -455,8 +452,10 @@ func _watch_boss() -> void:
 		return
 	if boss.get(&"_dead") == true:
 		_boss_dead_seen = true
-		slowmo(0.12, 2.6)
-		_flash = 0.5
+		# One beat to see it was that shot. Then all of it comes down at its own speed.
+		hit_stop(0.14)
+		slowmo(0.45, 0.55)
+		_flash = 0.18
 		pulse(_boss_pos(), Color(1.0, 0.8, 0.35), 2.0)
 		on_boss_killed()
 

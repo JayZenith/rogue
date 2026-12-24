@@ -37,6 +37,7 @@ var hits_taken: int = 0
 ## (toward the aisle); also used as the fallback push direction.
 var topple_dir: Vector3 = Vector3.ZERO
 
+var _cut: float = INF ## a pillar: nothing above this is ours any more
 var _coarse_fragments := false
 var _destroyed: bool = false
 var _visual_root: Node3D = null
@@ -255,6 +256,12 @@ func take_damage(amount: float, hit_pos: Vector3 = Vector3.ZERO) -> void:
 	else:
 		impact = _surface_point()
 	destroy(impact, dir, clampf(amount * 0.45, 0.0, 10.0))
+
+
+## The top half has been taken. What was under `cut` metres comes down.
+func tear(cut: float, push: Vector3) -> void:
+	_cut = cut
+	destroy(global_position + Vector3.UP * cut * 0.7, push, 2.0)
 
 
 ## Fully destroys this structure. `impact_point` is the bullet hit / blast
@@ -687,8 +694,10 @@ func _spawn_pillar_chunks(xform: Transform3D, push: Vector3, radial_origin: Vect
 	var seg_h: float = (y1 - y0) / float(seg_count)
 	for i in seg_count:
 		var cy: float = y0 + (float(i) + 0.5) * seg_h
+		if cy > _cut:
+			continue
 		var extras: Array = []
-		if i % 2 == 0:
+		if i % 2 == 0 and _cut == INF:
 			extras.append([Vector3(0.06, seg_h * 0.62, 0.26), &"glow_cyan" if i < 4 else &"glow_amber", Vector3(aisle_sign * 0.68, 0.0, 0.0)])
 		# Horizontal launch speed ~ sqrt(height) so pieces land in a long line
 		# downrange as they fall (classic toppling column silhouette).
@@ -706,6 +715,8 @@ func _spawn_pillar_chunks(xform: Transform3D, push: Vector3, radial_origin: Vect
 
 	# Top capital (flush with the shaft top / ceiling).
 	var cap_cy: float = h - 0.5
+	if cap_cy > _cut:
+		return count
 	_spawn_chunk_from_def(xform, {
 		"size": Vector3(1.8, 0.8, 1.8),
 		"center": Vector3(0.0, cap_cy, 0.0),

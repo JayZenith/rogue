@@ -16,12 +16,12 @@ const Vaults = preload("res://datacenter/vaults.gd")
 const Thought = preload("res://player/thought.gd")
 const DOOR_Z: float = -70.0
 
-const BLACK: float = 2.7
-const FACE: float = 3.3
-const WAVE: float = 9.9
-const LINE3: float = 18.8
-const TURN: float = 27.6
-const OUT: float = 31.0
+const BLACK: float = 4.9 ## it has come to rest
+const FACE: float = 5.5
+const WAVE: float = 12.1
+const LINE3: float = 21.0
+const TURN: float = 29.8
+const OUT: float = 33.2
 const RED := Color(1.0, 0.07, 0.03)
 
 var active: bool = true
