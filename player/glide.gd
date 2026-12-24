@@ -6,6 +6,7 @@ extends Node3D
 
 const EnergyFx = preload("res://effects_shared/energy_fx.gd")
 const Soft = preload("res://player/particle_soft_texture.gd")
+const Difficulty = preload("res://player/difficulty.gd")
 const SPEED: float = 13.5
 const RISE: float = 0.20 ## how far off the ground he is drawn
 const SINK: float = 1.6 ## slowest he falls while gliding
@@ -133,7 +134,7 @@ func step(delta: float, way: Vector3) -> Vector3:
 		if way.length() < 0.25:
 			way = -pad.get_camera_rotation_basis().z
 		_step_way = (way * Vector3(1, 0, 1)).normalized()
-		_player._invulnerability = maxf(_player._invulnerability, STEP + 0.03)
+		_player._invulnerability = maxf(_player._invulnerability, untouched())
 		_player._cancel_jump_charge()
 		k = 1.0
 		_wake.amount_ratio = 1.0
@@ -144,6 +145,11 @@ func step(delta: float, way: Vector3) -> Vector3:
 		return Vector3.ZERO
 	var f: float = _step_t / STEP
 	return _step_way * STEP_SPEED * (1.0 - 0.62 * f * f)
+
+
+## Seconds from the press in which nothing lands. STORY lets him be early; it is never less than the step itself.
+static func untouched() -> float:
+	return STEP + float(Difficulty.pick(0.13, 0.03, 0.03))
 
 
 func stepping() -> bool:

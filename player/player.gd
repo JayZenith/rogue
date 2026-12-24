@@ -480,7 +480,7 @@ func _show_state(delta: float) -> void:
 	var bad: bool = part < LOW_HEALTH_FRACTION and not _dead
 	var back: Color = SHOT_BLUE.lerp(Color(1.0, 0.50, 0.10), smoothstep(0.75, 0.45, part)).lerp(Color(1.0, 0.07, 0.03), smoothstep(0.42, 0.30, part))
 	if bad:
-		back *= 0.75 + 0.35 * sin(Time.get_ticks_msec() * 0.007)
+		back *= 1.1 # steady: it is there to be read
 	back = back.lerp(Color(2.2, 0.5, 0.3), _sting)
 	for m: ShaderMaterial in _body_mats:
 		m.set_shader_parameter(&"load_l", left_mag.part())

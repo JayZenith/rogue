@@ -3,6 +3,8 @@ extends CharacterBody3D
 
 signal exploded()
 
+const Difficulty = preload("res://player/difficulty.gd")
+
 enum State {
 	IDLE = 0,
 	APPROACH = 1,
@@ -130,7 +132,7 @@ func resume_approach() -> void:
 
 
 func _wait() -> float:
-	return randf_range(1.4, 2.4) if rogue else SHOOT_WAIT
+	return randf_range(1.4, 2.4) * Difficulty.rest() if rogue else SHOOT_WAIT
 
 
 ## Start on `body`, and bring the ones nearby.
@@ -139,7 +141,7 @@ func hunt(body: Node3D, call_others: bool = true) -> void:
 		return
 	player = body
 	state = State.APPROACH
-	shoot_countdown = randf_range(0.9, 1.8)
+	shoot_countdown = randf_range(0.9, 1.8) * Difficulty.rest()
 	if call_others:
 		for other in get_tree().get_nodes_in_group(&"rogue_patrol"):
 			if other != self and global_position.distance_to(other.global_position) < ROGUE_CALL:
@@ -207,7 +209,8 @@ func shoot() -> void:
 		var blast = blast_scene.instantiate()
 		get_tree().get_root().add_child(blast)
 		blast.global_transform.origin = col.position
-		if col.collider == player and player is Player:
+		# Stepping as it fires is stepping out of it, though it lands a moment later.
+		if col.collider == player and player is Player and not (rogue and player._invulnerability > 0.0):
 			await get_tree().create_timer(0.1).timeout
 			if not rogue:
 				player.add_camera_shake_trauma(13.0)
@@ -292,7 +295,7 @@ func _physics_process(delta: float) -> void:
 
 				if not col.is_empty() and col.collider == player:
 					state = State.AIM
-					aim_countdown = 0.45 if rogue else AIM_TIME
+					aim_countdown = 0.45 * Difficulty.warn() if rogue else AIM_TIME
 					aim_preparing = 0.0
 				else:
 					# Player not in sight, do nothing.
@@ -352,6 +355,8 @@ func _ground_ahead(dir: Vector3) -> bool:
 
 @rpc("call_local")
 func play_shoot() -> void:
+	if rogue:
+		shoot_animation.speed_scale = 1.3 / Difficulty.warn()
 	shoot_animation.play(&"shoot")
 	cannon_sound.stream = CHARGE
 	cannon_sound.play()

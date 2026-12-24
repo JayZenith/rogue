@@ -12,7 +12,6 @@ var _ghost: float = 1.0
 var _ghost_wait: float = 0.0
 var _hurt: float = 0.0
 var _seen: float = 0.0 # seconds it stays up
-var _t: float = 0.0
 
 
 func _ready() -> void:
@@ -40,7 +39,6 @@ func _process(delta: float) -> void:
 		_ghost_wait = 0.7
 	if _ratio != was:
 		_seen = LINGER
-	_t += delta
 	_seen = maxf(_seen - delta, 0.0)
 	_hurt = maxf(_hurt - delta * 2.5, 0.0)
 	_ghost_wait = maxf(_ghost_wait - delta, 0.0)
@@ -52,7 +50,7 @@ func _process(delta: float) -> void:
 	if _seen > 0.0:
 		want = 1.0
 	elif _ratio < 0.3:
-		want = 0.75 + 0.2 * sin(_t * 4.0)
+		want = 0.95
 	elif _ratio < 0.999:
 		want = 0.5
 	modulate.a = move_toward(modulate.a, want, delta * (6.0 if want > modulate.a else 0.8))
