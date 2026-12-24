@@ -739,7 +739,9 @@ func _blast_radius() -> float:
 
 
 func _blast_telegraph() -> float:
-	return (1.25 if open else BLAST_TELEGRAPH_TIME) * (0.85 if _phase2 else 1.0)
+	var t: float = (1.25 if open else BLAST_TELEGRAPH_TIME) * (0.85 if _phase2 else 1.0)
+	# Quicker than this nobody gets out of it.
+	return maxf(t * Difficulty.warn(), minf(t, 0.68))
 
 
 func _make_mat(albedo: Color, metallic: float, roughness: float) -> StandardMaterial3D:
@@ -1420,7 +1422,7 @@ func _process_wall(delta: float, player_alive: bool) -> void:
 				_turn_flat(atan2(to.x, to.z), delta * 11.0)
 			else:
 				_dread.frozen = true
-			if _wall_t > _dread.perch_time:
+			if _wall_t > _dread.perch_time * Difficulty.warn():
 				_begin_leap()
 		3:
 			_dread.frozen = false
@@ -2204,6 +2206,8 @@ const SWIPE_UP: float = 0.34
 const SWIPE_AT: float = 0.72 ## when it lands
 const SWIPE_REACH: float = 4.8
 var _swipe_t: float = -1.0
+var _swipe_up: float = SWIPE_UP
+var _swipe_at: float = SWIPE_AT
 var _swipe_hand: int = 0
 var _swipe_mark := Vector3.ZERO
 
@@ -2214,6 +2218,11 @@ func _swipe(delta: float, player_alive: bool) -> void:
 		if not player_alive or _walled or _airborne:
 			return
 		_swipe_t = 0.0
+		# The hand may wait up there. The floor still says when, and always for as long.
+		var late: float = Difficulty.pick(0.0, 0.0, [0.0, 0.0, 0.28, 0.50].pick_random())
+		_swipe_up = SWIPE_UP * Difficulty.warn() + late
+		_swipe_at = _swipe_up + (SWIPE_AT - SWIPE_UP) * maxf(Difficulty.warn(), 0.95)
+		_dread._dur = _swipe_at + (0.48 if not Difficulty.hard else 0.34)
 		var right: Vector3 = Basis(Vector3.UP, _yaw).x
 		_swipe_hand = 1 if (player.global_position - global_position).dot(right) > 0.0 else 0
 		_hands[_swipe_hand].from = _hands[_swipe_hand].pos
@@ -2223,16 +2232,16 @@ func _swipe(delta: float, player_alive: bool) -> void:
 		return
 	var was: float = _swipe_t
 	_swipe_t += delta
-	if is_instance_valid(player) and _swipe_t < SWIPE_UP:
+	if is_instance_valid(player) and _swipe_t < _swipe_up:
 		# Follows you, then commits.
 		var v: Vector3 = player.get(&"velocity")
-		var to: Vector3 = player.global_position + Vector3(v.x, 0, v.z).limit_length(10.0) * (0.18 if Difficulty.easy else 0.30)
+		var to: Vector3 = player.global_position + Vector3(v.x, 0, v.z).limit_length(10.0) * float(Difficulty.pick(0.18, 0.30, 0.34))
 		var off: Vector3 = (to - global_position) * Vector3(1, 0, 1)
 		_swipe_mark = global_position + off.normalized() * clampf(off.length(), 6.0, 15.5)
 		_swipe_mark.y = 0.0
-	if was < SWIPE_UP and _swipe_t >= SWIPE_UP:
-		CityFx.spawn_timed(_get_effect_parent(), _swipe_mark + Vector3.UP * 0.05, Color(1.0, 0.12, 0.05), SWIPE_REACH, SWIPE_AT - SWIPE_UP)
-	if was < SWIPE_AT and _swipe_t >= SWIPE_AT:
+	if was < _swipe_up and _swipe_t >= _swipe_up:
+		CityFx.spawn_timed(_get_effect_parent(), _swipe_mark + Vector3.UP * 0.05, Color(1.0, 0.12, 0.05), SWIPE_REACH, _swipe_at - _swipe_up)
+	if was < _swipe_at and _swipe_t >= _swipe_at:
 		_on_footstep(_swipe_mark, 1.5, true)
 		_play_sfx(&"swarm_slam", 1.0, 1.0)
 		CityFx.spawn_shock(_get_effect_parent(), _swipe_mark + Vector3.UP * 0.1, Color(1.0, 0.20, 0.08), SWIPE_REACH * 1.25, 0.4)
@@ -2241,7 +2250,7 @@ func _swipe(delta: float, player_alive: bool) -> void:
 			host.call(&"destroy_obstacles_in_radius", _swipe_mark, 3.4, _swipe_mark, 9.0)
 		if player_alive and player.global_position.y < 3.0 and not Vaults.blocked(_swipe_mark + Vector3.UP * 1.2, player.global_position + Vector3.UP * 1.2):
 			player.rpc(&"apply_blast_damage", 32.0, _swipe_mark, SWIPE_REACH, 17.0)
-	if _swipe_t > 1.15:
+	if _swipe_t > _dread._dur - 0.05:
 		_swipe_t = -1.0
 
 
@@ -2329,8 +2338,8 @@ func _update_hands(delta: float) -> void:
 		if _swipe_t >= 0.0 and i == _swipe_hand:
 			# Up over its head, and down through where you are.
 			var up: Vector3 = base + Basis(Vector3.UP, _yaw) * Vector3(-3.4 if i == 0 else 3.4, 13.0, 5.0)
-			var k: float = smoothstep(0.0, SWIPE_UP, _swipe_t)
-			var hit: float = clampf((_swipe_t - SWIPE_AT + 0.11) / 0.11, 0.0, 1.0)
+			var k: float = smoothstep(0.0, SWIPE_UP * Difficulty.warn(), _swipe_t)
+			var hit: float = clampf((_swipe_t - _swipe_at + 0.11) / 0.11, 0.0, 1.0)
 			h.pos = h.from.lerp(up, k).lerp(_swipe_mark, hit * hit)
 			h.t = 1.0
 			continue
@@ -3118,7 +3127,7 @@ func _release_blast() -> void:
 		return
 	_blast_charging = false
 	_blast_charge_t = 0.0
-	_blast_cd = BLAST_COOLDOWN
+	_blast_cd = BLAST_COOLDOWN * Difficulty.rest()
 	_blast_kick = 1.0
 	blast_count += 1
 
@@ -3194,7 +3203,7 @@ func _start_laser_sweep() -> void:
 	laser_count += 1
 	_voice_on_laser()
 	_laser_dir_z = -_laser_dir_z
-	_laser_cd = randf_range(LASER_COOLDOWN_MIN, LASER_COOLDOWN_MAX) * (0.7 if _phase2 else 1.0)
+	_laser_cd = randf_range(LASER_COOLDOWN_MIN, LASER_COOLDOWN_MAX) * (0.7 if _phase2 else 1.0) * Difficulty.rest()
 
 
 func _on_laser_exiting(laser: Node3D) -> void:

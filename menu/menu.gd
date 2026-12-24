@@ -533,6 +533,7 @@ const Cue = preload("res://level/cue.gd")
 var _pick: Array = [] ## the scene asked for, if one was
 var _scenes: Control
 var _scenes_button: Button
+var _leant: bool = false ## the stick is over
 
 
 const MONO := preload("res://desk/mono.ttf")
@@ -853,19 +854,56 @@ func _add_continue() -> void:
 	b.grab_focus.call_deferred()
 
 
-## Under PLAY: press it to change.
+## Under PLAY: all three, and the one it is. Left and right go along them, a
+## press goes to the next.
 func _add_difficulty() -> void:
 	var b := Button.new()
 	b.name = "Difficulty"
-	b.position = Vector2(100, 438)
-	b.size = Vector2(300, 36)
-	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
-	b.add_theme_font_size_override(&"font_size", 17)
-	b.text = Difficulty.label()
+	b.size = Vector2(480, 40)
+	b.add_theme_font_size_override(&"font_size", 24)
 	_plain(b)
+	var row := HBoxContainer.new()
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_theme_constant_override(&"separation", 26)
+	row.set_anchors_preset(Control.PRESET_FULL_RECT)
+	b.add_child(row)
+	var names: Array[Label] = []
+	for n: String in Difficulty.NAMES:
+		var l := Label.new()
+		l.text = n
+		l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		l.add_theme_font_override(&"font", _type())
+		l.add_theme_font_size_override(&"font_size", 24)
+		row.add_child(l)
+		names.append(l)
+	var show_it := func() -> void:
+		for i in names.size():
+			names[i].add_theme_color_override(&"font_color", HOT if i == Difficulty.level else Color(DIM, 0.55))
+	show_it.call()
 	b.pressed.connect(func() -> void:
+		for i in names.size():
+			# With a mouse, the one that was pointed at.
+			if Input.is_action_just_released(&"ui_accept") or Input.is_action_just_pressed(&"ui_accept"):
+				break
+			if names[i].get_global_rect().has_point(b.get_global_mouse_position()):
+				Settings.set_difficulty(i)
+				show_it.call()
+				return
 		Settings.next_difficulty()
-		b.text = Difficulty.label())
+		show_it.call())
+	b.gui_input.connect(func(e: InputEvent) -> void:
+		var way: int = int(e.is_action(&"ui_right")) - int(e.is_action(&"ui_left"))
+		if way == 0:
+			return
+		b.accept_event()
+		# A stick says so many times over: once is enough.
+		var on: bool = e.is_action_pressed(&"ui_right") or e.is_action_pressed(&"ui_left")
+		if on and not _leant:
+			Settings.set_difficulty(posmod(Difficulty.level + way, names.size()))
+			_tap(-9.0)
+			show_it.call()
+		_leant = on and e is InputEventJoypadMotion)
 	main.add_child(b)
 	main.move_child(b, play_button.get_index() + 1)
 	var at: int = 0

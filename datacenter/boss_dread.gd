@@ -24,6 +24,8 @@ extends Node
 ## The laser and the blast wait while any of the fast or still modes play out, so
 ## apart from the landing off the wall the scares cost nerve rather than health.
 
+const Difficulty = preload("res://player/difficulty.gd")
+
 enum Mode { NONE, STARE, LUNGE, STALK, SPASM, BLACKOUT, LOOM, DASH, CIRCLE, SLUMP, WALL, LURK, HUSH, HUNT, FLASHES, SWIPE }
 
 const LUNGE_SPEED: float = 13.0
@@ -332,7 +334,9 @@ func _strike(dist: float) -> void:
 		_enter(Mode.NONE)
 		return
 	_enter(Mode.SWIPE)
-	_again = 1 + int(randf() < 0.5) + int(gloom > 0.5)
+	# One blow, or two, or a string of them.
+	var more: int = int(randf() < 0.5) + int(gloom > 0.5)
+	_again = Difficulty.pick(1, 1 + more, 3 + more)
 
 
 ## Shooting it while it stares sets it off.
@@ -389,7 +393,10 @@ func _enter(m: Mode) -> void:
 	lean = false
 	match m:
 		Mode.NONE:
-			_cd = randf_range(0.2, 0.7)
+			_cd = randf_range(0.2, 0.7) * Difficulty.rest()
+			if _last == Mode.SWIPE and Difficulty.level != Difficulty.MEDIUM:
+				# It has to get its hands back. That is when.
+				_cd = Difficulty.pick(2.4, 0.0, 1.5)
 			_prowl = randf() < 0.85
 			twist = randf() < 0.3
 		Mode.STARE:

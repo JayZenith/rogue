@@ -23,6 +23,8 @@ const DROP_TIME: float = 0.36
 const WIDE: float = 3.5 ## half the lane
 const HURT: float = 44.0
 const DOWN_TIME: float = 3.0
+## How long it is held up before each blow. The hard one waits when you have already moved, and then does not.
+const HARD_HOLDS: Array[float] = [0.80, 1.55, 0.62, 1.60]
 const RED := Color(1.0, 0.13, 0.05)
 
 var b: Node3D ## the Warden
@@ -52,6 +54,14 @@ var _cd: float = 0.0
 var _light: OmniLight3D
 var _light_home: Node3D
 var _light_at := Vector3.ZERO
+
+
+func _last_blow() -> int:
+	return 3 if Difficulty.hard else 2
+
+
+func _down_for() -> float:
+	return Difficulty.pick(4.5, DOWN_TIME, DOWN_TIME)
 
 
 func want(delta: float) -> bool:
@@ -166,7 +176,7 @@ func tick(delta: float, you_live: bool) -> bool:
 		Ph.HOLD:
 			dark = _hold(delta)
 		Ph.DROP:
-			dark = 1.0 if blows == 2 else 0.12
+			dark = 1.0 if blows == _last_blow() else 0.12
 			var k: float = clampf(_t / DROP_TIME, 0.0, 1.0)
 			_deg = lerpf(_from, _stop, pow(k, 2.3))
 			swing = lerpf(-1.0, 1.0, smoothstep(0.0, 0.8, k))
@@ -193,10 +203,10 @@ func tick(delta: float, you_live: bool) -> bool:
 			grip = move_toward(grip, 0.0, delta * 3.0)
 			swing = move_toward(swing, 0.0, delta * 2.0)
 			d.crawl = true
-			d.limp = _t < DOWN_TIME - 0.5
+			d.limp = _t < _down_for() - 0.5
 			d.eye = 0.25 if d.limp else 2.0
 			dark = 0.0
-			if _t > DOWN_TIME:
+			if _t > _down_for():
 				_finish()
 	d.dark = move_toward(d.dark, dark, delta * (9.0 if dark > d.dark else 7.0))
 	b.global_position = b._inside(b.global_position + b.velocity * delta, 34.0, -60.0, 62.0)
@@ -256,8 +266,8 @@ func _tear(delta: float) -> void:
 
 
 func _hold(delta: float) -> float:
-	var last: bool = blows == 2
-	var long: float = HOLDS[blows] * (1.3 if Difficulty.easy else 1.0)
+	var last: bool = blows == _last_blow()
+	var long: float = HARD_HOLDS[blows] if Difficulty.hard else HOLDS[blows] * Difficulty.warn()
 	var left: float = long - _t
 	swing = -1.0
 	# The whole weight of it trembling, then still.
@@ -268,7 +278,7 @@ func _hold(delta: float) -> float:
 	elif _lane == null:
 		if is_instance_valid(b.player):
 			var v: Vector3 = b.player.get(&"velocity")
-			var lead: Vector3 = b.player.global_position + (v * Vector3(1, 0, 1)).limit_length(9.0) * (0.10 if Difficulty.easy else 0.24)
+			var lead: Vector3 = b.player.global_position + (v * Vector3(1, 0, 1)).limit_length(9.0) * float(Difficulty.pick(0.10, 0.24, 0.28))
 			_turn(_yaw_to(lead), 0.35)
 		_aim = b._yaw
 		_measure()
@@ -320,7 +330,7 @@ func _land(you_live: bool) -> void:
 	var root: Vector3 = b.global_position * Vector3(1, 0, 1)
 	var tip: Vector3 = _tip()
 	var host: Node = b._get_effect_parent()
-	var last: bool = blows == 2
+	var last: bool = blows == _last_blow()
 	if is_instance_valid(_lane):
 		_lane.call(&"bloom", 0.3)
 	_lane = null
@@ -348,7 +358,7 @@ func _land(you_live: bool) -> void:
 		_dust(root + f * (13.0 + 8.0 * float(i)) + Vector3.UP * (Vaults.HEIGHT if _on_wall else 0.6), 3.2)
 	_sparks(tip)
 	blows += 1
-	if blows < 3:
+	if blows <= _last_blow():
 		_go(Ph.LAND)
 		return
 	_break(f)
@@ -372,7 +382,7 @@ func carry(left: Vector3, right: Vector3) -> void:
 	var up: Vector3 = f * cos(deg_to_rad(_deg)) + Vector3.UP * sin(deg_to_rad(_deg))
 	var side: Vector3 = Vector3.UP.cross(f)
 	_body.global_transform = Transform3D(Basis(side, up, side.cross(up)), at)
-	var burn: float = 1.0 if blows == 2 and ph in [Ph.HOLD, Ph.DROP] else 0.7
+	var burn: float = 1.0 if blows == _last_blow() and ph in [Ph.HOLD, Ph.DROP] else 0.7
 	burn *= 0.86 + 0.14 * sin(_t * 31.0) * sin(_t * 7.0)
 	_lamps.emission_energy_multiplier = 14.0 * burn
 	if _light != null:
@@ -516,7 +526,7 @@ func _finish() -> void:
 	grip = 0.0
 	swing = 0.0
 	done += 1
-	_cd = 38.0
+	_cd = 38.0 * Difficulty.rest()
 	_wide(0.0)
 	b._dread.limp = false
 	b._dread._enter(b.DreadScript.Mode.NONE)
