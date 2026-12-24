@@ -3321,6 +3321,7 @@ func _small_at() -> Vector3:
 const FALLS: float = 3.4
 
 func _all_the_way() -> void:
+	mass.visible = false
 	_go(P.SMALL)
 	world.call(&"mood", Color(0.105, 0.092, 0.086), 3.0)
 	_spare_wait = FALLS + 2.5 + _len(&"unit07_fin_had") + _len(&"gen_end")
