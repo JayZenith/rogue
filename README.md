@@ -48,11 +48,11 @@ You can either download from the Godot Asset Library, clone this repository, or
 - Mouse or <kbd>Gamepad Right Stick</kbd>: Look around
 - <kbd>W</kbd>/<kbd>A</kbd>/<kbd>S</kbd>/<kbd>D</kbd>, <kbd>Arrow keys</kbd>, <kbd>Gamepad Left Analog Stick</kbd> or <kbd>Gamepad D-Pad</kbd>: Move
 - <kbd>Space</kbd>, <kbd>Gamepad A/Cross</kbd>: Jump
-- <kbd>Q</kbd>, <kbd>Mouse Button</kbd>, <kbd>L2</kbd>: Lock on
-- Hold <kbd>E</kbd>, <kbd>R1</kbd>: Shoot, right arm
-- Hold <kbd>F</kbd>, <kbd>L1</kbd>: Shoot, left arm
-- Hold <kbd>C</kbd>, <kbd>R2</kbd>, and let go: Charged shot
-- Hold <kbd>R</kbd>, <kbd>Triangle</kbd>, and let go: Power shot
+- <kbd>Q</kbd>, <kbd>Mouse Button</kbd>, <kbd>Triangle</kbd>, <kbd>R3</kbd>: Lock on
+- Hold <kbd>E</kbd>, <kbd>R2</kbd>: Shoot, right arm
+- Hold <kbd>F</kbd>, <kbd>L2</kbd>: Shoot, left arm
+- Hold <kbd>C</kbd>, <kbd>R1</kbd>, and let go: Charged shot
+- Hold <kbd>R</kbd>, <kbd>L1</kbd>, and let go: Power shot
 - <kbd>Escape</kbd>, <kbd>Gamepad Start</kbd>: Go to main menu/quit
 - <kbd>F11</kbd> or <kbd>Alt + Enter</kbd>: Toggle fullscreen
 - <kbd>F3</kbd>: Toggle debugging information (such as FPS counter)

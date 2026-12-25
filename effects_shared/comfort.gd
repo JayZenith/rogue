@@ -11,16 +11,16 @@ static var make: int = Make.PLAYSTATION ## whose names are printed on it
 enum Make { PLAYSTATION, NINTENDO, XBOX }
 ## What a prompt asks for, and the button that does it: PlayStation, Nintendo, Xbox.
 const NAMES: Dictionary = {
-	"jump": ["CROSS", "Y", "A"], "step": ["CIRCLE", "A", "B"], "power": ["TRIANGLE", "X", "Y"],
+	"jump": ["CROSS", "Y", "A"], "step": ["CIRCLE", "A", "B"], "lock": ["TRIANGLE", "X", "Y"],
 	"yes": ["CROSS", "A", "A"], "back": ["CIRCLE", "B", "B"],
-	"left": ["L1", "L", "LB"], "right": ["R1", "R", "RB"], "charge": ["R2", "B", "RT"],
-	"lock": ["L2", "ZL / ZR", "LT"], "glide": ["L3", "LEFT STICK IN", "LEFT STICK IN"],
+	"left": ["L2", "ZL", "LT"], "right": ["R2", "ZR", "RT"],
+	"power": ["L1", "L", "LB"], "charge": ["R1", "R", "RB"],
+	"glide": ["L3", "LEFT STICK IN", "LEFT STICK IN"],
 }
-## Nintendo prints A where the others print B, so there the buttons go by name:
-## A steps and says yes, Y jumps, B charges, and both triggers lock on.
+## Nintendo prints A where the others print B. The buttons stay where they are,
+## with Y for jump, and only yes and no go by name.
 const NINTENDO: Dictionary = {
-	&"jump": [JOY_BUTTON_X], &"sidestep": [JOY_BUTTON_B], &"nova": [JOY_BUTTON_Y], &"charge": [JOY_BUTTON_A],
-	&"ui_accept": [JOY_BUTTON_B], &"ui_select": [JOY_BUTTON_B], &"ui_cancel": [JOY_BUTTON_A],
+	&"jump": [JOY_BUTTON_X], &"ui_accept": [JOY_BUTTON_B], &"ui_select": [JOY_BUTTON_B], &"ui_cancel": [JOY_BUTTON_A],
 }
 
 static var _usual: Dictionary = {} ## what the actions above had before
@@ -50,11 +50,6 @@ static func holding(device: int) -> void:
 		return
 	for action: StringName in NINTENDO:
 		_give(action, (NINTENDO[action] as Array).map(_button), true)
-	var other := InputEventJoypadMotion.new()
-	other.device = -1
-	other.axis = JOY_AXIS_TRIGGER_RIGHT
-	other.axis_value = 1.0
-	_give(&"lock_on", _on_pad(&"lock_on") + [other], true)
 
 
 static func _button(b: JoyButton) -> InputEventJoypadButton:
