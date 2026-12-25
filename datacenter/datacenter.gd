@@ -1450,7 +1450,9 @@ func _update_alert(delta: float) -> void:
 		lit = 1.0 - _intro.dark
 		flare = _intro.flare * lit
 	if boss != null and is_instance_valid(boss) and boss._dread != null:
-		lit *= (1.0 - 0.70 * boss._dread.dark) * (1.0 - 0.35 * boss._dread.gloom) # dark, never blind: you are fighting
+		# Dark, never blind: you are fighting. Only the hunt with the lamp gets all of it.
+		var d: Node = boss._dread
+		lit *= (1.0 - (0.70 if d.mode in d.ALONE else 0.55) * d.dark) * (1.0 - 0.18 * d.gloom)
 	if ending:
 		lit *= 1.0 - _end.dark
 	if _end != null:
@@ -1472,7 +1474,9 @@ func _update_alert(delta: float) -> void:
 	_lamp_mat.set_shader_parameter(&"alert", _alert)
 	_lamp_mat.set_shader_parameter(&"power", lit)
 	_floor_mat.set_shader_parameter(&"wet", smoothstep(0.0, 1.0, _alert))
-	_mist.density = 0.11 * _alert
+	var waking: bool = _intro != null and is_instance_valid(_intro) and _intro.active
+	_mist.density = (0.045 if waking else 0.11) * _alert
+	_torch.light_volumetric_fog_energy = 0.22 if waking else 0.7 # it has to land on the thing, not in front of it
 	_mist_box.visible = _alert > 0.0
 	if (was == 0.0) != (_alert == 0.0):
 		var on: bool = target > 0.5
@@ -1526,7 +1530,7 @@ func _update_alert(delta: float) -> void:
 		_key_light.light_energy = _alert * key * (17.0 + 34.0 * flare)
 		# Low fill on the side facing the player so the armour never goes black.
 		_boss_fill.global_position = boss.global_position - away * 13.0 + Vector3.UP * 9.0
-		_boss_fill.light_energy = _alert * lit * 19.0
+		_boss_fill.light_energy = _alert * lit * 24.0
 		if boss._club.on:
 			# On its feet it is thirty metres of it.
 			_boss_fill.global_position.y = 17.0
@@ -1573,7 +1577,7 @@ func _update_torch(delta: float) -> void:
 		else:
 			power *= 1.0 - 0.97 * smoothstep(0.88, 1.0, d.dark)
 	if _intro != null and is_instance_valid(_intro) and _intro.active:
-		power = _intro.lamp * 1.7
+		power = _intro.lamp * 2.6
 		tight = 0.0
 		near = -1.0
 	_focus = lerpf(_focus, tight, 1.0 - exp(-10.0 * delta))

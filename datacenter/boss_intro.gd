@@ -270,11 +270,12 @@ func _process(delta: float) -> void:
 	while not _beats.is_empty() and _t >= _beats[0][0]:
 		(_beats.pop_front()[1] as Callable).call()
 	# Black until the roar, which slams every alarm on at once.
-	dark = smoothstep(1.9, 2.1, _t) if _t < BossScript.ROAR_TIME else 0.0
+	# Not quite: the racks have to have edges, or there is nothing out there to be afraid of.
+	dark = 0.80 * smoothstep(1.9, 2.1, _t) if _t < BossScript.ROAR_TIME else 0.0
 	lamp = _lamp_now()
 	flare *= exp(-1.6 * delta)
 	var climb: float = smoothstep(BossScript.CLAW_TIME - 1.0, BossScript.HAUL_TIME, _t)
-	_pit.light_energy = climb * lerpf(0.25, 1.0, smoothstep(BossScript.HAUL_TIME, BossScript.HAUL_TIME + 1.0, _t)) * (5.5 + 1.2 * sin(_t * 9.0) + 9.0 * flare) * (1.0 - smoothstep(BossScript.LOOK_TIME, BossScript.GONE_TIME, _t))
+	_pit.light_energy = climb * lerpf(0.25, 1.0, smoothstep(BossScript.HAUL_TIME, BossScript.HAUL_TIME + 1.0, _t)) * (12.0 + 2.0 * sin(_t * 9.0) + 9.0 * flare) * (1.0 - smoothstep(BossScript.LOOK_TIME, BossScript.GONE_TIME, _t))
 	var ga: Node = get_node_or_null(^"/root/GameAudio")
 	if ga != null:
 		ga.call(&"set_dread", 0.6 if _t > BossScript.ROAR_TIME else 0.0, 1.0 if _t < BossScript.ROAR_TIME else 0.0)
@@ -336,6 +337,8 @@ func _shoot(delta: float) -> void:
 	var o: Vector3 = _origin
 	# Two film shots, and the rest is the player's own eyes.
 	var film: bool = _t < LAMP_ON - 0.1 or (_t > BossScript.CLAW_TIME - 0.15 and _t < BossScript.HAUL_TIME + 0.35)
+	# From where he stands the shaft is only a line, and a black line hangs in the haze.
+	_hole.visible = film
 	if film == _own_view:
 		_own_view = not film
 		if film:
