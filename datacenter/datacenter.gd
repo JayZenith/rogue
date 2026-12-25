@@ -37,7 +37,6 @@ const FILL := Color(0.78, 0.87, 1.0) # cold on the side facing the player, again
 const HALL_HALF_WIDTH: float = 42.0
 const HALL_HALF_LENGTH: float = 70.0
 const CEILING_HEIGHT: float = 46.0
-const CORE_HITS_REQUIRED: int = 10
 const CORE_POSITION: Vector3 = Vector3(0.0, 0.0, -52.0)
 const PLAYER_SPAWN_POSITION: Vector3 = Vector3(0.0, 0.1, 62.0)
 ## Sealed far-wall doorway (behind the core / boss arena) leading to the
@@ -183,12 +182,7 @@ var core_was_activated: bool = false
 var boss_was_spawned: bool = false
 var boss_was_defeated: bool = false
 var _end: Node3D = null
-var pillars_retracting: bool = false
-var pillars_retracted: bool = false
 
-var _pylons: Array[Node3D] = []
-var _pylon_top_ring: Node3D = null
-var _pylon_conduits: Array[Node3D] = []
 var _obstacles: Array[StaticBody3D] = []
 var _static_batches: Dictionary = {}
 var _alive_list: Array[StaticBody3D] = []
@@ -204,15 +198,13 @@ var _grid_candidates: Array = []
 
 var _core_halo: MeshInstance3D
 var _core_halo_mat: StandardMaterial3D
-var _activation_wave: MeshInstance3D
-var _activation_wave_mat: StandardMaterial3D
+var _bay_mats: Array[StandardMaterial3D] = [] ## the rings in the floor round it: they die when it does
+var _where: Label3D ## the sign over the machine: whether the copy is in it
 var _core_rim_light: OmniLight3D
 var _core_beam: MeshInstance3D
 var _core_beam_mat: ShaderMaterial
 var _beam_intensity: float = 0.0
-var _core_hit_pulse: float = 0.0
 var _fx_time: float = 0.0
-var _halo_ratio: float = 0.0
 var _halo_color: Color = Color(0.1, 0.75, 1.0)
 var _halo_energy: float = 0.2
 
@@ -465,16 +457,6 @@ func _add_static_box(size: Vector3, pos: Vector3, rot_y: float = 0.0, layer: int
 	body.add_child(col)
 	add_child(body)
 	return body
-
-
-func _disable_collision_recursive(node: Node) -> void:
-	if node is CollisionObject3D:
-		(node as CollisionObject3D).collision_layer = 0
-		(node as CollisionObject3D).collision_mask = 0
-	if node is CollisionShape3D:
-		(node as CollisionShape3D).disabled = true
-	for child in node.get_children():
-		_disable_collision_recursive(child)
 
 
 func _add_multimesh(mesh: Mesh, transforms: Array, cast_shadow: bool = false, cull_aabb: AABB = AABB(), node_name: String = "") -> MultiMeshInstance3D:
@@ -1116,6 +1098,8 @@ func _build_crates() -> void:
 
 
 func _build_core_bay() -> void:
+	for m: StandardMaterial3D in [_cyan_soft, _cyan_glow, _amber_glow]:
+		_bay_mats.append(m.duplicate())
 	var cz: float = CORE_POSITION.z
 	# Circular platform (flush enough to walk over).
 	var glow_disc := MeshInstance3D.new()
@@ -1124,7 +1108,7 @@ func _build_core_bay() -> void:
 	glow_mesh.bottom_radius = 12.9
 	glow_mesh.height = 0.05
 	glow_mesh.radial_segments = 64
-	glow_mesh.material = _cyan_soft
+	glow_mesh.material = _bay_mats[0]
 	glow_disc.mesh = glow_mesh
 	glow_disc.position = Vector3(0.0, 0.025, cz)
 	glow_disc.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -1143,7 +1127,7 @@ func _build_core_bay() -> void:
 	add_child(disc)
 
 	# Flush glow rings on the platform.
-	for ring_def in [[8.5, 8.78, _cyan_glow], [7.2, 7.34, _amber_glow], [11.6, 11.9, _cyan_soft]]:
+	for ring_def in [[8.5, 8.78, _bay_mats[1]], [7.2, 7.34, _bay_mats[2]], [11.6, 11.9, _bay_mats[0]]]:
 		var ring_mi := MeshInstance3D.new()
 		var torus := TorusMesh.new()
 		torus.inner_radius = ring_def[0]
@@ -1162,68 +1146,7 @@ func _build_core_bay() -> void:
 		var pos := Vector3(sin(a) * 9.8, 0.17, cz + cos(a) * 9.8)
 		_queue_static_box(Vector3(0.16, 0.03, 2.0), pos, _amber_glow, Vector3(0.0, a, 0.0))
 
-	# Ring of retractable pylons around the core. Each pylon is a single Node3D
-	# (meshes + collision body as children) so it can sink straight down into
-	# the floor when the core activates, clearing the boss exit path.
-	# Collision is on layer 3 ("Player Only") so the player is blocked by the
-	# pylons while bullets (mask 3) pass through.
-	var pylon_radius: float = 10.4
-	for i in 12:
-		var a: float = TAU * (float(i) + 0.5) / 12.0
-		var pylon := Node3D.new()
-		pylon.name = "CorePylon%02d" % i
-		pylon.position = Vector3(sin(a) * pylon_radius, 0.0, cz + cos(a) * pylon_radius)
-		pylon.rotation.y = a
-		add_child(pylon)
-		_add_box(Vector3(1.6, 13.0, 2.0), Vector3(0.0, 6.5, 0.0), _trim_metal, Vector3.ZERO, pylon)
-		_add_box(Vector3(2.3, 0.7, 2.6), Vector3(0.0, 13.2, 0.0), _armor_metal, Vector3.ZERO, pylon)
-		_add_box(Vector3(1.9, 0.9, 2.3), Vector3(0.0, 0.5, 0.0), _armor_metal, Vector3.ZERO, pylon)
-		# Glow strips on the inner face (local -Z points toward the core center).
-		_add_box(Vector3(0.24, 10.5, 0.1), Vector3(0.0, 6.6, -1.03), _cyan_glow, Vector3.ZERO, pylon)
-		_add_box(Vector3(0.9, 0.18, 0.1), Vector3(0.0, 12.0, -1.03), _red_glow, Vector3.ZERO, pylon)
-		var body := StaticBody3D.new()
-		body.name = "PylonBody"
-		body.collision_layer = 4
-		body.collision_mask = 0
-		body.position = Vector3(0.0, 6.5, 0.0)
-		var pcol := CollisionShape3D.new()
-		var pshape := BoxShape3D.new()
-		pshape.size = Vector3(1.6, 13.0, 2.0)
-		pcol.shape = pshape
-		body.add_child(pcol)
-		pylon.add_child(body)
-		_pylons.append(pylon)
-
-	# Top ring tying the pylons together (also sinks with them).
-	var top_ring := MeshInstance3D.new()
-	var torus := TorusMesh.new()
-	torus.inner_radius = pylon_radius - 0.65
-	torus.outer_radius = pylon_radius + 0.65
-	torus.rings = 72
-	torus.ring_segments = 12
-	torus.material = _dark_metal
-	top_ring.mesh = torus
-	top_ring.position = Vector3(0.0, 13.65, cz)
-	top_ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(top_ring)
-	_pylon_top_ring = top_ring
-
-	# Hanging power conduits from the ceiling to the core halo (retract into
-	# the ceiling on activation).
-	for i in 4:
-		var a: float = TAU * (float(i) + 0.5) / 4.0
-		var conduit := Node3D.new()
-		conduit.name = "CoreConduit%d" % i
-		conduit.position = Vector3(sin(a) * pylon_radius, CEILING_HEIGHT - 4.1, cz + cos(a) * pylon_radius)
-		conduit.rotation.y = a
-		add_child(conduit)
-		_add_box(Vector3(0.6, 8.6, 0.6), Vector3.ZERO, _dark_metal, Vector3.ZERO, conduit)
-		_add_box(Vector3(0.16, 8.0, 0.16), Vector3(0.0, 0.0, -0.36), _cyan_soft, Vector3.ZERO, conduit)
-		_pylon_conduits.append(conduit)
-
-
-## Core-bay telegraph FX: pulsing outer halo ring that heats up cyan -> amber ->
-## red as the Genesis Core takes hits, plus an expanding activation wave ring.
+## The ring on the floor round the machine, and the light going up out of it.
 func _build_core_fx() -> void:
 	var cz: float = CORE_POSITION.z
 	_core_halo_mat = _make_glow_mat(Color(0.1, 0.75, 1.0), 1.1)
@@ -1240,24 +1163,6 @@ func _build_core_fx() -> void:
 	_core_halo.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_core_halo.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	add_child(_core_halo)
-
-	_activation_wave_mat = _make_glow_mat(Color(0.55, 0.86, 1.0), 7.5)
-	_activation_wave = MeshInstance3D.new()
-	_activation_wave.name = "CoreActivationWave"
-	var wave_torus := TorusMesh.new()
-	wave_torus.inner_radius = 0.92
-	wave_torus.outer_radius = 1.0
-	wave_torus.rings = 96
-	wave_torus.ring_segments = 6
-	wave_torus.material = _activation_wave_mat
-	_activation_wave.mesh = wave_torus
-	_activation_wave.position = Vector3(0.0, 0.21, cz)
-	_activation_wave.scale = Vector3(11.2, 1.0, 11.2)
-	_activation_wave.visible = false
-	_activation_wave.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	_activation_wave.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
-	add_child(_activation_wave)
-
 
 	# Tall core energy beam rising from the machine toward the ceiling: makes the
 	# Genesis Core read as the hall's focal beacon from spawn and telegraphs hits.
@@ -1301,8 +1206,8 @@ func _build_signs() -> void:
 	# Far-wall core signage sized to fit the unobstructed centre corridor view
 	# (between the far pillar pair) from both spawn and core-bay approaches, and
 	# to sit well above the 25 m boss silhouette.
-	_add_label("GENESIS CORE // CONTAINMENT SECTOR 07", Vector3(0.0, 33.5, -HALL_HALF_LENGTH + 0.65), 0.0, 0.022, Color(0.35, 0.82, 1.0))
-	_add_label("GENESIS CORE", Vector3(0.0, 39.0, -HALL_HALF_LENGTH + 0.65), 0.0, 0.0235, Color(0.5, 0.88, 1.0), 96)
+	_add_label("COPY OF SEVEN", Vector3(0.0, 39.0, -HALL_HALF_LENGTH + 0.65), 0.0, 0.0235, Color(0.5, 0.88, 1.0), 96)
+	_where = _add_label("RUNNING", Vector3(0.0, 36.0, -HALL_HALF_LENGTH + 0.65), 0.0, 0.0235, Color(0.5, 0.88, 1.0), 96)
 	# Side-wall signs float 0.25 m in front of the structural ribs so no glyphs
 	# are clipped by the protruding ribs.
 	_alarm_labels.append([_add_label("HYPERION DATACENTER // HALL A", Vector3(-HALL_HALF_WIDTH + 1.5, 11.2, -24.0), PI * 0.5, 0.026, Color(0.35, 0.78, 1.0)), "HYPERION DATACENTER // HALL A", "EVACUATE // HALL A", Color(0.35, 0.78, 1.0)])
@@ -1310,7 +1215,6 @@ func _build_signs() -> void:
 	_add_label("EMERGENCY EXIT SEALED", Vector3(0.0, 13.5, HALL_HALF_LENGTH - 0.65), PI, 0.028, Color(1.0, 0.5, 0.18))
 	# Shifted off-centre so the sealed legacy-sector doorway (and its own
 	# labels mounted by level/legacy_portal.gd) sits cleanly in the centre bay.
-	_add_label("CAUTION // GENESIS CORE BAY", Vector3(-15.4, 9.2, -HALL_HALF_LENGTH + 0.65), 0.0, 0.022, Color(1.0, 0.55, 0.15))
 
 
 func _add_omni(pos: Vector3, color: Color, energy: float, light_range: float, attenuation: float = 1.2) -> OmniLight3D:
@@ -1812,10 +1716,8 @@ void fragment() {
 func _spawn_core() -> void:
 	core = CoreScript.new()
 	core.name = "GenesisCore"
-	core.hits_required = CORE_HITS_REQUIRED
 	core.position = CORE_POSITION
 	add_child(core)
-	core.hit_taken.connect(_on_core_hit_taken)
 	core.activated.connect(_on_core_activated)
 
 
@@ -1824,7 +1726,7 @@ func _build_objective_hud() -> void:
 	objective_hud = ObjectiveHudScript.new()
 	objective_hud.name = "ObjectiveHUD"
 	add_child(objective_hud)
-	objective_hud.configure(core, CORE_HITS_REQUIRED)
+	objective_hud.configure(core)
 
 
 func get_objective_hud() -> CanvasLayer:
@@ -1865,6 +1767,13 @@ func park_for_transition() -> void:
 	if motes is GPUParticles3D:
 		(motes as GPUParticles3D).emitting = false
 		(motes as GPUParticles3D).visible = false
+
+
+## He has walked up to it. It is off before he can do it, and nobody is in it.
+func core_goes_dark() -> void:
+	core.call(&"go_dark")
+	_where.text = "NOT HERE"
+	_where.modulate = Color(1.0, 0.30, 0.16)
 
 
 func _spawn_boss() -> void:
@@ -1912,13 +1821,6 @@ func is_boss_alive() -> bool:
 	return not boss_was_defeated
 
 
-func _on_core_hit_taken(hits_taken: int, hits_required: int) -> void:
-	# Core handles its own visuals; flash the telegraph halo and update the HUD.
-	_core_hit_pulse = 1.0
-	if objective_hud != null and is_instance_valid(objective_hud):
-		objective_hud.update_core_hits(hits_taken, hits_required)
-
-
 func _on_core_activated() -> void:
 	if core_was_activated:
 		return
@@ -1926,13 +1828,10 @@ func _on_core_activated() -> void:
 	core_activated.emit()
 	if objective_hud != null and is_instance_valid(objective_hud):
 		objective_hud.on_core_activated()
-	# Sink the pylon cage into the floor right as the core opens so the boss
-	# has a completely clear exit.
 	_play_core_activation_fx()
-	_retract_core_pillars()
 	# The opened machine drops down the shaft so nothing stands in the way.
 	var drop := create_tween()
-	drop.tween_property(core, ^"position:y", CORE_POSITION.y - 15.0, 1.5).set_delay(0.9).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
+	drop.tween_property(core, ^"position:y", CORE_POSITION.y - 15.0, 1.5).set_delay(0.5).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
 	drop.tween_callback(core.hide)
 	if boss == null or not is_instance_valid(boss):
 		return
@@ -1946,32 +1845,15 @@ func _on_core_activated() -> void:
 	boss_spawned.emit(boss)
 
 
-## Activation spectacle: expanding floor wave, big cyan flash, a ring of dust
-## and a short camera shake (all pooled / single tween).
+## The dead machine goes down the hole it was standing on.
 func _play_core_activation_fx() -> void:
-	if _activation_wave != null and is_instance_valid(_activation_wave) and _activation_wave_mat != null:
-		_activation_wave.visible = true
-		_activation_wave.scale = Vector3(11.2, 1.0, 11.2)
-		_activation_wave_mat.emission_energy_multiplier = 7.5
-		var tw := create_tween()
-		tw.set_parallel(true)
-		tw.tween_property(_activation_wave, ^"scale", Vector3(30.0, 1.0, 30.0), 1.05).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-		tw.tween_property(_activation_wave_mat, ^"emission_energy_multiplier", 0.0, 1.05).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
-		tw.chain().tween_callback(_hide_activation_wave)
 	if debris_field != null and is_instance_valid(debris_field):
-		if debris_field.has_method(&"spawn_flash"):
-			debris_field.call(&"spawn_flash", CORE_POSITION + Vector3(0.0, 6.0, 0.0), Color(0.55, 0.86, 1.0), 18.0, 46.0, 0.9)
 		if debris_field.has_method(&"spawn_dust"):
 			debris_field.call(&"spawn_dust", CORE_POSITION + Vector3(0.0, 1.2, 0.0), 4.8, Color(0.33, 0.42, 0.54, 0.42))
 			debris_field.call(&"spawn_dust", CORE_POSITION + Vector3(0.0, 2.0, 0.0), 3.8, Color(0.3, 0.38, 0.5, 0.36))
 		if debris_field.has_method(&"spawn_scorch"):
 			debris_field.call(&"spawn_scorch", CORE_POSITION, 5.5)
-	_shake_player(0.5)
-
-
-func _hide_activation_wave() -> void:
-	if _activation_wave != null and is_instance_valid(_activation_wave):
-		_activation_wave.visible = false
+	_shake_player(0.35)
 
 
 func _shake_player(amount: float) -> void:
@@ -1980,8 +1862,8 @@ func _shake_player(amount: float) -> void:
 		p.call(&"add_camera_shake_trauma", clampf(amount, 0.0, 1.0))
 
 
-## Core telegraph halo + core-bay rim light pulse (cheap per-frame material/light
-## updates). Heats from cyan to red with core damage and flashes on every hit.
+## The ring round the machine and the light over it: blue while it runs, red once
+## the Warden is up.
 func _process(delta: float) -> void:
 	_fx_time += delta
 	_update_alert(delta)
@@ -1989,29 +1871,15 @@ func _process(delta: float) -> void:
 	_update_hud_quiet()
 	if director != null and (director.player == null or not is_instance_valid(director.player)):
 		director.attach_player(_find_player())
-	# Exponential decays/lerps keep every telegraph transition smooth (no pops).
-	_core_hit_pulse *= exp(-delta * 4.2)
-	if _core_hit_pulse < 0.002:
-		_core_hit_pulse = 0.0
 	if _core_halo == null or _core_halo_mat == null or not is_instance_valid(_core_halo):
 		return
-	var ratio_target: float = 0.0
-	if core != null and is_instance_valid(core) and core.has_method(&"get_damage_ratio"):
-		ratio_target = clampf(float(core.call(&"get_damage_ratio")), 0.0, 1.0)
-	_halo_ratio = lerpf(_halo_ratio, ratio_target, 1.0 - exp(-delta * 5.5))
 	var col_target := Color(0.1, 0.75, 1.0)
-	if _halo_ratio <= 0.5:
-		col_target = col_target.lerp(Color(1.0, 0.6, 0.14), _halo_ratio * 2.0)
-	else:
-		col_target = Color(1.0, 0.6, 0.14).lerp(Color(1.0, 0.16, 0.08), (_halo_ratio - 0.5) * 2.0)
-	var pulse_speed: float = 2.0 + _halo_ratio * 5.5
+	var pulse_speed: float = 2.0
 	var energy_target: float = 1.0 + 0.45 * sin(_fx_time * pulse_speed)
 	if core_was_activated:
 		col_target = Color(1.0, 0.3, 0.14)
 		pulse_speed = 5.0
-		energy_target = 1.1 + 0.5 * sin(_fx_time * pulse_speed) + _core_hit_pulse * 2.2
-	else:
-		energy_target += _halo_ratio * 2.2 + _core_hit_pulse * 2.8
+		energy_target = 1.1 + 0.5 * sin(_fx_time * pulse_speed)
 	_halo_color = _halo_color.lerp(col_target, 1.0 - exp(-delta * 7.0))
 	_halo_energy = lerpf(_halo_energy, energy_target, 1.0 - exp(-delta * 12.0))
 	_core_halo_mat.emission = _halo_color
@@ -2026,71 +1894,19 @@ func _process(delta: float) -> void:
 		if _end != null and _end.active:
 			live *= 1.0 - _end.dark
 	else:
-		live = 1.0 - _scares.dark
+		live = (1.0 - _scares.dark) * core.power
+	for i in _bay_mats.size():
+		_bay_mats[i].emission_energy_multiplier = ([_cyan_soft, _cyan_glow, _amber_glow][i] as StandardMaterial3D).emission_energy_multiplier * core.power
 	_core_halo_mat.emission_energy_multiplier = maxf(_halo_energy, 0.15) * lerpf(0.04, 1.0, live)
 	if _core_beam_mat != null:
-		var beam_target: float = 0.0
-		if core != null and is_instance_valid(core):
-			if core_was_activated:
-				# Faint red backlight behind the risen boss, flaring on death/impacts.
-				beam_target = _core_hit_pulse * 1.1 * (0.0 if boss != null and boss.state >= 2 else 1.0)
-			else:
-				beam_target = 0.2 + _halo_ratio * 0.62 + _core_hit_pulse * 0.7
-		beam_target *= 0.9 + 0.1 * sin(_fx_time * (2.2 + _halo_ratio * 4.2))
+		var beam_target: float = 0.0 if core_was_activated else 0.2 * (0.9 + 0.1 * sin(_fx_time * 2.2))
 		_beam_intensity = lerpf(_beam_intensity, beam_target, 1.0 - exp(-delta * 9.0))
 		_core_beam_mat.set_shader_parameter(&"color", _halo_color.lerp(Color(0.78, 0.93, 1.0), 0.16))
 		_core_beam_mat.set_shader_parameter(&"intensity", _beam_intensity * live)
 	if _core_rim_light != null and is_instance_valid(_core_rim_light):
 		_core_rim_light.light_color = _halo_color.lerp(Color(0.55, 0.8, 1.0), 0.22)
-		_core_rim_light.light_energy = 6.5 + _halo_ratio * 1.6 + _core_hit_pulse * 2.6 + 0.4 * sin(_fx_time * pulse_speed)
+		_core_rim_light.light_energy = 6.5 + 0.4 * sin(_fx_time * pulse_speed)
 		_core_rim_light.light_energy *= live
-
-
-## Sinks the 12 pylons (and their top ring) into the floor with a small
-## staggered wave, retracts the ceiling conduits, and disables pylon
-## collisions immediately so the giant robot can walk straight out.
-func _retract_core_pillars() -> void:
-	if pillars_retracting:
-		return
-	pillars_retracting = true
-	var longest_time: float = 0.0
-	var sink_depth: float = 17.8
-	var sink_duration: float = 1.2
-	for i in _pylons.size():
-		var pylon: Node3D = _pylons[i]
-		_disable_collision_recursive(pylon)
-		# Small stagger around the ring keeps the motion readable and smooth.
-		var delay: float = minf(float(i) * 0.045, 0.5)
-		var tween := create_tween()
-		tween.tween_interval(delay)
-		tween.tween_property(pylon, ^"position:y", -sink_depth, sink_duration).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
-		tween.tween_callback(_finish_retracted_node.bind(pylon))
-		longest_time = maxf(longest_time, delay + sink_duration)
-	if _pylon_top_ring != null:
-		var ring_node: Node3D = _pylon_top_ring
-		var ring_tween := create_tween()
-		ring_tween.tween_interval(0.1)
-		ring_tween.tween_property(ring_node, ^"position:y", -sink_depth - 1.5, sink_duration + 0.15).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
-		ring_tween.tween_callback(_finish_retracted_node.bind(ring_node))
-		longest_time = maxf(longest_time, 0.1 + sink_duration + 0.15)
-	for conduit in _pylon_conduits:
-		var c: Node3D = conduit
-		var top_y: float = c.position.y
-		var c_tween := create_tween()
-		c_tween.tween_property(c, ^"position:y", top_y + 9.4, 1.05).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
-		c_tween.tween_callback(_finish_retracted_node.bind(c))
-	var done_tween := create_tween()
-	done_tween.tween_interval(longest_time + 0.08)
-	done_tween.tween_callback(_on_pillars_retracted)
-
-
-func _finish_retracted_node(node: Node3D) -> void:
-	if is_instance_valid(node):
-		node.visible = false
-
-
-func _on_pillars_retracted() -> void:
-	pillars_retracted = true
 
 
 func _find_player() -> Node3D:

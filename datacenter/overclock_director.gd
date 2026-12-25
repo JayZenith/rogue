@@ -355,10 +355,10 @@ func _put_back() -> void:
 ## What, on keys, on a pad, and with which button.
 const LESSONS: Array = [
 	["fire", "HOLD   E     FIRE", "HOLD   %s     FIRE", "right"],
-	["charge", "HOLD   C     CHARGE THE SHOT", "HOLD   %s     CHARGE THE SHOT", "charge"],
-	["left", "HOLD   F     FIRE THE LEFT ARM TOO", "HOLD   %s     FIRE THE LEFT ARM TOO", "left"],
 	["lock", "Q     LOCK ON", "%s     LOCK ON", "lock"],
 	["step", "CTRL + DIRECTION     QUICK STEP", "%s + STICK     QUICK STEP", "step"],
+	["left", "HOLD   F     FIRE THE LEFT ARM TOO", "HOLD   %s     FIRE THE LEFT ARM TOO", "left"],
+	["charge", "HOLD   C     CHARGE THE SHOT", "HOLD   %s     CHARGE THE SHOT", "charge"],
 ]
 const LESSON_TIME: float = 6.0
 var _lesson: int = 0
@@ -372,26 +372,15 @@ func _teach(dt: float) -> void:
 			_hint.modulate.a = move_toward(_hint.modulate.a, 0.0, dt * 3.0)
 		return
 	var pad: Node = player.get(&"player_input")
-	var hall: Node = get_parent()
-	var opened: bool = hall.get(&"core_was_activated") == true
-	var ready: bool = false
+	var ready: bool = boss != null and is_instance_valid(boss) and boss.get(&"state") == 2
 	var learnt: bool = false
-	match _lesson:
-		0:
-			ready = not opened and player.global_position.z < -8.0
-			learnt = pad.get(&"shooting") == true or opened
-		1:
-			ready = not opened
-			learnt = float(player.get(&"charge_ratio")) > 0.35 or opened
-		2:
-			ready = not opened
-			learnt = pad.get(&"left_shooting") == true or opened
-		3:
-			ready = boss != null and is_instance_valid(boss) and boss.get(&"state") == 2
-			learnt = ready and pad.get(&"locked_on") == true
-		4:
-			ready = boss != null and is_instance_valid(boss) and boss.get(&"state") == 2
-			learnt = ready and (player.get(&"glide") as Node).call(&"stepping") == true
+	match LESSONS[_lesson][0]:
+		"fire": learnt = pad.get(&"shooting") == true
+		"lock": learnt = pad.get(&"locked_on") == true
+		"step": learnt = (player.get(&"glide") as Node).call(&"stepping") == true
+		"left": learnt = pad.get(&"left_shooting") == true
+		"charge": learnt = float(player.get(&"charge_ratio")) > 0.35
+	learnt = learnt and ready
 	ready = ready and pad.get(&"scripted") != true and player.get(&"_dead") != true
 	if ready:
 		_lesson_t += dt

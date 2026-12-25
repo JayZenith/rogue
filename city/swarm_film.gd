@@ -4,11 +4,13 @@ extends Node3D
 
 signal ended()
 
+const HoldSkip = preload("res://effects_shared/hold_skip.gd")
 const Comfort = preload("res://effects_shared/comfort.gd")
 const Pace = preload("res://effects_shared/pace.gd")
 var on: bool = false
 var skipped: bool = false
 var can_skip: bool = true
+var _hold := HoldSkip.new()
 var cam: Camera3D
 var _player: Node3D
 var _prev: Camera3D
@@ -155,9 +157,8 @@ func _exit_tree() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if on and can_skip and _t > 0.8 and (event.is_action_pressed(&"jump") or event.is_action_pressed(&"ui_cancel")):
+	if on and can_skip and _t > 0.8 and _hold.pressed(event):
 		get_viewport().set_input_as_handled()
-		skipped = true
 
 
 func _process(delta: float) -> void:
@@ -171,6 +172,8 @@ func _process(delta: float) -> void:
 			cam.fov = lerpf(_home_fov, _prev.fov, k)
 	if not on:
 		return
+	if can_skip and _hold.done(delta):
+		skipped = true
 	_t += delta
 	_st += delta
 	shake = move_toward(shake, 0.0, delta * 1.4)

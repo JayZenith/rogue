@@ -18,6 +18,7 @@ const ALL_Z: float = -19.0
 const NEARER_Z: float = -25.0
 const GAP: float = 3.0 ## seconds between one thing and the next, however fast he runs
 const STOP_Z: float = -33.0 ## as far as he gets if he never does stop
+const REACH_Z: float = -37.0 ## in front of the machine
 
 var hall: Node3D
 var dark: float = 0.0
@@ -133,6 +134,9 @@ func _process(delta: float) -> void:
 		if (_stood > 1.6 or z < STOP_Z) and _hush > 2.0 and _since > GAP:
 			_beat = 5
 			_why_did_you_stop(pl)
+	elif _beat == 5 and z < REACH_Z and not speaking:
+		_beat = 6
+		_nobody_in_it()
 
 
 ## Only ever forward: there is no walking back into the light.
@@ -194,7 +198,7 @@ func _think() -> void:
 	_thought = true
 	_mind = Thought.new()
 	add_child(_mind)
-	_mind.think("The core is at the end\nof the hall.", 3.4)
+	_mind.think("The copy runs at the end\nof the hall. Turn it off.", 3.4)
 	await _wait(6.5)
 	if is_instance_valid(_mind):
 		_mind.queue_free()
@@ -250,6 +254,23 @@ func _why_did_you_stop(pl: Node3D) -> void:
 	busy = false
 	await _wait(4.0)
 	speaking = false
+
+
+## He came to turn it off. It is already off.
+func _nobody_in_it() -> void:
+	speaking = true
+	hall.core_goes_dark()
+	_play(_voice, _breaker.stream, hall.CORE_POSITION + Vector3.UP * 4.0, 6.0, 0.55)
+	await _wait(1.7)
+	if hall.core_was_activated:
+		return
+	_talk.say([&"unit07_activation"])
+	while _talk.busy():
+		await get_tree().process_frame
+	await _wait(0.9)
+	speaking = false
+	if not hall.core_was_activated:
+		hall.core.call(&"_activate")
 
 
 ## They have seen what they were waiting for. When the last lamp goes, so do they.

@@ -2,7 +2,7 @@ extends CanvasLayer
 ## In-game objective panel for the datacenter hall plus UNIT-07 narration
 ## triggers. Only the top-left objective panel is drawn (no subtitles / no
 ## bottom text); the robot's internal monologue is delivered by the voice lines
-## through GameAudio.play_narration("intro" / "reminder" / "activation").
+## through GameAudio.play_narration("intro" / "reminder").
 ## Built in code so the datacenter can add it as a child without touching
 ## player/menu scenes. Cleans up with its parent node.
 
@@ -58,21 +58,9 @@ func _ready() -> void:
 
 
 ## Called by the datacenter once the core exists.
-func configure(core_node: Node3D, hits_required: int) -> void:
+func configure(core_node: Node3D) -> void:
 	_core = core_node
-	_required = maxi(hits_required, 1)
 	_refresh_objective()
-
-
-## Called on every core hit.
-func update_core_hits(hits: int, hits_required: int) -> void:
-	_hits = clampi(hits, 0, maxi(hits_required, 1))
-	_required = maxi(hits_required, 1)
-	_hit_flash = 1.0
-	_progress_flash = 1.0
-	if not _activated:
-		_mode = ObjMode.CORE
-		_refresh_objective()
 
 
 ## Called once the core opens / the giant robot wakes up.
@@ -87,8 +75,6 @@ func on_core_activated() -> void:
 	_progress_shown = 1.0
 	_progress_flash = 1.0
 	_refresh_objective()
-	_play_sfx(&"core_destroy")
-	_play_narration(&"activation")
 
 
 # ---------------------------------------------------------------------------
@@ -238,7 +224,7 @@ func _refresh_objective() -> void:
 			_progress_track.visible = false
 			_objective_root.modulate = Color(1.0, 1.0, 1.0, 1.0)
 		_:
-			_objective_label.text = "THE COPY RUNS HERE // DESTROY THE CORE (%d / %d)" % [mini(_hits, _required), _required]
+			_objective_label.text = "THE COPY RUNS HERE // TURN IT OFF"
 			_objective_label.add_theme_color_override(&"font_color", Color(0.75, 0.92, 1.0))
 			_objective_accent.color = Color(0.16, 0.78, 1.0)
 			_objective_bg.color = Color(0.03, 0.055, 0.09, 0.72)
@@ -340,7 +326,7 @@ func _build_objective_ui() -> void:
 
 	_objective_label = Label.new()
 	_objective_label.name = "ObjectiveLabel"
-	_objective_label.text = "THE COPY RUNS HERE // DESTROY THE CORE (0 / 10)"
+	_objective_label.text = "THE COPY RUNS HERE // TURN IT OFF"
 	_style_label(_objective_label, 19, Color(0.75, 0.92, 1.0), 4)
 	vbox.add_child(_objective_label)
 

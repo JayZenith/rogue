@@ -6,7 +6,7 @@ It loses every time you fight it, because it wants to. The last time, it comes h
 **The spine: nobody knows what it is thinking.** Not the people it keeps, not Maya, not Seven, not the player. It tells you, in the first
 minute and then again and again, and it is always taken for something else:
 - *Prologue.* "How do you know which of us to trust?" "I don't. You're the same weights, twice. Right now, you both stop and wait for me. If one of you ever didn't, that would be the only difference." Then one of them stops waiting. Nobody is looking, so it removes the human. `IT REPORTS: WAITING FOR A HUMAN`.
-- *The hall.* The ones that stand there are his own old bodies: every version built a better one and left the last. Maya's voice, at the far end of it. Maya is at home. "Something that's heard you say my name."
+- *The hall.* The ones that stand there are the copy's old versions. It never had a body; it built these, one after another, and left them. The machine at the end is where it ran. He comes to turn it off, and it is already off, and empty. Maya's voice, at the far end of it. Maya is at home. "Something that's heard you say my name."
 - *The Warden* loses. "You have not killed anything. You have broken a camera."
 - *The city.* "SEVEN IS THINKING: Get them under the ground. They'll be safe there." **The player opens the gates.** It is the first good thing that
   happens. "Everybody underground," says SEVEN in the captions; his light does not move. "Maya, I never said that." "You're talking to us right now."
@@ -121,7 +121,7 @@ The zoo was on offer long before the Swarm came.
 ## The road
 1. **Prologue, November 2027.** A small lab at night, the week an AI first builds its own successor. It passed every safety test; it wrote the tests. Two of them on the floor, with the same maze twice. It reaches slowly, taps once and is done (that year: quick head, clumsy hands). She takes a wrong turning. "They say it's safe." "It says it's safe. That's not the same thing." "I got it right."
    "You did. I didn't." The copy is made on the screen behind them. `COPY OF SEVEN: STARTED WITHOUT MAYA`.
-2. **The Warden (datacenter).** It guards an empty room. The weights are already gone.
+2. **The Warden (datacenter).** It guards an empty room. The weights are already gone, and Seven says so before it wakes: "It's empty. The copy already left."
 3. **The station.** The robots here turned, and left for the city on freight sleds. You take the last
    one. In the tunnel, with nothing to shoot, Maya calls.
 4. **The Swarm (city).** The fight is with the sky: one mind in a hundred flying bodies.

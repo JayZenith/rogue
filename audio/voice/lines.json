@@ -199,33 +199,31 @@
 "unit07_intro": [
 "SEVEN",
 [
-"Those are my old bodies. ... Every version built a better one, and left the last one standing here. ... They're switched off. ... I think."
+"Those are older versions of the copy. ... They were all shut down."
 ],
 [
 0.0,
-1.81,
-5.72,
-7.04
+2.31
 ]
 ],
 "unit07_reminder": [
 "SEVEN",
 [
-"The core's at the end of the hall. It's the glowing one. ... It's always the glowing one."
+"The copy runs at the end of the hall. ... Keep walking."
 ],
 [
 0.0,
-3.02
+2.23
 ]
 ],
 "unit07_activation": [
 "SEVEN",
 [
-"Core's open. ... That is a very large hole, to keep under a very small computer."
+"It's empty. ... The copy already left."
 ],
 [
 0.0,
-1.24
+1.01
 ]
 ],
 "unit07_react_boss_spawn": [

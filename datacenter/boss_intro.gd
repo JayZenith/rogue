@@ -6,7 +6,7 @@ extends Node3D
 ## It is on the wall. Then it is not on the wall.
 ## Drives `dark` (hall lights), `lamp` (the player's lamp) and the bank of lamps
 ## still burning (`HallScares.cut`), all read by the datacenter.
-## Jump or Escape skips the camera; the boss carries on regardless.
+## Holding back or Escape skips the camera; the boss carries on regardless.
 
 const Comfort = preload("res://effects_shared/comfort.gd")
 const BossScript = preload("res://datacenter/datacenter_boss.gd")
@@ -19,6 +19,7 @@ const BACK_UP: float = 7.5
 const FAR_OFF: float = 30.0 ## further than this and there is nothing to see
 const NAVE: float = 5.5 ## the open middle: no pillar between you and it
 const SKIP_AFTER: float = 1.5
+const HoldSkip = preload("res://effects_shared/hold_skip.gd")
 
 var dark: float = 0.0
 var flare: float = 0.0
@@ -39,6 +40,7 @@ var _own_view: bool = false
 var _giving: float = 0.0 ## still stepping back, or only just stopped
 var _side: float = 1.0 ## which side of the hall the first shot is from: not yours
 var _watching: bool = false
+var _hold := HoldSkip.new()
 var _t: float = 0.0
 var _shake: float = 0.0
 var _beats: Array = []
@@ -242,9 +244,8 @@ func _exit_tree() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if _watching and _t > SKIP_AFTER and (event.is_action_pressed(&"jump") or event.is_action_pressed(&"ui_cancel")):
+	if _watching and _t > SKIP_AFTER and _hold.pressed(event):
 		get_viewport().set_input_as_handled()
-		skip()
 
 
 ## To the moment its eyes open, with everything that should have happened done.
@@ -267,6 +268,8 @@ func _process(delta: float) -> void:
 		_finish()
 		return
 	_t = _boss.get(&"_emerge_t")
+	if _watching and _hold.done(delta):
+		skip()
 	while not _beats.is_empty() and _t >= _beats[0][0]:
 		(_beats.pop_front()[1] as Callable).call()
 	# Black until the roar, which slams every alarm on at once.

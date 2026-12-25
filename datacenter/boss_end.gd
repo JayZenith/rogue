@@ -4,10 +4,11 @@ extends Node3D
 ## way to the door, the road its weights took lights up along the floor, and in
 ## the flashes the copies are standing there, the size of a person. Then they
 ## have turned round, and the door is open, and they are gone.
-## Jump or Escape skips it.
+## Holding back or Escape skips it.
 
 signal door_wanted()
 
+const HoldSkip = preload("res://effects_shared/hold_skip.gd")
 const Trail = preload("res://effects_shared/weight_trail.gd")
 const ThinBar = preload("res://player/thin_bar.gd")
 const Body = preload("res://player/android_body.gd")
@@ -51,6 +52,7 @@ var _eye: float = 0.0
 var _eye_mat: StandardMaterial3D
 var _door_done: bool = false
 var _watching: bool = false
+var _hold := HoldSkip.new()
 var _spots: Array[Transform3D] = []
 var _clear := Vector3.ZERO ## the way from its face with nothing of its own across it
 
@@ -272,18 +274,19 @@ func _exit_tree() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if _watching and _t > FACE + 0.6 and (event.is_action_pressed(&"jump") or event.is_action_pressed(&"ui_cancel")):
+	if _watching and _t > FACE + 0.6 and _hold.pressed(event):
 		get_viewport().set_input_as_handled()
-		var ga: Node = get_node_or_null(^"/root/GameAudio")
-		if ga != null:
-			ga.call(&"stop_boss_voice")
-		_t = OUT
-		_beats.clear()
 
 
 func _process(delta: float) -> void:
 	if not active:
 		return
+	if _watching and _hold.done(delta):
+		var ga: Node = get_node_or_null(^"/root/GameAudio")
+		if ga != null:
+			ga.call(&"stop_boss_voice")
+		_t = OUT
+		_beats.clear()
 	_t += delta
 	while not _beats.is_empty() and _t >= _beats[0][0]:
 		(_beats.pop_front()[1] as Callable).call()

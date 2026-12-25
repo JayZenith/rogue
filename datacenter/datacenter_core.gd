@@ -1,24 +1,17 @@
 extends StaticBody3D
-## "Genesis Core": shootable circular core machine at the far end of the datacenter.
-## Player bullets collide with this StaticBody3D (layer 1) and call `hit()`
-## through the bullet script's `collider.hit.rpc()`. After `hits_required`
-## hits the machine opens up and emits `activated`, which wakes the giant robot.
+## The machine the copy ran on, at the far end of the datacenter. It cannot be
+## broken and does not need to be: it goes dark when somebody walks up to it, and
+## there is nobody in it. `activated` is the Warden coming up from underneath.
 
-signal hit_taken(hits_taken: int, hits_required: int)
 signal activated()
 
-@export var hits_required: int = 10
-
-var hits_taken: int = 0
 var is_activated: bool = false
-var activation_time: float = 0.0
+var power: float = 1.0 ## 1 running, 0 dead
 
 var _core_mat: StandardMaterial3D
 var _orb_mat: StandardMaterial3D
 var _ring_mat: StandardMaterial3D
 var _base_ring_mat: StandardMaterial3D
-var _led_on_mat: StandardMaterial3D
-var _led_off_mat: StandardMaterial3D
 var _armor_mat: StandardMaterial3D
 
 var _shell: MeshInstance3D
@@ -26,25 +19,19 @@ var _orb: MeshInstance3D
 var _light: OmniLight3D
 var _spinners: Array[Node3D] = []
 var _spin_speeds: Array[float] = []
-var _panels: Array[Node3D] = []
-var _panel_angles: Array[float] = []
-var _indicators: Array[MeshInstance3D] = []
 
 var _t: float = 0.0
-var _flicker: float = 0.0
-var _charge_sound: AudioStreamPlayer3D
+var _dying: Tween
 
 
 func _ready() -> void:
 	_build()
-	_update_damage_visuals()
 
 
 func _build() -> void:
 	collision_layer = 1
 	collision_mask = 0
 
-	# Shootable collision: big cylinder around the glowing core.
 	var col := CollisionShape3D.new()
 	var shape := CylinderShape3D.new()
 	shape.radius = 5.3
@@ -61,9 +48,6 @@ func _build() -> void:
 	_armor_mat.albedo_color = Color(0.06, 0.07, 0.09)
 	_armor_mat.metallic = 0.85
 	_armor_mat.roughness = 0.3
-
-	_led_on_mat = _emissive_mat(Color(1.0, 0.25, 0.1), Color(1.0, 0.2, 0.06), 7.0, 0.2)
-	_led_off_mat = _emissive_mat(Color(0.05, 0.06, 0.08), Color(0.1, 0.2, 0.3), 0.15, 0.75)
 
 	# Base plinth and glowing floor ring.
 	_add_cylinder(8.2, 8.6, 0.36, Vector3(0.0, 0.18, 0.0), _armor_mat)
@@ -121,7 +105,7 @@ func _build() -> void:
 		_spinners.append(ring)
 		_spin_speeds.append(def[3])
 
-	# Armor panels that swing open on activation.
+	# Armor panels.
 	var panel_mesh := BoxMesh.new()
 	panel_mesh.size = Vector3(3.5, 7.6, 0.9)
 	panel_mesh.material = _armor_mat
@@ -145,22 +129,6 @@ func _build() -> void:
 			strip.position = Vector3(0.0, 2.5 * side, 5.47)
 			strip.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			pivot.add_child(strip)
-		_panels.append(pivot)
-		_panel_angles.append(angle)
-
-	# Indicator lights: one per hit required (10), turn red as the core takes damage.
-	var led_mesh := BoxMesh.new()
-	led_mesh.size = Vector3(0.8, 0.26, 0.18)
-	for i in hits_required:
-		var angle: float = TAU * float(i) / float(hits_required)
-		var led := MeshInstance3D.new()
-		led.mesh = led_mesh
-		led.material_override = _led_off_mat
-		led.position = Vector3(sin(angle) * 8.95, 0.78, cos(angle) * 8.95)
-		led.rotation.y = angle
-		led.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		add_child(led)
-		_indicators.append(led)
 
 	# A small post on top for silhouette.
 	_add_cylinder(0.8, 1.2, 2.0, Vector3(0.0, 10.3, 0.0), _armor_mat)
@@ -174,15 +142,6 @@ func _build() -> void:
 	_light.omni_attenuation = 1.3
 	_light.shadow_enabled = false
 	add_child(_light)
-
-	_charge_sound = AudioStreamPlayer3D.new()
-	_charge_sound.bus = &"SFX"
-	_charge_sound.unit_size = 26.0
-	_charge_sound.max_distance = 140.0
-	var sound_path: String = "res://enemies/red_robot/audio/charge.wav"
-	if ResourceLoader.exists(sound_path):
-		_charge_sound.stream = load(sound_path)
-	add_child(_charge_sound)
 
 
 func _emissive_mat(albedo: Color, emission: Color, energy: float, roughness: float) -> StandardMaterial3D:
@@ -212,96 +171,30 @@ func _add_cylinder(top_r: float, bottom_r: float, height: float, pos: Vector3, m
 	return mi
 
 
-## Called by player bullets (`collider.hit.rpc()` in bullet.gd).
-@rpc("call_local")
-func hit() -> void:
-	if not multiplayer.is_server():
+## Every light in it goes out, not quite all at once.
+func go_dark(secs: float = 1.2) -> void:
+	if _dying != null:
 		return
-	if is_activated:
-		return
-	hits_taken += 1
-	_flicker = 1.0
-	_update_damage_visuals()
-	hit_taken.emit(hits_taken, hits_required)
-	if hits_taken >= hits_required:
-		_activate()
+	_dying = create_tween()
+	for step: Array in [[0.35, 0.12], [0.85, 0.10], [0.25, 0.18], [0.55, 0.12], [0.0, 0.48]]:
+		_dying.tween_property(self, ^"power", step[0], secs * float(step[1]))
 
 
-func get_damage_ratio() -> float:
-	return clampf(float(hits_taken) / float(maxi(hits_required, 1)), 0.0, 1.0)
-
-
-func _update_damage_visuals() -> void:
-	var ratio: float = get_damage_ratio()
-	var col := Color(0.1, 0.8, 1.0)
-	if ratio <= 0.5:
-		col = col.lerp(Color(1.0, 0.62, 0.1), ratio * 2.0)
-	else:
-		col = Color(1.0, 0.62, 0.1).lerp(Color(1.0, 0.12, 0.05), (ratio - 0.5) * 2.0)
-	_core_mat.emission = col
-	_ring_mat.emission = col
-	_base_ring_mat.emission = col
-	_orb_mat.emission = col.lerp(Color(1.0, 0.9, 0.75), 0.35)
-	_light.light_color = col
-	_led_on_mat.emission = Color(1.0, 0.2, 0.06)
-	for i in _indicators.size():
-		_indicators[i].material_override = _led_on_mat if i < hits_taken else _led_off_mat
-
-
+## The floor under it opens.
 func _activate() -> void:
 	is_activated = true
-	activation_time = 0.0
 	set_deferred("collision_layer", 0)
-	_light.light_color = Color(1.0, 0.35, 0.15)
-
-	# Swing armor panels outward to "open" the machine.
-	for i in _panels.size():
-		var pivot: Node3D = _panels[i]
-		var angle: float = _panel_angles[i]
-		var dir := Vector3(sin(angle), 0.0, cos(angle))
-		var tween := create_tween().set_parallel(true)
-		tween.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
-		tween.tween_property(pivot, ^"position", dir * 4.4, 2.6)
-		var sign_dir: float = 1.0 if i % 2 == 0 else -1.0
-		tween.tween_property(pivot, ^"rotation:y", angle + 0.75 * sign_dir, 2.6)
-
-	# Retract shell and orb so the giant robot can rise out of the core.
-	var inner := create_tween().set_parallel(true)
-	inner.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
-	inner.tween_property(_shell, ^"scale", Vector3(0.12, 0.8, 0.12), 1.8)
-	inner.tween_property(_orb, ^"scale", Vector3(0.12, 0.12, 0.12), 1.5)
-	inner.tween_property(_shell, ^"position:y", 2.6, 1.8)
-
-	if _charge_sound.stream != null:
-		_charge_sound.play()
-
+	go_dark(0.3)
 	activated.emit()
 
 
 func _process(delta: float) -> void:
 	_t += delta
-	_flicker = maxf(0.0, _flicker - delta * 4.5)
-
-	if is_activated:
-		activation_time += delta
-		var speed_scale: float = 1.0 + minf(activation_time * 1.8, 12.0)
-		for i in _spinners.size():
-			_spinners[i].rotate_y(_spin_speeds[i] * speed_scale * delta)
-		var pulse: float = 0.5 + 0.5 * sin(_t * 9.0)
-		var fade: float = clampf(1.0 - activation_time * 0.3, 0.0, 1.0)
-		_core_mat.emission_energy_multiplier = 1.0 + 2.5 * fade + _flicker * 6.0
-		_orb_mat.emission_energy_multiplier = 1.5 + 5.0 * fade + _flicker * 9.0
-		_ring_mat.emission_energy_multiplier = 4.0 + 2.5 * pulse + _flicker * 6.0
-		_base_ring_mat.emission_energy_multiplier = 3.0 + pulse
-		_light.light_energy = 5.0 + 2.5 * pulse + _flicker * 6.0
-		_light.light_color = Color(1.0, 0.28 + 0.12 * pulse, 0.12)
-	else:
-		for i in _spinners.size():
-			_spinners[i].rotate_y(_spin_speeds[i] * delta)
-		var ratio: float = get_damage_ratio()
-		_core_mat.emission_energy_multiplier = 2.2 + 0.35 * sin(_t * 2.4) + _flicker * 9.0
-		_orb_mat.emission_energy_multiplier = 4.5 + 0.6 * sin(_t * 3.1) + _flicker * 12.0
-		_ring_mat.emission_energy_multiplier = 3.2 + 0.9 * sin(_t * 4.0 + ratio * 8.0) + _flicker * 7.0
-		_base_ring_mat.emission_energy_multiplier = 2.4 + 0.5 * sin(_t * 2.0) + _flicker * 4.0
-		_light.light_energy = 4.0 + 0.6 * sin(_t * 2.5) + _flicker * 8.0
-		_orb.rotate_y(delta * 0.25)
+	for i in _spinners.size():
+		_spinners[i].rotate_y(_spin_speeds[i] * power * delta)
+	_core_mat.emission_energy_multiplier = (2.2 + 0.35 * sin(_t * 2.4)) * power
+	_orb_mat.emission_energy_multiplier = (4.5 + 0.6 * sin(_t * 3.1)) * power
+	_ring_mat.emission_energy_multiplier = (3.2 + 0.9 * sin(_t * 4.0)) * power
+	_base_ring_mat.emission_energy_multiplier = (2.4 + 0.5 * sin(_t * 2.0)) * power
+	_light.light_energy = (4.0 + 0.6 * sin(_t * 2.5)) * power
+	_orb.rotate_y(delta * 0.25 * power)
