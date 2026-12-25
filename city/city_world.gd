@@ -38,6 +38,7 @@ extends Node3D
 
 signal go_down() ## the way under the street has been taken
 
+const CityAir = preload("res://city/city_air.gd")
 const Visuals = preload("res://city/city_visuals.gd")
 const Real = preload("res://city/city_real.gd")
 const ViewQuality = preload("res://effects_shared/view_quality.gd")
@@ -80,6 +81,7 @@ const SUN_HIGH: float = 21.0
 const CITY_RENDER_SCALE: float = 0.56
 
 # --- Runtime state -----------------------------------------------------------
+var air: CityAir ## what it sounds like out there
 var _built: bool = false
 var _active: bool = false
 var _player_ref: Node3D = null
@@ -336,6 +338,8 @@ func set_mood(k: float) -> void:
 		_sun.directional_shadow_split_1 = 0.22 if dim else 0.06
 		_sun.directional_shadow_max_distance = 90.0 if dim else 150.0
 	_mood = k
+	if air != null:
+		air.storm = k
 	_environment.ssao_enabled = dim
 	_environment.background_energy_multiplier = lerpf(1.0, 0.24, k)
 	_environment.ambient_light_energy = lerpf(2.4, 2.9 if ViewQuality.high else 4.0, k)
@@ -681,19 +685,11 @@ func _add_reflections() -> void:
 
 
 func _start_ambience() -> void:
-	if get_node_or_null(^"Ambience") != null:
+	if air != null:
 		return
-	var st := load("res://city/real/city_ambience.ogg") as AudioStreamOggVorbis
-	if st == null:
-		return
-	st.loop = true
-	var pl := AudioStreamPlayer.new()
-	pl.name = "Ambience"
-	pl.bus = &"SFX"
-	pl.stream = st
-	pl.volume_db = -15.0
-	add_child(pl)
-	pl.play()
+	air = CityAir.new()
+	air.name = "Air"
+	add_child(air)
 
 
 func _exit_tree() -> void:

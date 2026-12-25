@@ -86,6 +86,13 @@ var _buf_far := PackedFloat32Array()
 var _odd: int = 0
 var _feet: AudioStreamPlayer
 var _wings: AudioStreamPlayer
+var hush: float = 0.0 ## 1 and none of them can be heard
+## One of them going past his head, heard from where it is.
+const PASSES: int = 5
+const PASS_NEAR: float = 9.0
+var _pass: Array[AudioStreamPlayer3D] = []
+var _pass_of: PackedInt32Array = []
+var _pass_wait: float = 0.0
 var _time: float = 0.0
 var _tilt := PackedFloat32Array()
 var keep: bool = false ## the last of them: whatever falls now stays there
@@ -109,20 +116,18 @@ func _ready() -> void:
 	_buf_shade.resize(SHADOW_MAX * 16)
 	_buf_near.resize(NEAR_MAX * 16)
 	_buf_far.resize(MAX * 16)
-	_feet = AudioStreamPlayer.new()
-	_feet.stream = load("res://audio/sfx/swarm_feet.wav")
-	(_feet.stream as AudioStreamWAV).loop_mode = AudioStreamWAV.LOOP_FORWARD
-	(_feet.stream as AudioStreamWAV).loop_end = int(6.0 * 44100.0)
-	_feet.bus = &"SFX"
-	_feet.volume_db = -80.0
-	add_child(_feet)
-	_wings = AudioStreamPlayer.new()
-	_wings.stream = load("res://audio/sfx/swarm_wings.wav")
-	(_wings.stream as AudioStreamWAV).loop_mode = AudioStreamWAV.LOOP_FORWARD
-	(_wings.stream as AudioStreamWAV).loop_end = int(6.0 * 44100.0)
-	_wings.bus = &"SFX"
-	_wings.volume_db = -80.0
-	add_child(_wings)
+	_feet = _loop("res://audio/sfx/swarm_run.ogg")
+	_wings = _loop("res://audio/sfx/swarm_air.ogg")
+	for n in PASSES:
+		var one := AudioStreamPlayer3D.new()
+		one.stream = load("res://audio/sfx/swarm_pass_%d.wav" % (n + 1))
+		one.bus = &"Air"
+		one.unit_size = 7.0
+		one.max_distance = 70.0
+		one.attenuation_filter_cutoff_hz = 9000.0
+		add_child(one)
+		_pass.append(one)
+		_pass_of.append(-1)
 	_build_trails()
 	get_tree().node_added.connect(_on_node_added)
 
@@ -456,16 +461,56 @@ func _process(delta: float) -> void:
 		_tilt[i] = move_toward(_tilt[i], lean, delta * 1.7)
 	_draw_all()
 	_draw_trails(delta)
-	var want: float = linear_to_db(clampf(close * 0.32, 0.0001, 0.8)) - 4.0
+	var heard: float = linear_to_db(maxf(1.0 - hush, 0.0001))
+	var want: float = linear_to_db(clampf(close * 0.32, 0.0001, 0.8)) + heard
 	if want > -50.0 and not _feet.playing:
 		_feet.play()
 	# You hear the size of it, and how near.
-	var air: float = linear_to_db(clampf(over * 0.16, 0.0001, 1.0)) - 3.0
+	var air: float = linear_to_db(clampf(over * 0.16, 0.0001, 1.0)) - 2.0 + heard
 	if air > -40.0 and not _wings.playing:
 		_wings.play()
 	_wings.volume_db = lerpf(_wings.volume_db, air, 1.0 - exp(-6.0 * delta))
 	_wings.pitch_scale = lerpf(_wings.pitch_scale, 0.85 + 0.25 * haste, 1.0 - exp(-3.0 * delta))
 	_feet.volume_db = lerpf(_feet.volume_db, want, 1.0 - exp(-4.0 * delta))
+	_go_past(delta, p)
+
+
+func _loop(path: String) -> AudioStreamPlayer:
+	var st := load(path) as AudioStreamOggVorbis
+	st.loop = true
+	var one := AudioStreamPlayer.new()
+	one.stream = st
+	one.bus = &"Air"
+	one.volume_db = -80.0
+	add_child(one)
+	return one
+
+
+func _go_past(delta: float, p: Vector3) -> void:
+	_pass_wait -= delta
+	var idle: int = -1
+	for n in PASSES:
+		if _pass[n].playing:
+			_pass[n].position = pos[_pass_of[n]]
+		else:
+			idle = n
+	if _pass_wait > 0.0 or idle < 0 or hush > 0.5:
+		return
+	var ear: Vector3 = p + Vector3.UP * 1.6
+	for i in MAX:
+		# On its way in, and fast.
+		if state[i] != FLY and state[i] != LEAP or i in _pass_of and _pass[_pass_of.find(i)].playing:
+			continue
+		var to: Vector3 = ear - pos[i]
+		if to.length_squared() > PASS_NEAR * PASS_NEAR or vel[i].length_squared() < 100.0 or vel[i].dot(to) < 0.0:
+			continue
+		_pass_of[idle] = i
+		_pass[idle].position = pos[i]
+		_pass[idle].pitch_scale = randf_range(0.85, 1.15)
+		_pass[idle].volume_db = randf_range(-7.0, -3.0)
+		_pass[idle].play()
+		_pass_wait = randf_range(0.14, 0.45)
+		return
 
 
 var _pace := PackedFloat32Array()

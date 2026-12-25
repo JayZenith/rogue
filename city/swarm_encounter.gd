@@ -301,6 +301,7 @@ func _opening() -> void:
 	var z: float = _offer_over
 	_beats.append_array([
 		[z, func() -> void:
+			_in_zoo = false
 			_zoo.call(&"light", false)
 			film.cam_look(null)
 			_shake(0.25)
@@ -338,6 +339,7 @@ func _opening() -> void:
 
 
 var _zoo: Node3D
+var _in_zoo: bool = false ## the lens is in there with them
 var _offer_over: float = 0.0
 const ZOO := Vector3(0, -300, 0)
 
@@ -774,6 +776,7 @@ func _the_offer(from: float) -> Array:
 			_zoo.call(&"build")],
 		[t1, func() -> void:
 			# A room. Somebody is home. Nothing is wrong with it.
+			_in_zoo = true
 			_zoo.call(&"light", true)
 			film.cam_look(_zoo.get(&"env"))
 			_say([&"swarm_zoo1"])
@@ -2036,6 +2039,11 @@ func _process(delta: float) -> void:
 	if act == Act.WAIT or not is_instance_valid(player):
 		return
 	_t += delta
+	var inside: bool = is_instance_valid(_zoo) and _in_zoo
+	if world.air != null:
+		world.air.indoors = 1.0 if inside else 0.0
+		world.air.hush = 1.0 if _quiet else 0.0
+	crowd.hush = 1.0 if inside else 0.6 if _quiet else 0.0
 	if _quiet:
 		var ga: Node = get_node_or_null(^"/root/GameAudio")
 		if ga != null:

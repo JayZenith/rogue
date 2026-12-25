@@ -5,7 +5,7 @@ Everything outside people/ is CC0 (public domain).
   metal_trash_can, modular_street_seating, concrete_road_barrier_02, water_manhole_cover,
   trashbag, cardboard_box_01, outdoor_table_chair_set_01, utility_box_02
 - ambientCG (ambientcg.com): LeafSet010, used for tex/leaf_cluster.png and tex/leaf_single.png
-- city_ambience.ogg: synthesised for this project
+- city_ambience.ogg, audio/sfx/city_storm.ogg, swarm_air.ogg, swarm_run.ogg, swarm_pass_*.wav: synthesised for this project
 
 people/: Microsoft Rocketbox Avatar Library (github.com/microsoft/Microsoft-Rocketbox), textures resized. MIT License:
 
