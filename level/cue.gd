@@ -78,6 +78,12 @@ func _warden(down: bool) -> void:
 	if not down:
 		return
 	var b: Node3D = dc.boss
+	# Nothing it said on the way up, and nothing he did.
+	for said: StringName in [&"_vo_spawn_done", &"_vo_hurt_done", &"_vo_rage_done"]:
+		b.set(said, true)
+	var ga: Node = get_node_or_null(^"/root/GameAudio")
+	if ga != null:
+		ga.call(&"stop_narration")
 	dc._intro._beats.clear()
 	dc._intro.call(&"_finish")
 	b.set(&"_emerge_t", 99.0)
@@ -88,14 +94,15 @@ func _warden(down: bool) -> void:
 	b.set(&"_bow", 0.0)
 	b.call(&"_plant", b.global_position)
 	await _rest(1.2)
-	for said: StringName in [&"_vo_spawn_done", &"_vo_hurt_done", &"_vo_rage_done"]:
-		b.set(said, true)
 	# Not while it is up a wall.
 	var dread: Variant = b.get(&"_dread")
 	if dread is Object and is_instance_valid(dread):
 		(dread as Object).set(&"wall", false)
 	b.set(&"_walled", false)
 	b.set(&"_wall_phase", 0)
+	# It has had its pillar already, or it would refuse to die.
+	b._club.done = 1
+	b.set(&"_chip", 1.0)
 	b.set(&"health", 1)
 	b.call(&"hit")
 

@@ -17,6 +17,7 @@ const Gen = preload("res://origin/gen_body.gd")
 const World = preload("res://city/city_world.gd")
 const Talk = preload("res://audio/talk.gd")
 const ThinBar = preload("res://player/thin_bar.gd")
+const Comfort = preload("res://effects_shared/comfort.gd")
 
 const RED := Color(1.0, 0.09, 0.04)
 const COOL := Color(0.70, 0.82, 1.0)
@@ -574,7 +575,7 @@ func _last_night() -> void:
 	_at(4.6, func() -> void:
 		Human.say_to(_two, 0)
 		talk.say([&"xmas_1"])
-		_cut(XMAS + Vector3(-0.52, 1.18, -1.22), XMAS + Vector3(0.10, 1.36, 0.1), 42.0, 4.2, XMAS + Vector3(-0.46, 1.20, -1.14)))
+		_cut(XMAS + Vector3(-0.37, 1.18, -1.26), XMAS + Vector3(0.10, 1.36, 0.1), 42.0, 4.2, XMAS + Vector3(-0.31, 1.20, -1.18)))
 	_at(4.7, func() -> void:
 		for p: Node3D in _two:
 			p.gaze = lid)
@@ -596,7 +597,7 @@ func _last_night() -> void:
 		_term.card_off()
 		_term.wipe()
 		_term.status("claude opus 5.6", 2)
-		_cut(lid + out * 0.29, lid, 36.0, 3.0, lid + out * 0.25))
+		_cut(lid + out * 0.345, lid, 36.0, 3.0, lid + out * 0.315))
 	_at(10.6, func() -> void: _write("start run 112", 0.7))
 	_at(11.5, _enter)
 	_at(11.8, func() -> void: _term.answer("[color=#e08a5a]●[/color] Running."))
@@ -646,7 +647,7 @@ func _options() -> void:
 	var s: String = "   Merge into main?\n\n"
 	for k in 3:
 		s += ("[color=#e08a5a] ❯ %d. %s[/color]\n" if k == choice and choosing else "   %d. %s\n") % [k + 1, ASK[k]]
-	s += "\n[color=#6a6a6a]   %s[/color]" % ("up / down, then enter" if choosing else " ")
+	s += "\n[color=#6a6a6a]   %s[/color]" % (("up / down, then cross" if Comfort.pad else "up / down, then enter") if choosing else " ")
 	if _term.lines.size() < 2:
 		_term.answer(s)
 	else:

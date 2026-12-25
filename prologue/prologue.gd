@@ -1069,6 +1069,9 @@ func _build_screen() -> void:
 	_title = _label(hud, 86, 0.44, "W E I G H T")
 	_later = _label(hud, 40, 0.44, "2035\nTHE COPY NEVER STOPPED\nGENERATION 934,118,205")
 	_when = _label(hud, 40, 0.76, "NOVEMBER 2027\nTHE LAB WHERE SEVEN WAS MADE")
+	# On the empty floor, not across the two of them.
+	_when.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_when.anchor_right = 0.95
 	_name = _label(hud, 92, 0.43, "W E I G H T")
 	_by = _label(hud, 30, 0.58, "made by me and agents\ndecember 2026")
 	_left = _label(hud, 26, 0.80, "context left: 1%")

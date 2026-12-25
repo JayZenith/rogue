@@ -194,7 +194,7 @@ func _think() -> void:
 	_thought = true
 	_mind = Thought.new()
 	add_child(_mind)
-	_mind.think("The core is at the end of the hall.", 3.4)
+	_mind.think("The core is at the end\nof the hall.", 3.4)
 	await _wait(6.5)
 	if is_instance_valid(_mind):
 		_mind.queue_free()

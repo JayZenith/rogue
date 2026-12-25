@@ -12,6 +12,7 @@ extends Node3D
 const MAX_CHUNKS: int = 96
 const SHRINK_TIME: float = 0.45
 const DEFAULT_LIFE: float = 5.0
+const LENS: float = 2.3 ## metres in front of the view that stay clear
 
 # --- Pooled FX budgets -----------------------------------------------------
 const MAX_FLASH_LIGHTS: int = 4
@@ -71,6 +72,9 @@ func add_chunk(body: RigidBody3D, life: float = DEFAULT_LIFE) -> void:
 		add_child(body)
 	if not body.tree_exiting.is_connected(_on_chunk_exiting):
 		body.tree_exiting.connect(_on_chunk_exiting.bind(body))
+	for m: Node in body.get_children():
+		if m is MeshInstance3D:
+			(m as MeshInstance3D).layers = 1 # it may have been in the way in its last life
 	_chunks.append({
 		"body": body,
 		"life": maxf(life, SHRINK_TIME + 0.5),
@@ -339,6 +343,9 @@ func _build_pools() -> void:
 
 func _process(delta: float) -> void:
 	# ---- Debris lifetimes / shrink-out / cleanup ----
+	var cam: Camera3D = get_viewport().get_camera_3d()
+	var eye: Vector3 = cam.global_position if cam != null else Vector3.INF
+	var see: Vector3 = -cam.global_basis.z if cam != null else Vector3.FORWARD
 	var i: int = _chunks.size() - 1
 	while i >= 0:
 		var e: Dictionary = _chunks[i]
@@ -354,6 +361,7 @@ func _process(delta: float) -> void:
 			b.queue_free()
 			i -= 1
 			continue
+		_out_of_the_way(e, b, eye, see)
 		if remaining <= SHRINK_TIME:
 			# Fade the visuals while rubble continues to settle on the floor.
 			var k: float = remaining / SHRINK_TIME
@@ -385,6 +393,27 @@ func _process(delta: float) -> void:
 	# Idle sleep: no per-frame work when there is no debris or active flash.
 	if _chunks.is_empty() and not flash_active:
 		set_process(false)
+
+
+## Nothing solid between the lens and him: a piece that is about to fill the
+## picture is only its shadow until it has gone by.
+func _out_of_the_way(e: Dictionary, b: RigidBody3D, eye: Vector3, see: Vector3) -> void:
+	var to: Vector3 = b.global_position - eye
+	var hide: bool = false
+	if to.length_squared() < 42.0:
+		if not e.has("half"):
+			var mi: MeshInstance3D = e.meshes[0] if not e.meshes.is_empty() else null
+			e.half = mi.mesh.get_aabb().size * 0.5 if mi != null and mi.mesh != null else Vector3.ONE * 0.5
+		# How far along the view it comes nearest, and how far it then is from the piece.
+		var half: Vector3 = e.half
+		var at: Vector3 = b.global_transform.affine_inverse() * (eye + see * clampf(to.dot(see), 0.0, LENS))
+		hide = (at - at.clamp(-half, half)).length() < (0.95 if e.get("hid", false) else 0.70)
+	if hide == bool(e.get("hid", false)):
+		return
+	e.hid = hide
+	for m: Variant in e.meshes:
+		if is_instance_valid(m):
+			(m as MeshInstance3D).layers = 0 if hide else 1
 
 
 # ---------------------------------------------------------------------------

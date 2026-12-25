@@ -324,7 +324,14 @@ func _shoot() -> void:
 		var head: Node3D = _boss.get(&"_head")
 		var c: Vector3 = head.to_global(Vector3(0.0, 0.85, 0.6))
 		if _clear == Vector3.ZERO:
+			# It lies as it lies now, or an arm still settling ends up across its face.
+			var fall: Node = _boss.get_node_or_null(^"Fall")
+			if fall != null:
+				fall.set_physics_process(false)
+				_pad().set(&"grand", 0.0)
 			_clear = _way_to_see(head, c)
+			head.global_basis = _turned(head, c, _clear)
+			c = head.to_global(Vector3(0.0, 0.85, 0.6))
 		var out: Vector3 = _clear
 		_sweep(Vector3(c.x + out.x * 6.4, maxf(c.y + out.y * 6.4, 1.1), c.z + out.z * 6.4), c)
 		var at: Vector3 = c + out.normalized() * (6.4 - 0.45 * (_t - FACE))
@@ -384,13 +391,12 @@ func _way_to_see(head: Node3D, c: Vector3) -> Vector3:
 				# Forearm and claws.
 				bones.append([from.global_position, from.global_position - from.global_basis.y.normalized() * 13.0])
 	var chest: Vector3 = (_boss.get(&"_chest") as Node3D).global_position
-	var best: float = -INF
-	var way: Vector3 = b.z
-	for side in 11:
+	var ways: Array = []
+	for side in 15:
 		for up in 5:
-			var out: Vector3 = b * (Basis(Vector3.UP, (float(side) - 5.0) * 0.27 + 0.13) * Basis(Vector3.RIGHT, (float(up) - 2.0) * -0.34) * Vector3.BACK)
+			var out: Vector3 = b * (Basis(Vector3.UP, (float(side) - 7.0) * 0.27 + 0.13) * Basis(Vector3.RIGHT, (float(up) - 2.0) * -0.34) * Vector3.BACK)
 			var at: Vector3 = c + out * 6.4
-			var score: float = 1.6 * out.dot(b.z)
+			var score: float = 1.1 * out.dot(b.z)
 			# Low is good. Under the floor is not.
 			score -= maxf(1.1 - at.y, 0.0) * 0.7 + maxf(at.y - 6.0, 0.0) * 0.10
 			# Judge it from where the camera will really be.
@@ -401,10 +407,61 @@ func _way_to_see(head: Node3D, c: Vector3) -> Vector3:
 				var near: PackedVector3Array = Geometry3D.get_closest_points_between_segments(at, c + out * 1.5, s[0], s[1])
 				score -= 2.0 * maxf(3.0 - near[0].distance_to(near[1]), 0.0)
 			score -= maxf(5.0 - Geometry3D.get_closest_point_to_segment(chest, at, c + out * 1.5).distance_to(chest), 0.0) * 0.6
-			if score > best:
-				best = score
-				way = out
-	return way
+			ways.append([score, out])
+	ways.sort_custom(func(p: Array, q: Array) -> bool: return p[0] > q[0])
+	# The best of them that nothing it is made of really is in the way of.
+	var parts: Array = []
+	for mi: MeshInstance3D in _boss.find_children("*", "MeshInstance3D", true, false):
+		if mi.mesh != null and mi.is_visible_in_tree() and not head.is_ancestor_of(mi):
+			parts.append([mi, mi.global_transform.affine_inverse(), mi.mesh.get_aabb().grow(0.1), null])
+	for w: Array in ways:
+		# Where its face will be once it has turned this way.
+		var face: Vector3 = head.global_position + _turned(head, c, w[1]) * Vector3(0.0, 0.85, 0.6)
+		var at: Vector3 = face + w[1] * 6.4
+		at.y = maxf(at.y, 1.1)
+		if not Vaults.blocked(at, face) and _covered(parts, at, face) == null:
+			return w[1]
+	# Curled up round it. What is across its face goes, in the dark.
+	var over: Vector3 = head.global_position + _turned(head, c, ways[0][1]) * Vector3(0.0, 0.85, 0.6)
+	var from: Vector3 = over + ways[0][1] * 6.4
+	from.y = maxf(from.y, 1.1)
+	for i in 12:
+		var part: MeshInstance3D = _covered(parts, from, over)
+		if part == null:
+			break
+		part.visible = false
+	return ways[0][1]
+
+
+## The part of it that is between there and its face, if any.
+func _covered(parts: Array, at: Vector3, c: Vector3) -> MeshInstance3D:
+	var x: Vector3 = (c - at).cross(Vector3.UP).normalized() * 0.8
+	for aim: Vector3 in [c, c + x, c - x, c + Vector3.UP * 0.8, c + Vector3.DOWN * 0.6]:
+		var to: Vector3 = aim + (at - aim).normalized() * 1.3
+		for p: Array in parts:
+			var a: Vector3 = p[1] * at
+			var b: Vector3 = p[1] * to
+			if (p[0] as MeshInstance3D).visible and ((p[2] as AABB).has_point(a) or (p[2] as AABB).intersects_segment(a, b)):
+				if p[3] == null:
+					p[3] = (p[0] as MeshInstance3D).mesh.generate_triangle_mesh()
+				if p[3] != null and not (p[3] as TriangleMesh).intersect_segment(a, b).is_empty():
+					return p[0]
+	return null
+
+
+## It may have come down on its face. In the dark its head comes round, most of
+## the way: that is the neck you hear, and why it is looking at you.
+func _turned(head: Node3D, c: Vector3, way: Vector3) -> Basis:
+	var at: Vector3 = c + way * 6.4
+	at.y = maxf(at.y, 1.1)
+	var to: Vector3 = (at - c).normalized()
+	var b: Basis = head.global_basis.orthonormalized()
+	var up: Vector3 = b.y + Vector3.UP * 1.7
+	up = up - to * up.dot(to)
+	if up.length() < 0.1:
+		up = b.x.cross(to)
+	up = up.normalized()
+	return b.slerp(Basis(up.cross(to), up, to), 0.86).scaled(head.global_basis.get_scale()) # not quite straight
 
 
 func _look(at: Vector3, to: Vector3) -> void:
@@ -484,7 +541,7 @@ func _thanks() -> void:
 		return
 	var mind := Thought.new()
 	add_child(mind)
-	mind.think(Thought.THANKS, 4.5)
+	mind.think(Thought.THANKS.replace("me. ", "me.\n"), 4.5)
 	await get_tree().create_timer(7.0, false).timeout
 	mind.queue_free()
 
