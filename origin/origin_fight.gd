@@ -1153,6 +1153,10 @@ func _link_done() -> void:
 
 ## Where it sits: between his shoulders, one beside the other.
 func _socket(i: int) -> Vector3:
+	if phase == P.END and _me.visible:
+		# Sat down, he still has them on his back.
+		var m: Basis = (global_basis.inverse() * _me.global_basis).orthonormalized()
+		return _me.position + m.z * -0.30 + m.x * (float(i) - float(_lamps.size() - 1) * 0.5) * 0.10 + Vector3.UP * 0.50
 	var b: Basis = world.global_basis.inverse() * (player.get(&"orientation") as Transform3D).basis
 	return _here() + b.z * -0.21 + b.x * (float(i) - float(_lamps.size() - 1) * 0.5) * 0.10 + Vector3.UP * 1.36
 
@@ -1264,6 +1268,7 @@ func _keep_lamps(delta: float) -> void:
 		if L[3]:
 			continue
 		var node: Node3D = L[0]
+		node.visible = player.visible or _me.visible # never hanging in the air with nobody under them
 		var home: Vector3 = _socket(i)
 		var f: float = L[4]
 		if f < 1.0:
@@ -3386,7 +3391,7 @@ func _first_one(old: Gen, to: Vector3) -> void:
 	var side: Vector3 = to.normalized().cross(Vector3.UP)
 	film.call(&"cut", at + to.normalized() * 2.6 + side * 0.7 + Vector3.UP * 0.75, at + Vector3.UP * 0.62, 40.0, 4.0 + _len(&"unit07_fin_had") + _len(&"gen_end"), at + to.normalized() * 1.7 + side * 0.4 + Vector3.UP * 0.7)
 	world.call(&"light_on", at, to.normalized())
-	world.call(&"lamps", 12.0, 20.0)
+	world.call(&"lamps", 12.0, 12.0)
 	_found.light_color = Color(1.0, 0.86, 0.70)
 	_found.create_tween().tween_property(_found, ^"light_energy", 7.0, 1.0)
 	_found.omni_range = 6.0
@@ -3450,6 +3455,7 @@ func _lay_arm(torn: Gen, at: Vector3) -> void:
 func _spare() -> void:
 	spared = true
 	_go(P.END)
+	_hint_to(0.0, 0.2)
 	var first: Gen = _body
 	var at: Vector3 = _small_at()
 	var torn: Gen = enc.get(&"_torn")
@@ -3495,7 +3501,7 @@ func _say_it(at: Vector3, f: Vector3, s: Vector3) -> void:
 	talk.call(&"say", [&"gen_check"])
 	film.call(&"cut", at + f * 3.6 - s * 0.9 + Vector3.UP * 0.45, at - s * 0.3 + Vector3.UP * 1.0, 44.0, long * 0.42, at + f * 3.2 - s * 0.8 + Vector3.UP * 0.45, at - s * 0.3 + Vector3.UP * 0.9)
 	_at(_t + long * 0.42, func() -> void:
-		film.call(&"cut", at + f * 0.95 - s * 0.22 + Vector3.UP * 0.80, at + Vector3.UP * 0.77, 26.0, long * 0.58 + 1.2, at + f * 0.60 - s * 0.13 + Vector3.UP * 0.80))
+		film.call(&"cut", at + f * 1.05 - s * 0.24 + Vector3.UP * 0.80, at + Vector3.UP * 0.79, 26.0, long * 0.58 + 1.2, at + f * 0.78 - s * 0.17 + Vector3.UP * 0.80))
 
 
 ## She asks him what it said. It is the only time he does not tell her.
@@ -3543,6 +3549,8 @@ func _end_it() -> void:
 	_music.stop()
 	film.call(&"begin", player)
 	player.visible = false # he may have walked right up to it: this is what he sees
+	if _corpse != null:
+		_corpse.visible = false # it lay half behind them, a red heap, in every picture after this
 	_hud.visible = true
 	var f: Vector3 = (_here() - at).normalized()
 	f.y = 0.0

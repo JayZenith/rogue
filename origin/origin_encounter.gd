@@ -79,6 +79,7 @@ var _grow_to: float = 0.0
 var _shown: float = 1.0
 var _hud: CanvasLayer
 var _white: ColorRect
+var _clearing: Tween
 var fight: Fight
 var _cam_x: float = 0.0
 var _said_in: bool = false
@@ -295,7 +296,8 @@ func _land() -> void:
 	pad.set(&"scripted", true)
 	pad.set(&"at_ease", true)
 	pad.set(&"free_look", true)
-	create_tween().tween_property(_white, ^"color:a", 0.0, 2.2).set_ease(Tween.EASE_IN)
+	_clearing = create_tween()
+	_clearing.tween_property(_white, ^"color:a", 0.0, 2.2).set_ease(Tween.EASE_IN)
 
 
 ## One foot in front of the other, whichever way you are looking. No gun, no jump, no running.
@@ -375,7 +377,7 @@ func _begin_film() -> void:
 				for x: Gen in _extra[_gens[i]]:
 					x.eye.emission_energy_multiplier = x.eye_energy
 					x.anim.play(&"Idle")
-			world.lamps(14.0, 26.0)
+			world.lamps(60.0, 64.0)
 			_sound("warden_inhale", 3.0, 0.8)],
 		[CUT, _cut_to_black],
 		[CUT + 2.8, _reveal],
@@ -386,11 +388,15 @@ func _begin_film() -> void:
 			_bend(last, {&"neck": Vector3(0.05, 0.0, 0.22)}, 1.4)
 			talk.say([&"rsi_first"])],
 		[CUT + 8.3, func() -> void:
-			film.cut(STAND + Vector3(-0.8, 1.38, -1.7), STAND + Vector3(0.05, 1.34, 0), 32.0, 3.4, STAND + Vector3(-0.6, 1.38, -1.8))
+			# He slid a step past his mark if he came in running, and that is a head out of the top of this.
+			player.global_position = world.to_global(STAND)
+			player.reset_physics_interpolation()
+			film.cut(STAND + Vector3(-0.8, 1.38, -1.7), STAND + Vector3(0.05, 1.37, 0), 32.0, 3.4, STAND + Vector3(-0.6, 1.38, -1.8))
 			_aside("unit07_rsi_cut")],
 		[CUT + 9.2, func() -> void: talk.say([&"rsi_said", &"rsi_was"])],
 		[CUT + 11.0, func() -> void:
-			film.cut(Vector3(1.9, 0.35, 7.6), Vector3(0, 1.45, 4.3), 46.0, 7.5, Vector3(2.6, 0.5, 9.6), Vector3(0, 9.0, -2.0))],
+			# Up to what is coming on behind it, and it stays in the picture: it is still talking.
+			film.cut(Vector3(1.9, 0.35, 7.6), Vector3(0, 1.45, 4.3), 46.0, 7.5, Vector3(2.6, 0.5, 8.5), Vector3(0, 4.6, 0.0))],
 		[CUT + 12.4, func() -> void:
 			_sound("breaker", 0.0, 0.5)
 			_sound("dread_groan", 0.0, 0.5)
@@ -470,9 +476,14 @@ func _tear() -> void:
 	# It turns over once about itself on the way down.
 	var from: Transform3D = _torn.transform
 	var tw := create_tween()
+	var lands: Array[float] = [NAN]
 	tw.tween_method(func(f: float) -> void:
+		if f > 0.4 and is_nan(lands[0]):
+			# How far down it has to come to be lying on the floor, whichever way up it is by then.
+			_torn.transform = Transform3D(Basis.IDENTITY, at) * Transform3D(Basis(Vector3(0.4, 0.2, 1.0).normalized(), -2.4), Vector3.ZERO) * Transform3D(Basis.IDENTITY, -at) * from
+			lands[0] = _torn.bend._low(_torn.skel, _torn.bend.ALL) - world.global_position.y - 0.004
 		var spin := Transform3D(Basis(Vector3(0.4, 0.2, 1.0).normalized(), -2.4 * f), Vector3.ZERO)
-		var way := Vector3(0.55 * f, 0.35 * sin(f * PI) - (at.y - 0.10) * f * f, 0.45 * f)
+		var way := Vector3(0.55 * f, 0.35 * sin(f * PI) - (at.y - 0.10 if is_nan(lands[0]) else lands[0]) * f * f, 0.45 * f)
 		_torn.transform = Transform3D(Basis.IDENTITY, at + way) * spin * Transform3D(Basis.IDENTITY, -at) * from, 0.0, 1.0, 0.6)
 	tw.tween_callback(func() -> void: _sound("hit", -6.0, 0.7))
 	_bend(a, {&"upper_arm.R": Vector3(-0.2, -0.3, -0.5), &"forearm.R": Vector3(-0.2, 0, 0)}, 0.35)
@@ -645,8 +656,8 @@ func _hall(x: float) -> void:
 	for side: float in [-1.0, 1.0]:
 		for j in 7:
 			trial.rise(Vector3(2.6, 9.0 + randf() * 3.0, 4.4), x + side * 8.6, -22.0 + 5.0 * float(j), 0.35, 0.05 * float(j))
-	world.light_on(Vector3(x, 0, -4.0), Vector3(0, 0, 1.0))
-	world.lamps(16.0, 26.0)
+	world.light_on(Vector3(x, 4.2, -7.0), Vector3(0, 0, 1.0)) # on its chest and its face, not on the floor in front of it
+	world.lamps(130.0, 110.0)
 	_sound("rsi_world", 0.0, 0.8)
 
 
@@ -682,7 +693,7 @@ func _move_swarm() -> void:
 		var spin := Basis.from_euler(Vector3(float(k) + _t * 2.0, float(k) * 2.4, _t + float(k) * 1.3))
 		mm.set_instance_transform(k, Transform3D(spin * lerpf(1.0, 0.5, draw), p))
 		var row: float = clip.x + fmod(_t + float(k) * 0.13, clip.y) * SwarmBody.FPS
-		mm.set_instance_custom_data(k, Color(row, row, 0.0, 1.6))
+		mm.set_instance_custom_data(k, Color(row, row, 0.0, 2.4))
 
 
 ## Too fast to see what it is, only that it is never the same twice.
@@ -700,7 +711,7 @@ func _blur() -> void:
 		# Everything it has been, in order, each one held and each one nearer.
 		var step: int = int((_t - BLUR) / HELD)
 		var pick: int = 1 + step % (LOOKS.size() - 1)
-		var at: Vector3 = eye + (c - eye).normalized() * lerpf(8.0, 3.8, f)
+		var at: Vector3 = eye + (c - eye).normalized() * lerpf(5.6, 2.7, f)
 		world.light_on(at - Vector3.UP, ((eye - at) * Vector3(1, 0, 1)).normalized())
 		for i in _gens.size():
 			var g: Gen = _gens[i]
@@ -714,6 +725,8 @@ func _blur() -> void:
 
 func _cut_to_black() -> void:
 	_rise.stop()
+	if _clearing != null:
+		_clearing.kill()
 	_white.color.a = 0.0
 	for i in 2:
 		_count[i].text = ""
