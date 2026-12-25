@@ -191,7 +191,7 @@ func _walk_the_line() -> void:
 	_cut(Vector3(-3.7, 0.45, 94.5), Vector3(-5.0, 1.15, 104.0), 42.0, 4.0, Vector3(-3.9, 0.5, 93.8), Vector3(-5.0, 1.2, 101.0))
 	await _wait(0.8)
 	# It is on every speaker down here, and it has already counted him.
-	talk.say([&"keeper_walk"])
+	_tell([&"keeper_walk"])
 	await _wait(2.6)
 	_cut(Vector3(-4.2, 2.5, 106.5), Vector3(-5.0, 1.5, 78.0), 50.0, 7.0, Vector3(-4.6, 2.0, 101.6))
 	await _until_quiet(0.1)
@@ -234,7 +234,7 @@ func _meet() -> void:
 	for s in _torch:
 		s.look_at(to_global(Vector3(-4.5, 1.3, 14.6)))
 		s.light_energy = 34.0
-	talk.say([&"under_who"])
+	_tell([&"under_who"])
 	# He puts himself between it and the rest of them, and that is all he has.
 	ray.call(&"clip", &"idle", 0.2)
 	ray.call(&"hold", {"R UpperArm": Vector3(-0.75, 0, -0.55), "R Forearm": Vector3(-0.35, 0, 0), "L UpperArm": Vector3(-0.75, 0, 0.55), "L Forearm": Vector3(-0.35, 0, 0), "Spine1": Vector3(-0.10, 0, 0)}, 0.3)
@@ -253,7 +253,7 @@ func _meet() -> void:
 	maya.call(&"go", PackedVector2Array([Vector2(1.7, 2.0), CAST[MAYA][1]]), 4.4, Vector2(-4.6, 14.0))
 	_cut(Vector3(-1.7, 2.5, 7.4), Vector3(1.4, UP + 1.45, 2.0), 40.0, 6.4, Vector3(-1.5, 2.5, 7.0), Vector3(0.2, UP + 1.45, 4.4))
 	await _wait(0.4)
-	talk.say([&"under_stop"])
+	_tell([&"under_stop"])
 	await _wait(1.6)
 	ray.call(&"hold", {}, 1.6)
 	await _until_quiet()
@@ -275,7 +275,7 @@ func _meet() -> void:
 	await _say([&"unit07_under_not"])
 	_cut(Vector3(-1.45, 2.42, 6.6), Vector3(-0.35, UP + 1.50, 4.75), 26.0, 5.5, Vector3(-1.25, 2.40, 6.2))
 	await _wait(1.5)
-	talk.say([&"under_him"])
+	_tell([&"under_him"])
 	for s in _torch:
 		s.create_tween().tween_property(s, ^"light_energy", 1.6, 1.4)
 	await _until_quiet()
@@ -295,7 +295,7 @@ func _meet() -> void:
 	_cut(Vector3(-0.2, UP + 1.1, 9.0), Vector3(-0.6, UP + 3.0, -6.0), 54.0, 4.0, Vector3(-0.2, UP + 1.15, 8.5))
 	await _say([&"fake_seven5"])
 	_on_maya(5.0, 0.95)
-	talk.say([&"under_kept"])
+	_tell([&"under_kept"])
 	await _wait(1.5)
 	# All the same, and the same distance apart. One has something old on it.
 	_cut(Vector3(6.3, UP + 1.55, -3.9), Vector3(8.0, UP + 0.4, -7.4), 50.0, 5.2, Vector3(6.1, UP + 1.6, -5.4), Vector3(6.4, UP + 0.2, -11.0))
@@ -304,7 +304,7 @@ func _meet() -> void:
 	await _until_quiet()
 	var hers := Vector3(_who[NO].position.x, UP, _who[NO].position.z) # she stepped back from the light, and stayed there
 	_cut(hers + Vector3(-0.52, 1.57, 1.32), hers + Vector3(0, 1.50, 0), 30.0, 4.0, hers + Vector3(-0.44, 1.57, 1.14))
-	talk.say([&"under_warm"])
+	_tell([&"under_warm"])
 	await _wait(2.4)
 	# The way out: open, lit, and everybody with their back to it.
 	_cut(Vector3(-4.4, UP + 1.0, 8.6), Vector3(-5.0, 1.8, 40.0), 50.0, 3.6, Vector3(-4.6, UP + 0.9, 10.4))
@@ -315,7 +315,7 @@ func _meet() -> void:
 	_cut(H + Vector3(0.75, 1.25, 2.6), Vector3(2.4, UP + 2.6, -14.0), 48.0, 6.2, H + Vector3(0.6, 1.35, 1.9))
 	for h in _who.slice(0, 12):
 		h.set(&"face_at", Vector2(3.0, -20.0))
-	talk.say([&"keeper_open"])
+	_tell([&"keeper_open"])
 	await _wait(1.9)
 	station.dark(2.6)
 	_sound("breaker", 0.0, 0.6)
@@ -568,7 +568,7 @@ func _link_up() -> void:
 	maya.call(&"go", PackedVector2Array([CAST[MAYA][1]]), 4.6, Vector2(H.x, H.z))
 	_near.light_energy = 1.5
 	_cut(Vector3(-2.0, UP + 1.5, 8.6), Vector3(-0.3, UP + 1.45, 5.4), 38.0, 5.6, Vector3(-1.7, UP + 1.5, 8.2))
-	talk.say([&"under_band"])
+	_tell([&"under_band"])
 	await _wait(1.9)
 	_cut(Vector3(0.62, UP + 1.60, 6.05), Vector3(-0.35, UP + 1.55, 4.75), 30.0, 5.0, Vector3(0.36, UP + 1.59, 5.8))
 	await _until_quiet()
@@ -614,7 +614,7 @@ func _link_up() -> void:
 	station.think(Vector3(-0.4, UP + 1.5, 4.8), 4.2)
 	_sound("link_open", 0.0, 0.7)
 	_cut(Vector3(-0.1, UP + 1.3, 9.9), Vector3(2.4, UP + 2.6, -5.0), 58.0, 5.0, Vector3(0.1, UP + 1.5, 9.4), Vector3(3.6, UP + 3.4, -7.0)) # him, her arm and where it points
-	talk.say([&"under_hear"])
+	_tell([&"under_hear"])
 	await _wait(1.5)
 	create_tween().tween_property(keeper, ^"marked", 1.0, 0.5)
 	_sound("dread_sting", -8.0, 1.2)
@@ -726,14 +726,14 @@ func _ask(d: Vector3, me: Vector3) -> void:
 	_cut(me + Vector3(1.0, 1.55, 2.5), me + Vector3(0, 1.5, -1.0), 38.0, 3.4, me + Vector3(0.85, 1.55, 2.2))
 	await _wait(1.0)
 	_music(-20.0, 1.0, 5.0)
-	talk.say([&"unit07_under_ask2"])
+	_tell([&"unit07_under_ask2"])
 	await _wait(2.4)
 	_turn(0.0)
 	_air.create_tween().tween_property(_air, ^"volume_db", -17.0, 1.5)
 	_his_face(me, 30.0, 7.0, 1.75, 1.35)
 	await _wait(2.6)
 	# Who he is asking.
-	_cut(me + Vector3(-0.95, 1.92, -1.55), me + Vector3(0.10, 1.36, 2.1), 42.0, 3.4, me + Vector3(-0.80, 1.88, -1.35))
+	_cut(me + Vector3(-1.16, 1.92, -1.55), me + Vector3(0.16, 1.36, 2.1), 42.0, 3.4, me + Vector3(-1.04, 1.88, -1.40))
 	await _wait(3.4)
 	_his_face(me, 28.0, 7.0, 1.50, 1.30)
 	await _until_quiet()
@@ -755,10 +755,10 @@ func _ask(d: Vector3, me: Vector3) -> void:
 	await _wait(1.2)
 	await _say([&"unit07_under_dont"])
 	# And they stand there with that.
-	_cut(me + Vector3(-0.95, 1.92, -1.55), me + Vector3(0.10, 1.36, 2.1), 42.0, 3.0, me + Vector3(-0.85, 1.90, -1.42))
+	_cut(me + Vector3(-1.16, 1.92, -1.55), me + Vector3(0.16, 1.36, 2.1), 42.0, 3.0, me + Vector3(-1.08, 1.90, -1.45))
 	await _wait(1.9)
 	_cut(me + Vector3(0.70, 1.62, -0.45), her + Vector3(0, 1.54, 0), 26.0, 11.0, me + Vector3(0.80, 1.61, -0.05))
-	talk.say([&"under_none"])
+	_tell([&"under_none"])
 	await _wait(3.4)
 	# Nobody calls for hands. One goes up to her band, and then the next.
 	_sound("link_tune", -4.0, 1.12)
@@ -852,6 +852,12 @@ func _until_quiet(after: float = 0.25) -> void:
 		await _frame()
 		most -= get_process_delta_time()
 	await _wait(after)
+
+
+## A line of a scene. Nobody goes on telling one that has been skipped.
+func _tell(lines: Array) -> void:
+	if not _over_it():
+		talk.say(lines)
 
 
 func _say(lines: Array, _by_whom: int = -1) -> void:

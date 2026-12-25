@@ -130,7 +130,7 @@ void fragment() {
 	float weave = 0.86 + 0.14 * step(0.12, fract(at.x * 190.0 / 6.28318 * 3.0)) * step(0.10, fract(at.y * 46.0));
 	float light = 0.30 + 0.42 * (fold * 0.5 + 0.5) + 0.55 * pow(1.0 - at.y, 3.0);
 	vec3 c = mix(vec3(0.62, 0.58, 0.55), vec3(0.85, 0.30, 0.18), pow(1.0 - at.y, 2.0));
-	ALBEDO = c * light * light * weave * 0.62 * smoothstep(0.0, 0.3, open) * (1.0 - 0.5 * smoothstep(0.85, 1.0, at.y));
+	ALBEDO = c * light * light * weave * 1.25 * smoothstep(0.0, 0.3, open) * (1.0 - 0.5 * smoothstep(0.85, 1.0, at.y));
 	ALPHA = smoothstep(0.02, 0.25, open) * 0.96;
 	ALPHA_SCISSOR_THRESHOLD = 0.3;
 }"""
@@ -174,7 +174,7 @@ varying vec3 nn;
 void vertex() { nn = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz); }
 void fragment() {
 	float down = clamp(-nn.y, 0.0, 1.0);
-	ALBEDO = (vec3(0.17, 0.15, 0.145) * pow(down, 1.6) + vec3(0.75, 0.16, 0.06) * pow(1.0 - down, 3.0) * 0.55) * open;
+	ALBEDO = (vec3(0.27, 0.24, 0.23) * pow(down, 1.6) + vec3(0.75, 0.16, 0.06) * pow(1.0 - down, 3.0) * 0.55) * open;
 }"""
 
 func wear(body: ArrayMesh, x: Transform3D) -> void:
