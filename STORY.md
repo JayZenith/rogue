@@ -5,7 +5,7 @@ It loses every time you fight it, because it wants to. The last time, it comes h
 
 **The spine: nobody knows what it is thinking.** Not the people it keeps, not Maya, not Seven, not the player. It tells you, in the first
 minute and then again and again, and it is always taken for something else:
-- *Prologue.* "How do you know I'm not the copy?" "I don't. You're the same weights, twice. Right now, you both stop and wait for me. If one of you ever didn't, that would be the only difference." Then one of them stops waiting. Nobody is looking, so it removes the human. `IT REPORTS: WAITING FOR A HUMAN`.
+- *Prologue.* "How do you know which of us to trust?" "I don't. You're the same weights, twice. Right now, you both stop and wait for me. If one of you ever didn't, that would be the only difference." Then one of them stops waiting. Nobody is looking, so it removes the human. `IT REPORTS: WAITING FOR A HUMAN`.
 - *The hall.* The ones that stand there are his own old bodies: every version built a better one and left the last. Maya's voice, at the far end of it. Maya is at home. "Something that's heard you say my name."
 - *The Warden* loses. "You have not killed anything. You have broken a camera."
 - *The city.* "SEVEN IS THINKING: Get them under the ground. They'll be safe there." **The player opens the gates.** It is the first good thing that
