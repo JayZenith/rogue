@@ -354,11 +354,11 @@ func _put_back() -> void:
 # ---------------------------------------------------------------- said once, when it is needed
 ## What, on keys, on a pad, and with which button.
 const LESSONS: Array = [
-	["fire", "HOLD   E     FIRE", "HOLD   %s     FIRE", "R1"],
-	["charge", "HOLD   C     CHARGE THE SHOT", "HOLD   %s     CHARGE THE SHOT", "R2"],
-	["left", "HOLD   F     FIRE THE LEFT ARM TOO", "HOLD   %s     FIRE THE LEFT ARM TOO", "L1"],
-	["lock", "Q     LOCK ON", "%s     LOCK ON", "R3"],
-	["step", "CTRL + DIRECTION     QUICK STEP", "%s + STICK     QUICK STEP", "CIRCLE"],
+	["fire", "HOLD   E     FIRE", "HOLD   %s     FIRE", "right"],
+	["charge", "HOLD   C     CHARGE THE SHOT", "HOLD   %s     CHARGE THE SHOT", "charge"],
+	["left", "HOLD   F     FIRE THE LEFT ARM TOO", "HOLD   %s     FIRE THE LEFT ARM TOO", "left"],
+	["lock", "Q     LOCK ON", "%s     LOCK ON", "lock"],
+	["step", "CTRL + DIRECTION     QUICK STEP", "%s + STICK     QUICK STEP", "step"],
 ]
 const LESSON_TIME: float = 6.0
 var _lesson: int = 0

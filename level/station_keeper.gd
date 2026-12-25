@@ -185,7 +185,7 @@ func _over_the_rail(p: Vector3, delta: float) -> void:
 	var near: bool = p.y > RAIL.y - 1.5 and Vector2(p.x - RAIL.x, p.z - RAIL.z).length() < 4.0
 	_at_rail = _at_rail + delta if near else 0.0
 	if near:
-		_hint.text = "%s     JUMP" % (Comfort.named("CROSS") if Comfort.pad else "SPACE")
+		_hint.text = "%s     JUMP" % (Comfort.named("jump") if Comfort.pad else "SPACE")
 	_hint.modulate.a = move_toward(_hint.modulate.a, 0.9 if _at_rail > 0.5 else 0.0, delta * 3.0)
 
 

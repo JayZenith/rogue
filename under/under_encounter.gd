@@ -211,7 +211,7 @@ func _walk_the_line() -> void:
 
 
 func _glide_key() -> String:
-	return "HOLD  %s     GLIDE" % (Comfort.named("L3") if Comfort.pad else "SHIFT")
+	return "HOLD  %s     GLIDE" % (Comfort.named("glide") if Comfort.pad else "SHIFT")
 
 
 # ---------------------------------------------------------------- 1. found

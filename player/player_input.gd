@@ -154,8 +154,6 @@ func _process(delta: float) -> void:
 			Input.get_action_strength(&"view_down") - Input.get_action_strength(&"view_up"))
 	camera_move = _asked(camera_move)
 	var camera_speed_this_frame: float = delta * CAMERA_CONTROLLER_ROTATION_SPEED
-	if aiming:
-		camera_speed_this_frame *= 0.5
 	if locked_now:
 		# Lock-on: critically-damped tracking keeps target centered; manual
 		# scroll/arrow/mouse look adds a small bounded offset that eases back.
@@ -170,15 +168,9 @@ func _process(delta: float) -> void:
 			_pending_scroll = Vector2.ZERO
 		rotate_camera(camera_move * camera_speed_this_frame)
 
-	# F (and any other aim binding) is strictly hold-to-aim; releasing stops aiming.
-	var current_aim: bool = Input.is_action_pressed(&"aim")
-
-	if aiming != current_aim:
-		aiming = current_aim
-		if aiming:
-			camera_animation.play("shoot")
-		else:
-			camera_animation.play("far")
+	if aiming: # only a scene holds the gun up; locking on is how the player aims
+		aiming = false
+		camera_animation.play("far")
 
 	nova_held = Input.is_action_pressed(&"nova")
 	left_shooting = Input.is_action_pressed(&"shoot_left")

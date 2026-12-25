@@ -9,17 +9,25 @@ static var pad: bool = false ## the last thing touched was a controller
 static var make: int = Make.PLAYSTATION ## whose names are printed on it
 
 enum Make { PLAYSTATION, NINTENDO, XBOX }
-## What the prompts are written with, and what the same button is called on the others.
+## What a prompt asks for, and the button that does it: PlayStation, Nintendo, Xbox.
 const NAMES: Dictionary = {
-	"CROSS": ["A", "A"], "CIRCLE": ["B", "B"], "TRIANGLE": ["Y", "Y"],
-	"L1": ["L", "LB"], "R1": ["R", "RB"], "L2": ["ZL", "LT"], "R2": ["ZR", "RT"],
-	"L3": ["LEFT STICK IN", "LEFT STICK IN"], "R3": ["RIGHT STICK IN", "RIGHT STICK IN"],
+	"jump": ["CROSS", "Y", "A"], "step": ["CIRCLE", "A", "B"], "power": ["TRIANGLE", "X", "Y"],
+	"yes": ["CROSS", "A", "A"], "back": ["CIRCLE", "B", "B"],
+	"left": ["L1", "L", "LB"], "right": ["R1", "R", "RB"], "charge": ["R2", "B", "RT"],
+	"lock": ["L2", "ZL / ZR", "LT"], "glide": ["L3", "LEFT STICK IN", "LEFT STICK IN"],
+}
+## Nintendo prints A where the others print B, so there the buttons go by name:
+## A steps and says yes, Y jumps, B charges, and both triggers lock on.
+const NINTENDO: Dictionary = {
+	&"jump": [JOY_BUTTON_X], &"sidestep": [JOY_BUTTON_B], &"nova": [JOY_BUTTON_Y], &"charge": [JOY_BUTTON_A],
+	&"ui_accept": [JOY_BUTTON_B], &"ui_select": [JOY_BUTTON_B], &"ui_cancel": [JOY_BUTTON_A],
 }
 
+static var _usual: Dictionary = {} ## what the actions above had before
 
-## A button by the name printed on the controller in their hands.
-static func named(ps: String) -> String:
-	return ps if make == Make.PLAYSTATION or not ps in NAMES else NAMES[ps][make - 1]
+
+static func named(what: String) -> String:
+	return NAMES[what][make]
 
 
 static func _make_of(device: int) -> int:
@@ -29,21 +37,47 @@ static func _make_of(device: int) -> int:
 	return Make.XBOX if "xbox" in n or "x-box" in n or "xinput" in n else Make.PLAYSTATION
 
 
-## Buttons arrive by where they sit, and Nintendo prints A where the others print B.
-## A is to be A whoever made it: jump and yes. So the two pairs change places.
+## Sets the buttons up for the controller in their hands.
 static func holding(device: int) -> void:
 	var now: int = _make_of(device)
-	if (now == Make.NINTENDO) != (make == Make.NINTENDO):
-		for action: StringName in InputMap.get_actions():
-			var faces: Array = InputMap.action_get_events(action).filter(func(e: InputEvent) -> bool:
-				return e is InputEventJoypadButton and e.button_index <= JOY_BUTTON_Y)
-			for e: InputEvent in faces:
-				InputMap.action_erase_event(action, e)
-			for e: InputEventJoypadButton in faces:
-				var other := e.duplicate() as InputEventJoypadButton
-				other.button_index = (e.button_index ^ 1) as JoyButton
-				InputMap.action_add_event(action, other)
+	if now == make:
+		return
 	make = now
+	for action: StringName in _usual:
+		_give(action, _usual[action])
+	_usual.clear()
+	if make != Make.NINTENDO:
+		return
+	for action: StringName in NINTENDO:
+		_give(action, (NINTENDO[action] as Array).map(_button), true)
+	var other := InputEventJoypadMotion.new()
+	other.device = -1
+	other.axis = JOY_AXIS_TRIGGER_RIGHT
+	other.axis_value = 1.0
+	_give(&"lock_on", _on_pad(&"lock_on") + [other], true)
+
+
+static func _button(b: JoyButton) -> InputEventJoypadButton:
+	var e := InputEventJoypadButton.new()
+	e.device = -1
+	e.button_index = b
+	return e
+
+
+static func _on_pad(action: StringName) -> Array:
+	return InputMap.action_get_events(action).filter(func(e: InputEvent) -> bool:
+		return e is InputEventJoypadButton or e is InputEventJoypadMotion)
+
+
+## The pad's half of an action is now these. The keys stay.
+static func _give(action: StringName, events: Array, keep: bool = false) -> void:
+	var had: Array = _on_pad(action)
+	if keep:
+		_usual[action] = had
+	for e: InputEvent in had:
+		InputMap.action_erase_event(action, e)
+	for e: InputEvent in events:
+		InputMap.action_add_event(action, e)
 
 
 ## Whatever was touched last is what the prompts talk about, everywhere.

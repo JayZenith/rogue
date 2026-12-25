@@ -48,7 +48,7 @@ You can either download from the Godot Asset Library, clone this repository, or
 - Mouse or <kbd>Gamepad Right Stick</kbd>: Look around
 - <kbd>W</kbd>/<kbd>A</kbd>/<kbd>S</kbd>/<kbd>D</kbd>, <kbd>Arrow keys</kbd>, <kbd>Gamepad Left Analog Stick</kbd> or <kbd>Gamepad D-Pad</kbd>: Move
 - <kbd>Space</kbd>, <kbd>Gamepad A/Cross</kbd>: Jump
-- <kbd>Right Mouse Button</kbd>, <kbd>Gamepad Left Trigger (L2)</kbd> (press to toggle, or hold and release): Aim
+- <kbd>Q</kbd>, <kbd>Mouse Button</kbd>, <kbd>L2</kbd>: Lock on
 - Hold <kbd>E</kbd>, <kbd>R1</kbd>: Shoot, right arm
 - Hold <kbd>F</kbd>, <kbd>L1</kbd>: Shoot, left arm
 - Hold <kbd>C</kbd>, <kbd>R2</kbd>, and let go: Charged shot

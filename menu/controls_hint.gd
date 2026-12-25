@@ -22,29 +22,27 @@ const ITEMS: Array = [
 	# Keyboard + mouse/touchpad.
 	["WASD", "MOVE", false],
 	["SPACE", "JUMP · HOLD = HIGH JUMP", false],
-	["RMB", "HOLD TO AIM", false],
 	["E", "HOLD = FIRE, RIGHT ARM", false],
 	["F", "HOLD = FIRE, LEFT ARM", false],
 	["C", "HOLD = CHARGE A BIG SHOT", false],
 	["SHIFT", "HOLD = GLIDE", true],
 	["CTRL", "+ DIRECTION = QUICK STEP", true],
 	["R", "HOLD = POWER SHOT", true],
-	["Q / LMB", "LOCK-ON TOGGLE", true],
+	["Q / CLICK", "LOCK-ON TOGGLE", true],
 	["ARROWS / SCROLLPAD", "LOOK / AIM", false],
 	["ESC", "PAUSE", false],
 	["ALT+ENTER", "FULLSCREEN", false],
 	# Controller (gamepad).
 	["STICKS", "MOVE / LOOK / AIM", false],
-	["PAD CROSS", "JUMP · HOLD = HIGH JUMP", false],
-	["PAD R1", "HOLD = FIRE, RIGHT ARM", false],
-	["PAD L1", "HOLD = FIRE, LEFT ARM", false],
-	["PAD R2", "HOLD = CHARGE A BIG SHOT", false],
-	["PAD L3", "HOLD = GLIDE", true],
-	["PAD CIRCLE", "+ STICK = QUICK STEP", true],
-	["PAD TRIANGLE", "HOLD = POWER SHOT", true],
-	["PAD L2", "HOLD TO AIM", false],
-	["PAD R3", "LOCK-ON TOGGLE", true],
-	["PAD CROSS / CIRCLE", "CONFIRM / BACK", false],
+	["PAD jump", "JUMP · HOLD = HIGH JUMP", false],
+	["PAD right", "HOLD = FIRE, RIGHT ARM", false],
+	["PAD left", "HOLD = FIRE, LEFT ARM", false],
+	["PAD charge", "HOLD = CHARGE A BIG SHOT", false],
+	["PAD glide", "HOLD = GLIDE", true],
+	["PAD step", "+ STICK = QUICK STEP", true],
+	["PAD power", "HOLD = POWER SHOT", true],
+	["PAD lock", "LOCK-ON TOGGLE", true],
+	["PAD yes / back", "CONFIRM / BACK", false],
 ]
 
 const KEY_COLOR := Color(0.80, 0.80, 0.78, 0.85)
@@ -53,7 +51,7 @@ const OUTLINE_COLOR := Color(0, 0, 0, 0.6)
 const ACCENT_KEY_COLOR := Color(0.96, 0.62, 0.44, 1.0)
 const ACCENT_LABEL_COLOR := Color(0.86, 0.66, 0.55, 0.85)
 
-const PAD_FROM: int = 13 ## where the pad's begin in ITEMS
+const PAD_FROM: int = 12 ## where the pad's begin in ITEMS
 
 var _pad: bool = false
 var _make: int = -1
@@ -116,7 +114,9 @@ func _rebuild_layout() -> void:
 	var cursor_x: float = 0.0
 
 	for item in ITEMS.slice(PAD_FROM) if _pad else ITEMS.slice(0, PAD_FROM):
-		var key_text: String = " / ".join(Array((item[0] as String).trim_prefix("PAD ").split(" / ")).map(Comfort.named)) if _pad else item[0]
+		var key_text: String = item[0]
+		if key_text.begins_with("PAD "):
+			key_text = " / ".join(Array(key_text.trim_prefix("PAD ").split(" / ")).map(Comfort.named))
 		var label_text: String = item[1]
 		var accent: bool = item[2]
 		var key_width: float = UI_FONT.get_string_size(key_text, HORIZONTAL_ALIGNMENT_LEFT, -1, KEY_FONT_SIZE).x
