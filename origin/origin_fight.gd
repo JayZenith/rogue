@@ -1156,7 +1156,7 @@ func _socket(i: int) -> Vector3:
 	if phase == P.END and _me.visible:
 		# Sat down, he still has them on his back.
 		var m: Basis = (global_basis.inverse() * _me.global_basis).orthonormalized()
-		return to_local(_me.at_bone("chest")) + m.z * -0.24 + m.x * (float(i) - float(_lamps.size() - 1) * 0.5) * 0.10 + Vector3.UP * 0.05
+		return _me.position + m.z * -0.30 + m.x * (float(i) - float(_lamps.size() - 1) * 0.5) * 0.10 + Vector3.UP * 0.50
 	var b: Basis = world.global_basis.inverse() * (player.get(&"orientation") as Transform3D).basis
 	return _here() + b.z * -0.21 + b.x * (float(i) - float(_lamps.size() - 1) * 0.5) * 0.10 + Vector3.UP * 1.36
 
