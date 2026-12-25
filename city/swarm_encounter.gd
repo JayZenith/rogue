@@ -1647,9 +1647,9 @@ func _take_out(i: int, at: Vector3, power: int, how: float) -> void:
 			return
 		_cut_off(i)
 	elif _shot_sum < 2:
-		# Every one of them is a little of it.
+		# Every one of them is a little of it, enough to see on the line.
 		_shot_sum += 1
-		_wear(0.3 if act == Act.MIND else 0.35)
+		_wear(0.8 if act == Act.MIND else 0.6)
 	giant.lose(i)
 	var push: Vector3 = crowd.chest(i) - at
 	if push.length() < 0.2:

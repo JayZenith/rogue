@@ -821,7 +821,7 @@ func _shots() -> void:
 			b.set(&"hit", true)
 			b.call(&"explode")
 			if is_instance_valid(player):
-				player.call(&"on_bullet_hit", null, b.global_position, false)
+				player.call(&"on_bullet_hit", null, b.global_position, true)
 			struck.emit(-2, core_at, power)
 			continue
 		var hit: int = _first_on(was, at, HIT_R + 0.08 * float(power))
@@ -831,7 +831,8 @@ func _shots() -> void:
 			b.set(&"hit", true)
 			b.call(&"explode")
 			if is_instance_valid(player):
-				player.call(&"on_bullet_hit", null, b.global_position, true)
+				# Orange for the one that matters, white for the rest.
+				player.call(&"on_bullet_hit", null, b.global_position, hit == mind)
 			struck.emit(hit, to_local(b.global_position), power)
 
 
