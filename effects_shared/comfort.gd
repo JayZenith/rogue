@@ -13,15 +13,18 @@ enum Make { PLAYSTATION, NINTENDO, XBOX }
 const NAMES: Dictionary = {
 	"jump": ["CROSS", "Y", "A"], "step": ["CIRCLE", "A", "B"], "lock": ["TRIANGLE", "X", "Y"],
 	"yes": ["CROSS", "A", "A"], "back": ["CIRCLE", "B", "B"],
-	"left": ["L2", "ZL", "LT"], "right": ["R2", "ZR", "RT"],
-	"power": ["L1", "L", "LB"], "charge": ["R1", "R", "RB"],
+	"left": ["L1", "ZL", "LB"], "right": ["R1", "ZR", "RB"],
+	"power": ["R2", "L", "RT"], "charge": ["L2", "R", "LT"],
 	"glide": ["L3", "LEFT STICK IN", "LEFT STICK IN"],
 }
 ## Nintendo prints A where the others print B. The buttons stay where they are,
-## with Y for jump, and only yes and no go by name.
+## with Y for jump, and only yes and no go by name. Its triggers shoot and its
+## shoulders hold the big shots; the others have it the other way round.
 const NINTENDO: Dictionary = {
 	&"jump": [JOY_BUTTON_X], &"ui_accept": [JOY_BUTTON_B], &"ui_select": [JOY_BUTTON_B], &"ui_cancel": [JOY_BUTTON_A],
+	&"nova": [JOY_BUTTON_LEFT_SHOULDER], &"charge": [JOY_BUTTON_RIGHT_SHOULDER],
 }
+const NINTENDO_TRIGGERS: Dictionary = {&"shoot_left": JOY_AXIS_TRIGGER_LEFT, &"shoot": JOY_AXIS_TRIGGER_RIGHT}
 
 static var _usual: Dictionary = {} ## what the actions above had before
 
@@ -39,7 +42,10 @@ static func _make_of(device: int) -> int:
 
 ## Sets the buttons up for the controller in their hands.
 static func holding(device: int) -> void:
-	var now: int = _make_of(device)
+	_set_up(_make_of(device))
+
+
+static func _set_up(now: int) -> void:
 	if now == make:
 		return
 	make = now
@@ -50,6 +56,12 @@ static func holding(device: int) -> void:
 		return
 	for action: StringName in NINTENDO:
 		_give(action, (NINTENDO[action] as Array).map(_button), true)
+	for action: StringName in NINTENDO_TRIGGERS:
+		var e := InputEventJoypadMotion.new()
+		e.device = -1
+		e.axis = NINTENDO_TRIGGERS[action]
+		e.axis_value = 1.0
+		_give(action, [e], true)
 
 
 static func _button(b: JoyButton) -> InputEventJoypadButton:
