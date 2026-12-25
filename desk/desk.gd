@@ -647,7 +647,7 @@ func _options() -> void:
 	var s: String = "   Merge into main?\n\n"
 	for k in 3:
 		s += ("[color=#e08a5a] ❯ %d. %s[/color]\n" if k == choice and choosing else "   %d. %s\n") % [k + 1, ASK[k]]
-	s += "\n[color=#6a6a6a]   %s[/color]" % (("up / down, then cross" if Comfort.pad else "up / down, then enter") if choosing else " ")
+	s += "\n[color=#6a6a6a]   %s[/color]" % (("up / down, then " + Comfort.named("CROSS") if Comfort.pad else "up / down, then enter") if choosing else " ")
 	if _term.lines.size() < 2:
 		_term.answer(s)
 	else:

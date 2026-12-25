@@ -352,13 +352,13 @@ func _put_back() -> void:
 
 
 # ---------------------------------------------------------------- said once, when it is needed
-## What, on keys, on a pad.
+## What, on keys, on a pad, and with which button.
 const LESSONS: Array = [
-	["fire", "HOLD   E     FIRE", "HOLD   R1     FIRE"],
-	["charge", "HOLD   C     CHARGE THE SHOT", "HOLD   R2     CHARGE THE SHOT"],
-	["left", "HOLD   F     FIRE THE LEFT ARM TOO", "HOLD   L1     FIRE THE LEFT ARM TOO"],
-	["lock", "Q     LOCK ON", "R3     LOCK ON"],
-	["step", "CTRL + DIRECTION     QUICK STEP", "CIRCLE + STICK     QUICK STEP"],
+	["fire", "HOLD   E     FIRE", "HOLD   %s     FIRE", "R1"],
+	["charge", "HOLD   C     CHARGE THE SHOT", "HOLD   %s     CHARGE THE SHOT", "R2"],
+	["left", "HOLD   F     FIRE THE LEFT ARM TOO", "HOLD   %s     FIRE THE LEFT ARM TOO", "L1"],
+	["lock", "Q     LOCK ON", "%s     LOCK ON", "R3"],
+	["step", "CTRL + DIRECTION     QUICK STEP", "%s + STICK     QUICK STEP", "CIRCLE"],
 ]
 const LESSON_TIME: float = 6.0
 var _lesson: int = 0
@@ -395,7 +395,7 @@ func _teach(dt: float) -> void:
 	ready = ready and pad.get(&"scripted") != true and player.get(&"_dead") != true
 	if ready:
 		_lesson_t += dt
-		_hint.text = LESSONS[_lesson][2 if Comfort.pad else 1]
+		_hint.text = LESSONS[_lesson][2] % Comfort.named(LESSONS[_lesson][3]) if Comfort.pad else LESSONS[_lesson][1]
 	_hint.modulate.a = move_toward(_hint.modulate.a, 0.9 if ready and not learnt else 0.0, dt * 3.0)
 	if learnt or _lesson_t > LESSON_TIME:
 		if _hint.modulate.a <= 0.0 or not ready:

@@ -65,6 +65,11 @@ func _ready() -> void:
 		DEFAULTS.video.scale_filter = Viewport.SCALING_3D_MODE_FSR
 		DEFAULTS.rendering.ssao_quality = -1
 		DEFAULTS.rendering.volumetric_fog = false
+	for device: int in Input.get_connected_joypads():
+		Comfort.holding(device)
+	Input.joy_connection_changed.connect(func(device: int, on: bool) -> void:
+		if on:
+			Comfort.holding(device))
 	load_settings()
 
 

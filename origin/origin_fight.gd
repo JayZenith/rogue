@@ -1949,7 +1949,7 @@ func _tell_step() -> void:
 	if _told_step:
 		return
 	_told_step = true
-	var say := func(_f: float) -> void: _hint.text = "CIRCLE  +  STICK     QUICK STEP" if Comfort.pad else "CTRL  +  DIRECTION     QUICK STEP"
+	var say := func(_f: float) -> void: _hint.text = Comfort.named("CIRCLE") + "  +  STICK     QUICK STEP" if Comfort.pad else "CTRL  +  DIRECTION     QUICK STEP"
 	say.call(0.0)
 	_hint_to(1.0, 0.2)
 	create_tween().tween_method(say, 0.0, 1.0, 3.3) # they may pick up the other thing
@@ -2868,7 +2868,7 @@ func _seat(g: Gen, at: Vector3, yaw: float) -> void:
 
 ## What is being asked, for whatever is in their hands.
 func _question() -> String:
-	var key: String = "HOLD  " + ("CROSS" if Comfort.pad else "SPACE")
+	var key: String = "HOLD  " + (Comfort.named("CROSS") if Comfort.pad else "SPACE")
 	return key + ("     LET IT LIVE\n\nFIRE     END IT" if phase == P.SMALL else "     OPEN THE LINK TO EVERYONE")
 
 

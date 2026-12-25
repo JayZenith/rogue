@@ -5,6 +5,7 @@ extends Control
 ## there is no per-frame cost. Items wrap automatically to fit the available width
 ## (16:9 at 1280x720 and 1920x1080 both share the same 1920x1080 logical canvas).
 
+const Comfort = preload("res://effects_shared/comfort.gd")
 const UI_FONT: Font = preload("res://menu/button_font.tres")
 const KEY_FONT_SIZE: int = 14
 const LABEL_FONT_SIZE: int = 15
@@ -55,6 +56,7 @@ const ACCENT_LABEL_COLOR := Color(0.86, 0.66, 0.55, 0.85)
 const PAD_FROM: int = 13 ## where the pad's begin in ITEMS
 
 var _pad: bool = false
+var _make: int = -1
 var _rows: Array = []
 var _block_height: float = 0.0
 var _layout_width: float = -1.0
@@ -69,6 +71,7 @@ func _ready() -> void:
 	resized.connect(_rebuild_layout)
 	set_process(false)
 	_pad = not Input.get_connected_joypads().is_empty()
+	_make = Comfort.make
 	_rebuild_layout()
 
 
@@ -78,8 +81,9 @@ func _input(event: InputEvent) -> void:
 		pad = true
 	elif event is InputEventKey or event is InputEventMouseButton:
 		pad = false
-	if pad != _pad:
+	if pad != _pad or Comfort.make != _make:
 		_pad = pad
+		_make = Comfort.make
 		_rebuild_layout()
 
 
@@ -112,7 +116,7 @@ func _rebuild_layout() -> void:
 	var cursor_x: float = 0.0
 
 	for item in ITEMS.slice(PAD_FROM) if _pad else ITEMS.slice(0, PAD_FROM):
-		var key_text: String = (item[0] as String).trim_prefix("PAD ")
+		var key_text: String = " / ".join(Array((item[0] as String).trim_prefix("PAD ").split(" / ")).map(Comfort.named)) if _pad else item[0]
 		var label_text: String = item[1]
 		var accent: bool = item[2]
 		var key_width: float = UI_FONT.get_string_size(key_text, HORIZONTAL_ALIGNMENT_LEFT, -1, KEY_FONT_SIZE).x

@@ -95,7 +95,7 @@ func _process(delta: float) -> void:
 	if _line.visible_characters < _full.length():
 		return
 	var what: String = _ask.text.get_slice("     ", 1) if "     " in _ask.text else _ask.text
-	_ask.text = "HOLD  %s     %s" % ["CROSS" if Comfort.pad else "SPACE", what]
+	_ask.text = "HOLD  %s     %s" % [Comfort.named("CROSS") if Comfort.pad else "SPACE", what]
 	_ask.modulate.a = move_toward(_ask.modulate.a, 1.0, delta * 4.0)
 	var on: bool = _wait < 0.0 or Input.is_action_pressed(&"jump") or OS.get_environment("ROGUE_ASK") != ""
 	_hold = clampf(_hold + (delta if on else -delta * 1.5), 0.0, HOLD)
