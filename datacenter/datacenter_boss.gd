@@ -282,6 +282,7 @@ var _lean: float = 0.0
 var _grab_t: float = 0.0
 var _skull_mat: ShaderMaterial
 var _perched_top: bool = false
+var _perch_t: float = 0.0
 var _lift: float = 0.0 # how far it is up on the rack walls
 const FACE_SHOT: float = 0.55
 var _face_t: float = -1.0 # -1 = not running
@@ -1257,7 +1258,9 @@ func _process_emerging(delta: float) -> void:
 	elif _emerge_t < DROP_TIME:
 		if not _perched_top:
 			_perch_for_entrance()
-		_dread.frozen = _emerge_t > GONE_TIME + 1.0
+		# Still once it has settled up there, however it was got to: skipped to, it has only just arrived.
+		_perch_t += delta
+		_dread.frozen = _perch_t > 1.0
 	elif _perched_top:
 		_perched_top = false
 		_dread.frozen = false
@@ -1282,6 +1285,8 @@ func _process_emerging(delta: float) -> void:
 ## While the lamp was out it got up on the rack wall beside the player.
 func _perch_for_entrance() -> void:
 	_perched_top = true
+	_perch_t = 0.0
+	_dread.frozen = false
 	global_position = _emerge_origin + Vector3(-13.5, 0.0, STEP_OUT_DISTANCE + 0.5)
 	_yaw = PI * 0.4
 	if is_instance_valid(player):
