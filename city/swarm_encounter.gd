@@ -620,16 +620,13 @@ func _saved(y: float) -> Array:
 			film.cut(STOOD + Vector3(1.25, 1.55, -2.7), Vector3(-0.2, 1.45, 49.0), 44.0, 3.0, STOOD + Vector3(1.05, 1.60, -2.2), Vector3(-0.2, 1.5, 49.0))],
 		[y + 4.6, func() -> void:
 			# And behind the last of the runners, everybody else, walking.
-			_down_they_go = GoingDown.new()
+			_bring_them()
 			_down_they_go.front = 31.5
-			add_child(_down_they_go)
 			_step_aside()
 			film.cut(Vector3(2.85, 1.45, 47.5), Vector3(-0.7, 1.15, 40.0), 50.0, up - y - 4.6, Vector3(2.75, 1.5, 47.8), Vector3(-0.6, 1.2, 40.0))],
 		# It asked the whole city, and the whole city is walking. Nobody is pushed.
 		[up, func() -> void:
-			if not is_instance_valid(_down_they_go):
-				_down_they_go = GoingDown.new()
-				add_child(_down_they_go)
+			_bring_them()
 			_down_they_go.front = INF
 			for h: Variant in _people:
 				if is_instance_valid(h):
@@ -667,6 +664,13 @@ func _saved(y: float) -> Array:
 			_sound("swarm_turn", 3.0, 0.7)],
 		[g + 6.9, _hand_over],
 	]
+
+
+func _bring_them() -> void:
+	if not is_instance_valid(_down_they_go):
+		_down_they_go = GoingDown.new()
+		add_child(_down_they_go)
+	_down_they_go.visible = true
 
 
 ## Him too: he is at the side of it, looking on.
@@ -996,7 +1000,11 @@ func _the_offer(from: float) -> Array:
 			_zoo = (load("res://city/zoo.gd") as Script).new()
 			_zoo.position = ZOO
 			add_child(_zoo)
-			_zoo.call(&"build")],
+			_zoo.call(&"build")
+			# And everybody who comes after that. It takes a moment to fetch them, and nobody sees it here.
+			_down_they_go = GoingDown.new()
+			_down_they_go.visible = false
+			add_child(_down_they_go)],
 		[t1, func() -> void:
 			# A room. Somebody is home. Nothing is wrong with it.
 			_in_zoo = true

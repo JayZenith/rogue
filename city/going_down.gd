@@ -104,6 +104,7 @@ static func aside(p: Vector2, by: float) -> Array:
 
 
 func _ready() -> void:
+	_lay_out()
 	if _who.is_empty():
 		_who = (load("res://city/walkers.res") as Resource).get_meta(&"who")
 		var looks: Array[Shader] = []
@@ -161,6 +162,8 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
+	if not visible:
+		return
 	_went += delta * PACE_
 	front += delta * PACE_
 	var cam: Camera3D = get_viewport().get_camera_3d()
@@ -189,11 +192,11 @@ func _process(delta: float) -> void:
 
 
 func place(i: int) -> Transform3D:
-	var c: Curve3D = ways()[_file[i] / 2]
-	var long: float = c.get_baked_length()
-	var at: float = fmod(_at[i] + _went + _ahead(i) + long, long)
-	var p: Vector3 = _stood(c, at, long, i)
-	var way: Vector3 = _stood(c, minf(at + 0.35, long), long, i) - _stood(c, maxf(at - 0.35, 0.0), long, i)
+	var f: int = _file[i]
+	var long: float = _long[f / 2]
+	var at: float = fposmod(_at[i] + _went + _ahead(i), long)
+	var p: Vector3 = _stood(at, long, i)
+	var way: Vector3 = (_stood(at + 0.35, long, i) - p) if at < long - 0.4 else (p - _stood(at - 0.35, long, i))
 	p.y = 0.02 - WayDown.down(p.x, p.z)
 	# Nobody is square to the street. And down the stairs they watch their feet.
 	var turn: float = 0.13 * sin(_went * 0.5 + _look[i].r * 40.0) * smoothstep(5.0, 14.0, long - at)
@@ -206,9 +209,33 @@ func _ahead(i: int) -> float:
 	return 0.17 * sin(_went * 0.62 + a) + 0.08 * sin(_went * 1.27 + a * 2.3)
 
 
+## The four ways, a point every STEP and which way is out from there. A curve is slow to ask five hundred people about.
+const STEP: float = 0.2
+static var _pts: Array[PackedVector3Array] = []
+static var _side: Array[PackedVector3Array] = []
+static var _long: PackedFloat32Array = []
+
+static func _lay_out() -> void:
+	if not _pts.is_empty():
+		return
+	for c: Curve3D in ways():
+		var long: float = c.get_baked_length()
+		var p := PackedVector3Array()
+		var s := PackedVector3Array()
+		for k in int(long / STEP) + 3:
+			var at: float = minf(float(k) * STEP, long)
+			p.append(c.sample_baked(at))
+			s.append((c.sample_baked(minf(at + 0.4, long)) - c.sample_baked(maxf(at - 0.4, 0.0))).normalized().cross(Vector3.UP))
+		_pts.append(p)
+		_side.append(s)
+		_long.append(long)
+
+
 ## Wide in the street, and one behind the other at the stairs.
-func _stood(c: Curve3D, at: float, long: float, i: int) -> Vector3:
-	var n: Vector3 = (c.sample_baked(minf(at + 0.4, long)) - c.sample_baked(maxf(at - 0.4, 0.0))).normalized()
-	var room: float = _room(long - at)
+func _stood(at: float, long: float, i: int) -> Vector3:
+	var f: int = _file[i]
+	var k: int = int(at / STEP)
+	var part: float = at / STEP - float(k)
 	var tight: float = smoothstep(27.0, 16.0, long - at)
-	return c.sample_baked(at) + n.cross(Vector3.UP) * (1.0 if _file[i] % 2 else -1.0) * room * (lerpf(_out[i], 1.0, tight) + 0.10 * sin(_went * 0.35 + _look[i].r * 91.0) * (1.0 - tight))
+	var off: float = lerpf(WIDE, 0.30, tight) * (lerpf(_out[i], 1.0, tight) + 0.10 * sin(_went * 0.35 + _look[i].r * 91.0) * (1.0 - tight))
+	return _pts[f / 2][k].lerp(_pts[f / 2][k + 1], part) + _side[f / 2][k].lerp(_side[f / 2][k + 1], part) * (off if f % 2 else -off)
