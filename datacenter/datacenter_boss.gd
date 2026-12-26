@@ -727,6 +727,7 @@ func _build() -> void:
 	claws.random_pitch = 1.15
 	_claw_audio.stream = claws
 	_claw_audio.max_polyphony = 4
+	_hit_audio.max_polyphony = 3 # one hit does not cut the last one off
 	for p: AudioStreamPlayer3D in [_hit_audio, _blast_fire_audio]:
 		p.bus = &"Boom"
 	for p: AudioStreamPlayer3D in [_death_audio, _blast_charge_audio, _step_audio, _claw_audio]:
