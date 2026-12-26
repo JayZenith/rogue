@@ -78,9 +78,9 @@ var _legacy_door_open: bool = false
 var _in_legacy_world: bool = false
 var _legacy_transitioning: bool = false
 var _legacy_fade_tween: Tween = null
-var _legacy_transition_deadline_msec: int = 0
-var _city_transition_deadline_msec: int = 0
-var _ticked_msec: int = 0
+var _legacy_transition_left: float = 0.0 ## seconds of game, so a slow machine does not cut a scene short
+var _city_transition_left: float = 0.0
+var _leaving: bool = false ## to the desk: this level is over
 var _legacy_exit_queued: bool = false
 var _legacy_robots_spawned: bool = false
 ## Orb portal (legacy sector) + metropolitan city sector state.
@@ -140,6 +140,7 @@ func _december(chapter: int) -> bool:
 	if replace_main_scene.get_connections().is_empty() or OS.get_environment("ROGUE_BOSS_TEST") != "":
 		return false
 	_reached(chapter)
+	_leaving = true
 	Engine.time_scale = 1.0
 	ViewQuality.detail(get_window(), false)
 	var d := load("res://desk/desk.gd") as Script
@@ -295,16 +296,16 @@ func _dev_jump_to_legacy_orb() -> void:
 func _physics_process(delta: float) -> void:
 	# Watchdogs: a killed/stalled fade tween must never leave a transition (or
 	# the orb trigger) locked forever.
-	var now_msec: int = Time.get_ticks_msec()
-	if _legacy_transitioning and _legacy_transition_deadline_msec > 0 and now_msec > _legacy_transition_deadline_msec:
+	if _leaving:
+		return
+	_legacy_transition_left -= delta
+	_city_transition_left -= delta
+	if _legacy_transitioning and _legacy_transition_left <= 0.0:
 		var stuck_a: Node3D = _get_local_player()
 		if not _in_legacy_world:
 			_perform_legacy_teleport(stuck_a)
 		_finish_legacy_transition()
-	if _city_transition_deadline_msec > 0 and now_msec - _ticked_msec > 250:
-		_city_transition_deadline_msec += now_msec - _ticked_msec # paused, or loading: that does not count
-	_ticked_msec = now_msec
-	if _city_transitioning and _city_transition_deadline_msec > 0 and now_msec > _city_transition_deadline_msec:
+	if _city_transitioning and _city_transition_left <= 0.0:
 		var stuck_b: Node3D = _get_local_player()
 		if not _in_city_world:
 			if _ride != null:
@@ -643,7 +644,7 @@ func _ensure_legacy_fade_overlay() -> void:
 	if _fade_layer != null and is_instance_valid(_fade_layer):
 		return
 	_fade_layer = CanvasLayer.new()
-	_fade_layer.name = "LegacyPortalFade"
+	_fade_layer.name = "SceneFade" # films leave it alone, so a fade is still there after a cut
 	_fade_layer.layer = 126
 	_fade_layer.visible = false
 	add_child(_fade_layer)
@@ -659,7 +660,7 @@ func _begin_legacy_transition(player: Node3D) -> void:
 	if _legacy_transitioning or player == null or not is_instance_valid(player):
 		return
 	_legacy_transitioning = true
-	_legacy_transition_deadline_msec = Time.get_ticks_msec() + 4000
+	_legacy_transition_left = 4.0
 	_ensure_legacy_fade_overlay()
 	_fade_rect.color = Color(0.004, 0.008, 0.014, 0.0)
 	_fade_layer.visible = true
@@ -696,14 +697,8 @@ func _perform_legacy_teleport(player: Node3D) -> void:
 	if player == null or not is_instance_valid(player):
 		return
 	var spawn_xf: Transform3D = get_legacy_world_spawn_transform()
-	# Land facing the orb portal on the open deck beside the spawn overlook so
-	# the next objective is immediately visible (the glowing orb + beacon).
-	# Facing convention: the player / camera rig looks along local +Z.
-	if legacy_orb != null and is_instance_valid(legacy_orb):
-		var to_orb: Vector3 = get_legacy_orb_floor_position() - spawn_xf.origin
-		to_orb.y = 0.0
-		if to_orb.length_squared() > 0.25:
-			spawn_xf.basis = Basis(Vector3.UP, atan2(to_orb.x, to_orb.z))
+	# Never the body itself turned: which way he looks is the camera's and the model's business.
+	spawn_xf.basis = Basis.IDENTITY
 	if player is Node3D:
 		player.global_transform = spawn_xf
 	if player.is_inside_tree() and player.has_method(&"set_respawn_position"):
@@ -737,7 +732,6 @@ func _finish_legacy_transition() -> void:
 	if _fade_layer != null and is_instance_valid(_fade_layer):
 		_fade_layer.visible = false
 	_legacy_transitioning = false
-	_legacy_transition_deadline_msec = 0
 
 
 func _set_legacy_world_mode(enter: bool) -> void:
@@ -918,7 +912,6 @@ func _ride_out(player: Node3D) -> void:
 	player.visible = false
 	var rider: Node3D = (load("res://origin/gen_body.gd") as Script).new()
 	_station.call(&"depart", film, rider)
-	rider.call(&"build", ((load("res://origin/origin_encounter.gd") as Script).get(&"LOOKS") as Array)[2])
 	_play_portal_sfx(&"ride_launch", 0.0, 1.0)
 	_ensure_legacy_fade_overlay()
 	_fade_rect.color = Color(0, 0, 0, 0)
@@ -943,7 +936,7 @@ func _begin_city_transition(player: Node3D) -> void:
 	if not _in_legacy_world:
 		return
 	_city_transitioning = true
-	_city_transition_deadline_msec = Time.get_ticks_msec() + 45000
+	_city_transition_left = 45.0
 	print("Level: aboard the last sled")
 	if player is CharacterBody3D:
 		(player as CharacterBody3D).velocity = Vector3.ZERO
@@ -1038,7 +1031,6 @@ func _perform_city_teleport(player: Node3D) -> void:
 		(world_environment.environment as Environment).sdfgi_enabled = false
 	_in_city_world = true
 	_legacy_world_active = false
-	_city_transition_deadline_msec = 0
 	_reached(2)
 	_drop_old_worlds.call_deferred()
 	if player != null and player.has_method(&"revive"):
@@ -1106,7 +1098,6 @@ func _finish_city_transition() -> void:
 	if _fade_layer != null and is_instance_valid(_fade_layer):
 		_fade_layer.visible = false
 	_city_transitioning = false
-	_city_transition_deadline_msec = 0
 
 
 func _get_local_player() -> Node3D:
