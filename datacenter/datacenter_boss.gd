@@ -4061,6 +4061,10 @@ func _process_last(delta: float) -> bool:
 	if was < 0.05 and _last_t >= 0.05:
 		_play_sfx(&"warden_roar", 4.0, 0.72)
 		_spine_vel += Vector3(-4.0, 1.5, 1.0)
+		# You see all of it come down, not the back of a broken pillar.
+		var rubble: Variant = _get_effect_parent().get(&"debris_field") if _get_effect_parent() != null else null
+		if rubble != null and is_instance_valid(player):
+			rubble.clear_between(player.global_position, global_position)
 	watch_it(_chest.global_position, true)
 	if _last_t < LAST:
 		return false
