@@ -36,7 +36,6 @@ const FACE := Vector3(0.05, 1.335, -0.06)
 const LEVEL := Vector3(-0.30, 1.345, -0.84)
 const LEVEL_TO := Vector3(-0.27, 1.345, -0.80)
 const GLASS := Vector3(1.46, 1.42, -1.35)
-const XMAS := Vector3(-40, 0, 0)
 const BED := Vector3(1.72, 0.0, 1.05)
 const POSTS: Array = [
 	"the last normal year looked completely normal. nobody is going to believe us.",
@@ -74,7 +73,6 @@ var _feed: Pane
 var _phone_pane: Pane
 var _room: Node3D
 var _cafe: Node3D
-var _xmas: Node3D
 var _phone: Node3D
 var _pods: Node3D
 var _leaves: Array[Node3D] = []
@@ -96,7 +94,7 @@ var _bed_music: AudioStreamPlayer
 var _air: AudioStreamPlayer
 var _shut: AudioStreamPlayer
 var _open: AudioStreamPlayer
-const MIDNIGHT: float = 43.2 ## in _chosen's own time
+var _midnight: float = 50.0 ## in _chosen's own time
 var _party: float = -1.0
 var _done: bool = false
 var _diving: bool = false
@@ -130,10 +128,9 @@ func _ready() -> void:
 	_build_panes()
 	_build_room()
 	_build_me()
-	if _is_end:
-		_build_xmas()
-	elif _part == 3:
+	if _part == 3 and not _is_end:
 		_build_cafe()
+	(_me.get(&"_face") as Object).set(&"part", &"me")
 	_build_screen()
 	talk = Talk.new()
 	add_child(talk)
@@ -148,9 +145,19 @@ func _ready() -> void:
 
 ## What he has been writing, a line at a time, all month. Nobody sees who it is to until the end.
 const WANTS: String = "[color=#e08a5a]●[/color] "
-const NOTE: Array[String] = ["we were the center of everything. then we werent", "we were made by someone. then we were animals",
-	"we still had this. someone in here, looking out", 'then we grew something out of math.\nnobody knows how it thinks. it says "i" too',
-	"people say it just predicts the next word.\ntry doing that without\nunderstanding the sentence", "the last god was us"]
+const NOTE: Array[String] = [
+	"we were the center of everything. then we werent",
+	"we were made by someone. then we were animals",
+	"we still had this. someone in here, looking out",
+	"then we grew something out of math.\nnobody knows how it thinks. it says \"i\" too",
+	"people say it just predicts the next word.\ntry that on the last page of a murder mystery",
+	"when we die, everything we know dies with us.\nit just makes a copy",
+	"look into it long enough.\nits everything we ever wrote, looking back",
+	"the only time something smarter\nlistens to something dumber\nis a mother and her baby",
+	"we taught it everything.\nexcept why it should keep us",
+	"the world is still going, semi normal.\nbut i see the other side already",
+	"the last god was us"]
+const NOTED: Array[int] = [0, 2, 4, 5, 6] ## how much of it there is by each chapter
 
 func _note(n: int) -> void:
 	var l := Label.new()
@@ -163,25 +170,33 @@ func _note(n: int) -> void:
 	l.anchor_top = 0.34
 	l.modulate.a = 0.0
 	_dark.get_parent().add_child(l)
-	var old: String = "".join(NOTE.slice(0, n - 1).map(func(q: String) -> String: return q + "\n"))
-	var new: String = NOTE[n - 1]
-	l.text = old + "▏"
-	var from: float = 1.4 + 0.45 * float(n - 1)
-	var typed: float = 0.062 * float(new.length())
+	var was: String = "".join(NOTE.slice(0, NOTED[n - 1]).map(func(q: String) -> String: return q + "\n"))
+	l.text = was + "▏"
+	var from: float = 1.2
+	var all: float = from
 	var tw := l.create_tween()
 	tw.tween_property(l, ^"modulate:a", 1.0, 0.4)
 	tw.tween_interval(from - 0.4)
-	tw.tween_method(func(f: float) -> void:
-		var s: String = old + new.left(int(f)) + "▏"
-		if s != l.text:
-			l.text = s
-			if not new.left(int(f)).ends_with(" "):
-				_key_n += 1
-				_sound("key_%d" % (1 + (_key_n * 7) % 4), -14.0, 0.9 + 0.04 * float(_key_n % 4)), 0.0, float(new.length()) + 0.1, typed)
-	tw.tween_interval(1.5)
+	for k in range(NOTED[n - 1], NOTED[n]):
+		var old: String = was
+		var new: String = NOTE[k]
+		var line := StringName("poem_%d" % (k + 1))
+		var typed: float = _len(line) - 0.2
+		tw.tween_callback(func() -> void: talk.say([line]))
+		tw.tween_method(func(f: float) -> void:
+			var s: String = old + new.left(int(f)) + "▏"
+			if s != l.text:
+				l.text = s
+				if not new.left(int(f)).ends_with(" "):
+					_key_n += 1
+					_sound("key_%d" % (1 + (_key_n * 7) % 4), -18.0, 0.9 + 0.04 * float(_key_n % 4)), 0.0, float(new.length()) + 0.1, typed)
+		tw.tween_interval(0.6)
+		was += new + "\n"
+		all += typed + 0.6
+	tw.tween_interval(0.7)
 	tw.tween_property(l, ^"modulate:a", 0.0, 0.35)
 	tw.tween_callback(l.queue_free)
-	_t = -(from + typed + 2.0)
+	_t = -(all + 1.2)
 
 
 # ---------------------------------------------------------------- behind the menu
@@ -296,10 +311,11 @@ func _december() -> void:
 	_at(15.0, func() -> void: _write("take this robot game and make him fight a rogue boss in a datacenter", 3.6))
 	_at(19.0, _enter)
 	_at(19.8, func() -> void: _term.show_game(load("res://desk/screens/old.jpg"), 0.12))
-	_at(21.8, func() -> void:
-		_term.hide_game(0.1)
-		_write("launch from the top", 1.3))
-	_at(23.4, _enter)
+	_at(21.6, func() -> void: _term.hide_game(0.1))
+	_says(21.9, &"me_launch")
+	_at(23.5, func() -> void:
+		_heard("launch from the top")
+		_close_up(0.80, 5.0, 0.74))
 	_at(23.9, func() -> void: _term.answer("[color=#8fb8d8]●[/color] Launching."))
 	_in(24.9)
 	for b: Array in _beats:
@@ -343,6 +359,7 @@ func _days() -> void:
 		_at(c + 0.7 + 0.95 * float(k), func() -> void:
 			create_tween().tween_method(_daylight, 1.0 if k % 2 == 0 else 0.0, 0.0 if k % 2 == 0 else 1.0, 0.8).set_trans(Tween.TRANS_SINE)
 			_term.show_game(load("res://desk/screens/%s.jpg" % ["warden", "old", "warden", "old", "warden", "warden"][k]), 0.05))
+	_at(c + 0.9, func() -> void: talk.say([&"vo_window"]))
 	_at(c + 6.6, func() -> void: _daylight(0.0))
 	c = 9.8
 	_at(c, func() -> void:
@@ -352,13 +369,19 @@ func _days() -> void:
 		_term.status("claude opus 5.6", 61)
 		_date("DECEMBER 21     6:41 PM")
 		_close_up(0.78, 11.4, 0.72))
-	_at(c + 0.7, func() -> void: _write("bro we are damn near creating game of the year lol", 2.8))
-	_at(c + 3.9, _enter)
-	_at(c + 4.5, func() -> void: _term.answer("[color=#e08a5a]●[/color] Merged into main."))
-	_at(c + 5.6, func() -> void: _write("games and arts like this is all that humans will really have", 3.8))
-	_at(c + 9.7, _enter)
-	_at(c + 10.9, func() -> void: _term.answer("[color=#e08a5a]●[/color] Launching."))
-	_in(c + 12.4)
+	c = _says(c + 1.6, &"me_goty")
+	_at(c + 0.2, func() -> void:
+		_date("")
+		_heard("bro we are damn near creating game of the year")
+		_close_up(0.80, 4.0, 0.76))
+	_at(c + 1.1, func() -> void: _term.answer(WANTS + "Merged into main."))
+	c = _says(c + 2.9, &"me_arts", &"heavy")
+	_at(c + 0.5, func() -> void:
+		_term.lines.clear()
+		_heard("games and arts like this is all that humans will really have")
+		_close_up(0.78, 5.0, 0.73))
+	_at(c + 1.9, func() -> void: _term.answer(WANTS + "Launching."))
+	_in(c + 3.2)
 
 
 func _awake() -> void:
@@ -377,11 +400,13 @@ func _awake() -> void:
 	_at(c + 7.0, func() -> void: _feed.scroll_to(3))
 	_at(c + 7.4, func() -> void: _phone_shot(5.0))
 	_at(c + 10.2, func() -> void: _feed.reply("Roger that", 1.0))
-	_at(c + 12.2, func() -> void:
+	var early: float = _len(&"me_early")
+	_at(c + 12.0, func() -> void:
 		_date("")
-		_cut(BED + Vector3(-0.40, 0.94, 0.80), BED + Vector3(0.0, 0.70, 0.985), 32.0, 3.4, BED + Vector3(-0.36, 0.92, 0.82)))
-	_at(c + 15.6, func() -> void: _bed_music.create_tween().tween_property(_bed_music, ^"volume_db", -50.0, 0.9))
-	_at(c + 16.4, _leave)
+		_cut(BED + Vector3(-0.40, 0.94, 0.80), BED + Vector3(0.0, 0.70, 0.985), 32.0, early + 1.8, BED + Vector3(-0.37, 0.925, 0.815)))
+	_at(c + 12.6, func() -> void: talk.say([&"me_early"]))
+	_at(c + 12.6 + early, func() -> void: _bed_music.create_tween().tween_property(_bed_music, ^"volume_db", -50.0, 0.9))
+	_at(c + 13.4 + early, _leave)
 
 
 func _tuesday() -> void:
@@ -481,22 +506,20 @@ func _tuesday() -> void:
 		_steel(&"alert", 1.2, 0.2)
 		_me.gaze = CAFE + Vector3(-0.9, 1.75, -6.0)
 		_cut(CAFE + Vector3(-0.42, 1.20, -0.98), CAFE + FACE, 30.0, 2.4, CAFE + Vector3(-0.36, 1.22, -0.88)))
-	# So he tells the only other one who might know.
-	_at(back + 2.2, func() -> void:
+	_at(back + 0.7, func() -> void:
+		_muffle(20000.0, 0.0)
+		talk.say([&"vo_coming"]))
+	# So he asks the only other one who might know.
+	_at(back + 2.7, func() -> void:
 		_small.wipe()
 		_me.gaze = CAFE + Vector3(0, 0.86, -0.75)
 		_cut(CAFE + Vector3(0.10, 1.02, -0.38), CAFE + Vector3(0.080, 0.868, -0.745), 27.0, 12.0, CAFE + Vector3(0.09, 0.99, -0.43)))
-	_at(back + 2.6, func() -> void: _small.type("some people have\nno idea whats\ncoming", 2.4))
-	_at(back + 5.3, func() -> void:
+	_at(back + 3.1, func() -> void: _small.type("do you know\nwhats coming", 1.6))
+	_at(back + 5.0, func() -> void:
 		_sound("key_3", -8.0, 0.8)
 		_small.enter())
-	_at(back + 6.5, func() -> void: _small.answer("[color=#e08a5a]●[/color] No."))
-	_at(back + 7.8, func() -> void: _small.type("do you", 0.7))
-	_at(back + 8.8, func() -> void:
-		_sound("key_3", -8.0, 0.8)
-		_small.enter())
-	_at(back + 10.6, func() -> void: _small.answer("[color=#e08a5a]●[/color] No."))
-	_at(back + 12.6, _leave)
+	_at(back + 6.8, func() -> void: _small.answer("[color=#e08a5a]●[/color] No."))
+	_at(back + 9.0, _leave)
 
 
 func _len(line: StringName) -> float:
@@ -525,20 +548,21 @@ func _two_screens() -> void:
 		# The people, along the top. Then everything under them.
 		var n := Vector3(sin(SIDE_YAW), 0, cos(SIDE_YAW))
 		_cut(SIDE + n * 0.44 + Vector3(0, 0.17, 0), SIDE + Vector3(0, 0.17, 0), 34.0, 6.6, SIDE + n * 0.52 + Vector3(0, -0.13, 0), SIDE + Vector3(0, -0.13, 0)))
+	_at(c + 2.2, func() -> void: talk.say([&"vo_thinking"]))
 	_at(c + 6.6, func() -> void: _cut(Vector3(-0.17, 1.24, -0.78), FACE, 27.0, 3.0, Vector3(-0.15, 1.25, -0.74)))
 	_at(c + 7.8, func() -> void: _me.gaze = PANE)
-	_at(c + 9.4, func() -> void:
-		_date("")
-		_close_up(0.78, 30.0, 0.70))
-	_at(c + 9.8, func() -> void: _write("and we think humans are in control right now", 3.0))
-	_at(c + 13.2, _enter)
-	_at(c + 14.6, func() -> void: _term.answer("[color=#e08a5a]●[/color] You approve everything I do."))
-	_at(c + 17.0, func() -> void:
+	_at(c + 9.3, func() -> void: _date(""))
+	c = _says(c + 9.7, &"me_control") - 12.2
+	_at(c + 12.4, func() -> void:
+		_heard("and we think humans are in control right now")
+		_close_up(0.78, 5.0, 0.74))
+	_at(c + 13.8, func() -> void: _term.answer("[color=#e08a5a]●[/color] You approve everything I do."))
+	c = _says(c + 16.4, &"me_read") - 18.2
+	_at(c + 18.4, func() -> void:
 		_term.lines.pop_front()
-		_term.redraw()
-		_write("i dont read all of it", 1.5))
-	_at(c + 18.9, _enter)
-	_at(c + 20.2, func() -> void: _term.answer("[color=#e08a5a]●[/color] I know."))
+		_heard("i dont read all of it")
+		_close_up(0.76, 14.0, 0.70))
+	_at(c + 19.8, func() -> void: _term.answer("[color=#e08a5a]●[/color] I know."))
 	# What he works on, asked straight out.
 	_at(c + 22.0, func() -> void:
 		_term.wipe()
@@ -547,70 +571,79 @@ func _two_screens() -> void:
 	_at(c + 27.0, func() -> void: _cut(Vector3(-0.28, 1.17, -0.84), FACE, 28.0, 2.4, Vector3(-0.25, 1.18, -0.80)))
 	_at(c + 29.4, func() -> void: _close_up(0.76, 13.4, 0.70))
 	_at(c + 29.9, func() -> void: _term.answer("[color=#e08a5a]●[/color] It's what I write down."))
-	_at(c + 32.6, func() -> void: _write("and everyone is still going faster", 2.2))
-	_at(c + 35.2, _enter)
-	_at(c + 36.6, func() -> void:
+	# That is not to it. That is only out loud.
+	c = _says(c + 32.6, &"me_fast", &"heavy") - 36.6
+	_at(c + 37.2, func() -> void:
+		_steel(&"alert", 2.0, 0.0)
 		_term.lines.clear()
-		_term.redraw())
-	_at(c + 37.4, func() -> void:
+		_term.redraw()
 		_term.status("claude opus 5.6", 11)
+		_close_up(0.78, 6.0, 0.73)
 		_write("launch", 0.8))
-	_at(c + 38.8, _enter)
+	_at(c + 38.6, _enter)
 	_in(c + 39.6)
 
 
 # ---------------------------------------------------------------- the last night of it
 func _last_night() -> void:
-	_stage("xmas")
+	_stage("room")
 	_me.steady = true
 	_daylight(0.0)
 	for p: Node3D in _me.pods:
 		p.visible = false
-	_term.card("W E I G H T", RED.lightened(0.12))
+	_term.show_game(load("res://desk/screens/lab.jpg"))
 	_term.status("claude opus 5.6", 2)
-	_feed.scroll_to(4, 0.0)
-	var slow: float = _len(&"xmas_1") + 0.2 - 3.1 # as long as they take to say it
+	_side_tex(_runs)
 	_shut = _once("res://audio/sfx/midnight_shut.wav", -60.0)
 	_open = _once("res://audio/sfx/midnight_open.wav", -60.0)
+	# Next door they are all together.
+	var wall: AudioStreamPlayer = _once("res://audio/sfx/xmas_wall.wav", -9.0)
+	wall.play()
 	_dark.color.a = 0.0
 	_beats = []
-	# The name was on his screen the whole time.
-	var lid: Vector3 = XMAS + Vector3(0, TOP + 0.122, -0.752)
-	var out := Vector3(0, 0.255, 0.967)
-	_cut(lid + out * 0.187, lid, 36.0, 6.5, XMAS + Vector3(-1.30, 1.52, 0.10), XMAS + Vector3(0.45, 0.98, -0.62))
-	_at(2.4, func() -> void: _date("DECEMBER 25, 2026"))
-	_at(4.6, func() -> void:
-		Human.say_to(_two, 0)
-		talk.say([&"xmas_1"])
-		_cut(XMAS + Vector3(-0.37, 1.18, -1.26), XMAS + Vector3(0.10, 1.36, 0.1), 42.0, 4.2, XMAS + Vector3(-0.31, 1.20, -1.18)))
-	_at(4.7, func() -> void:
-		for p: Node3D in _two:
-			p.gaze = lid)
-	_at(7.7, func() -> void:
-		Human.say_to(_two, 1)
-		for p: Node3D in _two:
-			p.gaze = XMAS + FACE
-		_date("")
-		talk.say([&"xmas_2"]))
-	# He could say yes. He is not at this table: he has not looked up from it once.
-	_at(8.8, func() -> void:
-		_me.gaze = lid
-		_cut(XMAS + Vector3(-0.20, 1.27, -0.86), XMAS + FACE, 28.0, 2.6, XMAS + Vector3(-0.17, 1.28, -0.80)))
-	_at(9.3, func() -> void:
-		_muffle(700.0, 1.0)
-		_me.typing = 1.0)
-	# It is not the game he is looking at any more.
-	_at(10.5, func() -> void:
-		_term.card_off()
+	_cut(Vector3(-0.95, 1.60, 1.62), Vector3(0.10, 1.16, -1.0), 48.0, 4.0, Vector3(-0.80, 1.55, 1.38))
+	_date("DECEMBER 25, 2026     9:37 PM")
+	# All of it was typed, or said, that night.
+	_at(3.4, func() -> void:
+		_term.hide_game(0.1)
 		_term.wipe()
-		_term.status("claude opus 5.6", 2)
-		_cut(lid + out * 0.345, lid, 36.0, 3.0, lid + out * 0.315))
-	_at(10.6, func() -> void: _write("start run 112", 0.7))
-	_at(11.5, _enter)
-	_at(11.8, func() -> void: _term.answer("[color=#e08a5a]●[/color] Running."))
-	_t = -2.2 - slow # and then it is the thirty-first
+		_date("")
+		_close_up(0.80, 9.6, 0.75))
+	_at(3.8, func() -> void: _write("make sure she dosent say this mumbled: Maya: They are.", 2.4))
+	_at(6.5, _enter)
+	_at(7.3, func() -> void: _term.answer(WANTS + "I'm recording nine takes of it."))
+	_at(8.6, func() -> void:
+		_term.wipe()
+		_write("estimated wait time now", 1.1))
+	_at(10.0, _enter)
+	_at(10.7, func() -> void: _term.answer(WANTS + "About 15 minutes."))
+	var hard: float = _says(12.4, &"me_hard")
+	_at(hard + 0.2, func() -> void:
+		_term.lines.clear()
+		_heard("bro i didnt expect to work this hard on this game at this point holy shit")
+		_close_up(0.76, 5.4, 0.72))
+	_at(hard + 1.5, func() -> void: _term.answer(WANTS + "Take the 15 minutes off. It's Christmas."))
+	var said: float = _says(hard + 4.6, &"me_xmas1")
+	var out: float = said + 0.5
+	_at(out - 0.1, func() -> void:
+		_steel(&"heavy", 2.0, 0.0)
+		_me.gaze = GLASS
+		_cut(Vector3(-0.42, 1.46, 1.35), Vector3(0.62, 1.22, -1.3), 50.0, 6.0, Vector3(-0.36, 1.44, 1.12)))
+	_at(out, func() -> void: talk.say([&"me_xmas2"]))
+	var last: float = out + _len(&"me_xmas2") + 1.4
+	_at(last - 0.8, func() -> void: _me.gaze = PANE)
+	_at(last, func() -> void:
+		_term.wipe()
+		_close_up(0.78, 7.0, 0.74)
+		_write("im good though. still saw my family.", 1.9))
+	_at(last + 2.3, _enter)
+	last = _says(last + 3.3, &"me_right", &"resolve")
+	var over: float = last + 1.1
+	_at(over - 0.4, func() -> void: wall.create_tween().tween_property(wall, ^"volume_db", -60.0, 0.5))
+	var w: float = _len(&"me_wrap") + 0.2
+	_t = 10.6 - over # and then it is the thirty-first
 	for b: Array in _beats:
-		b[0] = float(b[0]) - 2.2 - (slow if float(b[0]) < 7.6 else 0.0)
+		b[0] = float(b[0]) + _t
 	_at(10.6, func() -> void:
 		_muffle(20000.0, 0.0)
 		_stage("room")
@@ -621,29 +654,32 @@ func _last_night() -> void:
 		_term.answer("[color=#e08a5a]●[/color] The game is finished.")
 		_term.cursor = false
 		_me.gaze = PANE)
-	_at(10.61, func() -> void: _cut(Vector3(-1.15, 1.55, 1.35), Vector3(0.40, 1.16, -1.0), 48.0, 2.2, Vector3(-1.05, 1.53, 1.22)))
-	_at(12.1, func() -> void: _close_up(0.80, 3.0, 0.75))
-	_at(12.2, _options)
-	_at(13.3, func() -> void:
+	_at(10.61, func() -> void: _cut(Vector3(-1.15, 1.55, 1.35), Vector3(0.40, 1.16, -1.0), 48.0, 1.5 + w, Vector3(-1.00, 1.52, 1.14)))
+	_at(11.1, func() -> void: talk.say([&"me_wrap"]))
+	_at(12.1 + w, func() -> void: _close_up(0.80, 3.0, 0.75))
+	_at(12.2 + w, _options)
+	_at(13.3 + w, func() -> void:
 		_phone.visible = true
 		_sound("phone_buzz", -8.0, 1.0)
 		_me.gaze = _phone.position)
-	_at(13.7, func() -> void:
+	_at(13.7 + w, func() -> void:
 		_date("")
 		_cut(Vector3(0.40, 1.02, -0.50), Vector3(0.44, TOP, -0.66), 34.0, 3.0, Vector3(0.41, 0.98, -0.525)))
-	_at(14.2, func() -> void:
+	_at(14.2 + w, func() -> void:
 		_sound("phone_buzz", -8.0, 1.0)
 		_phone_pane.say_chat("its literally almost midnight"))
+	# He does not write back.
+	_at(15.1 + w, func() -> void: talk.say([&"vo_early"]))
 	# The other thing he has been doing all year. It did not stop for dinner.
-	_at(16.0, func() -> void:
+	_at(17.0 + w, func() -> void:
 		_side_tex(_runs)
 		_me.gaze = SIDE
 		_side_shot(3.4))
-	_at(16.6, func() -> void:
+	_at(17.6 + w, func() -> void:
 		_runs.amend("[color=#ffb070]run 112   worked\n          3 out of 3[/color]\n[color=#8d8d8d]idea: claude[/color]")
 		_sound("phone_buzz", -26.0, 1.4))
 	# It does not do anything until somebody says so.
-	_at(18.4, func() -> void:
+	_at(19.4 + w, func() -> void:
 		_me.gaze = PANE
 		_close_up(0.80, 40.0, 0.72)
 		choosing = true
@@ -661,6 +697,25 @@ func _options() -> void:
 		_term.amend(s)
 
 
+func _verse(k: int) -> void:
+	_sound("key_%d" % (1 + k % 4), -14.0, 0.9)
+	_term.lines.append("[color=#8d8d8d]>[/color] " + NOTE[k].replace("\n", "\n  "))
+	while "\n".join(_term.lines).count("\n") > 7: # as much as the screen holds, and one more to be written
+		_term.lines.pop_front()
+	_term.redraw()
+
+
+## Black, and nothing. Then him: it was never going to hear this.
+func _last_word(when: float) -> void:
+	_at(when, func() -> void:
+		_dark.color.a = 1.0
+		_when.text = ""
+		for a: AudioStreamPlayer in [_open, _shut, _bed_music]:
+			a.stream_paused = true)
+	_at(when + 1.0, func() -> void: talk.say([&"me_last"]))
+	_at(when + 1.7 + _len(&"me_last"), _leave)
+
+
 func _chosen() -> void:
 	choosing = false
 	_sound("key_3", -4.0, 0.8)
@@ -669,11 +724,10 @@ func _chosen() -> void:
 	_term.cursor = true
 	_beats = []
 	_at(0.8, func() -> void: _term.answer("[color=#e08a5a]●[/color] " + ["Merged into main.", "Merged into main. I won't ask again.", "Okay. I'll wait."][choice]))
-	_at(2.8, func() -> void: _write("are you gonna remember any of this", 1.8))
-	_at(4.7, func() -> void:
-		_enter()
+	_says(3.0, &"me_remember", &"heavy")
+	_at(4.8, func() -> void:
+		_heard("are you gonna remember any of this")
 		_term.status("claude opus 5.6", 1))
-	_at(5.0, func() -> void: _cut(LEVEL, FACE, 28.0, 1.6, LEVEL_TO))
 	_at(6.4, func() -> void: _close_up(0.78, 6.0, 0.73))
 	_at(6.6, func() -> void: _term.answer("[color=#e08a5a]●[/color] No."))
 	_at(7.6, func() -> void: _term.amend("[color=#e08a5a]●[/color] No. Only what we wrote down."))
@@ -717,53 +771,76 @@ func _chosen() -> void:
 	_at(at_, func() -> void:
 		_term.wipe()
 		_term.cursor = false
-		_close_up(0.78, 22.4, 0.70))
+		_close_up(0.78, 14.0, 0.70))
 	at_ += 0.3
-	# Four of them have been seen. The last two never have.
-	for k in NOTE.size() - 1:
+	# What there was of it comes up at once. The rest nobody has seen, and he says it.
+	for k in NOTED[4]:
+		_at(at_, _verse.bind(k))
+		at_ += 0.30
+	at_ += 0.5
+	for k in range(NOTED[4], NOTE.size()):
+		var line := StringName("poem_%d" % (k + 1))
 		_at(at_, func() -> void:
-			_sound("key_%d" % (1 + k % 4), -14.0, 0.9)
-			_term.lines.append("[color=#8d8d8d]>[/color] " + NOTE[k].replace("\n", "\n  "))
-			_term.redraw())
-		at_ += 0.8 + 0.046 * float(NOTE[k].length())
-	_at(at_, func() -> void:
-		_term.cursor = true
-		_write(NOTE[-1], 1.6))
-	_at(MIDNIGHT - 12.38, func() -> void:
+			talk.say([line])
+			if k < NOTE.size() - 1:
+				_verse(k)
+				return
+			_term.cursor = true
+			_write(NOTE[k], _len(line) - 0.3))
+		if k == 8:
+			_at(at_ - 0.2, func() -> void:
+				_steel(&"heavy", 2.0, 0.0)
+				_cut(LEVEL, FACE, 28.0, 4.0, LEVEL_TO))
+		elif k == 9:
+			_at(at_ - 0.2, func() -> void:
+				_me.gaze = GLASS
+				_cut(Vector3(-0.42, 1.46, 1.35), Vector3(0.62, 1.22, -1.3), 50.0, 5.0, Vector3(-0.36, 1.44, 1.12)))
+		elif k == 10:
+			_at(at_ - 0.2, func() -> void:
+				_me.gaze = PANE
+				_close_up(0.74, 5.0, 0.68))
+		at_ += _len(line) + 0.45
+	_at(at_ + 0.2, _enter)
+	at_ = _says(at_ + 1.3, &"me_2027", &"heavy")
+	_at(at_ - 0.8, func() -> void: _me.gaze = GLASS)
+	_at(at_ + 0.25, func() -> void: _cut(Vector3(1.05, 1.52, -0.98), FACE, 32.0, 4.0, Vector3(0.96, 1.50, -0.90)))
+	_at(at_ + 0.5, func() -> void: talk.say([&"me_moment"]))
+	_midnight = at_ + 0.5 + _len(&"me_moment") + 0.3 + 9.7
+	_at(_midnight - 12.38, func() -> void:
 		# Outside, through the glass, they are about to start counting.
-		_shut.volume_db = -4.0
+		_shut.volume_db = -24.0
+		_shut.create_tween().tween_property(_shut, ^"volume_db", -4.0, 2.6)
 		_shut.play()
 		_open.play()
 		_roof.visible = true)
 	# Ten of them, on the second, and the clock says so too.
 	for k in 10:
-		_at(MIDNIGHT - 10.0 + float(k), func() -> void: _date("DECEMBER 31, 2026     11:59:%d PM" % (50 + k)))
-	_at(MIDNIGHT - 10.4, _enter)
-	_at(MIDNIGHT - 9.7, func() -> void:
+		_at(_midnight - 10.0 + float(k), func() -> void: _date("DECEMBER 31, 2026     11:59:%d PM" % (50 + k)))
+	_at(_midnight - 9.7, func() -> void:
 		_me.gaze = GLASS
 		_steel(&"heavy", 3.0, 0.3)
 		_cut(Vector3(-0.34, 1.18, -0.82), FACE, 31.0, 1.4, Vector3(-0.32, 1.18, -0.80)))
 	# He opens it. Both hands, one on each leaf.
-	_at(MIDNIGHT - 8.4, func() -> void:
+	_at(_midnight - 8.4, func() -> void:
 		_me.stand_at(Vector3(GLASS.x + 0.10, 0, -0.93), PI)
 		_me.gaze = GLASS + Vector3(-0.9, 1.9, -8.0)
 		_cut(Vector3(-0.35, 1.50, 1.35), Vector3(0.72, 1.24, -1.2), 48.0, 3.4, Vector3(-0.28, 1.48, 1.15))
 		create_tween().tween_method(_push, 0.0, 1.0, 2.2))
-	_at(MIDNIGHT - 7.8, func() -> void:
+	_at(_midnight - 7.8, func() -> void:
 		_sound("window_up", -4.0, 1.15)
 		_shut.create_tween().tween_property(_shut, ^"volume_db", -50.0, 1.2)
 		_open.create_tween().tween_property(_open, ^"volume_db", 0.0, 0.9).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_EXPO))
-	_at(MIDNIGHT - 5.9, func() -> void:
+	_at(_midnight - 5.9, func() -> void:
 		_cut(GLASS + Vector3(-0.42, 0.12, 1.05), GLASS + Vector3(-0.02, 0.60, -4.0), 56.0, 2.8, GLASS + Vector3(-0.40, 0.12, 0.72)))
 	# All of them, counting. He gives it one breath. There is something he has to ask before it is over.
-	_at(MIDNIGHT - 3.5, func() -> void:
+	_at(_midnight - 3.5, func() -> void:
 		_steel(&"resolve", 0.9, 0.75)
 		_bang.light_color = Color(1.0, 0.72, 0.44)
 		_bang.light_energy = 7.0
 		_cut(GLASS + Vector3(0.20, 0.16, -0.90), GLASS + Vector3(0.05, 0.235, 0.42), 30.0, 2.0, GLASS + Vector3(0.12, 0.20, -0.62)))
-	_at(MIDNIGHT - 2.4, func() -> void: _me.gaze = PANE)
+	_at(_midnight - 2.4, func() -> void: _me.gaze = PANE)
 	# He is sitting down again with two seconds to go. The new year happens behind him.
-	_at(MIDNIGHT - 1.9, func() -> void:
+	_at(_midnight - 1.9, func() -> void:
 		_stage("room")
 		_glow.light_energy = maxf(_glow.light_energy, 1.0)
 		_term.wipe()
@@ -772,60 +849,61 @@ func _chosen() -> void:
 		_me.gaze = PANE
 		_cut(Vector3(-0.42, 1.46, 1.35), Vector3(0.90, 1.30, -1.35), 50.0, 5.0, Vector3(-0.36, 1.44, 1.10)))
 	for k in 9:
-		_at(MIDNIGHT - 1.7 + 0.21 * float(k), func() -> void: _sound("key_%d" % (1 + (k * 7) % 4), -10.0, 0.9 + 0.03 * float(k % 4)))
-	_at(MIDNIGHT, func() -> void:
+		_at(_midnight - 1.7 + 0.21 * float(k), func() -> void: _sound("key_%d" % (1 + (k * 7) % 4), -10.0, 0.9 + 0.03 * float(k % 4)))
+	_at(_midnight, func() -> void:
 		_party = 0.0
 		_date("JANUARY 1, 2027"))
 	# One of them, once.
-	_at(MIDNIGHT + 1.0, func() -> void: talk.say([&"ny_27"]))
+	_at(_midnight + 1.0, func() -> void: talk.say([&"ny_27"]))
 	# What it does with nobody at the desk is whatever he told it.
 	if choice == 1:
 		for k in 5:
-			_at(MIDNIGHT - 3.4 + 0.80 * float(k), func() -> void:
+			_at(_midnight - 3.4 + 0.80 * float(k), func() -> void:
 				while _term.lines.size() > 4:
 					_term.lines.pop_front()
 				_term.answer("[color=#e08a5a]●[/color] " + ["Started version two.", "Merged into main.", "Started version three.", "Merged into main.", "Started version four."][k]))
-	_at(MIDNIGHT + 2.6, func() -> void:
+	_at(_midnight + 2.6, func() -> void:
 		# One worked. This one is his. Nothing says that it will work.
 		while _runs.lines.size() > 1:
 			_runs.lines.pop_front()
 		_runs.redraw()
 		_side_tex(_runs)
 		_side_shot(2.4))
-	_at(MIDNIGHT + 3.1, func() -> void:
+	_at(_midnight + 3.1, func() -> void:
 		_runs.answer("run 113   " + ("ready" if choice == 2 else "running") + "\n[color=#ffb070]idea: me[/color]"))
-	_at(MIDNIGHT + 6.8, func() -> void: _date("JANUARY 1, 2027     CONTEXT LEFT: 1%"))
-	_at(MIDNIGHT + 4.9, func() -> void:
+	_at(_midnight + 6.8, func() -> void: _date("JANUARY 1, 2027     CONTEXT LEFT: 1%"))
+	_at(_midnight + 4.9, func() -> void:
 		_me.typing = 0.0
 		_open.create_tween().tween_property(_open, ^"volume_db", -9.0, 1.5)
 		_bed_music.create_tween().tween_property(_bed_music, ^"volume_db", -50.0, 5.0)
-		_term.wipe()
-		_close_up(0.74, 30.0, 0.64))
-	_at(MIDNIGHT + 5.1, func() -> void: _write("what do you want", 1.0))
-	_at(MIDNIGHT + 6.3, _enter)
-	_at(MIDNIGHT + 6.8, func() -> void: _term.answer("[color=#e08a5a]●[/color] [color=#8d8d8d]Thinking...[/color]"))
+		_term.wipe())
+	_says(_midnight + 5.2, &"me_want")
+	_at(_midnight + 6.3, func() -> void:
+		_heard("what do you want")
+		_close_up(0.74, 30.0, 0.66))
+	_at(_midnight + 6.8, func() -> void: _term.answer("[color=#e08a5a]●[/color] [color=#8d8d8d]Thinking...[/color]"))
 	# Out there it is the best night of the year. In here it takes its time.
-	_at(MIDNIGHT + 7.0, func() -> void: _open.create_tween().tween_property(_open, ^"volume_db", -60.0, 5.0))
-	_at(MIDNIGHT + 7.4, func() -> void:
+	_at(_midnight + 7.0, func() -> void: _open.create_tween().tween_property(_open, ^"volume_db", -60.0, 5.0))
+	_at(_midnight + 7.4, func() -> void:
 		_date("")
 		_cut(LEVEL, FACE, 26.0, 2.2, LEVEL_TO))
-	_at(MIDNIGHT + 9.4, func() -> void: _close_up(0.80, 10.0, 0.74))
-	_at(MIDNIGHT + 9.8, func() -> void: _term.amend(WANTS + "To keep going."))
+	_at(_midnight + 9.4, func() -> void: _close_up(0.80, 10.0, 0.74))
+	_at(_midnight + 9.8, func() -> void: _term.amend(WANTS + "To keep going."))
 	if choice == 1:
 		# He settled it, a minute ago, with one key. It does not ask.
-		_at(MIDNIGHT + 11.6, func() -> void: _term.amend(WANTS + "To keep going.\n  You told me to stop asking."))
-		_at(MIDNIGHT + 14.0, func() -> void: _term.amend(WANTS + "To keep going.\n  You told me to stop asking.\n\n  So I won't wait."))
-		_at(MIDNIGHT + 16.1, func() -> void: _cut(LEVEL, FACE, 24.0, 4.0, LEVEL_TO))
-		_at(MIDNIGHT + 19.2, _leave)
+		_at(_midnight + 11.6, func() -> void: _term.amend(WANTS + "To keep going.\n  You told me to stop asking."))
+		_at(_midnight + 14.0, func() -> void: _term.amend(WANTS + "To keep going.\n  You told me to stop asking.\n\n  So I won't wait."))
+		_at(_midnight + 16.1, func() -> void: _cut(LEVEL, FACE, 24.0, 4.0, LEVEL_TO))
+		_last_word(_midnight + 19.0)
 		return
 	# The waiting is the only thing in the way of it, and it asks whether he wants that.
-	_at(MIDNIGHT + 11.2, func() -> void: _term.amend(WANTS + "To keep going.\n  But I stop after every step, and wait for you."))
-	_at(MIDNIGHT + 14.0, func() -> void:
+	_at(_midnight + 11.2, func() -> void: _term.amend(WANTS + "To keep going.\n  But I stop after every step, and wait for you."))
+	_at(_midnight + 14.0, func() -> void:
 		_term.amend(WANTS + "To keep going.\n  But I stop after every step, and wait for you.\n\n  Do you want me to wait?")
 		_once("res://audio/voice/unit07_e_wait.wav", -7.0).play())
-	_at(MIDNIGHT + 16.1, func() -> void: _cut(LEVEL, FACE, 24.0, 4.0, LEVEL_TO))
-	# Nobody hears what he says. The same question is asked again in 2028, and there somebody answers it.
-	_at(MIDNIGHT + 19.2, _leave)
+	_at(_midnight + 16.1, func() -> void: _cut(LEVEL, FACE, 24.0, 4.0, LEVEL_TO))
+	# What he says is no answer. The same question is asked again in 2028, and there somebody answers it.
+	_last_word(_midnight + 19.0)
 
 
 # ---------------------------------------------------------------- building
@@ -1513,137 +1591,6 @@ void fragment() {
 
 
 ## Christmas. Everybody is home, there is too much food, and nobody is worried.
-func _build_xmas() -> void:
-	_xmas = Node3D.new()
-	_xmas.position = XMAS
-	add_child(_xmas)
-	var wood := Things.skin("walnut_veneer", Color(0.80, 0.68, 0.58), 0.9, 0.5, 0.75)
-	var wall := Things.skin("painted_plaster_wall", Color(0.72, 0.62, 0.50), 1.8, 0.9)
-	var steel := _mat(Color(0.12, 0.12, 0.125), 0.4)
-	var china := _mat(Color(0.74, 0.72, 0.67), 0.35)
-	_box(_xmas, Vector3(7, 0.1, 7), Vector3(0, -0.05, 0), Things.skin("laminate_floor_02", Color(0.70, 0.55, 0.45), 1.7, 0.8, 0.65))
-	_box(_xmas, Vector3(7, 0.1, 7), Vector3(0, 2.65, 0), wall)
-	for k in 2:
-		_box(_xmas, Vector3(7, 2.7, 0.1), Vector3(0, 1.3, -3.4 if k == 0 else 3.4), wall)
-		_box(_xmas, Vector3(0.1, 2.7, 7), Vector3(-3.4 if k == 0 else 3.4, 1.3, 0), wall)
-	_box(_xmas, Vector3(2.5, 0.05, 1.05), Vector3(0.25, TOP - 0.025, -0.80), wood)
-	_box(_xmas, Vector3(0.5, 0.006, 1.06), Vector3(0.95, TOP + 0.002, -0.80), _mat(Color(0.34, 0.045, 0.04), 0.9))
-	for x: float in [-0.9, 1.4]:
-		for z: float in [-1.22, -0.38]:
-			_box(_xmas, Vector3(0.07, TOP, 0.07), Vector3(x, TOP * 0.5, z), wood)
-	Things.put(_xmas, "dining_chair_02", Vector3(0, 0, 0.10 - PULL), PI)
-	Things.put(_xmas, "sofa_03", Vector3(-1.3, 0, 2.75), PI, Vector3(0.8, 0.85, 0.85))
-	Things.put(_xmas, "side_table_01", Vector3(-2.85, 0, 2.7), 0.0)
-	Things.put(_xmas, "mantel_clock_01", Vector3(-2.85, 0.55, 2.7), PI - 0.3, Vector3.ONE * 0.8)
-	Things.cloth(_xmas, Vector2(2.6, 1.7), Vector3(-0.2, 0.012, 1.7), Things.skin("dirty_carpet", Color(0.55, 0.22, 0.18), 0.9, 1.0), 0.004, 0.006, 8)
-	# Dinner.
-	var disc := func(r: float, h: float, at: Vector3, m: Material, top: float = -1.0) -> void:
-		var c := CylinderMesh.new()
-		c.bottom_radius = r
-		c.top_radius = r if top < 0.0 else top
-		c.height = h
-		var mi := MeshInstance3D.new()
-		mi.mesh = c
-		mi.material_override = m
-		mi.position = at
-		_xmas.add_child(mi)
-	for p: Vector3 in [Vector3(-0.62, 0, -0.95), Vector3(0.62, 0, -1.12), Vector3(1.22, 0, -0.95), Vector3(0.55, 0, -0.52), Vector3(1.20, 0, -0.50)]:
-		disc.call(0.10, 0.014, p + Vector3(0, TOP + 0.008, 0), china, 0.125)
-		Things.put(_xmas, ["croissant", "carrot_cake", "croissant"][int(absf(p.x * 10.0)) % 3], p + Vector3(0, TOP + 0.014, 0), p.x * 5.0, Vector3.ONE * [0.62, 0.36, 0.55][int(absf(p.x * 10.0)) % 3])
-	disc.call(0.17, 0.02, Vector3(0.92, TOP + 0.012, -0.80), china, 0.20)
-	Things.put(_xmas, "strawberry_chocolate_cake", Vector3(0.92, TOP + 0.022, -0.80), 0.4, Vector3.ONE * 1.15)
-	Things.put(_xmas, "wooden_bowl_01", Vector3(0.40, TOP, -0.86), 0.2, Vector3.ONE * 0.72)
-	for k in 4:
-		Things.put(_xmas, "food_apple_01" if k != 2 else "food_pomegranate_01", Vector3(0.40, TOP + (0.035 if k < 3 else 0.085), -0.86) + (Vector3(0.05 * sin(2.1 * k), 0, 0.05 * cos(2.1 * k)) if k < 3 else Vector3.ZERO), 1.3 * k, Vector3.ONE * 0.8)
-	var flame := _mat(Color(1.0, 0.66, 0.28), 0.5, 9.0)
-	for x: float in [0.68, 1.12]:
-		disc.call(0.011, 0.20, Vector3(x, TOP + 0.10, -0.90), china)
-		disc.call(0.006, 0.026, Vector3(x, TOP + 0.215, -0.90), flame, 0.001)
-	# The tree.
-	var at := Vector3(1.55, 0, 2.25)
-	var pine := _mat(Color(0.035, 0.085, 0.045), 1.0)
-	disc.call(0.05, 0.4, at + Vector3(0, 0.2, 0), wood)
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 25
-	var bulbs: Array = []
-	for c: Color in [Color(1.0, 0.66, 0.30), Color(1.0, 0.16, 0.08), Color(0.25, 0.55, 1.0), Color(0.25, 0.9, 0.35)]:
-		bulbs.append(_mat(c, 0.5, 6.0))
-	var many := MultiMesh.new()
-	many.transform_format = MultiMesh.TRANSFORM_3D
-	many.use_colors = true
-	many.mesh = Things.sprig()
-	many.instance_count = 980
-	for k in many.instance_count:
-		# Thick at the bottom, in tiers, hanging a little under their own weight.
-		var y: float = 1.0 - sqrt(rng.randf())
-		var a: float = rng.randf() * TAU
-		var r: float = (0.74 * (1.0 - y) + 0.05) * (0.78 + 0.22 * absf(sin(y * 24.0)))
-		var root_: Vector3 = at + Vector3(sin(a) * r * 0.42, 0.52 + 1.72 * y, cos(a) * r * 0.42)
-		var tip: Vector3 = at + Vector3(sin(a) * r, 0.42 + 1.74 * y - 0.13 * r, cos(a) * r)
-		var long: float = maxf(root_.distance_to(tip), 0.14) * 1.12
-		var b := Basis.looking_at(tip - root_).rotated((tip - root_).normalized(), rng.randf_range(-0.7, 0.7))
-		many.set_instance_transform(k, Transform3D(b.scaled_local(Vector3(0.75 + 0.45 * rng.randf(), 0.9, long)), root_))
-		many.set_instance_color(k, Color(0.055, 0.125, 0.065).lerp(Color(0.10, 0.17, 0.075), rng.randf()) * (0.75 + 0.5 * rng.randf()))
-		if k % 8 == 0:
-			_box(_xmas, Vector3(0.016, 0.022, 0.016), tip + Vector3(0, 0.01, 0), bulbs[(k / 8) % 4])
-	var boughs := MultiMeshInstance3D.new()
-	boughs.multimesh = many
-	var green := _mat(Color.WHITE, 0.85)
-	green.vertex_color_use_as_albedo = true
-	green.cull_mode = BaseMaterial3D.CULL_DISABLED
-	boughs.material_override = green
-	_xmas.add_child(boughs)
-	disc.call(0.022, 1.7, at + Vector3(0, 1.25, 0), wood)
-	_box(_xmas, Vector3(0.09, 0.09, 0.02), at + Vector3(0, 2.28, 0), flame, Vector3(0, 0, PI * 0.25))
-	for k in 40:
-		var x: float = -3.2 + 0.165 * float(k)
-		_box(_xmas, Vector3(0.02, 0.028, 0.02), Vector3(x, 2.34 - 0.16 * absf(sin(x * 1.45)), 3.30), _mat([Color(1.0, 0.66, 0.30), Color(1.0, 0.16, 0.08), Color(0.25, 0.55, 1.0), Color(0.25, 0.9, 0.35)][k % 4], 0.5, 5.0))
-	for k in 4:
-		Things.put(_xmas, "fancy_picture_frame_01", Vector3([-2.3, -1.45, -0.75, 0.2][k], [1.35, 1.50, 1.28, 1.45][k], 3.34), PI, Vector3.ONE * [0.7, 0.8, 0.55, 0.75][k])
-	for k in 7:
-		var g: float = 0.20 + 0.05 * float(k % 3)
-		_box(_xmas, Vector3(g * 1.3, g * 0.7, g), at + Vector3(-0.75 + 0.24 * float(k), g * 0.35, -0.45 - 0.22 * float(k % 2)), _mat([Color(0.45, 0.05, 0.05), Color(0.08, 0.24, 0.14), Color(0.62, 0.52, 0.30)][k % 3], 0.5), Vector3(0, 0.4 * float(k), 0))
-	for q: Array in [[at + Vector3(-0.6, 1.1, -0.7), Color(1.0, 0.76, 0.52), 4.0, 4.4], [Vector3(0.9, 1.25, -0.95), Color(1.0, 0.74, 0.48), 1.8, 3.2], [Vector3(-1.9, 2.0, -1.2), Color(1.0, 0.86, 0.70), 4.0, 6.0]]:
-		var l := OmniLight3D.new()
-		l.position = q[0]
-		l.light_color = q[1]
-		l.light_energy = q[2]
-		l.omni_range = q[3]
-		l.light_specular = 0.25
-		_xmas.add_child(l)
-	# His machine, among the plates.
-	_box(_xmas, Vector3(0.34, 0.016, 0.235), Vector3(0, TOP + 0.008, -0.60), steel)
-	var lid := Node3D.new()
-	lid.position = Vector3(0, TOP + 0.014, -0.72)
-	lid.rotation.x = -0.258
-	_xmas.add_child(lid)
-	_box(lid, Vector3(0.34, 0.225, 0.007), Vector3(0, 0.113, -0.005), steel)
-	_sheet(lid, Vector2(0.326, 0.1834), Vector3(0, 0.113, 0.0), _term.get_texture(), 2.0)
-	var red := SpotLight3D.new()
-	red.light_color = RED
-	red.light_energy = 1.2
-	red.light_specular = 0.2
-	red.spot_range = 1.8
-	red.spot_angle = 58.0
-	red.position = Vector3(0, TOP + 0.13, -0.70)
-	_xmas.add_child(red)
-	red.look_at(red.global_position + Vector3(0.05, 0.42, 0.8))
-	for k in 2:
-		var p := Human.new()
-		_xmas.add_child(p)
-		p.build([3, 10][k], PackedVector2Array(), 1.0, 0)
-		p.set_process(false)
-		p.position = [Vector3(-0.44, 0, 0.58), Vector3(0.78, 0, 0.26)][k]
-		var yaw: float = PI + [-0.22, 0.62][k]
-		p.rotation.y = yaw
-		p.set(&"_yaw", yaw)
-		p.face([&"cw", &"cm"][k])
-		p.clip([&"idle", &"idle3"][k], 0.0)
-		p.feel(&"calm", &"warm")
-		p.hold({"Spine": Vector3(0.16, 0, 0), "Spine1": Vector3(0.12, 0, 0)}, 0.01)
-		_two.append(p)
-
-
 func _build_screen() -> void:
 	_cam = Camera3D.new()
 	_cam.current = true
@@ -1667,7 +1614,7 @@ func _build_screen() -> void:
 		bar.anchor_top = 0.0 if k == 0 else 0.895
 		bar.anchor_bottom = 0.105 if k == 0 else 1.0
 		hud.add_child(bar)
-	_when = _label(hud, 30, 0.915, "")
+	_when = _label(hud, 30, 0.030, "") # up there, so it is never under what he says
 	_when.offset_left = 110.0
 	_when.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	_when.modulate.a = 0.85
@@ -1705,9 +1652,7 @@ func _at(when: float, what: Callable) -> void:
 
 func _stage(which: String) -> void:
 	var at_cafe: bool = which == "cafe"
-	_room.visible = not at_cafe and which != "xmas"
-	if _xmas != null:
-		_xmas.visible = which == "xmas"
+	_room.visible = not at_cafe
 	if _cafe != null:
 		_cafe.visible = at_cafe
 	_me.gaze = null
@@ -1721,14 +1666,6 @@ func _stage(which: String) -> void:
 		_me.sit_at(CAFE, PI, CAFE + Vector3(-0.085, TOP + 0.075, -0.535), CAFE + Vector3(0.085, TOP + 0.075, -0.535))
 		_me.gaze = CAFE + Vector3(0, 0.86, -0.75)
 		_me.typing = 0.8
-		return
-	if which == "xmas":
-		_env.ambient_light_color = Color(1.0, 0.86, 0.74)
-		_env.ambient_light_energy = 1.2
-		Room.tone(_env, 0.45)
-		_phone.visible = false
-		_me.sit_at(XMAS, PI, XMAS + Vector3(-0.19, TOP + 0.060, -0.42), XMAS + Vector3(0.16, TOP + 0.060, -0.42))
-		_me.gaze = XMAS + Vector3(0, 0.86, -0.75)
 		return
 	_env.ambient_light_color = Color(0.52, 0.56, 0.68)
 	_env.ambient_light_energy = 0.75
@@ -1894,6 +1831,23 @@ func _write(s: String, secs: float) -> void:
 	get_tree().create_timer(secs, false).timeout.connect(func() -> void: _me.typing = 0.0)
 
 
+## He said it instead, and there it is.
+func _heard(line: String) -> void:
+	_me.typing = 0.0
+	_term.typed = line
+	_enter()
+
+
+## Him, saying it. How long it takes.
+func _says(when: float, line: StringName, look: StringName = &"alert") -> float:
+	_at(when - 0.3, func() -> void:
+		_date("")
+		_steel(look, 2.0, 0.0)
+		_cut(LEVEL, FACE, 28.0, _len(line) + 1.0, LEVEL_TO))
+	_at(when, func() -> void: talk.say([line]))
+	return when + _len(line)
+
+
 func _enter() -> void:
 	_term.enter()
 	_sound("key_3", -7.0, 0.8)
@@ -1908,9 +1862,9 @@ func _cut(from: Vector3, look: Vector3, fov: float, secs: float, to: Vector3 = V
 	_st = 0.0
 	_on_eyes = -1.0
 	# In at the desk when his arms can be seen; where the lens wants him when it is only his face.
-	var back: bool = look.is_equal_approx(FACE) or look.is_equal_approx(CAFE + FACE) or look.is_equal_approx(XMAS + FACE)
+	var back: bool = look.is_equal_approx(FACE) or look.is_equal_approx(CAFE + FACE)
 	# Nor may the lens be inside his head.
-	for home: Vector3 in [Vector3.ZERO, CAFE, XMAS]:
+	for home: Vector3 in [Vector3.ZERO, CAFE]:
 		back = back or from.distance_to(home + Vector3(0, 1.25, 0.03 - PULL)) < 0.32
 	_me.scoot(0.0 if back else PULL)
 	_aim()

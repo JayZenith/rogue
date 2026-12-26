@@ -4,7 +4,7 @@ extends CanvasLayer
 
 const INK: Dictionary = {
 	"PACE": Color(0.42, 0.80, 1.0), "MAYA": Color(1.0, 0.80, 0.46), "RAY": Color(1.0, 0.72, 0.40), "BEA": Color(1.0, 0.76, 0.52), "NORA": Color(0.95, 0.78, 0.62),
-	"NEWS": Color(0.72, 0.76, 0.80), "THE COPY": Color(1.0, 0.30, 0.34),
+	"NEWS": Color(0.72, 0.76, 0.80), "ME": Color(0.93, 0.90, 0.84), "THE COPY": Color(1.0, 0.30, 0.34),
 	"PACE (YOU)": Color(0.42, 0.80, 1.0), "THE VOICE ON THE SPEAKERS": Color(1.0, 0.42, 0.34), "MAYA'S VOICE": Color(1.0, 0.80, 0.46),
 	"THE HELPER, IN PACE'S VOICE": Color(0.42, 0.80, 1.0), "PACE'S VOICE, ON THE SPEAKERS": Color(0.42, 0.80, 1.0), "OUTSIDE": Color(1.0, 0.86, 0.62)}
 
@@ -61,7 +61,7 @@ func _label(size: int) -> Label:
 
 func _say(line: StringName, voice: AudioStreamPlayer) -> void:
 	_parts.clear()
-	if not _lines.has(String(line)):
+	if not _lines.has(String(line)) or (String(line).begins_with("poem_") and not String(line) in ["poem_9", "poem_10"]): # the rest of it is on the screen as he says it
 		return
 	_voice = voice
 	var who: String = _lines[String(line)][0]

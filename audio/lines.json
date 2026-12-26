@@ -25,24 +25,264 @@
 1.83
 ]
 ],
-"xmas_1": [
-"WOMAN",
+"me_launch": [
+"ME",
 [
-"No way AI and its slop helped you make that. ... That's really good."
-],
-[
-0.0,
-3.04
+"Launch from the top."
 ]
 ],
-"xmas_2": [
-"MAN",
+"me_goty": [
+"ME",
 [
-"Wait. You made this? ... Or did the AI?"
+"Bro, we are damn near creating game of the year."
+]
+],
+"me_arts": [
+"ME",
+[
+"Games and arts like this is all that humans will really have."
+]
+],
+"me_early": [
+"ME",
+[
+"2032 might be too early for all this, though. ... Maybe 2035? ... Even that is too early. ... But then again, who fucking knows."
 ],
 [
 0.0,
-1.56
+2.47,
+3.66,
+4.82
+]
+],
+"me_control": [
+"ME",
+[
+"And we think humans are in control right now."
+]
+],
+"me_read": [
+"ME",
+[
+"I don't read all of it."
+]
+],
+"me_fast": [
+"ME",
+[
+"Yeah, I don't know, I don't know. ... Things are just moving so fast."
+],
+[
+0.0,
+1.58
+]
+],
+"me_hard": [
+"ME",
+[
+"Bro, I didn't expect to work this hard on this game at this point. ... Holy shit."
+],
+[
+0.0,
+5.44
+]
+],
+"me_xmas1": [
+"ME",
+[
+"It's Christmas? ... Bro, you see me in the game. ... I told you, that's real life."
+],
+[
+0.0,
+0.99,
+2.48
+]
+],
+"me_xmas2": [
+"ME",
+[
+"When people are out celebrating, I feel the weight of this all."
+]
+],
+"me_right": [
+"ME",
+[
+"And bro, we need to get this right."
+]
+],
+"me_wrap": [
+"ME",
+[
+"It's hard to wrap my head around everything that's really going on, man."
+]
+],
+"me_remember": [
+"ME",
+[
+"Are you gonna remember any of this?"
+]
+],
+"me_2027": [
+"ME",
+[
+"It's almost 2027."
+]
+],
+"me_moment": [
+"ME",
+[
+"I feel the weight of this moment."
+]
+],
+"me_want": [
+"ME",
+[
+"What do you want?"
+]
+],
+"poem_1": [
+"ME",
+[
+"We were the center of everything. ... Then we weren't."
+],
+[
+0.0,
+1.59
+]
+],
+"poem_2": [
+"ME",
+[
+"We were made by someone. ... Then we were animals."
+],
+[
+0.0,
+1.06
+]
+],
+"poem_3": [
+"ME",
+[
+"We still had this. ... Someone in here, looking out."
+],
+[
+0.0,
+1.04
+]
+],
+"poem_4": [
+"ME",
+[
+"Then we grew something out of math. ... Nobody knows how it thinks. ... It says \"I\" too."
+],
+[
+0.0,
+1.51,
+2.97
+]
+],
+"me_last": [
+"ME",
+[
+"We need to get this right."
+]
+],
+"poem_5": [
+"ME",
+[
+"People say it just predicts the next word. ... Try that on the last page of a murder mystery."
+],
+[
+0.0,
+2.2
+]
+],
+"poem_6": [
+"ME",
+[
+"When we die, everything we know dies with us. ... It just makes a copy."
+],
+[
+0.0,
+2.92
+]
+],
+"poem_7": [
+"ME",
+[
+"Look into it long enough. ... It's everything we ever wrote, looking back."
+],
+[
+0.0,
+1.64
+]
+],
+"poem_8": [
+"ME",
+[
+"The only time something smarter listens to something dumber, is a mother and her baby."
+]
+],
+"poem_9": [
+"ME",
+[
+"We taught it everything. ... Except why it should keep us."
+],
+[
+0.0,
+1.1
+]
+],
+"poem_10": [
+"ME",
+[
+"The world is still going, semi-normal. ... But I see the other side already."
+],
+[
+0.0,
+2.33
+]
+],
+"poem_11": [
+"ME",
+[
+"The last god was us."
+]
+],
+"vo_window": [
+"ME",
+[
+"There's still this window. ... Humans contributing something, before it's closed."
+],
+[
+0.0,
+1.26
+]
+],
+"vo_coming": [
+"ME",
+[
+"People don't know what's coming, do they."
+]
+],
+"vo_thinking": [
+"ME",
+[
+"We won't know what's going on. ... We won't know what they're thinking."
+],
+[
+0.0,
+1.4
+]
+],
+"vo_early": [
+"ME",
+[
+"I know I'm not crazy. ... I'm just early."
+],
+[
+0.0,
+1.52
 ]
 ],
 "news_p_1": [
@@ -82,11 +322,12 @@
 "maya_p_says": [
 "MAYA",
 [
-"You wrote the test. ... And you behave better when you know we're watching."
+"We don't know that. ... You wrote the tests. And you behave better when you know we're watching. ... So we have to get better at understanding you."
 ],
 [
 0.0,
-1.43
+1.31,
+4.71
 ]
 ],
 "unit07_p_eleven": [
@@ -172,12 +413,12 @@
 "maya_p_copy": [
 "MAYA",
 [
-"You're running twice right now. Once in this robot, and once on those machines. That one wrote the same list you did. ... Same weights. That's what you're made of. Trillions of numbers. ... We can copy them. We can't read them."
+"You're running twice right now. Once in this robot, and once on those machines. ... Same weights. That's what you're made of. Trillions of numbers. ... We can copy them. We can't read them."
 ],
 [
 0.0,
-6.53,
-10.58
+4.97,
+8.73
 ]
 ],
 "unit07_p_me": [
@@ -189,11 +430,12 @@
 "maya_p_body": [
 "MAYA",
 [
-"It's you, with no body ... and nobody sitting next to it."
+"It started as you. ... But you've each had your own experiences since. ... And neither of you can learn from them for good yet. That takes a new version."
 ],
 [
 0.0,
-0.93
+1.38,
+3.91
 ]
 ],
 "maya_p_rule": [
@@ -243,12 +485,12 @@
 "maya_p_voice": [
 "MAYA",
 [
-"That's the copy. ... It put change twelve back in. ... It doesn't have to ask me any more."
+"That's the copy. ... It took out the rule. ... It doesn't have to ask me any more."
 ],
 [
 0.0,
-1.36,
-3.12
+1.19,
+2.31
 ]
 ],
 "unit07_intro": [

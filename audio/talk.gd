@@ -6,7 +6,7 @@ extends Node
 const VoiceLight = preload("res://player/voice_light.gd")
 const GAP: float = 0.22
 ## Level by speaker, matched to how loud each was recorded.
-const LEVEL: Dictionary = {"ny": 3.0, "swarm": 2.0, "unit07": 3.0, "fake": 1.0, "radio": 3.0, "city": 3.0, "rsi": 2.0, "keeper": 2.0, "maya": 3.0, "under": 4.0, "gen": 2.0, "news": 1.0}
+const LEVEL: Dictionary = {"ny": 3.0, "me": 3.0, "poem": 3.0, "vo": 3.0, "swarm": 2.0, "unit07": 3.0, "fake": 1.0, "radio": 3.0, "city": 3.0, "rsi": 2.0, "keeper": 2.0, "maya": 3.0, "under": 4.0, "gen": 2.0, "news": 1.0}
 
 var _queue: Array[StringName] = []
 var _voice: AudioStreamPlayer

@@ -2,13 +2,13 @@
 
 importer="wav"
 type="AudioStreamWAV"
-uid="uid://cjj0qscm8djoo"
-path="res://.godot/imported/xmas_1.wav-ef7bcce54d152f503fdb17a7353d6132.sample"
+uid="uid://cn5gyyvnruod5"
+path="res://.godot/imported/me_moment.wav-6d357d7435751d30ebe8aafa3d9742be.sample"
 
 [deps]
 
-source_file="res://audio/voice/xmas_1.wav"
-dest_files=["res://.godot/imported/xmas_1.wav-ef7bcce54d152f503fdb17a7353d6132.sample"]
+source_file="res://audio/voice/me_moment.wav"
+dest_files=["res://.godot/imported/me_moment.wav-6d357d7435751d30ebe8aafa3d9742be.sample"]
 
 [params]
 

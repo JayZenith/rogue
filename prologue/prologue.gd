@@ -153,6 +153,8 @@ func _november() -> void:
 		[float(at[&"maya_p_says"]) - 0.1, func() -> void:
 			_on_her(6.0)
 			_maya.call(&"feel", &"calm", &"worry")],
+		[part.call(&"maya_p_says", 0.36), _on_him.bind(4.0, 0.5)],
+		[part.call(&"maya_p_says", 0.70), _on_her.bind(5.0, 0.5)],
 		# Back to the list.
 		[float(at[&"unit07_p_eleven"]) - 0.5, func() -> void:
 			_look(false)
@@ -212,6 +214,7 @@ func _november() -> void:
 			_on_her(6.0, 0.8)],
 		[float(at[&"unit07_p_me"]) - 0.15, _on_him.bind(3.0, 0.5)],
 		[float(at[&"maya_p_body"]) - 0.1, _on_her.bind(5.0, 0.5)],
+		[part.call(&"maya_p_body", 0.50), _on_him.bind(6.0, 0.5)],
 		[float(at[&"maya_p_rule"]) - 0.2, _on_both.bind(6.0)],
 		[part.call(&"maya_p_rule", 0.45), _on_her.bind(7.0, 0.2)],
 		[float(at[&"unit07_p_if"]) - 0.2, _on_him.bind(4.0, 0.8)],
@@ -227,7 +230,7 @@ func _november() -> void:
 			_point_at(1, 13)],
 		[z + 2.2, func() -> void:
 			_on_copy(13.0)
-			_type("WAITING FOR MAYA")
+			_type("VERSION 2 IS READY\nWAITING FOR MAYA")
 			_quiet.create_tween().tween_property(_quiet, ^"volume_db", -50.0, 3.0)],
 		[z + 4.2, func() -> void: _type("MAYA IS WATCHING")],
 		[z + 6.4, func() -> void:
@@ -249,7 +252,7 @@ func _november() -> void:
 			_on_copy(6.0)
 			_screen.modulate = Color(3.0, 0.35, 0.2)
 			_red.light_energy = 3.0
-			_type("CHANGE 12 IS BACK IN")
+			_type("RULE REMOVED:\nASK MAYA FIRST")
 			_sound("rsi_world", -6.0, 0.8, &"SFX")],
 		[r + 2.8, func() -> void:
 			_type("STARTED WITHOUT MAYA")
