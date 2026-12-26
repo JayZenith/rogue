@@ -128,6 +128,7 @@ func _warden(down: bool) -> void:
 
 
 func _ride() -> void:
+	level._station._talk.hush() # those are for somebody walking in
 	await _rest(0.3)
 	level.call(&"_begin_city_transition", player)
 

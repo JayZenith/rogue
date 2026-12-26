@@ -228,7 +228,7 @@ class Grip extends SkeletonModifier3D:
 static func board(sled_: Node3D, him: Gen) -> void:
 	sled_.add_child(him)
 	var look: Dictionary = ((load("res://origin/origin_encounter.gd") as Script).get(&"LOOKS")[2] as Dictionary).duplicate()
-	look["eye"] = 3.4 # as bright as he really is: more than this, in the dark, and they are not blue
+	look["eye"] = 1.3 # it is dark in there: any brighter and his whole face is a glare
 	him.build(look)
 	him.position = Vector3(0, 0.35, -1.06)
 	him.rotation.y = PI
@@ -274,7 +274,7 @@ func go(player: Node3D, we: WorldEnvironment) -> void:
 			_film.cut(Vector3(-0.62, 1.95, 0.75), Vector3(0.15, 1.80, -12.0), 46.0, 0.55 * (asks - fake) + 0.4, Vector3(-0.5, 1.92, 0.35))
 			_talk.say([&"radio_city2"], 0.4)],
 		# Him, being told that there are two of him.
-		[fake + 0.55 * (asks - fake), func() -> void: _film.cut(Vector3(0.55, 1.75, -2.75), Vector3(0.0, 1.78, -0.9), 34.0, 6.0, Vector3(0.45, 1.80, -2.35))],
+		[fake + 0.55 * (asks - fake), func() -> void: _film.cut(Vector3(0.55, 1.75, -3.05), Vector3(0.0, 1.86, -1.1), 34.0, 6.0, Vector3(0.48, 1.82, -2.85))],
 		[asks, func() -> void: _talk.say([&"unit07_ride_face"], 0.1)],
 		[_day - 2.7, func() -> void:
 			_end.visible = true
