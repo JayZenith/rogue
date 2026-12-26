@@ -2188,6 +2188,13 @@ func _begin_end() -> void:
 				crowd.yaw[_chorus[k]] = 0.0
 				crowd.glow[_chorus[k]] = 1.0
 			crowd.yaw[_last] = 0.0
+			# On the cut: nobody lies where these are standing, or against the lens.
+			var stood: Array[Vector3] = [spot, spot + Vector3(1.0, 0, 2.7), spot + Vector3(1.9, 0, 4.6), spot + Vector3(0.6, 0, 1.4)]
+			for k in _chorus:
+				stood.append(crowd.pos[k])
+			for i in Crowd.MAX:
+				if crowd.state[i] == Crowd.DOWN and stood.any(func(at: Vector3) -> bool: return Vector2(crowd.pos[i].x - at.x, crowd.pos[i].z - at.z).length() < 1.5):
+					crowd.state[i] = Crowd.OFF
 			_mood_to = 0.4
 			key.light_energy = 4.0
 			key.omni_range = 11.0
