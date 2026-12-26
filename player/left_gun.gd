@@ -171,16 +171,16 @@ func _fire(r: float, hits: int) -> void:
 	_player._steam_of(0).puff(r)
 	_flash_t = 0.12 + 0.12 * r
 	_muzzle.call(&"fire", r)
-	recoil = 1.0 + 0.35 * r
+	recoil = 1.0 + 0.35 * r if hits > 1 else 0.6
 	_player.kick_body(-1.0, r)
 	_heavy_ratio = r
-	_player._play_sfx(&"player_shoot", 7.0 + 3.0 * r, (0.60 if hits > 1 else 0.76) + randf_range(-0.03, 0.03))
+	_player._play_sfx(&"player_shoot", 7.0 + 3.0 * r if hits > 1 else 4.0, (0.60 if hits > 1 else 0.76) + randf_range(-0.03, 0.03))
 	if hits >= 4:
 		_player._play_sfx(&"laser_fire", -12.0 + 5.0 * r, 0.86)
-	_player._play_sfx(&"guns_home", -12.0, 0.75)
-	_player.add_camera_shake_trauma(0.12 + 0.34 * r)
-	pad.camera_camera.call(&"kick", 0.010 + 0.022 * r)
-	pad.add_fov_kick(-1.8 - 1.6 * r)
+	_player._play_sfx(&"guns_home", -12.0 if hits > 1 else -16.0, 0.75)
+	_player.add_camera_shake_trauma(0.12 + 0.34 * r if hits > 1 else 0.04)
+	pad.camera_camera.call(&"kick", 0.010 + 0.022 * r if hits > 1 else 0.005)
+	pad.add_fov_kick(-1.8 - 1.6 * r if hits > 1 else -0.8)
 	if _player._hip_reticle != null and _player._hip_reticle.has_method(&"pulse"):
 		_player._hip_reticle.call(&"pulse", 0.8 + 0.5 * r)
 

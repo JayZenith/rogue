@@ -45,6 +45,8 @@ func setup(radius: float) -> void:
 	add_child(_shell)
 
 
+const SMALL: float = 0.4 ## the small ones come quickly: what one of them adds
+
 static func most() -> float:
 	return Difficulty.pick(11.0, 7.0, 6.0)
 
@@ -79,7 +81,7 @@ func take(worth: float, power: int, at: Vector3) -> float:
 	if power > 1:
 		n = maxf(0.0, n - 2.0)
 		return worth
-	n += 1.0
+	n += SMALL
 	_quiet = 0.0
 	_close()
 	return worth
@@ -89,7 +91,7 @@ func take(worth: float, power: int, at: Vector3) -> float:
 func nudge(by: float) -> void:
 	if on() or open > 0.0:
 		return
-	n += by
+	n += by * SMALL
 	_quiet = 0.0
 	_close()
 

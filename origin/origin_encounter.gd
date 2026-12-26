@@ -387,12 +387,12 @@ func _begin_film() -> void:
 		[CUT + 6.6, func() -> void:
 			_bend(last, {&"neck": Vector3(0.05, 0.0, 0.22)}, 1.4)
 			talk.say([&"rsi_first"])],
-		[CUT + 8.3, func() -> void:
+		# Both of them, the same words at the same moment.
+		[CUT + 7.25, func() -> void:
 			# He slid a step past his mark if he came in running, and that is a head out of the top of this.
 			player.global_position = world.to_global(STAND)
 			player.reset_physics_interpolation()
-			film.cut(STAND + Vector3(-0.8, 1.38, -1.7), STAND + Vector3(0.05, 1.37, 0), 32.0, 3.4, STAND + Vector3(-0.6, 1.38, -1.8))
-			_aside("unit07_rsi_cut")],
+			film.cut(STAND + Vector3(-0.8, 1.38, -1.7), STAND + Vector3(0.05, 1.37, 0), 32.0, 4.4, STAND + Vector3(-0.6, 1.38, -1.8))],
 		[CUT + 9.2, func() -> void: talk.say([&"rsi_said"])],
 		[CUT + 11.0, func() -> void:
 			# Up to what is coming on behind it, and it stays in the picture: it is still talking.

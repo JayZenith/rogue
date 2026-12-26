@@ -225,13 +225,20 @@ func _process(delta: float) -> void:
 			ray_from = camera_camera.global_position
 			ray_dir = aim_way()
 
+		var end: Vector3 = ray_from + ray_dir * 1000.0
+		# From beside him, not from the lens: what stands behind his shoulder is not what he means.
+		ray_from += ray_dir * maxf(0.0, (get_parent().global_position + Vector3.UP * 1.2 - ray_from).dot(ray_dir))
 		_aim_ray.from = ray_from
-		_aim_ray.to = ray_from + ray_dir * 1000.0
+		_aim_ray.to = end
 		var col := camera_camera.get_world_3d().direct_space_state.intersect_ray(_aim_ray)
 		if col.is_empty():
-			shoot_target = ray_from + ray_dir * 1000.0
+			shoot_target = end
 		else:
 			shoot_target = col.position
+		for n: Node in get_tree().get_nodes_in_group(&"aimed_at"):
+			var soft: Vector3 = n.call(&"aim_at", ray_from, shoot_target)
+			if soft != Vector3.INF:
+				shoot_target = soft
 
 	# Fade out to black if falling out of the map. -17 is lower than
 	# the lowest valid position checked the map (which is a bit under -16).

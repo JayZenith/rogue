@@ -1,8 +1,8 @@
 extends RefCounted
-## What one gun has left. Six, and every one of them counts.
+## What one gun has left.
 ## Nothing fills by itself: see reload.gd.
 
-const SHOTS: int = 6
+const SHOTS: int = 18
 
 var left: int = SHOTS
 var flash: float = 0.0 ## just went home

@@ -220,6 +220,7 @@ static var _wave_look: Shader
 
 
 func setup(p_enc: Node3D) -> void:
+	add_to_group(&"aimed_at")
 	enc = p_enc
 	world = enc.get(&"world")
 	player = enc.get(&"player")
@@ -2569,6 +2570,15 @@ func _flat(a: Vector3, b: Vector3) -> float:
 func _on_node(n: Node) -> void:
 	if phase != P.OFF and n is CharacterBody3D and &"charge_hits" in n and n.get(&"player_owned") == true:
 		_bullets.append([n, Vector3.INF, false])
+
+
+## Where a line of sight meets it.
+func aim_at(from: Vector3, to: Vector3) -> Vector3:
+	if phase == P.OFF or _body == null or boss.state != 2 or _shape == S.WARDEN and phase == P.TOGETHER:
+		return Vector3.INF
+	var c0: Vector3 = to_global(_body.position + Vector3.UP * 1.2 * _body.scale.y)
+	var c: Vector3 = Geometry3D.get_closest_point_to_segment(c0, from, to)
+	return c if c.distance_to(c0) < 0.72 else Vector3.INF
 
 
 ## Your shots: it sees them leave.

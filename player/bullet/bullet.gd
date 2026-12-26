@@ -3,7 +3,7 @@ extends CharacterBody3D
 
 const BULLET_VELOCITY: float = 20.0
 const YOURS: float = 44.0 ## yours are heavier, and they do not hang about
-const TAP: float = 2.2 ## what a small one counts for
+const TAP: float = 1.0 ## what a small one counts for
 const PER_CHARGE: float = 1.8 ## and each hit of a big one
 const TRACER_LENGTH: float = 1.4
 const BOLT: float = 0.95 ## yours, end to end
@@ -24,6 +24,7 @@ var heavy: bool = false
 var held: float = 1.0 ## less if he fired it flying along
 var nova: float = 0.0 ## the size of the globe, when this is one
 var _nova_hit: Object = null
+static var _over: float = 0.0
 
 static var _tracer_meshes: Dictionary[float, CylinderMesh] = {}
 
@@ -271,7 +272,10 @@ func _apply_impact_hits(collider: Object) -> void:
 	var total: int = 1
 	if player_owned:
 		# What it hits may have something to say about it first.
-		total = clampi(roundi(float(collider.call(&"shot_by", self)) if collider.has_method(&"shot_by") else worth()), 0, 14)
+		# Small ones are worth so little that what is left over is kept for the next.
+		_over += float(collider.call(&"shot_by", self)) if collider.has_method(&"shot_by") else worth()
+		total = clampi(floori(_over + 0.001), 0, 14)
+		_over = clampf(_over - float(total), 0.0, 1.0)
 	for i in total:
 		if i > 0 and _is_target_depleted(collider):
 			break

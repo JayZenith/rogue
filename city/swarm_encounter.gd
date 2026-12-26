@@ -7,13 +7,13 @@ extends Node3D
 ## 2  They leave the ground, and the sky is one animal. A hundred bodies round
 ##    one mind, always in some shape: a spear, an eye, a wall. Every body costs
 ##    it; the one the mind is in costs it most.
-## 3  Enough of that and they climb into each other and make the Warden.
-##    Dig the mind out, and it comes apart into 2 again. Then once more.
+## 3  Enough of that and they are one storm in the street, with the mind up in the
+##    middle of it: an arm, a wave, a ring. Then 2 again. Then once more.
 ## 4  They all stop. It says why it did not matter.
 
 const Difficulty = preload("res://player/difficulty.gd")
 const Crowd = preload("res://city/swarm_crowd.gd")
-const Giant = preload("res://city/swarm_giant.gd")
+const Storm = preload("res://city/swarm_storm.gd")
 const Film = preload("res://city/swarm_film.gd")
 const Mind = preload("res://city/swarm_mind.gd")
 const Impact = preload("res://effects_shared/impact.gd")
@@ -43,7 +43,7 @@ var world: Node3D
 var player: Node3D
 var act: int = Act.WAIT
 var crowd: Crowd
-var giant: Giant
+var giant: Storm ## all of them at once
 var film: Film
 var mind: Mind
 var talk: Talk
@@ -121,7 +121,7 @@ func setup(p_world: Node, p_player: Node3D) -> void:
 	crowd = Crowd.new()
 	crowd.player = player
 	add_child(crowd)
-	giant = Giant.new()
+	giant = Storm.new()
 	giant.crowd = crowd
 	giant.player = player
 	add_child(giant)
@@ -135,8 +135,8 @@ func setup(p_world: Node, p_player: Node3D) -> void:
 	add_child(mind)
 	crowd.struck.connect(_on_struck)
 	crowd.landed.connect(_on_landed)
-	giant.stepped.connect(_on_step)
 	giant.slammed.connect(_on_slam)
+	giant.said.connect(_sound)
 	_build_screen()
 	_link_mesh = ImmediateMesh.new()
 	_links = MeshInstance3D.new()
@@ -1193,8 +1193,8 @@ func _patterns(delta: float) -> void:
 	elif act == Act.SHAPE:
 		_floor_as = &"ring"
 		_floor_at = Vector3(p.x, 0, p.z)
-		_sky_as = &"halo"
-		_sky_at = giant.core_at + Vector3.UP * 4.5
+		_sky_as = &"funnel" # the ones there is no place for go round it with the rest
+		_sky_at = giant.root
 	_muster(_ranks, Crowd.HUNT, _floor_at)
 	var n: int = _ranks.size()
 	for k in n:
@@ -1216,8 +1216,39 @@ func _patterns(delta: float) -> void:
 		at.x = clampf(at.x, -25.0, 25.0)
 		crowd.goal[_wing[k]] = at
 		crowd.glow[_wing[k]] = _ripple(k)
+	if act == Act.MIND:
+		_cover(p, delta)
 	_sky_light.position = _sky_at + (Vector3.UP * 8.0 if _sky_as == &"funnel" else Vector3.ZERO)
 	_sky_light.light_energy = move_toward(_sky_light.light_energy, 5.0 * minf(float(n) / 30.0, 1.0), delta * 4.0)
+
+
+## A few of them keep between it and whoever is on the ground. Off the ground you see over them.
+const COVER: int = 9
+var _air: float = 0.0
+var _bare: float = 0.0
+
+func _cover(p: Vector3, delta: float) -> void:
+	_air = 0.9 if p.y > crowd.height(p) + 1.0 else maxf(_air - delta, 0.0)
+	_bare = move_toward(_bare, 1.0 if _air > 0.0 else 0.0, delta * 5.0)
+	if crowd.mind < 0 or _form in [&"spear", &"curtain"]:
+		return # it has thrown all of them
+	var c: Vector3 = crowd.pos[crowd.mind] + Vector3.UP * 0.2
+	var n: Vector3 = (Vector3(p.x, 1.5, p.z) - c).normalized()
+	var x: Vector3 = n.cross(Vector3.UP).normalized()
+	var y: Vector3 = x.cross(n)
+	if _bare > 0.0:
+		# He is up where he can see it, and they are not quick enough: there is a way through them.
+		for i in _wing:
+			crowd.goal[i] = Storm.aside(crowd.goal[i], p + Vector3.UP * 1.5, c, 3.4 * _bare)
+	var j: int = 0
+	for i in _wing:
+		if j >= COVER:
+			break
+		if i == crowd.mind or crowd.state[i] != Crowd.FLY or _members.has(i):
+			continue
+		var a: float = float(j) * TAU / float(COVER - 1) + _t * 0.6
+		crowd.goal[i] = c + n * 2.4 + (x * cos(a) + y * sin(a)) * (1.3 if j > 0 else 0.0) + Vector3.DOWN * 4.5 * _bare
+		j += 1
 
 
 ## Never over your head: you would have to look straight up at it. If the street
@@ -1775,13 +1806,12 @@ func _begin_shape() -> void:
 	_ranks.clear()
 	_sky_as = &"funnel"
 	_sky_at = at
-	_fill_sky(WING + 26)
+	_fill_sky(WING + 60)
 	_take_more = -30.0
 	_sound("dread_dark", 2.0, 0.6)
 	_sound("warden_inhale", 3.0, 0.5)
 	if first:
 		film.begin(player)
-		talk.cut_to([&"swarm_shape", &"unit07_city_shape"])
 		var side: float = -1.0 if at.x >= 0.0 else 1.0
 		var one: Array = _open_shot(at, Vector3(side * 6.0, 1.2, 19.0), Vector3(side * 4.0, 1.0, 17.0))
 		film.cut(one[0], at + Vector3.UP * 11.0, 66.0, 3.0, one[1], at + Vector3.UP * 6.0)
@@ -1834,13 +1864,13 @@ func _place_in_view(p: Vector3) -> Vector3:
 
 func _shape_act(delta: float) -> void:
 	if act == Act.SHAPE:
-		_keep_up(delta, 34)
+		_keep_up(delta, 30)
 	if not giant.active:
 		mind.at = to_global(_floor_at + Vector3.UP * 5.0)
 		return
 	# The square first, then out of the air.
 	var fast: bool = act == Act.SHAPING
-	_take_more = maxf(_take_more, 0.0) + delta * (34.0 if fast else 1.7)
+	_take_more = maxf(_take_more, 0.0) + delta * (46.0 if fast else 2.4)
 	while _take_more >= 1.0:
 		_take_more -= 1.0
 		var best: int = -1
@@ -1859,9 +1889,9 @@ func _shape_act(delta: float) -> void:
 	if fast:
 		return
 	crowd.core_at = giant.core_at
-	crowd.core_r = 1.5 if giant.is_open() else 0.0
+	crowd.core_r = 1.35 if giant.is_open() else 0.0
 	mind.at = to_global(giant.core_at)
-	if giant.is_open():
+	if giant.mode == Storm.M.SPENT:
 		_line(&"hurt", [&"swarm_hurt"])
 
 
@@ -1871,7 +1901,7 @@ func _collapse() -> void:
 	Burst.spawn_burst(self, to_global(giant.core_at), RED, 2.4, false)
 	Fx.spawn_shock(self, to_global(giant.root + Vector3.UP * 0.1), RED, 14.0, 0.8)
 	_sky_at = Vector3(clampf(giant.root.x, -11, 11), 16.0, giant.root.z)
-	giant.fall(false, 76, 0)
+	giant.fall(false, 76)
 	_sound("swarm_slam", 3.0, 0.8)
 	_sound("warden_pain1", 2.0, 0.7)
 	_shake(0.6)
@@ -1881,19 +1911,10 @@ func _collapse() -> void:
 	_sky_as = &"bloom"
 
 
-func _on_step(at: Vector3) -> void:
-	_sound("warden_step", 0.0, 0.62)
-	_sound_at_most("swarm_slam", -11.0, 1.3, 200)
-	var p: Vector3 = to_local(player.global_position)
-	if p.distance_to(at) < 2.6:
-		player.call(&"_apply_damage", 20.0, 0.7, 1.0, (p - at).normalized() * 12.0)
-
-
-func _on_slam(at: Vector3, radius: float) -> void:
+func _on_slam(at: Vector3) -> void:
 	_sound("swarm_slam", 3.0, 0.9)
-	Fx.spawn_shock(self, to_global(at + Vector3.UP * 0.1), RED, radius * 1.3, 0.45)
-	Burst.spawn_burst(self, to_global(at + Vector3.UP * 0.6), RED, 0.9, false)
-	_shake(0.5)
+	Burst.spawn_burst(self, to_global(at + Vector3.UP * 0.6), RED, 0.7, false)
+	_shake(0.35)
 
 
 # ---------------------------------------------------------------- being shot
@@ -1934,7 +1955,7 @@ func _take_out(i: int, at: Vector3, power: int, how: float) -> void:
 	elif _shot_sum < 2:
 		# Every one of them is a little of it, enough to see on the line.
 		_shot_sum += 1
-		_wear((0.8 if act == Act.MIND else 0.6) * (0.3 if ward.on() else 1.0))
+		_wear((0.8 if act == Act.MIND else 0.6) * (0.45 if power <= 1 else 1.0) * (0.3 if ward.on() else 1.0))
 	giant.lose(i)
 	var push: Vector3 = crowd.chest(i) - at
 	if push.length() < 0.2:

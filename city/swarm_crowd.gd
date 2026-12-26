@@ -100,6 +100,7 @@ var heap := Vector3.INF ## and there are a lot of them here, so they lie on one 
 
 
 func _ready() -> void:
+	add_to_group(&"aimed_at")
 	Flesh.bake()
 	teach()
 	_tilt.resize(MAX)
@@ -819,7 +820,9 @@ func _shots() -> void:
 			continue
 		if was == Vector3.INF:
 			was = at
-		if core_r > 0.0 and Geometry3D.get_closest_point_to_segment(core_at, was, at).distance_to(core_at) < core_r:
+		var hit: int = _first_on(was, at, HIT_R + 0.08 * float(power))
+		var bare: Vector3 = Geometry3D.get_closest_point_to_segment(core_at, was, at)
+		if core_r > 0.0 and bare.distance_to(core_at) < core_r and (hit < 0 or chest(hit).distance_to(was) > bare.distance_to(was)):
 			_bullets.remove_at(k)
 			b.set(&"hit", true)
 			b.call(&"explode")
@@ -828,7 +831,6 @@ func _shots() -> void:
 			worth = b.call(&"worth")
 			struck.emit(-2, core_at, power)
 			continue
-		var hit: int = _first_on(was, at, HIT_R + 0.08 * float(power))
 		if hit >= 0:
 			_bullets.remove_at(k)
 			b.global_position = to_global(chest(hit))
@@ -839,6 +841,18 @@ func _shots() -> void:
 				player.call(&"on_bullet_hit", null, b.global_position, hit == mind)
 			worth = b.call(&"worth")
 			struck.emit(hit, to_local(b.global_position), power)
+
+
+## Where a line of sight meets the first of them. None of them are solid, so nobody else can say.
+func aim_at(from: Vector3, to: Vector3) -> Vector3:
+	var a: Vector3 = to_local(from)
+	var b: Vector3 = to_local(to)
+	var i: int = _first_on(a, b, HIT_R)
+	if core_r > 0.0:
+		var c: Vector3 = Geometry3D.get_closest_point_to_segment(core_at, a, b)
+		if c.distance_to(core_at) < core_r and (i < 0 or c.distance_to(a) < chest(i).distance_to(a)):
+			return to_global(c)
+	return Vector3.INF if i < 0 else to_global(Geometry3D.get_closest_point_to_segment(chest(i), a, b))
 
 
 func _first_on(a: Vector3, b: Vector3, reach: float) -> int:
@@ -905,7 +919,7 @@ func _draw_trails(delta: float) -> void:
 	_trail_v.clear()
 	_trail_c.clear()
 	for i in range(0, MAX):
-		if state[i] != FLY:
+		if state[i] != FLY and state[i] != CLING:
 			continue
 		var o: int = i * TRAIL
 		if push:
@@ -926,6 +940,8 @@ func _draw_trails(delta: float) -> void:
 				_trail_v.append_array([mid, mid + (rx * HEX[s].x + ry * HEX[s].y) * size, mid + (rx * HEX[s + 1].x + ry * HEX[s + 1].y) * size])
 				_trail_c.append_array([hot, Color(3.0, 0.1, 0.03, 0.0), Color(3.0, 0.1, 0.03, 0.0)])
 		var fast: float = clampf((vel[i].length() - 3.0) / 9.0, 0.0, 1.0)
+		if state[i] == CLING:
+			fast *= 0.35 * smoothstep(5.0, 16.0, far) # a hundred of these at once, and right in his face
 		if fast <= 0.0:
 			continue
 		var side: Vector3 = (_trail[o] - _trail[o + 3]).cross(eye - pos[i]).normalized() * 0.11

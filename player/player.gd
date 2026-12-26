@@ -42,10 +42,10 @@ const STEP_INTERVAL: float = 0.25
 const STROLL_CYCLE: float = 1.25 ## seconds
 const STROLL_GROUND: float = 0.804 ## the size the skeleton is drawn at
 const STROLL_PER_MOTION: float = 2.84 ## how fast to play it to cover the ground asked for
-const FIRE_INTERVAL: float = 0.58 ## the right arm, held down
-const FIRE_LEFT: float = 0.58
-const FIRE_APART: float = 0.29 ## both held, they take turns
-const CHARGE_COSTS: int = 2 ## out of the right gun
+const FIRE_INTERVAL: float = 0.22 ## the right arm, held down
+const FIRE_LEFT: float = 0.22
+const FIRE_APART: float = 0.11 ## both held, they take turns
+const CHARGE_COSTS: int = 6 ## out of the right gun
 const TOO_FAST: float = 8.6 ## quicker than he can run: nothing fired from there is held steady
 const LAND_RING_TIME: float = 0.38
 const GUN_RAISE_RATE: float = 42.0
@@ -370,6 +370,8 @@ func _ready() -> void:
 		player_input.clear_lock_on()
 	if fire_cooldown != null:
 		fire_cooldown.wait_time = FIRE_INTERVAL
+	if sound_effect_shoot != null:
+		sound_effect_shoot.max_polyphony = 4 # one does not cut the last one off
 	reload.setup(self)
 	_build_health_hud()
 	_build_combat_hud()
@@ -1528,11 +1530,11 @@ func shoot(hip_fire: bool = false, charge_ratio: float = 0.0, charged: bool = fa
 	var ratio: float = clampf(charge_ratio, 0.0, 1.0) if charged else 0.0
 	var heavy: bool = charged and charge_hits >= 4
 	_last_shot_ratio = ratio
-	player_input.camera_camera.call(&"kick", 0.012 + 0.030 * ratio)
+	player_input.camera_camera.call(&"kick", 0.012 + 0.030 * ratio if charged else 0.005)
 	_stop_charge_fx()
 	if _muzzle != null:
 		_muzzle.call(&"fire", ratio)
-	arm_recoil = 1.0 + 0.35 * ratio
+	arm_recoil = 1.0 + 0.35 * ratio if charged else 0.6
 	kick_body(1.0, ratio)
 	fire_cooldown.start(FIRE_INTERVAL)
 	left_gun.hold_off(FIRE_APART)
@@ -1542,7 +1544,9 @@ func shoot(hip_fire: bool = false, charge_ratio: float = 0.0, charged: bool = fa
 		_muzzle_light.light_color = Color(0.42, 0.76, 1.0).lerp(Color(0.70, 0.88, 1.0), ratio)
 		_muzzle_light.omni_range = 8.0 + 2.5 * ratio
 	if player_input.has_method(&"add_fov_kick"):
-		if hip_fire:
+		if not charged:
+			player_input.add_fov_kick(-0.8) # they come too quickly for more
+		elif hip_fire:
 			player_input.add_fov_kick(-2.9 - 1.6 * ratio)
 		else:
 			player_input.add_fov_kick(-2.2 - 1.5 * ratio)
@@ -1552,7 +1556,7 @@ func shoot(hip_fire: bool = false, charge_ratio: float = 0.0, charged: bool = fa
 			sound_effect_shoot.volume_db = 2.0 * ratio
 		else:
 			sound_effect_shoot.pitch_scale = randf_range(0.80, 0.85)
-			sound_effect_shoot.volume_db = 0.0
+			sound_effect_shoot.volume_db = -3.0
 		sound_effect_shoot.play()
 	if charged:
 		_play_sfx(&"player_shoot", -3.5 + 2.0 * ratio, lerpf(0.9, 0.66, ratio))
@@ -1560,9 +1564,9 @@ func shoot(hip_fire: bool = false, charge_ratio: float = 0.0, charged: bool = fa
 			_play_sfx(&"laser_fire", -12.0 + 5.0 * ratio, lerpf(0.95, 0.8, ratio))
 		add_camera_shake_trauma(0.22 + 0.34 * ratio)
 	else:
-		_play_sfx(&"player_shoot", -1.0, randf_range(0.78, 0.83))
-		_play_sfx(&"guns_home", -12.0, 0.8) # the action, under it
-		add_camera_shake_trauma(0.12)
+		_play_sfx(&"player_shoot", -3.5, randf_range(0.78, 0.85))
+		_play_sfx(&"guns_home", -16.0, 0.8) # the action, under it
+		add_camera_shake_trauma(0.04)
 	if _hip_reticle != null and _hip_reticle.has_method(&"pulse"):
 		var pulse_amt: float = (1.0 if hip_fire else 0.5) + (0.45 * ratio if charged else 0.0)
 		_hip_reticle.call(&"pulse", pulse_amt)
@@ -1572,7 +1576,7 @@ func shoot(hip_fire: bool = false, charge_ratio: float = 0.0, charged: bool = fa
 
 ## A shot goes through the shoulder it was fired from. `side` 1 right, -1 left.
 func kick_body(side: float, ratio: float) -> void:
-	gait.jolt_v += Vector3(-1.1, -1.5 * side, 0.0) * (1.5 + 1.2 * ratio)
+	gait.jolt_v += Vector3(-1.1, -1.5 * side, 0.0) * (1.5 + 1.2 * ratio if ratio > 0.0 else 0.6)
 	if ratio > 0.3:
 		gait.give(0.55 * ratio)
 

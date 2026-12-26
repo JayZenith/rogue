@@ -1,28 +1,22 @@
 extends Control
-## Two arcs round the reticle: left gun on the left, right gun on the right. Six
-## notches each, one a shot. Loading, the pair turn orange and are swept back up,
-## and each snaps home white when its gun does.
+## What is left in each gun: two rows, top left, under the health line. One mark a
+## shot. Loading, the row turns orange and fills again, and goes home white.
 
 const Magazine = preload("res://player/magazine.gd")
 const Reload = preload("res://player/reload.gd")
-const Ward = preload("res://effects_shared/ward.gd")
-const Comfort = preload("res://effects_shared/comfort.gd")
-const UI_FONT: Font = preload("res://menu/button_font.tres")
-const R: float = 62.0
-const SPAN: float = 0.86 ## half of one side, in radians
+const LETTERS: FontFile = preload("res://menu/font/PT_Sans-Web-Bold.ttf")
+const STEP: float = 11.0 ## from one to the next
+const ROUND := Vector2(6.0, 15.0)
+const LOW: int = 5 ## orange from here down
 const BLUE := Color(0.62, 0.86, 1.0)
 const DRY := Color(1.0, 0.56, 0.26)
-const TIMES: int = 4 ## how often it is told what goes through one of those
-static var _told: int = 0
 var player: Player
-var _was: bool = false
-var _tell: float = 0.0
 var _rest: float = 0.0
 
 
 func _ready() -> void:
 	mouse_filter = MOUSE_FILTER_IGNORE
-	set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	position = Vector2(56.0, 124.0)
 	modulate.a = 0.0
 
 
@@ -31,12 +25,7 @@ func _process(delta: float) -> void:
 		return
 	var l: Magazine = player.left_mag
 	var r: Magazine = player.right_mag
-	var shut: bool = is_instance_valid(Ward.now) and Ward.now.on()
-	if shut and not _was:
-		_told += 1
-	_was = shut
-	_tell = move_toward(_tell, 0.0, delta * 6.0)
-	_rest = 1.2 if not l.full() or not r.full() or player.reload.on() or l.flash > 0.0 or shut else maxf(0.0, _rest - delta)
+	_rest = 3.0 if not l.full() or not r.full() or player.reload.on() or l.flash > 0.0 or player.player_input.is_locked_on() else maxf(0.0, _rest - delta)
 	var on: bool = not player._dead and not player.player_input.scripted and _rest > 0.0
 	modulate.a = move_toward(modulate.a, 1.0 if on else 0.0, delta * (8.0 if on else 3.0))
 	visible = modulate.a > 0.0
@@ -45,39 +34,20 @@ func _process(delta: float) -> void:
 
 
 func _draw() -> void:
-	_side(player.left_mag, -1.0, 0)
-	_side(player.right_mag, 1.0, 1)
-	if _tell > 0.0:
-		var s: String = "HOLD   " + (Comfort.named("charge") if Comfort.pad else "C  /  V")
-		var w: float = UI_FONT.get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, 22).x
-		draw_string_outline(UI_FONT, Vector2(-w * 0.5, R + 40.0), s, HORIZONTAL_ALIGNMENT_LEFT, -1, 22, 9, Color(0, 0, 0, 0.9 * _tell))
-		draw_string(UI_FONT, Vector2(-w * 0.5, R + 40.0), s, HORIZONTAL_ALIGNMENT_LEFT, -1, 22, Color(1.0, 0.97, 0.90, _tell))
+	_row(player.left_mag, 0, "L")
+	_row(player.right_mag, 1, "R")
 
 
-func _side(m: Magazine, side: float, i: int) -> void:
+func _row(m: Magazine, i: int, letter: String) -> void:
+	var y: float = 23.0 * float(i)
 	var loading: bool = not player.reload.home[i]
-	var n: int = Magazine.SHOTS
-	var step: float = SPAN * 2.0 / float(n)
 	var lit: float = float(m.left)
 	if loading:
-		lit = float(n) * clampf(player.reload.k[i] / Reload.HOME, 0.0, 1.0)
-	for j in n:
-		# From the bottom up, so it empties downwards.
-		var a: float = SPAN - (float(j) + 0.5) * step
-		var from: float = a - step * 0.38
-		var to: float = a + step * 0.38
-		if side < 0.0:
-			from = PI - from
-			to = PI - to
-		# The last two are orange before they are gone.
-		var c: Color = DRY if loading or m.left <= 2 else BLUE
-		c = c.lerp(Color.WHITE, m.flash)
-		var full: bool = float(j) + 0.5 <= lit
-		var a_: float = 0.95 if full else 0.16
-		var wide: float = 5.0 + 2.5 * m.flash
-		if j == m.left and not loading and m.spent > 0.0:
-			a_ = maxf(a_, m.spent)
-			c = Color.WHITE
-			wide += 4.0 * m.spent
-		draw_arc(Vector2.ZERO, R, from, to, 6, Color(0.0, 0.01, 0.03, 0.50), wide + 3.5, true)
-		draw_arc(Vector2.ZERO, R, from, to, 6, Color(c, a_), wide, true)
+		lit = float(Magazine.SHOTS) * clampf(player.reload.k[i] / Reload.HOME, 0.0, 1.0)
+	var c: Color = (DRY if loading or m.left <= LOW else BLUE).lerp(Color.WHITE, m.flash)
+	draw_string_outline(LETTERS, Vector2(0.0, y + 12.0), letter, HORIZONTAL_ALIGNMENT_LEFT, -1, 17, 5, Color(0, 0, 0, 0.6))
+	draw_string(LETTERS, Vector2(0.0, y + 12.0), letter, HORIZONTAL_ALIGNMENT_LEFT, -1, 17, c)
+	for j in Magazine.SHOTS:
+		var r := Rect2(Vector2(18.0 + STEP * float(j), y), ROUND)
+		draw_rect(r.grow(1.5), Color(0.0, 0.01, 0.03, 0.5))
+		draw_rect(r, Color(c, 0.95 if float(j) + 0.5 <= lit else 0.16))

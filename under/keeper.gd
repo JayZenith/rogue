@@ -96,6 +96,7 @@ var _last := Vector3.ZERO ## where anybody last saw it: he keeps looking there
 
 
 func setup(p_player: Node3D) -> void:
+	add_to_group(&"aimed_at")
 	player = p_player
 	boss = Rival.new()
 	boss.name = "CityBoss"
@@ -382,6 +383,14 @@ func _step(delta: float) -> void:
 				_twice = Difficulty.hard and not alone and not _twice and randf() < 0.55
 				_again = _twice
 				leap()
+
+
+## Where a line of sight meets it, if there is anything to see.
+func aim_at(from: Vector3, to: Vector3) -> Vector3:
+	if not hunting or marked < 0.4 and not lit:
+		return Vector3.INF
+	var c: Vector3 = Geometry3D.get_closest_point_to_segment(to_global(at), from, to)
+	return c if c.distance_to(to_global(at)) < 0.95 else Vector3.INF
 
 
 ## His shots. Alone, it is gone before they get there.
