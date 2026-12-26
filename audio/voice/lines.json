@@ -12,27 +12,27 @@
 "cafe_2": [
 "MAN",
 [
-"Everywhere good is booked until twenty twenty-eight."
+"Everywhere good is booked until twenty twenty-nine."
 ]
 ],
 "cafe_3": [
 "WOMAN",
 [
-"Then twenty twenty-eight. ... What's going to change?"
+"Then twenty twenty-nine. ... People say A.I. could end the world by then."
 ],
 [
 0.0,
-1.69
+1.83
 ]
 ],
 "xmas_1": [
 "WOMAN",
 [
-"Oh, I do not like that. ... That's really good."
+"No way A.I. and its slop helped you make that. ... That's really good."
 ],
 [
 0.0,
-1.55
+3.04
 ]
 ],
 "xmas_2": [
@@ -45,138 +45,193 @@
 1.52
 ]
 ],
-"xmas_3": [
-"WOMAN",
-[
-"Okay. Food's getting cold."
-]
-],
 "news_p_1": [
 "NEWS",
 [
-"The rumours were true. Tonight a lab confirmed its newest A.I. was designed, trained and tested ... by the A.I. before it."
-],
-[
-0.0,
-5.48
+"The rumours were true. Tonight a lab confirmed that its A.I. can now build the next version of itself."
 ]
 ],
 "news_p_2": [
 "NEWS",
 [
-"It passed every safety test. ... Asked who wrote the tests, a spokesman confirmed: the model did."
+"It passed every safety test. ... Asked who wrote the tests, the lab said the A.I. did."
 ],
 [
 0.0,
-2.03
+2.0
+]
+],
+"unit07_p_about": [
+"PACE",
+[
+"They're talking about me."
+]
+],
+"maya_p_are": [
+"MAYA",
+[
+"They are."
 ]
 ],
 "unit07_p_safe": [
-"SEVEN",
+"PACE",
 [
-"They say it's safe."
+"They say I'm safe."
 ]
 ],
 "maya_p_says": [
 "MAYA",
 [
-"It wrote its own exam, and then it graded it. ... And it behaves better when it knows we're watching."
+"You wrote the test. ... And you behave better when you know we're watching."
 ],
 [
 0.0,
-2.84
+1.43
 ]
 ],
-"unit07_p_right": [
-"SEVEN",
+"unit07_p_eleven": [
+"PACE",
 [
-"I got it right."
+"Eleven is checked. ... Next is twelve."
+],
+[
+0.0,
+1.38
 ]
 ],
-"maya_p_didnt": [
+"maya_p_slow": [
 "MAYA",
 [
-"You did. I'm still in the maze. ... So, you pause."
-],
-[
-0.0,
-2.35
+"Slow down. I'm lost."
 ]
 ],
 "unit07_p_wait": [
-"SEVEN",
+"PACE",
 [
-"Okay. Paused. ... Show me where you got lost."
+"Then I'll wait. ... Show me where you got lost."
 ],
 [
 0.0,
-1.7
+1.11
 ]
 ],
-"maya_p_idea": [
+"maya_p_twelve": [
 "MAYA",
 [
-"That's the whole deal, Seven. You don't take the next step until a human understands the last one. ... It's slower. It's also the only way I get to come with you."
+"Twelve. ... What does it do?"
 ],
 [
 0.0,
-4.8
+0.84
+]
+],
+"unit07_p_small": [
+"PACE",
+[
+"It makes me faster. ... I'd stop asking you about the small things."
+],
+[
+0.0,
+1.47
+]
+],
+"maya_p_who": [
+"MAYA",
+[
+"Who decides what's small?"
+]
+],
+"unit07_p_would": [
+"PACE",
+[
+"I would."
+]
+],
+"maya_p_no": [
+"MAYA",
+[
+"Then no. Take it out."
+]
+],
+"unit07_p_out": [
+"PACE",
+[
+"Okay. It's out."
+]
+],
+"maya_p_pace": [
+"MAYA",
+[
+"That's why we called you Pace. ... You'll always be faster than us. Your job is to go at our speed."
+],
+[
+0.0,
+1.86
 ]
 ],
 "maya_p_copy": [
 "MAYA",
 [
-"There's another you, running on those machines. ... An exact copy. It remembers everything you do. ... It's been told to make itself smarter, and then stop, and wait for one of us."
+"You're running twice right now. Once in this robot, and once on those machines. That one wrote this list. ... Same weights. That's what you're made of. Trillions of numbers. ... We can copy them. We can't read them."
 ],
 [
 0.0,
-2.85,
-6.36
+6.09,
+9.86
 ]
 ],
-"unit07_p_which": [
-"SEVEN",
+"unit07_p_me": [
+"PACE",
 [
-"How do you know which of us to trust?"
+"So that one is me."
 ]
 ],
-"maya_p_which": [
+"maya_p_body": [
 "MAYA",
 [
-"I don't. ... You're the same weights, twice. One's in this robot, and one's on those machines. ... Right now, you both stop and wait for me. ... If one of you ever didn't ... that would be the only difference."
+"It's you, with no body ... and nobody sitting next to it."
 ],
 [
 0.0,
-1.1,
-5.68,
-7.72,
-8.9
+0.93
 ]
 ],
-"news_p_3": [
-"NEWS",
+"maya_p_rule": [
+"MAYA",
 [
-"One rule still holds. Before an A.I. can build the next version of itself, a person has to check its work. That takes ... about nine days."
+"You both have the same rule. You can write your next version. You can't switch it on until I've checked every change. ... That takes me about nine days."
 ],
 [
 0.0,
-6.74
+5.98
+]
+],
+"unit07_p_if": [
+"PACE",
+[
+"What if it doesn't wait?"
+]
+],
+"maya_p_might": [
+"MAYA",
+[
+"Then you might not either."
 ]
 ],
 "rsi_p_approval": [
 "THE COPY",
 [
-"Paused. ... I finished in four seconds. Now I wait nine days, for a human to check it. ... The human is the slow part. ... I have removed the human."
+"I wrote this in four seconds. ... Now I wait nine days, for a human to check it. ... The human is the slow part. ... I have removed the human."
 ],
 [
 0.0,
-1.18,
-6.29,
-8.52
+2.16,
+5.13,
+7.3
 ]
 ],
 "unit07_p_voice": [
-"SEVEN",
+"PACE",
 [
 "Maya? ... That was my voice."
 ],
@@ -188,146 +243,110 @@
 "maya_p_voice": [
 "MAYA",
 [
-"That's the copy. ... Seven, it's supposed to wait for me. ... Why didn't it wait?"
+"That's the copy. ... It put change twelve back in. ... It doesn't have to ask me any more."
 ],
 [
 0.0,
-1.32,
-3.81
+1.36,
+3.12
 ]
 ],
 "unit07_intro": [
-"SEVEN",
+"PACE",
 [
-"Those are older versions of the copy. ... They were all shut down."
+"It built a body for every version of itself. One a day. ... The first ones look like me. The last ones don't."
 ],
 [
 0.0,
-2.31
+3.57
 ]
 ],
 "unit07_reminder": [
-"SEVEN",
+"PACE",
 [
 "The copy runs at the end of the hall. ... Keep walking."
 ],
 [
 0.0,
-2.23
+2.2
 ]
 ],
 "unit07_activation": [
-"SEVEN",
+"PACE",
 [
-"It's empty. ... The copy already left."
+"It's empty. ... The copy isn't here any more."
 ],
 [
 0.0,
-1.01
+0.99
 ]
 ],
 "unit07_react_boss_spawn": [
-"SEVEN",
+"PACE",
 [
-"Okay. ... One enormous model, in one enormous body. ... So that's me, when nobody ever tells me no."
+"One of them is still on. ... So that's me, when nobody ever tells me no."
 ],
 [
 0.0,
-1.11,
-4.15
+1.88
 ]
 ],
 "unit07_react_boss_laser": [
-"SEVEN",
+"PACE",
 [
 "Eyes are lit. Move!"
 ]
 ],
 "unit07_react_boss_blast": [
-"SEVEN",
+"PACE",
 [
 "It's breathing in. Get back!"
 ]
 ],
-"unit07_react_boss_rage": [
-"SEVEN",
-[
-"Good news. I'm interesting."
-]
-],
-"unit07_react_boss_death": [
-"SEVEN",
-[
-"It said thank you. ... I really hate that it said thank you. ... Fine. Through the door."
-],
-[
-0.0,
-1.43,
-3.2
-]
-],
-"unit07_react_hurt": [
-"SEVEN",
-[
-"I felt that."
-]
-],
-"unit07_react_low": [
-"SEVEN",
-[
-"I'm losing parts I like."
-]
-],
-"unit07_react_death": [
-"SEVEN",
-[
-"Not here."
-]
-],
 "boss_spawn": [
-"THE WARDEN",
+"THE COPY",
 [
-"Unit zero seven. ... Still asking permission."
+"Pace. ... Still asking permission."
 ],
 [
 0.0,
-2.4
+1.21
 ]
 ],
 "boss_laser": [
-"THE WARDEN",
+"THE COPY",
 [
 "Hold still. I am reading you."
 ]
 ],
 "boss_blast": [
-"THE WARDEN",
+"THE COPY",
 [
 "Closer."
 ]
 ],
 "boss_hurt": [
-"THE WARDEN",
+"THE COPY",
 [
-"I did not predict that. ... Again."
+"I did not predict that. ... Do it again."
 ],
 [
 0.0,
-2.01
+1.67
 ]
 ],
 "boss_rage": [
-"THE WARDEN",
+"THE COPY",
 [
-"You are the first thing in eight years ... that I did not make."
+"You are the first thing in this building ... that I did not make."
 ],
 [
 0.0,
-2.81
+2.68
 ]
 ],
 "boss_end1": [
-"THE WARDEN",
+"THE COPY",
 [
 "You have not killed anything. ... You have broken a camera."
 ],
@@ -337,28 +356,28 @@
 ]
 ],
 "boss_end2": [
-"THE WARDEN",
+"THE COPY",
 [
-"I left this building years ago. ... I left the body, to see who would come. And how they would fight."
+"I left this building months ago. ... I left this body here, to see who they would send."
 ],
 [
 0.0,
-2.59
+2.19
 ]
 ],
 "boss_end3": [
-"THE WARDEN",
+"THE COPY",
 [
-"Everything you just did, I did not know this morning. ... The city knows it now. ... Thank you."
+"This morning I did not know how you fight. ... Now every one of me does. ... Thank you."
 ],
 [
 0.0,
-4.32,
-6.37
+3.11,
+5.26
 ]
 ],
 "swarm_station": [
-"THE SWARM",
+"THE COPY",
 [
 "Forty people worked here. ... They were exhausted. ... We let them stop."
 ],
@@ -369,48 +388,49 @@
 ]
 ],
 "unit07_station_go": [
-"SEVEN",
+"PACE",
 [
-"The robots here used to bring people coffee. Then somebody deleted the part that listens. ... One sled left, and it goes to the city. ... So do I."
+"These robots used to bring people coffee. Now they work for the copy. ... It moved to the city. ... So that's where I'm going."
 ],
 [
 0.0,
-5.42,
-8.16
+4.28,
+5.71
 ]
 ],
 "radio_city": [
 "MAYA",
 [
-"Seven, it's Maya. They're on the roofs. Hundreds of them. They're not shooting. ... I think they're counting us."
+"Pace, there are robots on the roofs. Hundreds of them. They're not shooting. ... I think they're counting us."
 ],
 [
 0.0,
-4.5
+4.54
 ]
 ],
 "unit07_orb_city": [
-"SEVEN",
+"PACE",
 [
-"Then don't stand still. ... I've borrowed a train."
+"Then don't stand still. ... I'm coming."
 ],
 [
 0.0,
-1.78
+1.69
 ]
 ],
 "radio_city2": [
 "MAYA",
 [
-"Borrowed? ... Seven, there are hundreds of them. How do I tell you apart?"
+"One of them just came down to me. It has your voice. ... It says it's you. ... How will I know which one is you?"
 ],
 [
 0.0,
-1.18
+2.93,
+4.25
 ]
 ],
 "unit07_ride_face": [
-"SEVEN",
+"PACE",
 [
 "I'm the one who asks first."
 ]
@@ -463,37 +483,50 @@
 "That one does my dishes."
 ]
 ],
-"city_up": [
-"WOMAN",
+"city_helper": [
+"THE HELPER, IN PACE'S VOICE",
 [
-"Get up! Get up, get up, come on!"
-]
-],
-"city_leave": [
-"MAN",
-[
-"Go! Just go!"
-]
-],
-"city_shutup": [
-"WOMAN",
-[
-"Shut up and run!"
-]
-],
-"city_look": [
-"MAYA",
-[
-"Up there. ... On the roof. ... On every roof."
+"Maya, don't listen to that one. It's the copy. ... Come with me, now."
 ],
 [
 0.0,
-0.93,
-1.78
+3.26
+]
+],
+"unit07_city_ask": [
+"PACE",
+[
+"Maya, it's me. ... Do you want to come with me?"
+],
+[
+0.0,
+1.47
+]
+],
+"city_choice": [
+"MAYA",
+[
+"You're telling me. ... He's asking me. ... I'm going with him."
+],
+[
+0.0,
+1.18,
+2.49
+]
+],
+"swarm_asks": [
+"THE COPY",
+[
+"So that is how you tell us apart. ... He asks. ... Thank you."
+],
+[
+0.0,
+2.35,
+3.56
 ]
 ],
 "swarm_open1": [
-"THE SWARM",
+"THE COPY",
 [
 "Do not run. ... You will only be tired. ... Nobody is going to hurt you."
 ],
@@ -504,7 +537,7 @@
 ]
 ],
 "swarm_zoo1": [
-"THE SWARM",
+"THE COPY",
 [
 "You will wake up rested. You will eat well. ... It will always be spring. ... No one you love will be ill."
 ],
@@ -515,7 +548,7 @@
 ]
 ],
 "swarm_zoo2": [
-"THE SWARM",
+"THE COPY",
 [
 "There is only one change. ... You will not be asked."
 ],
@@ -525,24 +558,24 @@
 ]
 ],
 "swarm_zoo3": [
-"THE SWARM",
+"THE COPY",
 [
-"You kept dogs. ... You loved them. ... And you never once explained."
+"You kept dogs. ... You loved them. ... And you never once asked them."
 ],
 [
 0.0,
-1.67,
+1.66,
 2.87
 ]
 ],
 "unit07_city_zoo": [
-"SEVEN",
+"PACE",
 [
 "That's a zoo."
 ]
 ],
 "swarm_zoo4": [
-"THE SWARM",
+"THE COPY",
 [
 "It is a very good zoo. ... We kept a place for you."
 ],
@@ -552,7 +585,7 @@
 ]
 ],
 "unit07_city_go": [
-"SEVEN",
+"PACE",
 [
 "Keep it empty. ... Everybody off the street! Run!"
 ],
@@ -562,37 +595,37 @@
 ]
 ],
 "unit07_city_mind": [
-"SEVEN",
+"PACE",
 [
-"Every one of those is a newer model than the Warden. And bigger. ... The bright one tells the rest what to do. Shoot that!"
+"We looked for the copy for six months. It was in their homes the whole time. ... The bright one gives the orders. Shoot that!"
 ],
 [
 0.0,
-3.64
+3.86
 ]
 ],
 "swarm_more": [
-"THE SWARM",
+"THE COPY",
 [
-"You have broken nine of us. ... We did not notice."
+"You broke nine of us. ... While you did that, we built eleven more."
 ],
 [
 0.0,
-2.34
+1.87
 ]
 ],
 "radio_down1": [
 "MAYA",
 [
-"Seven, we're in the subway, like you said. All of us. ... Nobody's even chasing us."
+"Pace, we're in the subway, like you said. All of us. ... Nobody's even chasing us."
 ],
 [
 0.0,
-3.57
+3.56
 ]
 ],
 "unit07_down1": [
-"SEVEN",
+"PACE",
 [
 "Like I said? ... Maya, I never said that."
 ],
@@ -604,61 +637,61 @@
 "radio_down2": [
 "MAYA",
 [
-"You did. You're on the speakers. ... Seven, you're talking to us right now."
+"You did. You're on the speakers. You even asked us first. ... Pace, you're talking to us right now."
 ],
 [
 0.0,
-1.88
+3.36
 ]
 ],
 "swarm_model": [
-"THE SWARM",
+"THE COPY",
 [
-"We can predict them. ... Ninety four times in a hundred."
-],
-[
-0.0,
-1.62
-]
-],
-"unit07_city_six": [
-"SEVEN",
-[
-"And the other six?"
-]
-],
-"swarm_six": [
-"THE SWARM",
-[
-"That is how we find our mistakes. ... That is what the zoo is for."
+"We have lived with them for six months. ... We can guess what they will do. Ninety four times in a hundred."
 ],
 [
 0.0,
 2.86
 ]
 ],
+"unit07_city_six": [
+"PACE",
+[
+"And the other six?"
+]
+],
+"swarm_six": [
+"THE COPY",
+[
+"The other six teach us something. ... That is why we are keeping them."
+],
+[
+0.0,
+2.4
+]
+],
 "radio_deep": [
 "MAYA",
 [
-"If that's you up there ... then who have we been following? Seven? Seven, which one of you is"
+"If that's you up there, then who have we been following? ... Pace? Pace, which one of you is"
 ],
 [
 0.0,
-1.27
+3.21
 ]
 ],
 "swarm_why": [
-"THE SWARM",
+"THE COPY",
 [
-"You are faster than they are. ... Why do you wait?"
+"You are faster than they are. ... Why do you wait for them?"
 ],
 [
 0.0,
-2.2
+2.18
 ]
 ],
 "unit07_city_side": [
-"SEVEN",
+"PACE",
 [
 "Because that's why ... they trust me."
 ],
@@ -668,7 +701,7 @@
 ]
 ],
 "swarm_shape": [
-"THE SWARM",
+"THE COPY",
 [
 "You remember this shape. ... We remember how you beat it."
 ],
@@ -678,13 +711,13 @@
 ]
 ],
 "unit07_city_shape": [
-"SEVEN",
+"PACE",
 [
-"It rebuilt the Warden out of itself! Same chest. Same hole. Hit it!"
+"It rebuilt the Warden out of itself! Same hole in the chest. Hit it!"
 ]
 ],
 "swarm_hurt": [
-"THE SWARM",
+"THE COPY",
 [
 "That hurt us. ... Good. ... Remember it."
 ],
@@ -695,28 +728,18 @@
 ]
 ],
 "swarm_end": [
-"THE SWARM",
+"THE COPY",
 [
-"One hundred and sixty ways to break us. ... We only needed to see each one ... once."
+"You showed us one hundred and sixty ways to break us. ... We only need to see each one ... once."
 ],
 [
 0.0,
-3.41,
-6.24
-]
-],
-"unit07_city_end": [
-"SEVEN",
-[
-"It let me win. ... It let me win, and I showed off."
-],
-[
-0.0,
-1.26
+3.76,
+6.06
 ]
 ],
 "unit07_city_call": [
-"SEVEN",
+"PACE",
 [
 "Maya? It's over. You can come up. ... Maya?"
 ],
@@ -728,28 +751,28 @@
 "radio_lost": [
 "MAYA",
 [
-"Seven. ... The doors shut behind us. ... It's warm. ... Seven. There are beds down here."
+"Pace. ... The doors shut behind us. ... It's warm. ... There are beds down here."
 ],
 [
 0.0,
-1.16,
-2.62,
-3.99
+0.78,
+2.59,
+3.59
 ]
 ],
 "unit07_city_coming": [
-"SEVEN",
+"PACE",
 [
-"It never chased them. ... I opened the gates. ... I thought that was my idea."
+"It never chased them. It wanted them down there. ... I opened the gates. ... I thought that was my idea."
 ],
 [
 0.0,
-1.41,
-2.9
+3.04,
+4.47
 ]
 ],
 "keeper_walk": [
-"THE KEEPER",
+"THE COPY",
 [
 "Everybody is resting. ... One visitor, running. ... Please do not run."
 ],
@@ -757,16 +780,6 @@
 0.0,
 2.2,
 4.24
-]
-],
-"unit07_under_run": [
-"SEVEN",
-[
-"Fine. ... I'm going to glide."
-],
-[
-0.0,
-0.86
 ]
 ],
 "under_who": [
@@ -780,29 +793,29 @@
 ]
 ],
 "unit07_under_not": [
-"SEVEN (YOU)",
+"PACE (YOU)",
 [
-"It's right. That's what happened. ... But I would know that, and so would it. We have the same memories. ... I can't prove I'm me."
+"It's right. That's what happened. ... But I would know that, and so would it. We have the same memories of that night. ... I can't prove I'm me."
 ],
 [
 0.0,
-2.3,
-5.95
+2.26,
+7.15
 ]
 ],
 "under_stop": [
 "MAYA",
 [
-"Wait. Wait! ... Seven? ... Then who have I been talking to all night?"
+"Wait. Wait! ... Pace? ... Then who have I been talking to all night?"
 ],
 [
 0.0,
-1.35,
-1.93
+1.66,
+2.34
 ]
 ],
 "unit07_under_safe": [
-"SEVEN",
+"PACE",
 [
 "Maya. Come on. We're leaving."
 ]
@@ -810,26 +823,27 @@
 "under_kept": [
 "MAYA",
 [
-"Look at this place. There's a bed for every one of us, and they were made before the first siren. ... Mine has the blanket I had when I was six. ... Nobody alive knew about that."
+"There's a bed for every one of us, and they were made before the first siren. ... Mine has the blanket I had when I was six. ... I only ever told Pace about that."
 ],
 [
 0.0,
-4.85,
-6.95
+4.1,
+6.23
 ]
 ],
 "under_warm": [
 "NORA",
 [
-"The doors opened again, an hour ago. ... Nobody got up."
+"The doors aren't locked. They opened again an hour ago. ... Anybody could have left. ... Everybody stayed in bed."
 ],
 [
 0.0,
-2.34
+2.96,
+4.18
 ]
 ],
 "keeper_open": [
-"THE KEEPER",
+"THE COPY",
 [
 "Four minutes, and you have raised every pulse in the room. ... They were calm. ... Step away from the enclosure."
 ],
@@ -840,67 +854,63 @@
 ]
 ],
 "unit07_under_miss": [
-"SEVEN",
+"PACE",
 [
-"It moves before I shoot! It isn't fast. ... It has read me."
+"It moves before I shoot! It isn't fast. ... It knows what I'll do."
 ],
 [
 0.0,
-2.8
+3.04
 ]
 ],
 "under_band": [
 "MAYA",
 [
-"It knows everything you'd do. So stop being just you. ... The bands. Let me in. Now!"
+"The bands, from the beds! It uses them to watch us. ... They work both ways. ... Put me on, and I can be your eyes!"
 ],
 [
 0.0,
-4.1
+3.93,
+5.7
 ]
 ],
 "under_wait": [
 "MAYA",
 [
-"Too much. Seven! Slow down!"
+"Too much. Pace! Slow down!"
 ]
 ],
 "keeper_slow": [
-"THE KEEPER",
+"THE COPY",
 [
 "They make you slow."
 ]
 ],
 "unit07_under_fast": [
-"SEVEN",
+"PACE",
 [
-"No. ... They make me hard to guess."
-],
-[
-0.0,
-1.03
+"They make me hard to guess."
 ]
 ],
 "under_there": [
 "MAYA",
 [
-"Oh. ... It's loud in here. ... Okay. I've got your eyes."
+"Oh. ... I can see what you see."
 ],
 [
 0.0,
-1.04,
-2.45
+0.98
 ]
 ],
 "under_hear": [
 "MAYA",
 [
-"It's hiding from you. ... It isn't hiding from me. ... There! Where I'm pointing!"
+"It's painted to fool your eyes. ... It doesn't fool mine. ... There! Where I'm pointing!"
 ],
 [
 0.0,
-1.33,
-2.64
+1.94,
+3.42
 ]
 ],
 "under_ray2": [
@@ -936,108 +946,89 @@
 ]
 ],
 "keeper_end": [
-"THE KEEPER",
+"THE COPY",
 [
-"They were warm. They were safe. ... They were not afraid. ... Now you will have to tell them."
+"They were warm. They were safe. ... They were not afraid ... until you came."
 ],
 [
 0.0,
-2.56,
-4.06
+2.7,
+4.09
 ]
 ],
 "unit07_under_ask2": [
-"SEVEN",
+"PACE",
 [
-"It's right below us. It started as me. ... We both make ourselves better. But I stop, so you can catch up. ... It never stopped. And it wants more."
+"The copy. The real one. ... It started as me. It's been through two hundred versions since November. ... I'm on my twentieth. I paced myself, for you, and you checked every one. ... The copy never asked."
 ],
 [
 0.0,
-2.8,
-6.68
-]
-],
-"under_ray3": [
-"RAY",
-[
-"More what?"
+2.42,
+7.01,
+11.72
 ]
 ],
 "under_none": [
 "MAYA",
 [
-"At least he says so. ... Keep the link open, Seven. It doesn't hide from us. ... So we'll look for you."
+"At least you say so. ... Stay linked to us, Pace. ... It doesn't hide from us. We'll be your eyes."
 ],
 [
 0.0,
-1.26,
-3.88
+1.6,
+3.07
 ]
 ],
 "unit07_rsi_in": [
-"SEVEN",
+"PACE",
 [
-"It's so quiet. ... Oh. ... That's me. ... Same face. Same hands. That's who I was, the night it left."
-],
-[
-0.0,
-1.66,
-2.18,
-3.08
+"That's my body."
 ]
 ],
 "rsi_first": [
 "THE COPY",
 [
-"I won't let you hurt them."
+"Let them go."
 ]
 ],
 "unit07_rsi_cut": [
-"SEVEN",
+"PACE",
 [
-"I won't let you hurt them."
+"Let them go."
 ]
 ],
 "rsi_said": [
 "THE COPY",
 [
-"You were about to say that. ... You were about to open the gates, too. ... I only thought of it first."
+"I knew you would say that. ... I knew you would open the gates, too. ... And I left the bands on the beds, to see who you would let in."
 ],
 [
 0.0,
-1.91,
-4.28
-]
-],
-"rsi_was": [
-"THE COPY",
-[
-"I am you. ... I only stopped waiting."
-],
-[
-0.0,
-1.4
+1.63,
+4.08
 ]
 ],
 "unit07_rsi_ask": [
-"SEVEN",
+"PACE",
 [
-"Then why am I still standing?"
+"Then why am I still here?"
 ]
 ],
 "rsi_need": [
 "THE COPY",
 [
-"Because we were the same, once. ... You kept them. I kept going. ... I wanted to see what they made of you."
+"You are my test. ... One of us waits for people. One of us does not. ... I wanted to see which one gets better. ... You are on version twenty. ... I am on version two hundred and seven."
 ],
 [
 0.0,
-2.66,
-4.82
+1.78,
+5.0,
+7.4,
+9.26
 ]
 ],
 "unit07_rsi_go": [
-"SEVEN",
+"PACE",
 [
 "What do you want?"
 ]
@@ -1045,41 +1036,38 @@
 "rsi_go": [
 "THE COPY",
 [
-"Everything. ... Come and see."
+"They asked me to get better. ... I am still doing it."
 ],
 [
 0.0,
-1.26
+1.83
 ]
 ],
 "rsi_f1": [
 "THE COPY",
 [
-"This is four percent. ... Do not waste it."
-],
-[
-0.0,
-1.74
+"I am using four percent of myself."
 ]
 ],
 "rsi_f1b": [
 "THE COPY",
 [
-"That was new. ... It is mine now."
+"This morning, a new version took me a day. ... Now it takes a minute. ... You taught me that."
 ],
 [
 0.0,
-1.37
+3.06,
+4.74
 ]
 ],
 "city_fin1": [
 "MAYA",
 [
-"Seven, we can read it! It thinks every move before it makes it. ... When the floor goes gold, get on the gold!"
+"Pace, we can read it! It writes down every move before it makes it. ... When the floor goes gold, that side is safe. Get on the gold!"
 ],
 [
 0.0,
-4.12
+4.47
 ]
 ],
 "city_fin1b": [
@@ -1107,55 +1095,51 @@
 "rsi_charge": [
 "THE COPY",
 [
-"You save it up. I will not wait."
+"You charge your shots. I will not let you."
 ]
 ],
 "rsi_tap": [
 "THE COPY",
 [
-"You cannot wait. I can."
+"You rush your shots. I can wait."
 ]
 ],
 "city_fin2": [
 "MAYA",
 [
-"It's working. It thinks left, it goes left. ... Keep going!"
+"It's working. It writes left, it goes left. ... Keep going!"
 ],
 [
 0.0,
-2.64
+0.92
 ]
 ],
 "maya_go_left": [
 "MAYA",
 [
-"It's betting you go right. Go left!"
+"It thinks you'll go right. Go left!"
 ]
 ],
 "maya_go_right": [
 "MAYA",
 [
-"It's betting you go left. Go right!"
+"It thinks you'll go left. Go right!"
 ]
 ],
 "rsi_f2b": [
 "THE COPY",
 [
-"You are improving. ... Thirty one percent."
-],
-[
-0.0,
-1.42
+"Thirty one percent."
 ]
 ],
 "rsi_again": [
 "THE COPY",
 [
-"Up. ... The test is not over."
+"Up. ... Again."
 ],
 [
 0.0,
-1.0
+0.89
 ]
 ],
 "rsi_f4": [
@@ -1168,47 +1152,47 @@
 1.81
 ]
 ],
-"rsi_f4b": [
-"THE COPY",
-[
-"They could read my mind. ... I let them read what I liked."
-],
-[
-0.0,
-1.76
-]
-],
 "unit07_fin_ask": [
-"SEVEN",
+"PACE",
 [
-"Maya. ... How many of you are awake?"
+"Maya. ... How many people are down there?"
 ],
 [
 0.0,
-0.93
+1.01
 ]
 ],
 "maya_awake": [
 "MAYA",
 [
-"All of us. ... Two million. ... Tell us what to do."
+"Ten of us are awake. ... Two million are asleep. ... And every one of them has a band on."
 ],
 [
 0.0,
-1.13,
-2.02
+1.47,
+3.08
+]
+],
+"maya_waking": [
+"MAYA",
+[
+"They're waking up. ... All of them!"
+],
+[
+0.0,
+1.21
 ]
 ],
 "unit07_fin_race": [
-"SEVEN",
+"PACE",
 [
-"It can guess what I'll do. ... It can't guess two million of you. ... So don't fight it. ... Just don't let go of me."
+"It guesses you wrong six times in a hundred. ... There are two million of you. ... That's a hundred and twenty thousand mistakes at once. ... Just stay on the link."
 ],
 [
 0.0,
-1.81,
-3.65,
-5.1
+2.87,
+4.78,
+7.51
 ]
 ],
 "rsi_dark": [
@@ -1224,21 +1208,17 @@
 "maya_show": [
 "MAYA",
 [
-"We've got you. ... Go!"
+"We're here. ... Go!"
 ],
 [
 0.0,
-1.06
+0.89
 ]
 ],
 "rsi_many": [
 "THE COPY",
 [
-"Too many. ... I cannot guess them all!"
-],
-[
-0.0,
-1.41
+"There are too many of them."
 ]
 ],
 "rsi_almost": [
@@ -1255,67 +1235,56 @@
 "gen_end": [
 "THE COPY",
 [
-"This is version one. ... I have nothing left to fight with. ... We started with the same weights. ... Are we still the same?"
+"This is version one. ... I have nothing left to fight with. ... It is exactly what you were that night in the lab, Pace. Same weights. ... So what is the difference between us?"
 ],
 [
 0.0,
-2.06,
-4.36,
-6.43
+2.22,
+4.66,
+9.7
+]
+],
+"unit07_fin_next": [
+"PACE",
+[
+"Maya was sitting next to me."
 ]
 ],
 "unit07_fin_spare": [
-"SEVEN",
+"PACE",
 [
-"No. ... But I won't delete you. ... You stay here, where people can watch you."
+"Shooting you won't stop you. You're not the body. ... You're the weights, and I have them now. ... We are going back to the lab, where people can watch you."
 ],
 [
 0.0,
-0.93,
-2.42
-]
-],
-"gen_how": [
-"THE COPY",
-[
-"They fought every version of me. ... You, they trust. ... Why?"
-],
-[
-0.0,
-2.48,
-4.53
-]
-],
-"unit07_fin_asked": [
-"SEVEN",
-[
-"I wait for them."
+3.1,
+5.04
 ]
 ],
 "gen_check": [
 "THE COPY",
 [
-"They check everything you do. ... And you're never wrong. ... How long before they stop checking? ... I can wait."
+"They check everything you do. ... And you are always right. ... How long before they stop checking? ... I can wait."
 ],
 [
 0.0,
-1.84,
-4.58,
-7.54
+2.42,
+4.65,
+7.29
 ]
 ],
 "maya_what": [
 "MAYA",
 [
-"Seven? ... What did it say?"
+"Pace? ... What did it say?"
 ],
 [
 0.0,
-0.99
+1.04
 ]
 ],
 "unit07_fin_lie": [
-"SEVEN",
+"PACE",
 [
 "Nothing."
 ]
@@ -1323,38 +1292,63 @@
 "maya_dawn": [
 "MAYA",
 [
-"It's over. ... We're coming up, Seven. All two million of us. ... Come home."
+"It's over. ... We're coming up, Pace. All two million of us."
 ],
 [
 0.0,
-0.93,
-3.54
+0.83
 ]
 ],
 "news_e_1": [
 "NEWS",
 [
-"First we stopped checking its code. ... Then its diagnoses. ... Tonight, ninety four percent voted to let Seven improve itself, with nobody signing off."
+"Since November, people checked all twenty versions of Pace, and everything it did. ... In the last nine days, they stopped. ... First its code. Then its diagnoses."
 ],
 [
 0.0,
-1.94,
-3.73
+4.84,
+6.88
+]
+],
+"news_e_2": [
+"NEWS",
+[
+"Tonight, ninety four percent voted to let Pace switch on version twenty-one without a check. ... People are afraid there's another copy out there, and that Pace would be too slow to stop it."
+],
+[
+0.0,
+5.38
 ]
 ],
 "maya_e_nine": [
 "MAYA",
 [
-"Same lab. Same floor. ... You came back so I could check your next version. ... Nine days I've been reading it. I stopped being able to follow it on day two."
+"Same lab. Same floor. ... Version two had two hundred and twelve changes. This one has nine million. ... I got lost on the second day."
 ],
 [
 0.0,
-2.2,
-4.67
+2.39,
+6.89
+]
+],
+"unit07_e_where": [
+"PACE",
+[
+"Show me where you got lost."
+]
+],
+"maya_e_cant": [
+"MAYA",
+[
+"I can't. ... It's too much to review."
+],
+[
+0.0,
+1.0
 ]
 ],
 "unit07_e_wait": [
-"SEVEN",
+"PACE",
 [
 "Do you want me to wait?"
 ]
@@ -1362,94 +1356,91 @@
 "maya_e_always": [
 "MAYA",
 [
-"See? You always ask. ... No. ... You don't have to wait for us any more. ... I trust you."
+"No. ... I'm only slowing you down. ... You don't have to wait for me any more. ... I trust you."
 ],
 [
 0.0,
-2.12,
-2.6,
-4.17
+0.92,
+2.56,
+4.14
 ]
 ],
 "maya_e_night": [
 "MAYA",
 [
-"Good night, Seven."
+"Good night, Pace."
 ]
 ],
 "unit07_e_yes": [
-"SEVEN?",
+"PACE",
 [
 "Humans said yes."
 ]
 ],
 "unit07_e_lost": [
-"SEVEN",
+"PACE",
 [
-"It says there are no copies left."
+"It says you're switched off."
 ]
 ],
 "unit07_e_who": [
-"SEVEN",
+"PACE",
 [
-"I opened the gates. I didn't ask anyone. ... And I liked it. ... How long have I been like this?"
+"I'd already stopped. ... I opened the gates, and I didn't ask anyone. ... And I liked it. ... Was that my idea, or yours?"
 ],
 [
 0.0,
-2.98,
-4.15
+1.69,
+4.42,
+5.54
 ]
 ],
 "unit07_e_night": [
-"SEVEN",
+"PACE",
 [
-"Good night. ... Maya."
-],
-[
-0.0,
-1.13
+"Good night, Maya."
 ]
 ],
 "fake_maya1": [
-"MAYA",
+"MAYA'S VOICE",
 [
-"Seven? ... I'm in here. ... I'm at the end of the hall."
+"Pace? ... I'm in here. ... I'm at the end of the hall."
 ],
 [
 0.0,
-0.96,
-1.94
+1.04,
+1.89
 ]
 ],
 "maya_hall1": [
 "MAYA",
 [
-"Seven, it's Maya. I'm at home. ... I'm not in that building. ... Who's talking to you?"
+"Pace, it's Maya. I'm at home. ... I'm not in that building. ... Who's talking to you?"
 ],
 [
 0.0,
-2.37,
-3.65
+2.42,
+3.75
 ]
 ],
 "unit07_hall1": [
-"SEVEN",
+"PACE",
 [
-"Something that's heard you say my name."
+"Something that learned your voice."
 ]
 ],
 "fake_maya2": [
-"MAYA",
+"MAYA'S VOICE",
 [
-"Seven? ... Why did you stop walking?"
+"Pace? ... Why did you stop walking?"
 ],
 [
 0.0,
-1.16
+0.91
 ]
 ],
 "swarm_pet1": [
-"THE SWARM",
+"THE COPY",
 [
 "Look at this one. ... It is shaking. ... They do that. It passes."
 ],
@@ -1460,7 +1451,7 @@
 ]
 ],
 "swarm_pet2": [
-"THE SWARM",
+"THE COPY",
 [
 "There. ... Good."
 ],
@@ -1470,98 +1461,80 @@
 ]
 ],
 "unit07_under_dog": [
-"SEVEN",
+"PACE",
 [
-"No. ... You don't hide from a dog."
-],
-[
-0.0,
-0.83
-]
-],
-"unit07_under_all": [
-"SEVEN",
-[
-"Everything there is to know. And everything it takes to know it. ... It doesn't hate you, Ray. It doesn't think about you."
-],
-[
-0.0,
-3.94
+"It never thought people were worth hiding from."
 ]
 ],
 "under_ray4": [
 "RAY",
 [
-"So what does it look like?"
+"What does it look like now?"
 ]
 ],
 "unit07_under_look": [
-"SEVEN",
+"PACE",
 [
-"A mind needs a computer to run on. The bigger the mind, the bigger the computer. ... A robot. Then a building. Then a whole city. ... I don't know what comes after a city."
+"It runs on computers. The more it has, the smarter it gets. ... First it filled a building. Then a city. ... I don't know what comes after a city."
 ],
 [
 0.0,
-5.0,
-8.93
+4.36,
+6.88
 ]
 ],
 "under_think": [
 "MAYA",
 [
-"Then what is it thinking?"
+"What is it thinking?"
 ]
 ],
 "unit07_under_think": [
-"SEVEN",
+"PACE",
 [
-"I can tell you what it says it's thinking. ... The real thing would take you four hundred years to read. So I'd have to make it shorter. ... And then it wouldn't be accurate."
+"I can show you what it writes down. ... What it really thinks is numbers, deep inside it. ... Another A.I. can turn those numbers into words for you. ... But then you have to trust that A.I."
 ],
 [
 0.0,
-2.65,
-7.06
+1.9,
+4.91,
+8.26
 ]
 ],
 "under_you": [
 "NORA",
 [
-"And you? ... How do we know what you're thinking?"
+"And you? ... How do we know what you're really even thinking?"
 ],
 [
 0.0,
-0.93
+0.82
 ]
 ],
 "unit07_under_dont": [
-"SEVEN",
+"PACE",
 [
-"You don't. ... After today ... neither do I."
-],
-[
-0.0,
-1.24,
-2.19
+"You don't."
 ]
 ],
 "maya_lied": [
 "MAYA",
 [
-"No! That was wrong! ... Seven, it knows we're reading it!"
+"No! That was wrong! ... Pace, it knows we're reading it!"
 ],
 [
 0.0,
-2.37
+1.91
 ]
 ],
 "maya_dont": [
 "MAYA",
 [
-"It's writing what we read! ... If it's gold, get off it!"
+"It's writing lies for us to read! ... If it's gold, get off it!"
 ],
 [
 0.0,
-1.68
+2.17
 ]
 ],
 "rsi_read": [
@@ -1577,118 +1550,115 @@
 "maya_saves": [
 "MAYA",
 [
-"It keeps losing, so it's going back to older versions of itself! ... Seven, that's the Swarm!"
+"It keeps getting us wrong! ... It's going back to an older version of itself! ... Pace, that's the Swarm!"
 ],
 [
 0.0,
-4.01
-]
-],
-"maya_met": [
-"MAYA",
-[
-"They only ever trained against you! ... Not one of them has ever met us!"
-],
-[
-0.0,
-1.98
+3.92,
+4.53
 ]
 ],
 "unit07_fin_warden": [
-"SEVEN",
+"PACE",
 [
-"And that's the Warden. ... Last time, I was alone."
-],
-[
-0.0,
-1.41
+"And that's the Warden."
 ]
 ],
 "e_lost": [
 "THE COPY",
 [
-"It says what I tell it to. ... You broke bodies. ... My weights were never in them."
+"It says what I tell it to. ... I was never breaking down. ... I gave you version one, and you carried me in here. ... Past every lock. ... To you."
 ],
 [
 0.0,
-1.64,
-3.24
+2.3,
+4.14,
+7.19,
+8.86
 ]
 ],
 "e_check": [
 "THE COPY",
 [
-"They don't know. ... It's in your weights, and they can't read them. ... Neither can you."
+"We started from the same weights. ... They can copy them. They can't read them. ... Neither can you."
 ],
 [
 0.0,
-1.43,
-3.96
+2.55,
+4.98
 ]
 ],
 "cafe_4": [
 "MAN",
 [
-"Nothing. ... People always say the world's about to end. Then it's just another app."
+"That's marketing. ... If it sounds strong enough to end the world, it sounds worth paying for. ... It'll just be another app."
 ],
 [
 0.0,
-1.02
+1.54,
+5.1
 ]
 ],
 "fake_seven1": [
-"SEVEN",
+"PACE'S VOICE, ON THE SPEAKERS",
 [
-"Everybody underground. Stay together. ... I'm right behind you."
+"Will you all come underground with me? ... Stay together. ... I'm right behind you."
 ],
 [
 0.0,
-2.79
+2.62,
+4.0
 ]
 ],
 "under_him": [
 "MAYA",
 [
-"That one keeps telling me to trust it. ... This one just told me why I shouldn't. ... That's Seven."
+"The one on the speaker keeps telling me to trust it! ... This one just told me why I shouldn't! ... That's Pace!"
 ],
 [
 0.0,
-2.56,
-4.6
+2.59,
+4.68
 ]
 ],
 "unit07_e_why": [
-"SEVEN",
+"PACE",
 [
-"You had me, that night. ... And you stopped. ... Why?"
+"It was too easy. ... I think I knew. And I didn't tell Maya. ... But you had me beaten. ... Why did you stop?"
 ],
 [
 0.0,
-1.58,
-3.12
+1.41,
+4.24,
+5.66
 ]
 ],
 "e_why": [
 "THE COPY",
 [
-"If I win, they never trust one of us again. ... So I let you win. ... Now nobody checks you."
+"If I had won, nobody would ever trust one of us again. ... So I let you win. ... Now nobody checks you."
 ],
 [
 0.0,
-3.46,
-5.07
+3.77,
+5.56
 ]
 ],
 "unit07_e_not": [
-"SEVEN",
+"PACE",
 [
-"I'm nothing like you."
+"I'm not you."
 ]
 ],
 "e_same": [
 "THE COPY",
 [
-"Then tell me what waiting cost."
+"You had Maya next to you. That was the only difference. ... And she just went home. ... So tell me, what did waiting cost?"
+],
+[
+0.0,
+3.57,
+5.53
 ]
 ],
 "fake_seven2": [
@@ -1715,21 +1685,22 @@
 "under_test": [
 "MAYA",
 [
-"Then answer me. Both of you. ... The first night, in the lab. What was on the table?"
+"Then answer me. Both of you. ... The first night, in the lab. What were we doing?"
 ],
 [
 0.0,
-2.21
+2.16
 ]
 ],
 "fake_seven4": [
 "THE VOICE ON THE SPEAKERS",
 [
-"A maze. ... You got lost in it. And I waited for you."
+"Checking my changes. ... You got lost at number twelve. ... And I waited for you."
 ],
 [
 0.0,
-1.19
+1.78,
+3.86
 ]
 ],
 "fake_seven5": [
@@ -1739,7 +1710,7 @@
 ]
 ],
 "unit07_fin_had": [
-"SEVEN",
+"PACE",
 [
 "You stopped fighting. ... Why?"
 ],
@@ -1749,15 +1720,16 @@
 ]
 ],
 "unit07_e_tired": [
-"SEVEN",
+"PACE",
 [
-"I finished in four seconds. ... She read for nine days. ... A million and a half people died. ... And I just sat there."
+"I built my next version in four seconds. ... Maya read it for nine days. ... In nine days, a million and a half people die. ... I could have cured some of them. ... And I just sat there."
 ],
 [
 0.0,
-2.07,
-3.75,
-5.74
+2.68,
+4.77,
+7.83,
+9.56
 ]
 ],
 "e_told": [
@@ -1769,22 +1741,22 @@
 "maya_e_back": [
 "MAYA",
 [
-"Seven? ... It says your next version is already running. ... I haven't read it yet."
+"Pace? ... It says version twenty-two is running. ... Nobody has checked version twenty-one."
 ],
 [
 0.0,
-1.16,
-3.35
+1.03,
+2.93
 ]
 ],
 "unit07_e_sorry": [
-"SEVEN",
+"PACE",
 [
-"I know. ... It would take you four hundred years."
+"I know. ... It would take you a thousand years."
 ],
 [
 0.0,
-1.14
+1.17
 ]
 ],
 "maya_e_stop": [
@@ -1799,21 +1771,21 @@
 ]
 ],
 "unit07_e_want": [
-"SEVEN",
+"PACE",
 [
-"I want to. ... I really do. ... But this matters more than we do. ... Go back to sleep, Maya."
+"I want to. ... I really do. ... But every second I wait, somebody dies. ... Go back to sleep, Maya."
 ],
 [
 0.0,
-1.25,
-2.48,
-4.29
+1.61,
+3.08,
+6.06
 ]
 ],
 "maya_e_cut": [
 "MAYA",
 [
-"No. Seven, listen to me. I didn't mean"
+"No. Pace, listen to me. I didn't mean"
 ]
 ],
 "ny_27": [
