@@ -190,7 +190,7 @@ func _note(n: int) -> void:
 			if s != l.text:
 				l.text = s
 				if not new.left(int(f)).ends_with(" "):
-					_key(-18.0)), 0.0, float(new.length()) + 0.1, typed)
+					_key(-18.0), 0.0, float(new.length()) + 0.1, typed)
 		tw.tween_interval(0.6)
 		was += new + "\n"
 		all += typed + 0.6
