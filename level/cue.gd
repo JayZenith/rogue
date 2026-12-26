@@ -122,11 +122,13 @@ func _city(last: bool) -> void:
 	if last:
 		# Everything but the end of it.
 		e.call(&"_near_the_end")
+		Engine.time_scale = 5.0 # it is black, and nobody is to sit there
 		while int(e.get(&"act")) != e.Act.SHAPE:
 			player.set(&"_invulnerability", 9.0)
 			if int(e.get(&"act")) == e.Act.MIND and int(e.get(&"_round")) == 2:
 				e.call(&"_wear", 150.0)
 			await get_tree().process_frame
+		Engine.time_scale = 1.0
 		await get_tree().process_frame
 		e.mind.health = 5
 
