@@ -136,7 +136,7 @@ func step(delta: float, way: Vector3) -> Vector3:
 		_step_way = (way * Vector3(1, 0, 1)).normalized()
 		_player._invulnerability = maxf(_player._invulnerability, untouched())
 		_player._cancel_jump_charge()
-		k = 1.0
+		k = maxf(k, 0.3) # the rest of the way in a few frames, and not in none
 		_wake.amount_ratio = 1.0
 		_player._play_sfx(&"whoosh", -3.0, randf_range(1.5, 1.65))
 		_player._play_sfx(&"glide_start", -5.0, randf_range(1.35, 1.45))
@@ -180,7 +180,7 @@ func _process(delta: float) -> void:
 	if _player._dead:
 		on = false
 		_step_t = 9.0
-	k = move_toward(k, 1.0 if on or stepping() else 0.0, delta * (5.0 if on else 3.6))
+	k = move_toward(k, 1.0 if on or stepping() else 0.0, delta * (14.0 if stepping() else (5.0 if on else 3.6)))
 	var show: bool = k > 0.02
 	_wake.emitting = on or stepping()
 	for j in _jets:

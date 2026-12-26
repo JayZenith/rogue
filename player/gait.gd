@@ -9,6 +9,7 @@ const STRIDE: float = 0.74 ## of the clip's; whoever moves him slows down to mat
 
 const REACH: float = 1.24 ## he is drawn smaller than he moves; a longer step makes up for it
 const DOWN: float = 0.150 ## a foot lower than this is on the floor
+const SOLE: float = 0.095 ## as near the floor as his ankle gets
 const DRAG: float = 0.26 ## a planted foot gives way after this far
 
 signal stepped(at: Vector3)
@@ -16,6 +17,9 @@ signal stepped(at: Vector3)
 var walk: float = 0.0 ## how much of each, set by whoever owns him
 var run: float = 0.0
 var glide: float = 0.0
+var glide_way := Vector3.BACK ## which way that takes him, as he faces: he leans into it
+var air: float = 0.0 ## off the ground, out of a jump
+var fall: float = 0.0 ## 0 going up, 1 coming down
 var tall: float = 0.0 ## aiming: the clip sits down into it, and he does not
 var arms: float = 1.0 ## less when his hands are wanted for something
 var bank: float = 0.0
@@ -107,7 +111,9 @@ func _leg(side: String, foot: Transform3D) -> void:
 	var d: float = clampf(to.length(), absf(l1 - l2) + 0.01, (l1 + l2) * 0.998)
 	var way: Vector3 = to.normalized()
 	var out: Vector3 = (k - a) - way * (k - a).dot(way)
-	out = out.normalized() if out.length() > 0.01 else Vector3.BACK
+	# Nearly straight, it could point anywhere: then it points ahead of him.
+	out += (Vector3.BACK - way * way.z) * 0.05
+	out = out.normalized() if out.length() > 0.001 else Vector3.BACK
 	var c: float = clampf((l1 * l1 + d * d - l2 * l2) / (2.0 * l1 * d), -1.0, 1.0)
 	_aim("thigh." + side, "knee." + side, way * c + out * sqrt(1.0 - c * c), 1.0)
 	_aim("knee." + side, "foot." + side, a + way * d - _at("knee." + side), 1.0)
@@ -123,12 +129,20 @@ func _plant(delta: float) -> void:
 	var ride: Vector3 = w.origin - _was - own if _was != Vector3.INF else Vector3.ZERO
 	_was = w.origin
 	own = Vector3.ZERO
+	if ground and _hold <= 0.0:
+		# Just landed: they stay where they came down, from the first frame.
+		_hold = 1.0
+		_off = {"L": Vector3.ZERO, "R": Vector3.ZERO}
+		_pin = {"L": Vector3.INF, "R": Vector3.INF}
 	_hold = move_toward(_hold, 1.0 if ground else 0.0, delta * 8.0)
 	var want: Dictionary = {}
 	for side: String in ["L", "R"]:
 		var x: Transform3D = _skel.get_bone_global_pose(_b["foot." + side])
 		var at: Vector3 = w * x.origin
 		var h: float = at.y - w.origin.y
+		if ground and h < SOLE:
+			at.y += (SOLE - h) # landing with his knees giving, the floor is still the floor
+			h = SOLE
 		var off: Vector3 = _off[side]
 		var pin: Vector3 = _pin[side]
 		if pin != Vector3.INF:
@@ -149,8 +163,8 @@ func _plant(delta: float) -> void:
 			if still and off.length() > 0.02:
 				# Stopped with his feet anyhow: he sets them right, one and then the other.
 				var other: String = "R" if side == "L" else "L"
-				if side == "L" or (_off[other] as Vector3).length() < 0.05:
-					off *= exp(-9.0 * delta)
+				if side == "L" or (_off[other] as Vector3).length() < 0.09:
+					off *= exp(-13.0 * delta)
 					pin = at + off
 		else:
 			pin = Vector3.INF
@@ -222,7 +236,7 @@ func _process_modification_with_delta(delta: float) -> void:
 	if _skel == null:
 		return
 	_springs(delta)
-	if walk + run + glide + tall > 0.004:
+	if walk + run + glide + tall + air > 0.004:
 		_carry(delta)
 	if sink > 0.004 or jolt.length_squared() > 0.000004:
 		_turn("spine1", Vector3(sink * 0.9, 0.0, 0.0) + jolt * 0.4)
@@ -244,7 +258,9 @@ func _carry(delta: float) -> void:
 	# The hips lead, the shoulders answer, the head does neither.
 	var yaw: float = -0.15 * _s * w - 0.10 * _s * r
 	var roll: float = 0.055 * _late * w
-	var lean: float = -0.055 * w + 0.06 * r + 0.34 * g
+	var way: Vector3 = glide_way * Vector3(1, 0, 1)
+	var lean: float = -0.055 * w + 0.06 * r + 0.34 * g * way.z
+	roll -= 0.30 * g * way.x
 	var foot: Dictionary = {}
 	if r > 0.01:
 		_stretch(r, delta)
@@ -266,16 +282,21 @@ func _carry(delta: float) -> void:
 		_stand_tall(foot, maxf(w, tall * 0.80), delta)
 	if g > 0.01:
 		# Legs trail, one a little ahead of the other.
-		_aim("thigh.L", "knee.L", Vector3(0.05, -1.0, -0.42 + 0.03 * sin(_t * 2.3)), g)
-		_aim("knee.L", "foot.L", Vector3(0.0, -1.0, -1.15), g)
-		_aim("thigh.R", "knee.R", Vector3(-0.07, -1.0, 0.10), g)
-		_aim("knee.R", "foot.R", Vector3(0.0, -1.0, -0.95), g)
-		_turn("foot.L", Vector3(0.75 * g, 0, 0))
-		_turn("foot.R", Vector3(0.65 * g, 0, 0))
+		var ahead: float = maxf(way.z, 0.0)
+		var side: float = way.x * 0.55
+		var back: float = maxf(-way.z, 0.0)
+		_aim("thigh.L", "knee.L", Vector3(0.05 - side, -1.0, -0.42 * ahead + 0.50 * back + 0.03 * sin(_t * 2.3)), g)
+		_aim("knee.L", "foot.L", Vector3(-side, -1.0, -1.15 * ahead - 0.25 * (1.0 - ahead)), g)
+		_aim("thigh.R", "knee.R", Vector3(-0.07 - side, -1.0, 0.10 + 0.62 * back), g)
+		_aim("knee.R", "foot.R", Vector3(-side, -1.0, -0.95 * ahead - 0.15 * (1.0 - ahead)), g)
+		_turn("foot.L", Vector3((0.25 + 0.50 * ahead) * g, 0, 0))
+		_turn("foot.R", Vector3((0.20 + 0.45 * ahead) * g, 0, 0))
+	if air > 0.01 and g < 0.99:
+		_fly(air * (1.0 - g))
 	_t += delta
 	_fists(r * clampf(arms, 0.0, 1.0))
 	var a: float = clampf(arms, 0.0, 1.0)
-	if a < 0.01 or w + r + g < 0.004:
+	if a < 0.01 or w + r + g < 0.004 or air > 0.99:
 		return
 	for side: String in ["L", "R"]:
 		var x: float = 1.0 if side == "L" else -1.0
@@ -287,12 +308,32 @@ func _carry(delta: float) -> void:
 		var dr: float = clampf(sw * 1.7, -1.0, 1.0)
 		var up_run := Vector3(0.30 * x, -0.86, -0.42 + 0.66 * dr)
 		var lo_run := Vector3(-0.10 * x - 0.14 * x * dr, -0.62 + 0.86 * dr, 0.80 - 0.10 * dr)
-		var up_glide := Vector3(0.52 * x, -0.72, -0.70)
-		var lo_glide := Vector3(0.40 * x, -0.66, -0.86)
-		var all: float = maxf(maxf(w, r * 0.82), g)
+		var up_glide := Vector3(0.52 * x - 0.5 * way.x, -0.72, -0.70 * way.z)
+		var lo_glide := Vector3(0.40 * x - 0.6 * way.x, -0.66, -0.86 * way.z + 0.25 * (1.0 - absf(way.z)))
+		var all: float = maxf(maxf(w, r * 0.82) * (1.0 - air), g)
 		var sum: float = maxf(w + r + g, 0.001)
 		_aim("upper_arm." + side, "forearm." + side, (up_walk * w + up_run * r + up_glide * g) / sum, all * a)
 		_aim("forearm." + side, "hand." + side, (lo_walk * w + lo_run * r + lo_glide * g) / sum, all * a)
+
+
+## Going up, gathered in. Coming down, his arms out and bent for balance and one
+## foot ahead of the other, reaching for the floor.
+func _fly(w: float) -> void:
+	var f: float = smoothstep(0.0, 1.0, fall)
+	_turn("spine1", Vector3(lerpf(0.10, 0.04, f) * w, 0.0, 0.0))
+	_turn("chest", Vector3(lerpf(0.06, 0.14, f) * w, 0.0, 0.0))
+	_turn("neck", Vector3(lerpf(-0.12, -0.08, f) * w, 0.0, 0.0))
+	var sway: float = 0.06 * sin(_t * 5.0)
+	for side: String in ["L", "R"]:
+		var x: float = 1.0 if side == "L" else -1.0
+		var lead: float = 0.26 * x
+		_aim("upper_arm." + side, "forearm." + side, Vector3(lerpf(0.34, 0.66, f) * x, lerpf(-0.95, -0.86 + sway * x, f), lerpf(-0.42, -0.22, f) + lead), 0.9 * w * clampf(arms, 0.0, 1.0))
+		_aim("forearm." + side, "hand." + side, Vector3(lerpf(0.06, 0.40, f) * x, lerpf(-0.45, -0.34 + sway, f), 0.72 + lead), 0.9 * w * clampf(arms, 0.0, 1.0))
+	var down: float = 0.85 * w * f * (1.0 - _hold)
+	_aim("thigh.L", "knee.L", Vector3(0.10, -1.0, 0.16), down)
+	_aim("knee.L", "foot.L", Vector3(0.02, -1.0, -0.62), down)
+	_aim("thigh.R", "knee.R", Vector3(-0.10, -1.0, 0.52), down)
+	_aim("knee.R", "foot.R", Vector3(-0.02, -1.0, -0.12), down)
 
 
 var _t: float = 0.0
