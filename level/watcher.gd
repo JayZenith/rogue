@@ -182,7 +182,8 @@ func _walk_on() -> void:
 		_was_at = me
 		_stuck_t = _t
 	_b(&"jump", _t - _stuck_t > 1.2 and fmod(_t - _stuck_t, 1.0) > 0.5)
-	pad.camera_base.rotation.y = lerp_angle(pad.camera_base.rotation.y, atan2(way.x, way.z), 0.05)
+	# In the world, not in his own turned-round one: the picture was from in front of him all the way.
+	pad.camera_base.global_rotation.y = lerp_angle(pad.camera_base.global_rotation.y, atan2(way.x, way.z), 0.05)
 	_go_way(way.normalized())
 	_b(&"glide", fast and left > 6.0)
 
