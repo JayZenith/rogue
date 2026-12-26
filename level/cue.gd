@@ -14,7 +14,7 @@ const SCENES: Array = [
 	["THE CITY", "A Tuesday in May 2028", "--city", ""],
 	["THE ZOO", "What the copy is offering", "--city", "zoo"],
 	["THE SWARM FALLS", "A few shots left in it", "--city", "end"],
-	["UNDER THE RIVER", "Down the line after them", "--under", ""],
+	["UNDER THE BAY", "Down the line after them", "--under", ""],
 	["THE LINK", "Maya puts it on.  Boss fight follows", "--under", "link"],
 	["THE VOTE", "The Keeper is down.  No fight", "--under", "vote"],
 	["THE ORIGIN", "The body it started in", "--origin", ""],
@@ -26,6 +26,7 @@ const SCENES: Array = [
 ]
 
 static var now: String = "" ## which cue the next level is for
+static var watching: bool = false ## he is playing it himself: see watcher.gd
 static var visiting: bool = false ## looking around: CONTINUE stays where it was
 
 var level: Node3D

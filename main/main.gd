@@ -64,6 +64,8 @@ func _ready() -> void:
 		var harness: Node = load("res://tools/boss_test.gd").new()
 		add_child(harness)
 		return
+	if user_args_watch():
+		return
 	# Dev shortcuts: `-- --city` (downtown arena) and `-- --orb` (restored
 	# original station right at the orb portal) skip the menu and load the
 	# level straight away; level.gd jumps to the requested sector.
@@ -88,6 +90,45 @@ func _ready() -> void:
 			call_deferred(&"change_scene_to_packed", lvl)
 			return
 	go_to_main_menu()
+
+
+## `-- --watch=N`: the Nth scene on the menu, and he plays it himself.
+func user_args_watch() -> bool:
+	for a: String in OS.get_cmdline_user_args():
+		if a.begins_with("--watch="):
+			var s: Array = (load("res://level/cue.gd") as Script).get(&"SCENES")[int(a.get_slice("=", 1))]
+			watch.call_deferred(s)
+			return true
+	return false
+
+
+## Straight into scene `s` with nobody at the controls.
+func watch(s: Array) -> void:
+	const Cue = preload("res://level/cue.gd")
+	var level := load("res://level/level.tscn") as PackedScene
+	var first: PackedScene = level
+	Cue.now = ""
+	Cue.visiting = true
+	if s[2] == "desk":
+		var desk := load("res://desk/desk.gd") as Script
+		desk.set(&"next", level)
+		desk.set(&"part", 0)
+		desk.set(&"ending", s[3] == "midnight")
+		first = load("res://desk/desk.tscn")
+	elif s[2] == "prologue":
+		var lab := load("res://prologue/prologue.gd") as Script
+		lab.set(&"next", level)
+		lab.set(&"coda", s[3] == "coda")
+		first = load("res://prologue/prologue.tscn")
+	else:
+		var lv := load("res://level/level.gd") as Script
+		lv.set(&"start_at", s[2])
+		lv.set(&"from_the_top", false)
+		Cue.now = s[3]
+	change_scene_to_packed(first)
+	var w: Node = (load("res://level/watcher.gd") as Script).new()
+	w.set(&"main", self)
+	add_child(w)
 
 
 func _create_fade_overlay() -> void:

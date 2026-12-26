@@ -124,6 +124,8 @@ func _reached(chapter: int) -> void:
 	# A run that only films or tests is nobody's progress.
 	if OS.get_environment("ROGUE_BOSS_TEST") != "" or DisplayServer.get_name() == "headless" or OS.get_cmdline_args().has("-s"):
 		return
+	if Cue.watching:
+		return
 	if Cue.visiting:
 		# Looking around, until it is played on into the next place. Never backwards.
 		if chapter <= _from or chapter <= int(Settings.config_file.get_value("game", "chapter", 0)):

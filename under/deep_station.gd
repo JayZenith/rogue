@@ -1,5 +1,5 @@
 extends Node3D
-## Line four, under the river. A running tunnel with a hand of water in it, then
+## Line four, under the bay. A running tunnel with a hand of water in it, then
 ## a station nobody has used for years: a train that never left, two hundred
 ## people, and a flood door. -Z is the way in. The platform is 1.05 up.
 
@@ -343,11 +343,11 @@ func build() -> void:
 		_box(Vector3(2.3, 0.35, 17.4), Vector3(-5.15, 3.95, -5.2 - 18.7 * float(k)), steel)
 		_box(Vector3(2.4, 0.6, 17.0), Vector3(-5.15, 0.6, -5.2 - 18.7 * float(k)), dark)
 	_box(Vector3(2.5, 1.0, 0.06), Vector3(-5.15, 2.75, 3.84), _mat(Color(0.01, 0.012, 0.015), 0.1, 0.06))
-	_sign("4   RIVER", Vector3(-5.15, 3.52, 3.84), 0.0, 0.0034, Color(1.0, 0.62, 0.2))
+	_sign("4   BAY", Vector3(-5.15, 3.52, 3.84), 0.0, 0.0034, Color(1.0, 0.62, 0.2))
 	# ---- signs
 	for z: float in [2.0, -16.0, -31.0]:
 		_box(Vector3(0.05, 0.42, 2.7), Vector3(9.0, 3.55, z), _mat(Color(0.02, 0.05, 0.10), 0.2, 0.3))
-		_sign("UNDER RIVER", Vector3(8.96, 3.55, z), -PI * 0.5, 0.0042, Color(0.85, 0.9, 0.95))
+		_sign("UNDER THE BAY", Vector3(8.96, 3.55, z), -PI * 0.5, 0.0042, Color(0.85, 0.9, 0.95))
 	_sign("FLOOD DOOR   KEEP CLEAR", DOOR + Vector3(-0.1, 4.35, 0.46), 0.0, 0.0034, Color(0.9, 0.62, 0.2))
 	# ---- lamps, all of them out
 	for b in BANKS.size():
@@ -488,7 +488,7 @@ func _build_camp() -> void:
 
 
 func _build_door(steel: Material, dark: Material, yellow: Material) -> void:
-	# Cast, painted once, and shut by the river's side of things.
+	# Cast, painted once, and shut by the bay's side of things.
 	var plate := Real.solid("concrete_wall_008", Color(0.46, 0.50, 0.52), 1.7, false).duplicate() as StandardMaterial3D
 	plate.metallic = 0.55
 	plate.roughness = 0.62

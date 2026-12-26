@@ -14,12 +14,11 @@ shader_type spatial;
 render_mode diffuse_lambert_wrap;
 uniform sampler2D tex : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D walk : filter_nearest, repeat_disable;
-uniform float went = 0.0; // paces, since they set off
 uniform float cloth = 1.0;
 uniform float cut = 0.0;
 varying float tone;
 void vertex() {
-	float at = fract(went + INSTANCE_CUSTOM.x) * 16.0;
+	float at = fract(INSTANCE_CUSTOM.x) * 16.0;
 	int a = int(at) % 16; int b = (a + 1) % 16; float k = fract(at);
 	int who = int(UV2.x * float(textureSize(walk, 0).x));
 	VERTEX = mix(texelFetch(walk, ivec2(who, a * 2), 0).xyz, texelFetch(walk, ivec2(who, b * 2), 0).xyz, k);
@@ -137,7 +136,7 @@ func _ready() -> void:
 			_file.append(f)
 			_at.append((float(k) + 0.5 * float(f % 2) + rng.randf_range(-0.10, 0.10)) * long / float(many))
 			_out.append(rng.randf_range(0.18, 1.0))
-			_kind.append((n * 5 + n / 14) % _who.size()) # nobody walks beside himself
+			_kind.append((f * 5 + k * 3 + k / 14) % _who.size()) # nobody walks beside himself
 			_look.append(Color(rng.randf(), [1.0, 0.62, 0.8, 1.12][rng.randi() % 4], 0, 0))
 			_big.append(rng.randf_range(0.96, 1.05))
 			n += 1
@@ -162,9 +161,6 @@ func _ready() -> void:
 
 func _process(delta: float) -> void:
 	_went += delta * PACE_
-	for k in _who.size():
-		for m: ShaderMaterial in _mats[k]:
-			m.set_shader_parameter(&"went", _went / float(_who[k]["stride"]))
 	var cam: Camera3D = get_viewport().get_camera_3d()
 	var eye: Vector3 = to_local(cam.global_position) if cam != null else Vector3.ZERO
 	var had := PackedInt32Array()
@@ -178,7 +174,10 @@ func _process(delta: float) -> void:
 		if slot >= mm.instance_count:
 			continue
 		mm.set_instance_transform(slot, x)
-		mm.set_instance_custom_data(slot, _look[i])
+		# His feet go as far as he does: nobody's pace is anybody else's.
+		var look: Color = _look[i]
+		look.r = fposmod(look.r + (_went + _ahead(i)) / (float(_who[k]["stride"]) * _big[i]), 1.0)
+		mm.set_instance_custom_data(slot, look)
 		had[k * 2 + q] = slot + 1
 	for k in _who.size():
 		for q in 2:
@@ -188,11 +187,19 @@ func _process(delta: float) -> void:
 func place(i: int) -> Transform3D:
 	var c: Curve3D = ways()[_file[i] / 2]
 	var long: float = c.get_baked_length()
-	var at: float = fmod(_at[i] + _went, long)
+	var at: float = fmod(_at[i] + _went + _ahead(i) + long, long)
 	var p: Vector3 = _stood(c, at, long, i)
 	var way: Vector3 = _stood(c, minf(at + 0.35, long), long, i) - _stood(c, maxf(at - 0.35, 0.0), long, i)
 	p.y = 0.02 - WayDown.down(p.x, p.z)
-	return Transform3D(Basis(Vector3.UP, atan2(way.x, way.z)).scaled(Vector3.ONE * _big[i]), p)
+	# Nobody is square to the street. And down the stairs they watch their feet.
+	var turn: float = 0.13 * sin(_went * 0.5 + _look[i].r * 40.0) * smoothstep(5.0, 14.0, long - at)
+	return Transform3D(Basis(Vector3.UP, atan2(way.x, way.z) + turn).scaled(Vector3.ONE * _big[i]), p)
+
+
+## Ahead of where he would be, or behind it: he hangs back, sees a gap and takes it.
+func _ahead(i: int) -> float:
+	var a: float = _look[i].r * 57.0
+	return 0.30 * sin(_went * 0.62 + a) + 0.16 * sin(_went * 1.27 + a * 2.3)
 
 
 ## Wide in the street, and one behind the other at the stairs.
@@ -200,4 +207,4 @@ func _stood(c: Curve3D, at: float, long: float, i: int) -> Vector3:
 	var n: Vector3 = (c.sample_baked(minf(at + 0.4, long)) - c.sample_baked(maxf(at - 0.4, 0.0))).normalized()
 	var room: float = _room(long - at)
 	var tight: float = smoothstep(27.0, 16.0, long - at)
-	return c.sample_baked(at) + n.cross(Vector3.UP) * (1.0 if _file[i] % 2 else -1.0) * room * lerpf(_out[i], 1.0, tight)
+	return c.sample_baked(at) + n.cross(Vector3.UP) * (1.0 if _file[i] % 2 else -1.0) * room * (lerpf(_out[i], 1.0, tight) + 0.10 * sin(_went * 0.35 + _look[i].r * 91.0) * (1.0 - tight))

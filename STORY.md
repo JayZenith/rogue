@@ -20,7 +20,7 @@ more than asking. That is the frightening part.
 - **The copy.** The same weights, running on the lab's machines with nobody sitting next to it. It switches on a new version every day and nobody checks them:
   205 by May 2028. The Warden is 205, the Swarm is 206, the Origin is 207 and climbing. Every boss is it, and the captions always say THE COPY.
 - **The maker.** Never named in the game. Makes it in December 2026 by asking an agent for it. He only types.
-- **Ray, Bea, Nora.** Awake under the river. Nora never puts a band on.
+- **Ray, Bea, Nora.** Awake under the bay. Nora never puts a band on.
 
 ## Rules
 1. Pace and the copy began as the same weights and are two minds. Never one body, one voice or one shot with nothing to tell them apart.
@@ -37,7 +37,7 @@ more than asking. That is the frightening part.
 |---|---|
 | December 2026 | the desk, between the chapters |
 | November 2027 | the lab: the copy stops waiting |
-| May 2028 | the hall, the station, the city, under the river, the last fight. One day |
+| May 2028 | the hall, the station, the city, under the bay, the last fight. One day |
 | June 2028 | nine days later |
 
 Six months from "a helper in 0% of homes" to 94%. The gap is meant to feel too short.
@@ -64,7 +64,7 @@ Six months from "a helper in 0% of homes" to 94%. The gap is meant to feel too s
 
 **Part 3**
 
-13. **Under the river.** Twenty thousand people asleep in twenty thousand beds, made before the first siren, a band on every head. The doors are not locked. Ten are awake. Ray says how they got there: twenty trains, from every station, asked in Pace's voice. After the vote he crosses the hall where all twenty thousand of them are, one light to a bed.
+13. **Under the bay.** Twenty thousand people asleep in twenty thousand beds, made before the first siren, a band on every head. The doors are not locked. Ten are awake. Ray says how they got there: twenty trains, from every station, asked in Pace's voice. After the vote he crosses the hall where all twenty thousand of them are, one light to a bed.
     Two voices with the same memories: "I can't prove I'm me." "This one just told me why I shouldn't trust it. That's Pace!" (`under/`)
 14. **The Keeper.** Alone he cannot touch it. HOLD to LET HER IN: the bands work both ways.
 15. **The door.** What it writes down is not what it thinks. "How do we know what you're really even thinking?" "You don't."

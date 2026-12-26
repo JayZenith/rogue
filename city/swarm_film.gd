@@ -62,7 +62,7 @@ func begin(player: Node3D) -> void:
 			_prev = own
 	cam = Camera3D.new()
 	cam.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF # a cut is a cut
-	cam.far = 700.0 if _prev == null else minf(700.0, maxf(_prev.far, 60.0))
+	cam.far = 700.0 if _prev == null else maxf(_prev.far, 60.0)
 	# What it is looking at is sharp. What is behind that is not.
 	_lens = CameraAttributesPractical.new()
 	_lens.dof_blur_far_enabled = true
@@ -197,6 +197,8 @@ func _aim() -> void:
 	cam.rotation += Vector3(sin(_t * 0.83) + 0.5 * sin(_t * 1.91), sin(_t * 0.67 + 2.0) + 0.5 * sin(_t * 1.53), 0.6 * sin(_t * 0.51)) * 0.0016 * (_shot[4] / 50.0)
 	if _lens != null:
 		var far: float = maxf(at.distance_to(to) * 1.35, 2.2)
+		# Not when it is the far things that are being looked at.
+		_lens.dof_blur_far_enabled = far < 60.0
 		_lens.dof_blur_far_distance = far
 		_lens.dof_blur_far_transition = far * 1.6
 	cam.rotation += Vector3(sin(_t * 41.0), sin(_t * 33.0 + 1.0) * 0.8, sin(_t * 27.0) * 0.35) * 0.0085 * shake * shake * Comfort.shake

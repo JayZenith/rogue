@@ -917,18 +917,20 @@ func _shell(rings: Array, arc: float, mat: Material, parent: Node, from: Vector3
 
 
 const STRAND = preload("res://datacenter/strand.gdshader")
-var _strands: Array = [] # [material, node]
+var _strands: Array = [] # [material, node, out along it, where that was, lag at the middle, lag at the tip]
 var _strand_t: float = 0.0
 var _strand_go: float = 1.0
 var _drag := Vector3.ZERO
 
-## Torn cable: one from the crown of an otherwise bare head and one from each side. They
-## drift, all the time, in no wind. When they stop, it is about to move.
+## What hair it has: three long ones and a few thin ones beside them. They stream and
+## curl all the time, in no wind, as if it stood under water. When they slow, it is about to move.
 func _build_strands() -> void:
 	var tube: ArrayMesh = _tube()
 	for q: Array in [
-		[_head, Vector3(0.05, 2.50, -0.30), Vector3(0.10, 1.0, -0.15), 2.7, 0.050, 0.0], [_head, Vector3(-0.62, 1.28, -0.12), Vector3(-1.0, 0.25, -0.10), 3.1, 0.044, 0.0], [_head, Vector3(0.62, 1.20, -0.12), Vector3(1.0, 0.12, -0.10), 2.8, 0.044, 0.0]]:
-		_strand(tube, q[0], q[1], q[2], q[3], q[4], q[5])
+		[Vector3(0.05, 2.50, -0.30), Vector3(0.10, 1.0, -0.25), 6.4, 0.050], [Vector3(-0.62, 1.28, -0.12), Vector3(-1.0, 0.35, -0.20), 5.8, 0.045], [Vector3(0.62, 1.20, -0.12), Vector3(1.0, 0.22, -0.20), 5.5, 0.045],
+		[Vector3(-0.10, 2.44, -0.42), Vector3(-0.45, 1.0, -0.40), 4.2, 0.030], [Vector3(0.16, 2.40, -0.40), Vector3(0.60, 0.9, -0.45), 3.8, 0.030],
+		[Vector3(-0.56, 1.42, -0.30), Vector3(-1.0, 0.62, -0.45), 3.6, 0.028], [Vector3(0.56, 1.36, -0.30), Vector3(1.0, 0.55, -0.45), 3.9, 0.028]]:
+		_strand(tube, _head, q[0], q[1], q[2], q[3], 0.0)
 
 
 const DRAPE = preload("res://datacenter/drape.gdshader")
@@ -1030,7 +1032,7 @@ func _strand(tube: ArrayMesh, on: Node3D, at: Vector3, way: Vector3, long: float
 	m.set_shader_parameter(&"len", long)
 	m.set_shader_parameter(&"wide", wide)
 	m.set_shader_parameter(&"flatness", rag)
-	m.set_shader_parameter(&"sway", 0.24 if rag > 0.0 else 0.30)
+	m.set_shader_parameter(&"sway", 0.24 if rag > 0.0 else 0.31)
 	m.set_shader_parameter(&"phase", float(_strands.size()) * 1.9)
 	if rag > 0.0:
 		m.set_shader_parameter(&"sheath", Color(0.20, 0.185, 0.165))
@@ -1040,7 +1042,7 @@ func _strand(tube: ArrayMesh, on: Node3D, at: Vector3, way: Vector3, long: float
 	n.position = at
 	n.custom_aabb = AABB(Vector3.ONE * -long * 1.6, Vector3.ONE * long * 3.2)
 	on.add_child(n)
-	_strands.append([m, n])
+	_strands.append([m, n, way.normalized() * long * 0.5, Vector3.INF, Vector3.ZERO, Vector3.ZERO])
 
 
 ## Round and round in UV.x, along it in UV.y. The shader puts it where it goes.
@@ -1071,15 +1073,24 @@ static func _tube() -> ArrayMesh:
 
 func _drift_strands(delta: float) -> void:
 	var tight: bool = _melee != null and _melee.on() or _swipe_t >= 0.0 or _dead or _awake() and _dread.taut()
-	_strand_go = move_toward(_strand_go, 0.0 if tight else 1.0, delta * (7.0 if tight else 0.8))
+	_strand_go = move_toward(_strand_go, 0.22 if tight else 1.0, delta * (5.0 if tight else 0.8))
 	_strand_t += delta * _strand_go
 	_hang(delta)
 	# Behind it, when it goes anywhere.
 	_drag = _drag.lerp(-Vector3(_planar_vel.x, 0.0, _planar_vel.y) * 0.05 + _hide.drift(), 1.0 - exp(-2.2 * delta))
 	for q: Array in _strands:
 		var m: ShaderMaterial = q[0]
+		var n: Node3D = q[1]
+		# The root goes with the head, turns of it too. The middle is late, and the tip is later.
+		var now: Vector3 = n.global_transform * (q[2] as Vector3)
+		var went: Vector3 = (now - (q[3] as Vector3)) / maxf(delta, 0.001) if (q[3] as Vector3).is_finite() and now.distance_to(q[3]) < 6.0 else Vector3.ZERO
+		q[3] = now
+		q[4] = (q[4] as Vector3).lerp((_drag - went * 0.055).limit_length(0.8), 1.0 - exp(-4.5 * delta))
+		q[5] = (q[5] as Vector3).lerp(q[4], 1.0 - exp(-2.4 * delta))
+		var into: Basis = n.global_basis.orthonormalized().inverse()
 		m.set_shader_parameter(&"clock", _strand_t)
-		m.set_shader_parameter(&"pull", ((q[1] as Node3D).global_basis.orthonormalized().inverse() * _drag).limit_length(0.95))
+		m.set_shader_parameter(&"pull", into * (q[4] as Vector3))
+		m.set_shader_parameter(&"tip", into * (q[5] as Vector3))
 
 
 ## Not part of the head and not part of the chest: strung between them, however far apart they are.

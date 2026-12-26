@@ -630,9 +630,9 @@ func _saved(y: float) -> Array:
 			player.set(&"velocity", Vector3.ZERO)
 			_turn_him(by[1])
 			player.reset_physics_interpolation()
-			film.cut(Vector3(14.0, 9.0, 47.0), Vector3(-6.0, 0.0, 26.0), 58.0, 3.0, Vector3(12.6, 10.5, 48.5), Vector3(-5.0, 0.0, 28.0))],
-		[up + 3.0, func() -> void:
-			film.cut(Vector3(-12.0, 5.0, 33.0), Vector3(2.0, 0.5, 47.0), 50.0, 3.6, Vector3(-9.5, 4.2, 35.0), Vector3(1.5, 0.8, 47.5))],
+			film.cut(Vector3(-3.0, 9.5, 20.0), Vector3(0.0, 0.6, 46.0), 54.0, 3.2, Vector3(-1.2, 6.6, 27.5), Vector3(0.0, 0.4, 49.0))],
+		[up + 3.2, func() -> void:
+			film.cut(Vector3(-1.9, 3.0, 43.6), Vector3(0.3, -0.9, 52.0), 56.0, 3.6, Vector3(-1.5, 2.75, 45.0), Vector3(0.3, -1.3, 52.6))],
 		[g, func() -> void:
 			# After the last of them, and without a sound.
 			for h: Variant in _people:

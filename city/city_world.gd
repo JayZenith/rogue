@@ -47,6 +47,8 @@ const Ahead = preload("res://city/city_ahead.gd")
 const BuildingScript = preload("res://city/city_building.gd")
 const HumanScript = preload("res://city/city_human.gd")
 const WayDown = preload("res://city/way_down.gd")
+const SF = preload("res://city/sf.gd")
+var _sf: SF
 
 const ENCOUNTER_PATH: String = "res://city/swarm_encounter.gd"
 ## Delay between arrival (player lands, sees people + arena) and encounter start.
@@ -142,6 +144,8 @@ func activate(player: Node3D = null) -> void:
 	if player != null and is_instance_valid(player):
 		_player_ref = player
 		teleport_player(player)
+		# As far as the bridges.
+		(player.get(&"player_input").get(&"camera_camera") as Camera3D).far = 1500.0
 	elif _player_ref == null or not is_instance_valid(_player_ref):
 		_player_ref = get_player()
 	_apply_world_environment()
@@ -167,7 +171,10 @@ func first_look(player: Node3D, arrival: Script) -> void:
 	var her := Vector3(DATE.x - 0.42, 1.53, DATE.y)
 	var him := Vector3(DATE.x + 0.42, 1.60, DATE.y)
 	a.call(&"play", player, [
-		[Vector3(-6.0, 34.0, 62.0), Vector3(4.0, 22.0, -30.0), 52.0, 5.0, Vector3(-3.0, 17.0, 55.0), Vector3(2.0, 5.0, 0.0), 0.0],
+		# The two bridges, and the street between them.
+		[Vector3(-14.0, 52.0, 30.0), Vector3(-78.0, 60.0, -66.0), 46.0, 3.2, Vector3(-11.0, 52.0, 31.0), Vector3(-72.0, 59.0, -66.0), 0.0],
+		[Vector3(8.0, 52.0, 34.0), Vector3(84.0, 60.0, -56.0), 46.0, 3.2, Vector3(5.0, 51.0, 36.0), Vector3(79.0, 58.0, -56.0), 0.0],
+		[Vector3(-6.0, 34.0, 62.0), Vector3(4.0, 22.0, -30.0), 52.0, 4.2, Vector3(-3.0, 17.0, 55.0), Vector3(2.0, 5.0, 0.0), 0.0],
 		[Vector3(DATE.x + 0.5, 1.55, DATE.y + 3.6), Vector3(DATE.x, 1.40, DATE.y), 34.0, 0.4 + _secs(&"street_date1"), Vector3(DATE.x + 0.85, 1.58, DATE.y + 1.75), her - Vector3(-0.15, 0.03, 0), 0.0,
 			func() -> void: _talk.call(&"say", [&"street_date1", &"street_date2", &"street_date3"], 0.2)],
 		[her + Vector3(-0.55, 0.12, 0.75), him, 30.0, 0.35 + _secs(&"street_date2"), her + Vector3(-0.42, 0.12, 0.70), him, 0.0],
@@ -340,7 +347,7 @@ func set_mood(k: float) -> void:
 		_sun.directional_shadow_split_1 = 0.22 if dim else 0.06
 		_sun.directional_shadow_max_distance = 90.0 if dim else 150.0
 	_mood = k
-	_dusk = maxf(_dusk, k)
+	_dusk = maxf(_dusk, lerpf(EVENING, 1.0, k))
 	var night: float = _dusk
 	# Every change to the sky is a new radiance map: a few of them, not one a frame.
 	if absf(night - _sky_dusk) > 0.06 or (night != _sky_dusk and (night >= 1.0 or night <= 0.0)):
@@ -349,8 +356,8 @@ func set_mood(k: float) -> void:
 	if air != null:
 		air.storm = k
 	_environment.ssao_enabled = dim
-	_environment.background_energy_multiplier = lerpf(1.0, 0.95, night)
-	_environment.ambient_light_energy = lerpf(2.4, 4.6 if ViewQuality.high else 5.6, night)
+	_environment.background_energy_multiplier = lerpf(1.0, 0.82, night)
+	_environment.ambient_light_energy = lerpf(2.4, 4.2 if ViewQuality.high else 5.1, night)
 	if _probe != null:
 		_probe.intensity = lerpf(1.1, 0.22, night) # it remembers the sky as it was
 	_environment.ambient_light_sky_contribution = lerpf(0.62, 0.30, night)
@@ -363,9 +370,11 @@ func set_mood(k: float) -> void:
 		_environment.volumetric_fog_albedo = Color(0.95, 0.93, 0.90).lerp(Color(0.58, 0.66, 0.82), night)
 	_environment.fog_sky_affect = 0.22 * night
 	_environment.fog_sun_scatter = lerpf(0.20, 0.08, k)
+	if _sf != null:
+		_sf.dusk(night)
 	_environment.glow_intensity = lerpf(0.35, 0.75, k)
 	_environment.glow_hdr_threshold = lerpf(1.3, 1.0, k)
-	_sun.light_energy = lerpf(4.4, 0.7, night)
+	_sun.light_energy = lerpf(4.4, 0.55, night)
 	_sun.light_specular = lerpf(1.0, 0.25, night)
 	_sun.light_color = Color(1.0, 0.83, 0.64).lerp(Color(0.64, 0.76, 1.0), night)
 	_dc_glow.emission = Color(0.55, 0.80, 1.0).lerp(Color(1.0, 0.045, 0.025), k)
@@ -376,12 +385,15 @@ func set_mood(k: float) -> void:
 	_dc_fill.omni_range = lerpf(13.0, 26.0, k)
 
 
+## Where the day has got to when he walks in: the lights are on, and there is a little of the sun left.
+const EVENING: float = 0.62
 const HAZE := Color(0.80, 0.70, 0.64)
 var _probe: ReflectionProbe
 
 
 ## Every window in the block, out or on.
 func set_power(on: bool) -> void:
+	_sf.set_power(on)
 	_ahead.set_power(on)
 	for m: ShaderMaterial in _wet:
 		m.set_shader_parameter(&"power", 1.0 if on else 0.0)
@@ -466,7 +478,7 @@ func _build_subway() -> void:
 	_box(root, "Tube", Vector3(0.10, 0.05, 1.5), Vector3(1.3, 3.22, 1.4), tube, Vector3.ZERO, false)
 	_box(root, "SignBoard", Vector3(5.8, 0.72, 0.14), Vector3(0, 3.95, -0.35), Visuals.col(Color(0.03, 0.06, 0.14), 0.2, 0.4))
 	_box(root, "SignLine", Vector3(5.8, 0.05, 0.16), Vector3(0, 3.62, -0.35), Visuals.col(Color(1, 1, 1), 0.0, 0.5, Color(0.9, 0.95, 1.0), 0.8), Vector3.ZERO, false)
-	_label(root, "SignText", "SUBWAY", Vector3(0, 3.97, -0.43), PI, 0.0074, Color(0.95, 0.97, 1.0), 64)
+	_label(root, "SignText", "POWELL ST STATION", Vector3(0, 3.97, -0.43), PI, 0.0068, Color(0.95, 0.97, 1.0), 64)
 	subway_light = OmniLight3D.new()
 	subway_light.light_color = Color(1.0, 0.92, 0.78)
 	subway_light.light_energy = 1.2
@@ -605,6 +617,9 @@ func _build() -> void:
 	add_child(_fx_root)
 	_build_ground_and_roads()
 	_build_background_skyline()
+	_sf = SF.new()
+	add_child(_sf)
+	_sf.build()
 	_build_datacenter()
 	_build_destructible_buildings()
 	_build_plaza_props()
@@ -1116,7 +1131,11 @@ func _append_sky_tower(buckets: Dictionary, variant: int, cx: float, cz: float, 
 	if not buckets.has(variant):
 		buckets[variant] = []
 	var arr: Array = buckets[variant]
-	if Vector2(cx, cz).normalized().dot(Vector2(_sun_way().x, _sun_way().z).normalized()) > 0.965:
+	if absf(rad_to_deg(atan2(-cx, -cz)) + 47.0) < 16.0:
+		return # the bay, and Oakland
+	if Vector2(cx, cz).normalized().dot(Vector2(_sun_way().x, _sun_way().z).normalized()) > 0.90:
+		if absf(rad_to_deg(atan2(-cx, -cz)) - 47.0) < 17.0:
+			return # and there is nothing in front of the water
 		height = minf(height, 21.0) # that is where the sun is
 	# One to three stepped tiers for a classic downtown silhouette.
 	var tiers: int = 1
@@ -1144,6 +1163,13 @@ func _append_sky_tower(buckets: Dictionary, variant: int, cx: float, cz: float, 
 			arr.append(Transform3D(Basis.IDENTITY.scaled(Vector3(cw, ch, cw)), Vector3(cx, height + ch * 0.5, cz)))
 		if t == tiers - 1:
 			break
+
+
+func _in_front_of_sf(p: Vector2) -> bool:
+	for q: Array in [[Vector2(34, -176), 0.985], [Vector2(-196, -226), 0.93], [Vector2(-292, -70), 0.965], [Vector2(214, -204), 0.93]]:
+		if p.normalized().dot((q[0] as Vector2).normalized()) > float(q[1]):
+			return true
+	return false
 
 
 func _build_background_skyline() -> void:
@@ -1244,6 +1270,8 @@ func _build_background_skyline() -> void:
 			fx = cos(ang) * radius
 			fz = sin(ang) * radius
 		var fw: float = rng.randf_range(24.0, 42.0)
+		if _in_front_of_sf(Vector2(fx, fz)):
+			continue
 		var fh: float = rng.randf_range(64.0, 150.0)
 		if rng.randf() < 0.28:
 			fh = rng.randf_range(150.0, 215.0)

@@ -789,8 +789,17 @@ func _add_scenes() -> void:
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		b.add_theme_font_size_override(&"font_size", 22)
 		b.position = at
-		b.size = Vector2(500, 38)
+		b.size = Vector2(384, 38)
 		_plain(b)
+		# Or sit back, and he does it.
+		var see := Button.new()
+		see.name = "Watch%02d" % i
+		see.text = "WATCH"
+		see.add_theme_font_size_override(&"font_size", 18)
+		see.position = at + Vector2(396, 2)
+		see.size = Vector2(96, 34)
+		_plain(see)
+		see.pressed.connect(func() -> void: get_parent().call(&"watch", s))
 		b.pressed.connect(func() -> void:
 			_pick = s
 			_go_on = false
@@ -798,6 +807,7 @@ func _add_scenes() -> void:
 			_scenes.visible = false
 			_on_play_pressed())
 		_scenes.add_child(b)
+		_scenes.add_child(see)
 		var l := Label.new()
 		l.text = s[1]
 		l.position = at + Vector2(0, 36)
@@ -841,7 +851,7 @@ func _add_continue() -> void:
 		return
 	var b := play_button.duplicate(0) as Button
 	b.name = "Continue"
-	b.text = "CONTINUE   " + ["", "THE STATION", "THE CITY", "UNDER THE RIVER", "THE ORIGIN"][_chapter()]
+	b.text = "CONTINUE   " + ["", "THE STATION", "THE CITY", "UNDER THE BAY", "THE ORIGIN"][_chapter()]
 	# Make room for it: everything down to PLAY ONLINE moves over a little.
 	for n: Button in [play_button, main.get_node(^"Difficulty"), main.get_node(^"PlayOnline")]:
 		n.position.y += 42.0
