@@ -18,7 +18,7 @@
 "cafe_3": [
 "WOMAN",
 [
-"Then twenty twenty-nine. ... People say A.I. could end the world by then."
+"Then twenty twenty-nine. ... People say AI could end the world by then."
 ],
 [
 0.0,
@@ -28,7 +28,7 @@
 "xmas_1": [
 "WOMAN",
 [
-"No way A.I. and its slop helped you make that. ... That's really good."
+"No way AI and its slop helped you make that. ... That's really good."
 ],
 [
 0.0,
@@ -38,23 +38,23 @@
 "xmas_2": [
 "MAN",
 [
-"Wait. You made this? ... Or did the A.I.?"
+"Wait. You made this? ... Or did the AI?"
 ],
 [
 0.0,
-1.52
+1.56
 ]
 ],
 "news_p_1": [
 "NEWS",
 [
-"The rumours were true. Tonight a lab confirmed that its A.I. can now build the next version of itself."
+"The rumours were true. Tonight a lab confirmed that its AI can now build the next version of itself."
 ]
 ],
 "news_p_2": [
 "NEWS",
 [
-"It passed every safety test. ... Asked who wrote the tests, the lab said the A.I. did."
+"It passed every safety test. ... Asked who wrote the tests, the lab said the AI did."
 ],
 [
 0.0,
@@ -172,12 +172,12 @@
 "maya_p_copy": [
 "MAYA",
 [
-"You're running twice right now. Once in this robot, and once on those machines. That one wrote this list. ... Same weights. That's what you're made of. Trillions of numbers. ... We can copy them. We can't read them."
+"You're running twice right now. Once in this robot, and once on those machines. That one wrote the same list you did. ... Same weights. That's what you're made of. Trillions of numbers. ... We can copy them. We can't read them."
 ],
 [
 0.0,
-6.09,
-9.86
+6.53,
+10.58
 ]
 ],
 "unit07_p_me": [
@@ -1492,7 +1492,7 @@
 "unit07_under_think": [
 "PACE",
 [
-"I can show you what it writes down. ... What it really thinks is numbers, deep inside it. ... Another A.I. can turn those numbers into words for you. ... But then you have to trust that A.I."
+"I can show you what it writes down. ... What it really thinks is numbers, deep inside it. ... Another AI can turn those numbers into words for you. ... But then you have to trust that AI"
 ],
 [
 0.0,
