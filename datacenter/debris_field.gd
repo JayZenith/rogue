@@ -395,6 +395,19 @@ func _process(delta: float) -> void:
 		set_process(false)
 
 
+## What lies between here and there goes now, the way it would have later.
+func clear_between(from: Vector3, to: Vector3) -> void:
+	var a := Vector2(from.x, from.z)
+	var z := Vector2(to.x, to.z)
+	for e: Dictionary in _chunks:
+		var b: RigidBody3D = e.get("body")
+		if b == null or not is_instance_valid(b):
+			continue
+		var at := Vector2(b.global_position.x, b.global_position.z)
+		if at.distance_to(Geometry2D.get_closest_point_to_segment(at, a, z)) < 7.0:
+			e.life = minf(float(e.life), SHRINK_TIME)
+
+
 ## Nothing solid between the lens and him: a piece that is about to fill the
 ## picture is only its shadow until it has gone by.
 func _out_of_the_way(e: Dictionary, b: RigidBody3D, eye: Vector3, see: Vector3) -> void:
