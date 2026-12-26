@@ -123,11 +123,13 @@ func tick(delta: float) -> void:
 	var able: bool = mag.can() and not _player.reload.on(0)
 	_build(delta, able)
 	_ch_go = maxf(0.0, _ch_go - delta)
-	if held and able and not charging and _ch_go <= 0.0:
+	var asked: bool = _player.player_input.left_asked > 0.0
+	_player.player_input.left_asked = 0.0
+	if (asked or held and _cool <= 0.0) and able and not charging and _ch_go <= 0.0:
 		_tap = Player.TAP_BUFFER_TIME
 	if not able:
 		_tap = 0.0
-	if _tap > 0.0 or charging or _ch_go > 0.0:
+	if held and able or _tap > 0.0 or charging or _ch_go > 0.0:
 		_linger = Player.GUN_LINGER_TIME
 	else:
 		_linger = maxf(0.0, (minf(_linger, 0.1) if _player.reload.on(0) else _linger) - delta)

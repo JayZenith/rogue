@@ -62,6 +62,8 @@ var grand: float = 0.0 ## 1: what is in front of you is as high as a building, s
 var _grand: float = 0.0
 var looming: float = 0.0 ## 1: it is right over you. Keep him and the floor in the picture, and let its head go out of the top
 var _loom: float = 0.0
+var shoot_asked: float = 0.0 ## a press of either gun, so that the quickest tap still counts
+var left_asked: float = 0.0
 var step_asked: float = 0.0 ## seconds left of having pressed for a quick step
 var reload_asked: float = 0.0 ## the same, for loading
 var nova_pull: float = 0.0 ## room for the globe over his head
@@ -143,6 +145,8 @@ func _process(delta: float) -> void:
 		charging = false
 		charging_right = false
 		glide_held = false
+		shoot_asked = 0.0
+		left_asked = 0.0
 		step_asked = 0.0
 		reload_asked = 0.0
 		if free_look:
@@ -154,7 +158,7 @@ func _process(delta: float) -> void:
 		return
 	motion = Vector2(
 			Input.get_action_strength(&"move_right") - Input.get_action_strength(&"move_left"),
-			Input.get_action_strength(&"move_back") - Input.get_action_strength(&"move_forward"))
+			Input.get_action_strength(&"move_back") - Input.get_action_strength(&"move_forward")).limit_length(1.0)
 	if Input.is_action_just_pressed(&"lock_on"):
 		if _is_lock_active():
 			clear_lock_on()
@@ -204,7 +208,9 @@ func _process(delta: float) -> void:
 	# Both at once is the biggest one, when he has it. When he has not, it is one from each arm.
 	nova_held = Input.is_action_pressed(&"nova") or charging and charging_right and (get_parent().nova.busy() or get_parent().nova.ready_to_go())
 	glide_held = Input.is_action_pressed(&"glide")
-	step_asked = 0.14 if Input.is_action_just_pressed(&"sidestep") else maxf(0.0, step_asked - delta)
+	shoot_asked = 0.1 if Input.is_action_just_pressed(&"shoot") else maxf(0.0, shoot_asked - delta)
+	left_asked = 0.1 if Input.is_action_just_pressed(&"shoot_left") else maxf(0.0, left_asked - delta)
+	step_asked = 0.22 if Input.is_action_just_pressed(&"sidestep") else maxf(0.0, step_asked - delta)
 	reload_asked = 0.3 if Input.is_action_just_pressed(&"reload") else maxf(0.0, reload_asked - delta)
 	jump_held = Input.is_action_pressed("jump")
 	if Input.is_action_just_pressed("jump"):

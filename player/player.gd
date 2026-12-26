@@ -14,6 +14,7 @@ const MOTION_INTERPOLATE_SPEED: float = 10.0
 const MOTION_BRAKE_RESPONSE: float = 15.0
 const MOTION_REVERSE_RESPONSE: float = 24.0
 const ROTATION_INTERPOLATE_SPEED: float = 10.0
+const TURN_MOST: float = 15.0 ## radians a second
 const BODY_LEAN_PITCH_MAX: float = 0.17
 const BODY_LEAN_ROLL_MAX: float = 0.20
 const BODY_LEAN_PULL: float = 130.0
@@ -64,7 +65,7 @@ const TAP_WINDOW: float = 0.12
 const CHARGE_TIME: float = 1.0
 const CHARGE_MIN_HITS: int = 2
 const CHARGE_MAX_HITS: int = 6
-const TAP_BUFFER_TIME: float = 0.2
+const TAP_BUFFER_TIME: float = 0.25 ## a little over the time between two shots
 const CHARGE_RELEASE_BUFFER: float = 0.35
 const CHARGE_RELEASE_RING_TIME: float = 0.24
 const FxHelpers = preload("res://datacenter/fx_helpers.gd")
@@ -595,6 +596,7 @@ var _reel: SkeletonModifier3D
 var _reel_t: float = -1.0 ## struck hard, this long ago; until it is over he is not his own
 var _reel_v := Vector3.ZERO
 var _reel_sparks: int = 0
+var _reel_jump: float = 0.0
 const HEAVY: float = 24.0 ## a blow of this and up sends him skidding
 const REEL_FREE: float = 0.26 ## from here a dodge or a jump gets him out
 const REEL_SECS: float = 0.50
@@ -606,6 +608,30 @@ const SQUARE_RATE: float = 1.905 ## his sidestep, at the speed of his run
 
 func _squared_up() -> bool:
 	return player_input.is_locked_on() and not player_input.scripted and not player_input.aiming
+
+
+var _backing: bool = false
+
+## Shooting at something behind him or well to the side, not locked on: he turns
+## to it and gives ground, and does not run with his chest on backwards.
+func _backs_off() -> bool:
+	if player_input.scripted or player_input.aiming or not guns_up():
+		_backing = false
+		return false
+	var off: float
+	if player_input.motion.length() > 0.1:
+		off = absf(atan2(player_input.motion.x, -player_input.motion.y))
+	else:
+		off = absf(angle_difference(orientation.basis.get_euler().y, player_input.get_camera_base_quaternion().get_euler().y))
+	_backing = off > (0.95 if _backing else 1.25)
+	return _backing
+
+
+## Round toward that, `k` of the way, and no faster than a body can be thrown round.
+func _turned(to: Quaternion, k: float, delta: float) -> Quaternion:
+	var from: Quaternion = orientation.basis.get_rotation_quaternion()
+	var far: float = from.angle_to(to)
+	return from.slerp(to, minf(k, TURN_MOST * delta / maxf(far, 0.001)))
 
 
 ## Him turned to what he is locked on to. The model faces +Z.
@@ -639,7 +665,7 @@ func stagger(push: Vector3) -> void:
 	var way: Vector3 = orientation.basis.inverse() * _reel_v
 	way.y = 0.0
 	_reel.call(&"go", way if way.length() > 0.1 else Vector3.FORWARD, 1.0, true)
-	for k: StringName in [&"walk", &"run", &"glide", &"tall"]:
+	for k: StringName in [&"walk", &"run", &"glide", &"tall", &"air"]:
 		gait.set(k, 0.0)
 	_body_lean = Vector2.ZERO
 	_body_lean_v = Vector2.ZERO
@@ -669,11 +695,17 @@ func _while_reeling(delta: float) -> void:
 		_reel_sparks += 1
 	_apply_model_visual_basis(delta)
 	gait.ground = false
-	if _reel_t > REEL_SECS or (_reel_t > REEL_FREE and (player_input.step_asked > 0.0 or player_input.jumping)):
+	_reel_jump = maxf(0.0, _reel_jump - delta)
+	if _reel_t > REEL_SECS or (_reel_t > REEL_FREE and (player_input.step_asked > 0.0 or player_input.jumping or _reel_jump > 0.0)):
 		_reel_t = -1.0
+		if _reel_jump > 0.0:
+			player_input.jumping = true # pressed while he was still being thrown
+			_reel_jump = 0.0
 		_stuck_t = 0.0
 		_stuck_has_anchor = false
 	else:
+		if player_input.jumping:
+			_reel_jump = 0.22
 		player_input.jumping = false
 
 
@@ -683,11 +715,14 @@ func apply_input(delta: float) -> void:
 		return
 	if _dead or _menu_return_requested:
 		# Dead: freeze control and motion until the main menu takes over.
-		motion = Vector2.ZERO
+		motion *= exp(-9.0 * delta)
 		_knockback_velocity = Vector3.ZERO
-		if _dead and _fall != null and not is_on_floor():
-			# Killed in the air, he comes down.
-			velocity = Vector3(0.0, minf(velocity.y, 0.0) - 24.0 * delta, 0.0)
+		for k: StringName in [&"walk", &"run", &"glide", &"tall", &"air"]:
+			gait.set(k, move_toward(float(gait.get(k)), 0.0, delta * 6.0))
+		if _dead and _fall != null and (not is_on_floor() or Vector2(velocity.x, velocity.z).length() > 0.1):
+			# Killed in the air, he comes down. Killed running, his legs go and the rest of him keeps on a little.
+			var on: Vector3 = Vector3(velocity.x, 0.0, velocity.z) * exp(-6.5 * delta)
+			velocity = Vector3(on.x, minf(velocity.y, 0.0) - 24.0 * delta, on.z)
 			move_and_slide()
 		else:
 			velocity = Vector3.ZERO
@@ -868,10 +903,11 @@ func apply_input(delta: float) -> void:
 		else:
 			player_input.set_charge_dip(0.0)
 
+	var squares: bool = _backs_off()
 	if gliding and not player_input.aiming:
 		var to_way: Vector3 = camera_x * player_input.motion.x + camera_z * player_input.motion.y
 		if to_way.length() > 0.05 and not _squared_up():
-			orientation.basis = Basis(orientation.basis.get_rotation_quaternion().slerp(Basis.looking_at(to_way).get_rotation_quaternion(), minf(1.0, delta * 9.0)))
+			orientation.basis = Basis(_turned(Basis.looking_at(to_way).get_rotation_quaternion(), minf(1.0, delta * 9.0), delta))
 		animate(Animations.WALK, delta)
 		root_motion = Transform3D.IDENTITY
 	elif on_air:
@@ -879,12 +915,12 @@ func apply_input(delta: float) -> void:
 			animate(Animations.JUMP_UP, delta)
 		else:
 			animate(Animations.JUMP_DOWN, delta)
-	elif _squared_up() and not nova.busy():
+	elif (_squared_up() or squares) and not nova.busy():
 		# Locked on: he faces it, whichever way his feet take him, and no slower for it.
-		var to: Quaternion = _to_mark()
-		orientation.basis = Basis(orientation.basis.get_rotation_quaternion().slerp(to, 1.0 - exp(-14.0 * delta)))
+		var to: Quaternion = _to_mark() if _squared_up() else player_input.get_camera_base_quaternion()
+		orientation.basis = Basis(_turned(to, 1.0 - exp(-14.0 * delta), delta))
 		var apart: float = angle_difference(player_input.get_camera_base_quaternion().get_euler().y, to.get_euler().y)
-		animate(Animations.STRAFE, delta)
+		animate(Animations.STRAFE if _squared_up() or motion.length() > 0.05 else Animations.WALK, delta)
 		var legs: Vector2 = motion.rotated(apart)
 		animation_tree["parameters/strafe/blend_position"] = Vector2(legs.x, -legs.y)
 		animation_tree["parameters/strafe_speed/scale"] = _strafe_rate * SQUARE_RATE
@@ -905,10 +941,7 @@ func apply_input(delta: float) -> void:
 		# Convert orientation to quaternions for interpolating rotation.
 		var target: Vector3 = camera_x * motion.x + camera_z * motion.y
 		if target.length() > 0.001:
-			var q_from: Quaternion = orientation.basis.get_rotation_quaternion()
-			var q_to: Quaternion = Basis.looking_at(target).get_rotation_quaternion()
-			# Interpolate current rotation with desired one.
-			orientation.basis = Basis(q_from.slerp(q_to, delta * ROTATION_INTERPOLATE_SPEED))
+			orientation.basis = Basis(_turned(Basis.looking_at(target).get_rotation_quaternion(), delta * ROTATION_INTERPOLATE_SPEED, delta))
 
 		animate(Animations.WALK, delta)
 
@@ -923,7 +956,7 @@ func apply_input(delta: float) -> void:
 
 	if _squared_up() and not nova.busy() and (on_air or gliding):
 		orientation.basis = Basis(orientation.basis.get_rotation_quaternion().slerp(_to_mark(), 1.0 - exp(-12.0 * delta)))
-	if current_animation != Animations.STRAFE or not _squared_up():
+	if current_animation != Animations.STRAFE or not (_squared_up() or squares):
 		animation_tree["parameters/strafe_speed/scale"] = _strafe_rate
 
 	# Apply root motion to orientation.
@@ -1105,6 +1138,7 @@ func _apply_model_visual_basis(delta: float) -> void:
 	if delta > 0.0001 and gait != null:
 		var walking: bool = current_animation == Animations.WALK and is_on_floor()
 		var pace: float = Vector2(velocity.x, velocity.z).length()
+		var shot: float = maxf(_gun_raise, float(left_gun.weight))
 		var busy: float = 1.0 - maxf(clampf(_gun_raise, 0.0, 1.0), nova.weight)
 		gait.ground = is_on_floor() and airborne_time < MIN_AIRBORNE_TIME and not _mantle_active and not _dead and float(glide.k) < 0.05
 		gait.still = motion.length() < 0.05 and pace < 0.25
@@ -1112,8 +1146,15 @@ func _apply_model_visual_basis(delta: float) -> void:
 		gait.sink_to = 0.13 * _jump_brace
 		gait.walk = move_toward(gait.walk, smoothstep(0.3, 1.0, pace) if walking and _strolls else 0.0, delta * 3.5)
 		gait.run = move_toward(gait.run, smoothstep(1.2, 3.6, pace) if walking and not _strolls and not glide.on else 0.0, delta * 4.0)
-		gait.tall = move_toward(gait.tall, 1.0 if is_on_floor() and not _dead and (current_animation == Animations.STRAFE or (walking and pace < 1.2 and maxf(_gun_raise, float(left_gun.weight)) > 0.3)) else 0.0, delta * 5.0)
+		gait.tall = move_toward(gait.tall, 1.0 if is_on_floor() and not _dead and (current_animation == Animations.STRAFE or (walking and pace < 1.2 and shot > 0.3)) else 0.0, delta * 5.0)
+		if gait.tall < 1.0 and walking and shot > 0.3:
+			gait.tall = minf(1.0, gait.tall + delta * 14.0) # the arm comes up that fast, and the clip ducks with it
 		gait.glide = glide.k
+		if pace > 1.0:
+			gait.glide_way = gait.glide_way.lerp(local_vel.normalized(), 1.0 - exp(-16.0 * delta))
+		var up: bool = not is_on_floor() and (current_animation == Animations.JUMP_UP or current_animation == Animations.JUMP_DOWN) and not _dead
+		gait.air = move_toward(gait.air, 1.0 if up else 0.0, delta * 5.0)
+		gait.fall = lerpf(gait.fall, smoothstep(5.0, -7.0, velocity.y), 1.0 - exp(-10.0 * delta))
 		gait.arms = busy
 		gait.bank = lerpf(gait.bank, clampf(_body_lean.y * 5.0, -0.5, 0.5), 1.0 - exp(-6.0 * delta))
 		player_model.position.y = (float(glide.RISE) + 0.025 * sin(Time.get_ticks_msec() * 0.0042)) * float(glide.k)
@@ -1170,6 +1211,10 @@ func _try_shoot(delta: float = 1.0 / 60.0) -> void:
 			if not held:
 				_release_charged_shot()
 	# The other trigger just keeps going, unless the arm is busy with the big one.
+	# A press that comes while the last one is still going out is kept for the next.
+	if player_input.shoot_asked > 0.0 and charge_state == ChargeState.IDLE and _pending_charge_t <= 0.0 and not _dead and not _menu_return_requested:
+		player_input.shoot_asked = 0.0
+		_queue_tap_shot()
 	if player_input.shooting and charge_state == ChargeState.IDLE and _pending_charge_t <= 0.0 and fire_cooldown.time_left <= 0.0 and not _dead and not _menu_return_requested:
 		_queue_tap_shot()
 	# Resolve buffered releases as soon as cooldown / arm readiness allow.
@@ -1511,7 +1556,7 @@ func land(power: float = 0.0) -> void:
 	var p: float = clampf(power, 0.0, 1.0)
 	animate(Animations.JUMP_DOWN, 0.0)
 	_land_squash = 0.0
-	gait.give(1.7 + 1.3 * p)
+	gait.give(2.6 + 0.8 * p)
 	if player_input.has_method(&"add_landing_dip"):
 		player_input.add_landing_dip(0.16 + 0.14 * p)
 	_emit_landing_fx(p)
@@ -1835,9 +1880,8 @@ func _handle_death() -> void:
 	_low_health_spoken = false
 	_hurt_voice_cd = 0.0
 	health = 0.0
-	velocity = Vector3.ZERO
+	velocity = Vector3(velocity.x, 0.0, velocity.z).limit_length(7.0)
 	_knockback_velocity = Vector3.ZERO
-	motion = Vector2.ZERO
 	orientation.origin = Vector3.ZERO
 	_mantle_active = false
 	_body_lean = Vector2.ZERO
@@ -1845,8 +1889,6 @@ func _handle_death() -> void:
 	_lean_yaw_ready = false
 	if player_input.has_method(&"clear_lock_on"):
 		player_input.clear_lock_on()
-	for k: StringName in [&"walk", &"run", &"glide", &"tall"]:
-		gait.set(k, 0.0)
 	gait.ground = false
 	_reel_t = -1.0
 	_reel.call(&"stop")
@@ -3104,6 +3146,7 @@ func revive(grace: float = 2.5) -> void:
 	_death_timer = 0.0
 	_damage_flash = 0.0
 	velocity = Vector3.ZERO
+	motion = Vector2.ZERO
 	left_mag.fill()
 	right_mag.fill()
 	health = max_health

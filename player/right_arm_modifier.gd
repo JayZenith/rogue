@@ -20,8 +20,12 @@ var _forearm: int = -1
 var _hand: int = -1
 var _left: Array[int] = [-1, -1, -1]
 var _ready_ok: bool = false
+var _yaw: float = 0.0
+var _wrist: Array[Quaternion] = [Quaternion.IDENTITY, Quaternion.IDENTITY]
+var _wrist_on: Array[bool] = [false, false]
 
 const MAX_TORSO_YAW: float = 2.35   # ~135 degrees of upper-body swivel
+const TWIST: float = 16.0 ## radians a second, at the most
 const MAX_TORSO_PITCH: float = 0.62
 const ARM_EXTENSION: float = 0.985  # nearly straight aiming arm
 
@@ -84,7 +88,12 @@ func _process_modification() -> void:
 			if horiz > 0.0001:
 				# Imported robot model faces +Z in skeleton-local space.
 				yaw_total = wrapf(atan2(to_target.x, to_target.z), -PI, PI)
+			# Dead behind him, right and left are the same: he keeps to the side he was on.
+			if absf(yaw_total) > MAX_TORSO_YAW and yaw_total * _yaw < 0.0:
+				yaw_total = -yaw_total
 			yaw_total = clampf(yaw_total, -MAX_TORSO_YAW, MAX_TORSO_YAW)
+			_yaw = move_toward(_yaw, yaw_total, TWIST * get_physics_process_delta_time()) if weight > 0.05 else yaw_total
+			yaw_total = _yaw
 			var pitch_total: float = clampf(-atan2(to_target.y, maxf(horiz, 0.0001)), -MAX_TORSO_PITCH, MAX_TORSO_PITCH)
 			for i in _spine_bones.size():
 				var bi: int = _spine_bones[i]
@@ -114,6 +123,8 @@ func _process_modification() -> void:
 func _fold(i: int, way: Vector3, w: float) -> void:
 	var hand: int = _left[2] if i == 0 else _hand
 	if w <= 0.003 or hand < 0:
+		if _in[i] <= 0.0:
+			_wrist_on[i] = false
 		return
 	var g: Transform3D = _skeleton.get_bone_global_pose(hand)
 	way = way.normalized()
@@ -127,6 +138,12 @@ func _fold(i: int, way: Vector3, w: float) -> void:
 	bore = (bore - Vector3.UP * bore.y).normalized()
 	var to := Basis(way.cross(top).normalized(), way, top) * Basis(Vector3.UP.cross(bore).normalized(), Vector3.UP, bore).inverse()
 	var q: Quaternion = g.basis.get_rotation_quaternion().slerp(to.get_rotation_quaternion(), smoothstep(0.0, 0.85, w))
+	# Halfway between open and folded either way round is as near: no flipping over in one frame.
+	var fore: Quaternion = _skeleton.get_bone_global_pose(_left[1] if i == 0 else _forearm).basis.get_rotation_quaternion()
+	var was: Quaternion = fore * _wrist[i] if _wrist_on[i] else g.basis.get_rotation_quaternion()
+	q = was.slerp(q, minf(1.0, 0.62 / maxf(was.angle_to(q), 0.001)))
+	_wrist[i] = fore.inverse() * q
+	_wrist_on[i] = true
 	_skeleton.set_bone_global_pose(hand, Transform3D(Basis(q).scaled_local(g.basis.get_scale()), g.origin))
 
 
