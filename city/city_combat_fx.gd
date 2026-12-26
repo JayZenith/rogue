@@ -1,6 +1,6 @@
 extends RefCounted
 ## Lightweight, self-freeing combat FX for the city squad encounter.
-## Pure code (no assets): additive flash sphere, expanding shock ring, CPU
+## Pure code (no assets): additive flash sphere, CPU
 ## debris chunks and a short OmniLight pop. Every effect lives < 1s and frees
 ## itself, so nothing leaks or piles up across the 1v5 fight.
 
@@ -108,8 +108,6 @@ class Burst extends Node3D:
 	var _dur: float = 0.62
 	var _flash: MeshInstance3D
 	var _flash_mat: ShaderMaterial
-	var _ring: MeshInstance3D
-	var _ring_mat: StandardMaterial3D
 	var _light: OmniLight3D
 	var _light_energy: float = 4.0
 	var _debris: CPUParticles3D
@@ -134,20 +132,6 @@ class Burst extends Node3D:
 		_flash.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(_flash)
 
-		# Ground-parallel shock ring.
-		var torus := TorusMesh.new()
-		torus.inner_radius = 0.62
-		torus.outer_radius = 0.8
-		torus.rings = 24
-		torus.ring_segments = 6
-		_ring_mat = _mat(_color, 3.0)
-		torus.material = _ring_mat
-		_ring = MeshInstance3D.new()
-		_ring.name = "ShockRing"
-		_ring.mesh = torus
-		_ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		add_child(_ring)
-
 		# Debris chunks.
 		_debris = Kit.sparks(34 if _boss else 20, 11.0 + 9.0 * _power, 0.5 + 0.2 * _power, _color)
 		_debris.name = "Debris"
@@ -163,17 +147,6 @@ class Burst extends Node3D:
 		_light.omni_attenuation = 1.6
 		_light.shadow_enabled = false
 		add_child(_light)
-
-	func _mat(color: Color, brightness: float) -> StandardMaterial3D:
-		var mat := StandardMaterial3D.new()
-		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-		mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-		mat.disable_receive_shadows = true
-		mat.disable_ambient_light = true
-		mat.albedo_color = Color(color.r * brightness, color.g * brightness, color.b * brightness, 0.9)
-		return mat
 
 	func _ready() -> void:
 		if _debris != null:
@@ -198,10 +171,6 @@ class Burst extends Node3D:
 		if _flash_mat != null:
 			var a: float = 0.85 * fade
 			_flash_mat.set_shader_parameter(&"a", a)
-		if _ring != null:
-			_ring.scale = Vector3.ONE * (0.5 + (2.0 + 1.1 * _power + (0.9 if _boss else 0.0)) * grow)
-		if _ring_mat != null:
-			_ring_mat.albedo_color.a = 0.75 * fade
 		if _light != null:
 			_light.light_energy = _light_energy * fade * fade
 

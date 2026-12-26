@@ -962,6 +962,8 @@ func _draw_trails(delta: float) -> void:
 		var fast: float = clampf((vel[i].length() - 3.0) / 9.0, 0.0, 1.0)
 		if state[i] == CLING:
 			fast *= 0.35 * smoothstep(5.0, 16.0, far) # a hundred of these at once, and right in his face
+		else:
+			fast *= smoothstep(3.0, 13.0, far)
 		if fast <= 0.0:
 			continue
 		var side: Vector3 = (_trail[o] - _trail[o + 3]).cross(eye - pos[i]).normalized() * 0.11
