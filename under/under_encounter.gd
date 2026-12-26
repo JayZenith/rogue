@@ -272,14 +272,14 @@ func _meet() -> void:
 	for h in _who:
 		h.call(&"look_up", 0.30, 0.7)
 	await _say([&"fake_seven3"])
-	# So she asks the pair of them.
+	# Anything she could ask, both of them know. So she says that.
 	_cut(Vector3(-1.45, 2.42, 6.6), Vector3(-0.35, UP + 1.50, 4.75), 30.0, 5.0, Vector3(-1.38, 2.41, 6.45))
 	for h in _who:
 		h.call(&"look_up", 0.0, 0.7)
 	await _say([&"under_test"], MAYA)
 	_cut(Vector3(-3.5, 1.75, 11.9), Vector3(-4.6, 1.62, 14.6), 30.0, 5.0, Vector3(-3.56, 1.74, 12.05))
 	await _say([&"fake_seven4"])
-	# It is the right answer. He was going to say that.
+	# It asks to be trusted. He says what is true.
 	_cut(Vector3(-3.95, 1.74, 12.7), Vector3(-4.6, 1.64, 14.6), 27.0, 7.0, Vector3(-4.05, 1.72, 13.0))
 	await _wait(1.3)
 	await _say([&"unit07_under_not"])
