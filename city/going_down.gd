@@ -60,6 +60,7 @@ var _look: PackedColorArray = []
 var _big: PackedFloat32Array = []
 var _mm: Array = [] ## per person: near, far
 var _went: float = 0.0
+var front: float = INF ## nobody is further along than this yet; it comes on at their pace
 
 
 static func ways() -> Array[Curve3D]:
@@ -161,12 +162,15 @@ func _ready() -> void:
 
 func _process(delta: float) -> void:
 	_went += delta * PACE_
+	front += delta * PACE_
 	var cam: Camera3D = get_viewport().get_camera_3d()
 	var eye: Vector3 = to_local(cam.global_position) if cam != null else Vector3.ZERO
 	var had := PackedInt32Array()
 	had.resize(_who.size() * 2)
 	for i in _file.size():
 		var x: Transform3D = place(i)
+		if x.origin.z > front:
+			continue
 		var q: int = 1 if x.origin.distance_squared_to(eye) > NEAR * NEAR else 0
 		var k: int = _kind[i]
 		var mm: MultiMesh = _mm[k][q]
@@ -199,7 +203,7 @@ func place(i: int) -> Transform3D:
 ## Ahead of where he would be, or behind it: he hangs back, sees a gap and takes it.
 func _ahead(i: int) -> float:
 	var a: float = _look[i].r * 57.0
-	return 0.30 * sin(_went * 0.62 + a) + 0.16 * sin(_went * 1.27 + a * 2.3)
+	return 0.17 * sin(_went * 0.62 + a) + 0.08 * sin(_went * 1.27 + a * 2.3)
 
 
 ## Wide in the street, and one behind the other at the stairs.
