@@ -263,6 +263,7 @@ func add_lane(base: Vector3, tiers: Array, out: Vector3, u: float) -> void:
 	var along := Vector3(out.z, 0.0, -out.x)
 	var pts := PackedVector3Array()
 	var nrm := PackedVector3Array()
+	var room := Vector2.ZERO ## either way along the edge, up there
 	for k in range(tiers.size() - 1, -1, -1):
 		var size: Vector3 = tiers[k]["size"]
 		var y0: float = tiers[k]["y"]
@@ -272,13 +273,14 @@ func add_lane(base: Vector3, tiers: Array, out: Vector3, u: float) -> void:
 		if pts.is_empty():
 			pts.append(side + out * (deep - 0.35) + Vector3.UP * (y0 + size.y + 0.62))
 			nrm.append(Vector3.UP)
+			room = Vector2(-wide, wide) - Vector2.ONE * clampf(u, -wide, wide)
 		pts.append(side + out * (deep + 0.32) + Vector3.UP * (y0 + size.y - 0.1))
 		nrm.append(out)
 		pts.append(side + out * (deep + 0.32) + Vector3.UP * (y0 + 0.3))
 		nrm.append(out)
 	pts.append(pts[-1] + out * 1.3 + Vector3.DOWN * 0.3)
 	nrm.append(Vector3.UP)
-	lanes.append({"points": pts, "normals": nrm, "out": out, "base": base})
+	lanes.append({"points": pts, "normals": nrm, "out": out, "base": base, "room": room})
 
 
 # ---------------------------------------------------------------- telling them
@@ -318,7 +320,20 @@ func perch(lane: int, shift: float = 0.0) -> int:
 		lane = left.pick_random()
 	var l: Dictionary = lanes[lane]
 	var out: Vector3 = l["out"]
-	var i: int = spawn(l["points"][0] + Vector3(out.z, 0.0, -out.x) * shift, PERCH, atan2(out.x, out.z) + randf_range(-0.2, 0.2))
+	# Next to somebody, not in him.
+	var side := Vector3(out.z, 0.0, -out.x)
+	var at: Vector3 = l["points"][0] + side * clampf(shift, l["room"].x, l["room"].y)
+	for by: float in [0.0, 0.95, -0.95, 1.9, -1.9, 0.5, -0.5, 1.4, -1.4]:
+		var p: Vector3 = l["points"][0] + side * clampf(shift + by, l["room"].x, l["room"].y)
+		var free: bool = true
+		for j in MAX:
+			if state[j] == PERCH and pos[j].distance_squared_to(p) < 0.72:
+				free = false
+				break
+		if free:
+			at = p
+			break
+	var i: int = spawn(at, PERCH, atan2(out.x, out.z) + randf_range(-0.2, 0.2))
 	if i >= 0:
 		_lane[i] = lane
 	return i
