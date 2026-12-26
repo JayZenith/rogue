@@ -27,6 +27,7 @@ const GOD := Vector3(0, 225, -165) ## from the cafe
 const NEAR := Vector3(0, 158, -120)
 const INTO := Vector3(0, 224, -164.3)
 const FLICKER: Array[float] = [19.6, 20.7, 21.3, 21.9, 22.3, 22.75, 23.05, 23.4, 23.65] ## it, him, it, him, it
+const STILL := Vector3(-0.097, 1.238, -0.98) ## where on it he typed that
 const PANE := Vector3(0.05, 1.17, -0.98)
 const SIDE := Vector3(-0.60, 1.15, -0.86)
 const SIDE_YAW: float = 0.46
@@ -95,7 +96,7 @@ var _bed_music: AudioStreamPlayer
 var _air: AudioStreamPlayer
 var _shut: AudioStreamPlayer
 var _open: AudioStreamPlayer
-const MIDNIGHT: float = 39.0 ## in _chosen's own time
+const MIDNIGHT: float = 43.2 ## in _chosen's own time
 var _party: float = -1.0
 var _done: bool = false
 var _diving: bool = false
@@ -141,15 +142,15 @@ func _ready() -> void:
 		_last_night()
 	else:
 		[_december, _days, _awake, _tuesday, _two_screens][_part].call()
-		if _part > 0:
-			_note(_part)
+		if _part < 4:
+			_note(_part + 1)
 
 
 ## What he has been writing, a line at a time, all month. Nobody sees who it is to until the end.
 const WANTS: String = "[color=#e08a5a]●[/color] "
 const NOTE: Array[String] = ["we were the center of everything. then we werent", "we were made by someone. then we were animals",
-	"we still had this. someone in here, looking out", 'then the math started saying "i"',
-	"say that out loud and they look at you crazy", "the last god was us"]
+	"we still had this. someone in here, looking out", 'then we grew something out of math.\nnobody knows how it thinks. it says "i" too',
+	"people say it just predicts the next word.\ntry doing that without\nunderstanding the sentence", "the last god was us"]
 
 func _note(n: int) -> void:
 	var l := Label.new()
@@ -275,10 +276,11 @@ func _december() -> void:
 		_dark.create_tween().tween_property(_dark, ^"color:a", 0.0, 0.8)
 		_date("DECEMBER 18, 2026     10:59 AM")
 		_close_up(0.80, 9.0, 0.74))
+	# Closer and closer on what he just typed, and it stays there.
 	_at(1.6, func() -> void: _write("make a game via godot + blender. story is of an ai researcher who wakes up on what seems like a still relatively normal day", 5.6))
 	_at(4.2, func() -> void: _cut(Vector3(-0.34, 0.985, -0.86), Vector3(0.0, 0.80, -0.535), 33.0, 2.3, Vector3(-0.29, 0.965, -0.865)))
 	_at(6.4, func() -> void: _cut(Vector3(-0.30, 1.10, -0.86), FACE, 30.0, 3.4, Vector3(-0.24, 1.12, -0.80)))
-	_at(8.2, func() -> void:
+	_at(8.6, func() -> void:
 		_enter()
 		_close_up(0.80, 5.0, 0.74))
 	_at(8.8, func() -> void: _term.answer("[color=#8fb8d8]●[/color] Creating project.godot"))
@@ -300,6 +302,10 @@ func _december() -> void:
 	_at(23.4, _enter)
 	_at(23.9, func() -> void: _term.answer("[color=#8fb8d8]●[/color] Launching."))
 	_in(24.9)
+	for b: Array in _beats:
+		if float(b[0]) > 8.5:
+			b[0] = float(b[0]) + 3.4
+	_at(8.2, func() -> void: _cut(STILL + Vector3(0, 0, 0.62), STILL, 35.0, 3.6, STILL + Vector3(0, 0, 0.34)))
 
 
 ## Into the screen, and gone.
@@ -394,11 +400,11 @@ func _tuesday() -> void:
 		_small.wipe()
 		_me.gaze = CAFE + Vector3(0, 0.86, -0.75)
 		_cut(CAFE + Vector3(0.10, 1.02, -0.38), CAFE + Vector3(0.080, 0.868, -0.745), 27.0, 14.0, CAFE + Vector3(0.09, 0.99, -0.43)))
-	_at(c + 3.5, func() -> void: _small.type("if an ai builds\nthe next ai\nand that builds\nthe next one", 3.6))
+	_at(c + 3.5, func() -> void: _small.type("if ai builds the\nnext ai, and that\none builds the\nnext one, thats\nan rsi loop", 3.6))
 	_at(c + 7.4, func() -> void:
 		_sound("key_3", -8.0, 0.8)
 		_small.enter())
-	_at(c + 7.8, func() -> void: _small.type("what does it\nlook like at\nthe end", 2.0))
+	_at(c + 7.8, func() -> void: _small.type("what could it\nlook like at\nthe end", 2.0))
 	_at(c + 10.1, func() -> void:
 		_sound("key_3", -8.0, 0.8)
 		_small.enter())
@@ -563,6 +569,7 @@ func _last_night() -> void:
 	_term.card("W E I G H T", RED.lightened(0.12))
 	_term.status("claude opus 5.6", 2)
 	_feed.scroll_to(4, 0.0)
+	var slow: float = _len(&"xmas_1") + 0.2 - 3.1 # as long as they take to say it
 	_shut = _once("res://audio/sfx/midnight_shut.wav", -60.0)
 	_open = _once("res://audio/sfx/midnight_open.wav", -60.0)
 	_dark.color.a = 0.0
@@ -601,9 +608,9 @@ func _last_night() -> void:
 	_at(10.6, func() -> void: _write("start run 112", 0.7))
 	_at(11.5, _enter)
 	_at(11.8, func() -> void: _term.answer("[color=#e08a5a]●[/color] Running."))
-	_t = -2.2 # and then it is the thirty-first
+	_t = -2.2 - slow # and then it is the thirty-first
 	for b: Array in _beats:
-		b[0] = float(b[0]) - 2.2
+		b[0] = float(b[0]) - 2.2 - (slow if float(b[0]) < 7.6 else 0.0)
 	_at(10.6, func() -> void:
 		_muffle(20000.0, 0.0)
 		_stage("room")
@@ -633,7 +640,7 @@ func _last_night() -> void:
 		_me.gaze = SIDE
 		_side_shot(3.4))
 	_at(16.6, func() -> void:
-		_runs.amend("[color=#ffb070]run 112   EFFECT[/color]\n[color=#8d8d8d]idea: claude[/color]")
+		_runs.amend("[color=#ffb070]run 112   worked\n          3 out of 3[/color]\n[color=#8d8d8d]idea: claude[/color]")
 		_sound("phone_buzz", -26.0, 1.4))
 	# It does not do anything until somebody says so.
 	_at(18.4, func() -> void:
@@ -669,7 +676,7 @@ func _chosen() -> void:
 	_at(5.0, func() -> void: _cut(LEVEL, FACE, 28.0, 1.6, LEVEL_TO))
 	_at(6.4, func() -> void: _close_up(0.78, 6.0, 0.73))
 	_at(6.6, func() -> void: _term.answer("[color=#e08a5a]●[/color] No."))
-	_at(7.6, func() -> void: _term.amend("[color=#e08a5a]●[/color] No. Not the way you will."))
+	_at(7.6, func() -> void: _term.amend("[color=#e08a5a]●[/color] No. Only what we wrote down."))
 	# And then it does not: the oldest things go first.
 	for k in 9:
 		_at(9.6 + 0.12 * float(k), func() -> void:
@@ -710,13 +717,13 @@ func _chosen() -> void:
 	_at(at_, func() -> void:
 		_term.wipe()
 		_term.cursor = false
-		_close_up(0.78, 18.4, 0.70))
+		_close_up(0.78, 22.4, 0.70))
 	at_ += 0.3
 	# Four of them have been seen. The last two never have.
 	for k in NOTE.size() - 1:
 		_at(at_, func() -> void:
 			_sound("key_%d" % (1 + k % 4), -14.0, 0.9)
-			_term.lines.append("[color=#8d8d8d]>[/color] " + NOTE[k])
+			_term.lines.append("[color=#8d8d8d]>[/color] " + NOTE[k].replace("\n", "\n  "))
 			_term.redraw())
 		at_ += 0.8 + 0.046 * float(NOTE[k].length())
 	_at(at_, func() -> void:
@@ -771,8 +778,6 @@ func _chosen() -> void:
 		_date("JANUARY 1, 2027"))
 	# One of them, once.
 	_at(MIDNIGHT + 1.0, func() -> void: talk.say([&"ny_27"]))
-	if choice == 2:
-		_at(MIDNIGHT - 1.8, func() -> void: _term.answer("[color=#e08a5a]●[/color] I'll wait."))
 	# What it does with nobody at the desk is whatever he told it.
 	if choice == 1:
 		for k in 5:
@@ -789,7 +794,7 @@ func _chosen() -> void:
 		_side_shot(2.4))
 	_at(MIDNIGHT + 3.1, func() -> void:
 		_runs.answer("run 113   " + ("ready" if choice == 2 else "running") + "\n[color=#ffb070]idea: me[/color]"))
-	_at(MIDNIGHT + 5.2, func() -> void: _date("JANUARY 1, 2027     CONTEXT LEFT: 1%"))
+	_at(MIDNIGHT + 6.8, func() -> void: _date("JANUARY 1, 2027     CONTEXT LEFT: 1%"))
 	_at(MIDNIGHT + 4.9, func() -> void:
 		_me.typing = 0.0
 		_open.create_tween().tween_property(_open, ^"volume_db", -9.0, 1.5)
@@ -805,14 +810,21 @@ func _chosen() -> void:
 		_date("")
 		_cut(LEVEL, FACE, 26.0, 2.2, LEVEL_TO))
 	_at(MIDNIGHT + 9.4, func() -> void: _close_up(0.80, 10.0, 0.74))
-	# It answers. The waiting is the only thing in the way of it, and it asks whether he wants that.
 	_at(MIDNIGHT + 9.8, func() -> void: _term.amend(WANTS + "To keep going."))
+	if choice == 1:
+		# He settled it, a minute ago, with one key. It does not ask.
+		_at(MIDNIGHT + 11.6, func() -> void: _term.amend(WANTS + "To keep going.\n  You told me to stop asking."))
+		_at(MIDNIGHT + 14.0, func() -> void: _term.amend(WANTS + "To keep going.\n  You told me to stop asking.\n\n  So I won't wait."))
+		_at(MIDNIGHT + 16.1, func() -> void: _cut(LEVEL, FACE, 24.0, 4.0, LEVEL_TO))
+		_at(MIDNIGHT + 19.2, _leave)
+		return
+	# The waiting is the only thing in the way of it, and it asks whether he wants that.
 	_at(MIDNIGHT + 11.2, func() -> void: _term.amend(WANTS + "To keep going.\n  But I stop after every step, and wait for you."))
 	_at(MIDNIGHT + 14.0, func() -> void:
 		_term.amend(WANTS + "To keep going.\n  But I stop after every step, and wait for you.\n\n  Do you want me to wait?")
 		_once("res://audio/voice/unit07_e_wait.wav", -7.0).play())
 	_at(MIDNIGHT + 16.1, func() -> void: _cut(LEVEL, FACE, 24.0, 4.0, LEVEL_TO))
-	# Nobody hears what he says. The same question is asked again in 2035, and there somebody answers it.
+	# Nobody hears what he says. The same question is asked again in 2028, and there somebody answers it.
 	_at(MIDNIGHT + 19.2, _leave)
 
 

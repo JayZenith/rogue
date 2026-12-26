@@ -1,5 +1,5 @@
 extends CanvasLayer
-## In-game objective panel for the datacenter hall plus UNIT-07 narration
+## In-game objective panel for the datacenter hall plus Pace narration
 ## triggers. Only the top-left objective panel is drawn (no subtitles / no
 ## bottom text); the robot's internal monologue is delivered by the voice lines
 ## through GameAudio.play_narration("intro" / "reminder").
@@ -224,7 +224,7 @@ func _refresh_objective() -> void:
 			_progress_track.visible = false
 			_objective_root.modulate = Color(1.0, 1.0, 1.0, 1.0)
 		_:
-			_objective_label.text = "THE COPY RUNS HERE // TURN IT OFF"
+			_objective_label.text = "FIND THE COPY.   TURN IT OFF"
 			_objective_label.add_theme_color_override(&"font_color", Color(0.75, 0.92, 1.0))
 			_objective_accent.color = Color(0.16, 0.78, 1.0)
 			_objective_bg.color = Color(0.03, 0.055, 0.09, 0.72)
@@ -320,13 +320,13 @@ func _build_objective_ui() -> void:
 
 	var header := Label.new()
 	header.name = "ObjectiveHeader"
-	header.text = "DIRECTIVE // UNIT-07"
+	header.text = "PACE"
 	_style_label(header, 12, Color(0.42, 0.64, 0.8), 2)
 	vbox.add_child(header)
 
 	_objective_label = Label.new()
 	_objective_label.name = "ObjectiveLabel"
-	_objective_label.text = "THE COPY RUNS HERE // TURN IT OFF"
+	_objective_label.text = "FIND THE COPY.   TURN IT OFF"
 	_style_label(_objective_label, 19, Color(0.75, 0.92, 1.0), 4)
 	vbox.add_child(_objective_label)
 

@@ -484,7 +484,7 @@ func _draw_card() -> void:
 	var done: bool = _copied >= 1.0
 	_card.draw_string(font, Vector2((s.x - w) * 0.5, y - 16.0), "WEIGHTS COPIED" if done else "COPYING WEIGHTS", HORIZONTAL_ALIGNMENT_LEFT, -1, 20, Color(0.95, 0.90, 0.86, 0.9 * _card_a))
 	if done:
-		_card.draw_string(font, Vector2((s.x - w) * 0.5, y + 32.0), "8 YEARS AGO", HORIZONTAL_ALIGNMENT_CENTER, w, 20, red)
+		_card.draw_string(font, Vector2((s.x - w) * 0.5, y + 32.0), "SIX MONTHS AGO", HORIZONTAL_ALIGNMENT_CENTER, w, 20, red)
 
 
 func _wake() -> void:
@@ -531,13 +531,10 @@ func _finish() -> void:
 		Trail.light(line, 80.0, 0.8)
 	if is_instance_valid(_boss):
 		_boss.queue_free()
-	var ga: Node = get_node_or_null(^"/root/GameAudio")
-	if ga != null:
-		ga.call(&"play_player_response", &"boss_death", 0.0)
 	_thanks()
 
 
-## Said aloud, and then this, which he does not say. It comes back at the end.
+## He does not say this. He thinks it.
 func _thanks() -> void:
 	await get_tree().create_timer(0.8, false).timeout
 	if not is_visible_in_tree():

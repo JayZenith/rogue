@@ -270,7 +270,7 @@ func _room(x: float, which: int) -> void:
 	# The plate on the glass.
 	_box(Vector3(1.20, 0.40, 0.03), Vector3(x + 1.72, 0.52, 0.07), _mat(Color(0.014, 0.015, 0.018), 0.4))
 	_box(Vector3(1.20, 0.012, 0.035), Vector3(x + 1.72, 0.325, 0.072), _mat(Color(1.0, 0.10, 0.04), 0.5, 5.0))
-	_write(["SEVEN\\nTHE LAST ONE THAT ASKED\\nRESERVED", "HUMAN   1,204,511\\nCALM.   FED.   SAFE.\\nLAST ASKED:   2,914 DAYS AGO", "HUMAN   1,204,512\\nCALM.   FED.   SAFE.\\nTRIED THE DOOR:   NEVER"][which + 1].c_unescape(), Vector3(x + 1.17, 0.52, 0.09), 25, Color(0.93, 0.94, 0.96))
+	_write(["PACE\\nTHE LAST ONE THAT ASKED\\nRESERVED", "HUMAN   1,204,511\\nCALM.   FED.   SAFE.\\nLAST ASKED:   NEVER", "HUMAN   1,204,512\\nCALM.   FED.   SAFE.\\nTRIED THE DOOR:   NEVER"][which + 1].c_unescape(), Vector3(x + 1.17, 0.52, 0.09), 25, Color(0.93, 0.94, 0.96))
 	var lamp := OmniLight3D.new()
 	lamp.light_color = warm if kept else Color(0.45, 0.62, 1.0)
 	lamp.light_energy = 4.6 if kept else 7.0

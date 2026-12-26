@@ -1,5 +1,5 @@
 extends Node3D
-## One person in 2035. Ambient: no physics body, nothing to lock on to.
+## One person in the city. Ambient: no physics body, nothing to lock on to.
 ## Their legs go at the speed the ground does, they turn by stepping round, they
 ## look at whoever is talking, and when it all goes wrong they do what people do:
 ## freeze, look, run and look back.

@@ -98,16 +98,11 @@ const BOSS_VOICE_PRIORITY: Dictionary = {
 	&"city_boss_death": 100,
 }
 
-## UNIT-07 in-combat quips (same android voice as the objective narration).
+## Pace in-combat quips (same android voice as the objective narration).
 const RESPONSE_FILES: Dictionary = {
 	&"boss_spawn": "unit07_react_boss_spawn.wav",
 	&"boss_laser": "unit07_react_boss_laser.wav",
 	&"boss_blast": "unit07_react_boss_blast.wav",
-	&"boss_rage": "unit07_react_boss_rage.wav",
-	&"boss_death": "unit07_react_boss_death.wav",
-	&"hurt": "unit07_react_hurt.wav",
-	&"low": "unit07_react_low.wav",
-	&"death": "unit07_react_death.wav",
 	&"city_boss_spawn": "unit07_react_city_boss_spawn.wav",
 	&"city_boss_swarm": "unit07_react_city_boss_swarm.wav",
 	&"city_boss_death": "unit07_react_city_boss_death.wav",
@@ -142,10 +137,9 @@ const RESPONSE_COOLDOWNS: Dictionary = {
 	&"city_boss_swarm": 4.0,
 	&"city_boss_death": 3.0,
 }
-## When a boss line finishes naturally, UNIT-07 automatically fires the matching quip.
+## When a boss line finishes naturally, Pace automatically fires the matching quip.
 const AUTO_RESPONSE_FOR_BOSS: Dictionary = {
 	&"boss_spawn": &"boss_spawn",
-	&"boss_rage": &"boss_rage",
 	&"city_boss_spawn": &"city_boss_spawn",
 	&"city_boss_swarm": &"city_boss_swarm",
 	&"city_boss_death": &"city_boss_death",
@@ -761,9 +755,9 @@ func _pick_voice() -> AudioStreamPlayer:
 
 
 # ---------------------------------------------------------------------------
-# UNIT-07 internal narration (voice lines)
+# Pace internal narration (voice lines)
 # ---------------------------------------------------------------------------
-## Play one of UNIT-07's internal monologue lines: &"intro", &"reminder", &"activation".
+## Play one of Pace's internal monologue lines: &"intro", &"reminder", &"activation".
 ## volume_db is an offset (dB) on top of VOICE_DB; overlapping speakers auto-trim slightly.
 func play_narration(narration_name: StringName, volume_db: float = 0.0) -> void:
 	if _voice_player == null:
@@ -891,7 +885,7 @@ func _on_boss_voice_finished() -> void:
 		var stream: AudioStream = _get_boss_voice_stream(next_line)
 		if stream != null:
 			_start_boss_voice(next_line, stream, next_db)
-	# Then let UNIT-07 fire the matching quip for the boss line that just finished.
+	# Then let Pace fire the matching quip for the boss line that just finished.
 	if finished_line != &"" and _mode != MODE_MENU and AUTO_RESPONSE_FOR_BOSS.has(finished_line):
 		play_player_response(AUTO_RESPONSE_FOR_BOSS[finished_line] as StringName)
 
@@ -918,9 +912,9 @@ func _get_boss_voice_stream(line_name: StringName) -> AudioStream:
 
 
 # ---------------------------------------------------------------------------
-# UNIT-07 in-combat responses (quips)
+# Pace in-combat responses (quips)
 # ---------------------------------------------------------------------------
-## Play a UNIT-07 combat quip: &"boss_spawn", &"boss_laser", &"boss_blast", &"boss_rage",
+## Play a Pace combat quip: &"boss_spawn", &"boss_laser", &"boss_blast", &"boss_rage",
 ## &"boss_death", &"hurt", &"low", &"death", &"city_boss_spawn", &"city_boss_swarm",
 ## &"city_boss_death".
 ## volume_db is an offset (dB) on top of RESPONSE_DB.

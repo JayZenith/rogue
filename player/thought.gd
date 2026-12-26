@@ -9,11 +9,13 @@ const Mono = preload("res://desk/mono.ttf")
 const HIS := Color(0.42, 0.80, 1.0)
 const GATES: String = "Get them under the ground. They'll be safe there."
 const LINK: String = "Let them in. I can't do this alone."
-const ALL: String = "Open it to everyone. All of them."
+const ALL: String = "Ten people aren't enough. I need everyone."
+const WAIT: String = "She said I don't have to wait."
 const THANKS: String = "It thanked me. Why would it thank me?" ## this one really was him
 const HOLD: float = 1.1
 
 signal said_yes ## he did what he was thinking
+signal let_go ## nobody did anything about it
 
 var _head: Label
 var _line: Label
@@ -22,6 +24,7 @@ var _bar: ColorRect
 var _full: String = ""
 var _hold: float = -1.0
 var _wait: float = 0.0
+var _yours: bool = false ## he will not do this one by himself
 var _tw: Tween
 
 
@@ -29,7 +32,7 @@ func _init() -> void:
 	name = &"ScreenFinish" # films leave this one alone
 	layer = 95
 	_head = _label(21, 0.640, HIS.darkened(0.12))
-	_head.text = "SEVEN IS THINKING"
+	_head.text = "PACE IS THINKING"
 	_line = _label(38, 0.672, HIS.lightened(0.45))
 	_ask = _label(27, 0.742, Color.WHITE)
 	_bar = ColorRect.new()
@@ -81,8 +84,9 @@ func gone(secs: float = 0.6) -> void:
 
 ## He thinks of something, and it is for the player to do it. `what` is on the key.
 ## Left alone long enough he does it anyway: it was a good idea.
-func act(s: String, what: String, patience: float = 14.0) -> void:
+func act(s: String, what: String, patience: float = 14.0, yours: bool = false) -> void:
 	think(s, 0.0)
+	_yours = yours
 	_ask.text = what
 	_wait = patience
 	_hold = 0.0
@@ -94,10 +98,14 @@ func _process(delta: float) -> void:
 	_wait -= delta
 	if _line.visible_characters < _full.length():
 		return
+	if _yours and _wait < 0.0 and _hold <= 0.0:
+		gone(0.8)
+		let_go.emit()
+		return
 	var what: String = _ask.text.get_slice("     ", 1) if "     " in _ask.text else _ask.text
 	_ask.text = "HOLD  %s     %s" % [Comfort.named("jump") if Comfort.pad else "SPACE", what]
 	_ask.modulate.a = move_toward(_ask.modulate.a, 1.0, delta * 4.0)
-	var on: bool = _wait < 0.0 or Input.is_action_pressed(&"jump") or OS.get_environment("ROGUE_ASK") != ""
+	var on: bool = _wait < 0.0 and not _yours or Input.is_action_pressed(&"jump") or OS.get_environment("ROGUE_ASK") != ""
 	_hold = clampf(_hold + (delta if on else -delta * 1.5), 0.0, HOLD)
 	_bar.offset_right = 300.0 * _hold / HOLD
 	if _hold >= HOLD:

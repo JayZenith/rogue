@@ -1,5 +1,5 @@
 extends Node3D
-## 2035, eight years on. Everything here arrived since the prologue, and all of it
+## May 2028, six months on. Everything here arrived since the prologue, and all of it
 ## was sold the same way: you will not have to think about it any more. It runs
 ## on the same grid as the rest, so it all goes at once.
 
@@ -7,7 +7,7 @@ const Visuals = preload("res://city/city_visuals.gd")
 const Real = preload("res://city/city_real.gd")
 const ThinBar = preload("res://player/thin_bar.gd")
 const ICE := Color(0.62, 0.88, 1.0)
-const ADS: Array = [["YOUR DAY,\nALREADY DECIDED", "ASSIST   IN 94% OF HOMES"], ["DINNER.\nCHOSEN.", "YOU WOULD HAVE PICKED THE SAME"],
+const ADS: Array = [["YOUR DAY,\nALREADY DECIDED", "A HELPER IN 94% OF HOMES.   SIX MONTHS AGO: 0%"], ["DINNER.\nCHOSEN.", "YOU WOULD HAVE PICKED THE SAME"],
 	["STOP WORRYING", "IT HAS THOUGHT OF THAT"], ["VOTE BY PROXY", "IT KNOWS WHAT YOU WANT"]]
 
 const TOWER: String = """

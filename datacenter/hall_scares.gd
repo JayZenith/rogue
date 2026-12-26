@@ -96,7 +96,7 @@ func _process(delta: float) -> void:
 		_free += delta
 	if not _thought and _free > 0.6 and _hush > 0.6 and z > 20.0:
 		_think()
-	if not _called and z < CALL_Z and hall.objective_hud.has_intro_narration_played() and _hush > 1.4 and _free > 5.8:
+	if not _called and z < CALL_Z and hall.objective_hud.has_intro_narration_played() and _hush > 1.4 and _free > 7.4:
 		_called = true
 		_call()
 	if still != null and z < 43.0:
@@ -198,8 +198,8 @@ func _think() -> void:
 	_thought = true
 	_mind = Thought.new()
 	add_child(_mind)
-	_mind.think("The copy runs at the end\nof the hall. Turn it off.", 3.4)
-	await _wait(6.5)
+	_mind.think("Six months to find this place.\nThe copy runs at the end of\nthe hall. Turn it off.", 4.4)
+	await _wait(8.0)
 	if is_instance_valid(_mind):
 		_mind.queue_free()
 

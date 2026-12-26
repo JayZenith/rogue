@@ -282,7 +282,7 @@ func on_player_killed() -> void:
 	_reviving = true
 	var label: Label = player.get(&"_death_label")
 	if label != null:
-		label.text = "UNIT-07 OFFLINE\nREBOOTING"
+		label.text = "PACE OFFLINE\nREBOOTING"
 	if _fade == null:
 		var over := CanvasLayer.new()
 		over.layer = 80

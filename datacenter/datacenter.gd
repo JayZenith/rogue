@@ -1206,7 +1206,7 @@ func _build_signs() -> void:
 	# Far-wall core signage sized to fit the unobstructed centre corridor view
 	# (between the far pillar pair) from both spawn and core-bay approaches, and
 	# to sit well above the 25 m boss silhouette.
-	_add_label("COPY OF SEVEN", Vector3(0.0, 39.0, -HALL_HALF_LENGTH + 0.65), 0.0, 0.0235, Color(0.5, 0.88, 1.0), 96)
+	_add_label("THE COPY", Vector3(0.0, 39.0, -HALL_HALF_LENGTH + 0.65), 0.0, 0.0235, Color(0.5, 0.88, 1.0), 96)
 	_where = _add_label("RUNNING", Vector3(0.0, 36.0, -HALL_HALF_LENGTH + 0.65), 0.0, 0.0235, Color(0.5, 0.88, 1.0), 96)
 	# Side-wall signs float 0.25 m in front of the structural ribs so no glyphs
 	# are clipped by the protruding ribs.
@@ -1255,7 +1255,7 @@ func _build_lights() -> void:
 	add_child(_key_light)
 	_boss_fill = _add_omni(Vector3.ZERO, FILL, 0.0, 28.0, 0.8)
 	_boss_fill.visible = false
-	# UNIT-07's shoulder lamp, once the hall is dark. Its shadows do the work.
+	# Pace's shoulder lamp, once the hall is dark. Its shadows do the work.
 	_torch = SpotLight3D.new()
 	_torch.name = "ShoulderLamp"
 	_torch.light_color = Color(0.86, 0.93, 1.0)

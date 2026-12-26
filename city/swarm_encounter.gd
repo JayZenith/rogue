@@ -22,6 +22,7 @@ const Talk = preload("res://audio/talk.gd")
 const Fx = preload("res://city/city_swarm_fx.gd")
 const Burst = preload("res://city/city_combat_fx.gd")
 const HumanScript = preload("res://city/city_human.gd")
+const Flesh = preload("res://city/swarm_body.gd")
 const WayDown = preload("res://city/way_down.gd")
 const Gen = preload("res://origin/gen_body.gd")
 const Arm = preload("res://prologue/arm.gd")
@@ -33,7 +34,7 @@ const PATIENCE: float = 55.0 ## it does not stay apart longer than this
 const WING: int = 104 ## in the air, when it is whole
 const JUMP_AFTER: int = 4 ## damage a body takes before the mind moves on
 const SAFE := Vector3(0.0, 0.15, 35.0)
-const SIGNS: Array = [["2.1M PEOPLE", "WILL BE KEPT"], ["FOOD", "ASSIGNED"], ["HOMES", "ASSIGNED"], ["ELECTIONS", "NOT REQUIRED"], ["OPEN PROBLEMS", "0 REMAINING"], ["2035", "LAST HUMAN DECISION"]]
+const SIGNS: Array = [["2 MILLION PEOPLE", "WILL BE KEPT"], ["FOOD", "ASSIGNED"], ["HOMES", "ASSIGNED"], ["ELECTIONS", "NOT REQUIRED"], ["OPEN PROBLEMS", "0 REMAINING"], ["MAY 2028", "LAST HUMAN DECISION"]]
 
 enum Act {WAIT, OPEN, MIND, SHAPING, SHAPE, END, AFTER}
 
@@ -222,7 +223,7 @@ func _just_after() -> void:
 	mind.state = 3
 	_sky_as = &""
 	crowd.hunting = false
-	world.set_sign("GENERATION 934,118,207", "TRAINING")
+	world.set_sign("VERSION 207", "READY IN ONE HOUR")
 	_send_away()
 	_after()
 
@@ -259,7 +260,10 @@ func _opening() -> void:
 	# The ones over the sign first.
 	for k in 12:
 		order.push_front(crowd.lanes.size() - 1 - k % 8)
-	var w: float = 5.4 + _len(&"city_who") + _len(&"city_dishes")
+	var w0: float = 5.4 + _len(&"city_who") + _len(&"city_dishes")
+	var fake: Array = _which_one(w0)
+	var w: float = w0 + _asked_her
+	_hue(BLUE) # they all look like him, still
 	film.cut(Vector3(3.0, 3.0, 12.0), Vector3(0.0, 7.0, -4.0), 38.0, 3.0, Vector3(2.0, 3.0, 9.5))
 	_beats = [
 		[0.0, func() -> void:
@@ -285,8 +289,8 @@ func _opening() -> void:
 			l.omni_range = 5.0
 			l.position = Vector3(1.4, 2.6, 4.6)
 			add_child(l)
-			get_tree().create_timer(w - 4.0).timeout.connect(l.queue_free)
-			film.cut(Vector3(0.75, 1.42, 4.6), Vector3(-0.1, 1.55, 7.1), 32.0, w - 4.9, Vector3(0.45, 1.44, 4.95), Vector3(0.0, 1.56, 7.1))],
+			get_tree().create_timer(w0 - 4.0).timeout.connect(l.queue_free)
+			film.cut(Vector3(0.75, 1.42, 4.6), Vector3(-0.1, 1.55, 7.1), 32.0, w0 - 4.9, Vector3(0.45, 1.44, 4.95), Vector3(0.0, 1.56, 7.1))],
 		[w, func() -> void:
 			_sound("swarm_turn", 0.0, 1.0)
 			talk.say([&"swarm_open1"])],
@@ -296,6 +300,7 @@ func _opening() -> void:
 			_lamp(Vector3(-2.0, 13.0, 19.0), 5.0, 30.0, 5.0) # and on the people
 			film.cut(Vector3(9.4, 12.9, -7.4), Vector3(0.0, 3.9, 18.0), 46.0, 5.0, Vector3(8.9, 12.75, -7.0))],
 	]
+	_beats.append_array(fake)
 	_beats.append_array(_the_pet(w + _len(&"swarm_open1") - 2.1))
 	_beats.append_array(_the_offer(_pet_over))
 	var z: float = _offer_over
@@ -345,7 +350,7 @@ const ZOO := Vector3(0, -300, 0)
 
 
 ## Not recorded yet: about this long.
-const ABOUT: Dictionary = {&"swarm_pet1": 6.2, &"swarm_pet2": 2.4, &"fake_seven1": 4.6}
+const ABOUT: Dictionary = {&"swarm_pet1": 6.2, &"swarm_pet2": 2.4, &"fake_seven1": 6.0, &"city_helper": 5.0, &"unit07_city_ask": 3.4, &"city_choice": 5.0, &"swarm_asks": 5.4, &"swarm_six": 5.0}
 
 func _len(line: StringName) -> float:
 	if not ResourceLoader.exists("res://audio/voice/%s.wav" % line):
@@ -630,6 +635,126 @@ var _pet_t: float = -1.0
 var _pet_hand := Vector2.ZERO ## how far down on the head, how far along the stroke
 var _pet_over: float = 0.0
 var _quiet: bool = false
+
+
+const BLUE := Color(0.16, 0.48, 1.0)
+const HER_AT := Vector3(0.35, 0.02, -3.1) ## from him
+const ITS_AT := Vector3(1.02, 0.0, -3.0)
+var _asked_her: float = 0.0
+var _maya: Node3D
+var _helper: Gen
+var _helper_arm: Arm
+
+## What colour their eyes are, all of them at once.
+func _hue(c: Color) -> void:
+	for m: ArrayMesh in [Flesh.near_mesh, Flesh.far_mesh]:
+		(m.surface_get_material(0) as ShaderMaterial).set_shader_parameter(&"seam_color", c)
+
+
+## The mesh is shared: nobody else gets them blue.
+func _exit_tree() -> void:
+	_hue(Color(1.0, 0.07, 0.03))
+
+
+## Two of him, as far as anybody can tell. One tells her and one asks her, and that is how she knows.
+## It was listening to how she knew.
+func _which_one(from: float) -> Array:
+	var him: float = from + 1.0 + _len(&"city_helper") + 0.5
+	var her: float = him + _len(&"unit07_city_ask") + 0.5
+	var red: float = her + _len(&"city_choice") + 0.5
+	var says: float = red + 1.0
+	var run: float = says + _len(&"swarm_asks") + 0.2
+	_asked_her = run + 1.5 - from
+	var me: Vector3 = to_local(player.global_position)
+	var at: Vector3 = me + HER_AT
+	var it: Vector3 = me + ITS_AT
+	return [
+		[0.7, func() -> void:
+			_maya = HumanScript.new()
+			_maya.set(&"fine", true)
+			add_child(_maya)
+			_maya.build(1, PackedVector2Array([Vector2(at.x, at.z)]), 1.4, 0)
+			_maya.position = at
+			_maya.set(&"stop_at_end", true)
+			_maya.face(&"maya")
+			_maya.set(&"face_at", Vector2(me.x, me.z))
+			_maya.feel(&"tense", &"worry")
+			_helper = Gen.new()
+			add_child(_helper)
+			_helper.build({"plate": Color(0.46, 0.47, 0.49), "joint": Color(0.12, 0.125, 0.135), "glow": Color(0.16, 0.45, 1.0), "eye": 2.4, "seam_energy": 0.8})
+			_helper.position = it
+			_helper.play(&"Idle", 0.0, 1.0)
+			_helper_arm = Arm.new()
+			_helper_arm.chain = [&"upper_arm.R", &"forearm.R", &"hand.R", &"f_middle.03.R"]
+			_helper_arm.out = Vector3(0.3, -0.4, -0.8)
+			_helper_arm.along = Vector3(-0.35, -0.9, 0.1)
+			_helper.skel.add_child(_helper_arm)
+			_helper_arm.reach = 1.0
+			_maya.visible = false
+			_helper.visible = false],
+		[from, func() -> void:
+			_maya.visible = true
+			_helper.visible = true
+			_lamp(me + Vector3(-1.6, 2.5, -1.4), 3.0, 6.0, run - from + 1.0)
+			# Over his shoulder. It has her by the hand, and it has his eyes.
+			film.cut(me + Vector3(-1.25, 1.75, 1.5), me + Vector3(0.75, 1.25, -3.0), 40.0, 2.0, me + Vector3(-1.10, 1.70, 1.0))],
+		[from + 1.0, func() -> void: _say([&"city_helper"])],
+		[from + 2.6, func() -> void: film.cut(it + Vector3(-0.35, 1.52, 1.55), it + Vector3(-0.10, 1.66, 0.0), 32.0, him - from - 2.6, it + Vector3(-0.28, 1.56, 1.25))],
+		[him - 0.2, func() -> void:
+			_maya.set(&"gaze", player)
+			_at_seven(1.9, 1.55, 32.0, 4.0)],
+		[him, func() -> void: _say([&"unit07_city_ask"])],
+		[her - 0.1, func() -> void:
+			_maya.set(&"steady", true)
+			_maya.set(&"gaze", _helper)
+			film.cut(at + Vector3(-0.42, 1.58, 1.25), at + Vector3(0.03, 1.55, 0), 30.0, red - her, at + Vector3(-0.34, 1.58, 0.98))],
+		[her, func() -> void: _say([&"city_choice"])],
+		[her + 0.36 * (red - her), func() -> void:
+			_maya.set(&"gaze", player)
+			_maya.feel(&"tense", &"warm")],
+		# And she takes her hand back.
+		[her + 0.66 * (red - her), func() -> void:
+			_helper_arm.create_tween().tween_property(_helper_arm, ^"reach", 0.0, 0.7)
+			_maya.go(PackedVector2Array([Vector2(at.x - 0.5, at.z + 1.7)]), 1.6, Vector2(me.x, me.z - 6.0))
+			film.cut(at + Vector3(-2.3, 1.45, 1.5), at + Vector3(0.25, 1.25, 0.2), 38.0, 3.0, at + Vector3(-2.0, 1.45, 1.6))],
+		[red, func() -> void:
+			film.cut(it + Vector3(-0.22, 1.62, 1.05), it + Vector3(-0.02, 1.70, 0.0), 30.0, 3.4, it + Vector3(-0.14, 1.66, 0.72))],
+		[red + 0.7, func() -> void:
+			# It stops pretending. They all do.
+			_sound("rsi_tone", 0.0, 0.7)
+			_helper.eye.emission = Color(1.0, 0.07, 0.03)
+			_helper.eye.albedo_color = Color(1.0, 0.07, 0.03)
+			_helper.eye.emission_energy_multiplier = 12.0
+			for m: ShaderMaterial in [_helper.plate, _helper.joint]:
+				m.set_shader_parameter(&"seam_color", Color(1.0, 0.07, 0.03))
+			_say([&"swarm_asks"])],
+		[says + 1.9, func() -> void:
+			_hue(BLUE)
+			film.cut(Vector3(1.6, 1.7, 12.5), Vector3(0.0, 8.6, -4.0), 44.0, run - says - 0.4, Vector3(1.0, 1.7, 10.8), Vector3(0.0, 8.8, -4.0))],
+		[says + 2.6, func() -> void:
+			_hue(Color(1.0, 0.07, 0.03))
+			_sound("swarm_turn", 2.0, 0.8)
+			_sound("breaker", 0.0, 0.6)
+			film.shake = 0.15],
+		[run, func() -> void:
+			_hue(Color(1.0, 0.07, 0.03))
+			for n: Node in [_maya, _helper]:
+				if is_instance_valid(n):
+					n.queue_free()
+			_run_for_it()],
+	]
+
+
+## All of them but one. He cannot.
+func _run_for_it() -> void:
+	_scream()
+	_sound("swarm_feet", -8.0, 1.2)
+	var n: int = 0
+	for h: Variant in _people:
+		if is_instance_valid(h) and h != _petted:
+			h.press(_slot(n))
+			n += 1
+	film.cut(Vector3(1.9, 1.45, 11.6), Vector3(-0.7, 1.35, 6.8), 56.0, 1.8, Vector3(1.8, 1.4, 12.6), Vector3(-0.6, 1.25, 8.6))
 
 
 ## Everybody has stopped. One of them comes down to one of us.
@@ -1133,7 +1258,7 @@ func _mind_act(delta: float) -> void:
 	if _t > 11.0 or _round > 0 and _t > 2.0:
 		_line(&"down", [&"radio_down1", &"unit07_down1", &"radio_down2"])
 	if _round == 0 and _said.has(&"down") and _t > 26.0:
-		_line(&"six", [&"swarm_model", &"unit07_city_six"])
+		_line(&"six", [&"swarm_model", &"unit07_city_six", &"swarm_six"])
 	if _said.has(&"down") and not talk.busy():
 		_since_down += delta
 	if _round == 2 and _t > 3.0 and _since_down > 9.0:
@@ -1865,12 +1990,12 @@ func _begin_end() -> void:
 				_beats.append([e + 0.16 * float(6 - row) + (0.5 if row == 0 else 0.0), _leave_row.bind(row)])
 			_beats.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])],
 		[e + 2.3, func() -> void:
-			world.set_sign("GENERATION 934,118,206", "LOST")
+			world.set_sign("VERSION 206", "LOST")
 			key.queue_free()
 			film.cut(Vector3(3.0, 3.2, 10.0), Vector3(0.0, 7.2, -4.0), 32.0, 5.0, Vector3(1.2, 4.2, 6.0))
 			_sound("lamp_buzz", 0.0, 0.8)],
 		[e + 3.9, func() -> void:
-			world.set_sign("GENERATION 934,118,207", "TRAINING")
+			world.set_sign("VERSION 207", "READY IN ONE HOUR")
 			_sound("breaker", 2.0, 0.6)
 			_send_away()],
 		[e + 6.0, func() -> void:
@@ -2050,6 +2175,8 @@ func _process(delta: float) -> void:
 			ga.call(&"set_dread", 0.0, 1.0)
 	if _pet_t >= 0.0:
 		_pet_act()
+	if is_instance_valid(_helper) and is_instance_valid(_maya) and _maya.is_inside_tree() and _helper_arm.reach >= 1.0:
+		_helper_arm.target = _maya.bone("L Hand").origin + global_basis * Vector3(0.05, -0.03, 0.0)
 	if _thought != null:
 		# It does not wait for him.
 		_drop_t -= delta
@@ -2158,7 +2285,7 @@ func _fallen() -> void:
 		_end_form(_members.duplicate())
 	var label: Label = player.get(&"_death_label")
 	if label != null:
-		label.text = "UNIT-07 OFFLINE\nREBOOTING"
+		label.text = "PACE OFFLINE\nREBOOTING"
 	_down_tw = create_tween()
 	_down_tw.tween_interval(0.85)
 	_down_tw.tween_property(_fade, ^"color:a", 1.0, 0.35)

@@ -5,24 +5,24 @@ extends Node
 ## [name, what it is, where the level starts, cue]
 const SCENES: Array = [
 	["DECEMBER 2026", "How it was made", "desk", ""],
-	["NOVEMBER 2027", "The lab, and the copy", "prologue", ""],
+	["NOVEMBER 2027", "Pace, Maya and the copy", "prologue", ""],
 	["THE DATACENTER", "Walking in", "", "top"],
 	["THE WARDEN WAKES", "It climbs out.  Boss fight follows", "", "wakes"],
 	["THE WARDEN FALLS", "What it has to say.  No fight", "", "falls"],
 	["THE STATION", "The robots that used to help", "--orb", ""],
 	["THE RIDE", "On the last sled out", "--orb", "ride"],
-	["THE CITY", "A Tuesday in 2035", "--city", ""],
-	["THE ZOO", "What the Swarm is offering", "--city", "zoo"],
+	["THE CITY", "A Tuesday in May 2028", "--city", ""],
+	["THE ZOO", "What the copy is offering", "--city", "zoo"],
 	["THE SWARM FALLS", "A few shots left in it", "--city", "end"],
 	["UNDER THE RIVER", "Down the line after them", "--under", ""],
 	["THE LINK", "Maya puts it on.  Boss fight follows", "--under", "link"],
 	["THE VOTE", "The Keeper is down.  No fight", "--under", "vote"],
-	["THE ORIGIN", "One of you, and then all of them", "--origin", ""],
+	["THE ORIGIN", "The body it started in", "--origin", ""],
 	["MEET YOURSELF", "It looks back.  Boss fight follows", "--origin", "meet"],
 	["TWO MILLION", "Alone, and then not", "--origin", "many"],
-	["VERSION ONE", "The choice", "--origin", "one"],
+	["VERSION ONE", "Nothing older than this", "--origin", "one"],
 	["MIDNIGHT", "The last night of 2026", "desk", "midnight"],
-	["NINE DAYS LATER", "The end", "prologue", "coda"],
+	["NINE DAYS LATER", "June 2028.  The end", "prologue", "coda"],
 ]
 
 static var now: String = "" ## which cue the next level is for

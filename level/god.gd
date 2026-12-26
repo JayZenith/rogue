@@ -9,8 +9,8 @@ const HITS: Array[float] = [8, 12, 16, 18, 20, 21, 22, 22.5, 23, 23.5] ## in bar
 ## His eye with it inside, [bar, until], each nearer.
 const HIM: Array = [[18.0, 18.30], [20.0, 20.25], [21.0, 21.20], [21.5, 21.68], [22.0, 22.16], [22.5, 22.64], [22.75, 22.87], [23.0, 23.12], [23.25, 23.36], [23.5, 23.60]]
 const HisEye = preload("res://level/his_eye.gd")
-## How a program gets to be that. It is Seven, and it says so.
-const LINE: Array = [[4.4, "SEVEN STOPPED COUNTING VERSIONS", "", ""], [7.0, "", "", ""], [8.3, "SEVEN NEEDED A BODY", "", ""], [10.6, "", "", ""], [12.4, "HE BUILT ONE OUT OF EVERY VERSION OF HIMSELF", "", ""], [15.6, "", "", ""]]
+## How a program gets to be that. It is Pace, and it says so.
+const LINE: Array = [[4.4, "PACE STOPPED COUNTING VERSIONS", "", ""], [7.0, "", "", ""], [8.3, "THE CITY WAS NOT BIG ENOUGH", "", ""], [10.6, "", "", ""], [12.4, "EVERY VERSION IS STILL RUNNING", "", ""], [15.6, "", "", ""]]
 const HIGH: float = 900.0 ## where the first of the rings is
 const STEP: float = 210.0
 const RINGS: int = 11

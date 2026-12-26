@@ -7,6 +7,7 @@ const Room = preload("res://effects_shared/room.gd")
 const Real = preload("res://city/city_real.gd")
 const ThinBar = preload("res://player/thin_bar.gd")
 const Look = preload("res://effects_shared/look.gd")
+const Beds = preload("res://under/beds.gd")
 const UP: float = 1.05
 const GOLD := Color(1.0, 0.56, 0.17)
 const DOOR := Vector3(3.2, UP, -38.0)
@@ -366,14 +367,14 @@ func build() -> void:
 		var m := _glow(Color(0.45, 0.85, 1.0), 0.0)
 		_box(Vector3(0.10, 0.16, 0.26), Vector3(-7.62, 2.6, z), m)
 		_way.append([m, _lamp(Vector3(-7.0, 2.6, z), Color(0.45, 0.80, 1.0), 0.0, 9.5), false])
-	# It left things out for them, all the way along.
-	var case := _shader(CASE)
-	var strip := _glow(Color(1.0, 0.12, 0.05), 1.6)
-	for z: float in [83.5, 57.5, 31.5]:
-		for k in 3:
-			var at := Vector3(-7.15, 0.28 + 0.36 * float(k / 2), z + 0.62 * float(k % 2) + 0.31 * float(k / 2))
-			_box(Vector3(0.54, 0.34, 0.58), at, case)
-			_box(Vector3(0.01, 0.03, 0.34), at + Vector3(0.275, 0.05, 0), strip)
+	# Everybody else. Both sides of the running tunnel, and on into the station.
+	var beds := Beds.new()
+	add_child(beds)
+	for x: float in [-7.0, -3.0]:
+		beds.racks(x, 90.0, 20.0)
+		_solid(Vector3(0.86, 2.4, 70.0), Vector3(x, 1.2, 55.0))
+	beds.racks(8.52, -12.4, -35.4, UP)
+	_solid(Vector3(0.86, 2.4, 23.0), Vector3(8.52, UP + 1.2, -23.9))
 	_box(Vector3(0.5, 0.10, 0.10), DOOR + Vector3(0, 4.02, 0.50), _glow(Color(1.0, 0.08, 0.03), 4.0))
 	_red = _lamp(DOOR + Vector3(0, 3.6, 1.2), Color(1.0, 0.12, 0.05), 1.3, 7.0)
 	_build_camp()
@@ -421,6 +422,21 @@ func _air() -> Environment:
 	return e
 
 
+## Hers, from when she was six: squares, wool, and washed too often.
+const HERS: String = """
+shader_type spatial;
+varying vec3 lp;
+void vertex() { lp = VERTEX; }
+void fragment() {
+	vec2 g = lp.xz / 0.115;
+	float k = mod(floor(g.x) * 2.0 + floor(g.y) * 3.0, 5.0);
+	vec3 c = k < 1.0 ? vec3(0.55, 0.12, 0.10) : k < 2.0 ? vec3(0.62, 0.45, 0.14) : k < 3.0 ? vec3(0.12, 0.28, 0.42) : k < 4.0 ? vec3(0.55, 0.50, 0.42) : vec3(0.16, 0.34, 0.20);
+	vec2 e = abs(fract(g) - 0.5);
+	c = mix(c, vec3(0.62, 0.58, 0.50), smoothstep(0.44, 0.48, max(e.x, e.y)));
+	ALBEDO = c * (0.82 + 0.18 * sin(lp.x * 900.0) * sin(lp.z * 900.0));
+	ROUGHNESS = 1.0; SPECULAR = 0.1;
+}"""
+
 ## Boxes, blankets, and a few lanterns to sit round.
 func _build_camp() -> void:
 	const M: String = "res://city/real/models/"
@@ -443,6 +459,15 @@ func _build_camp() -> void:
 		var at := Vector3(5.4 + 1.5 * float(k % 2), UP + 0.03, -9.0 - 2.4 * float(k / 2))
 		_box(Vector3(0.80, 0.06, 1.8), at, cloth)
 		_box(Vector3(0.62, 0.09, 0.36), at + Vector3(0, 0.07, -0.62), fold)
+		if k == 0:
+			# One of them has something old on it.
+			_box(Vector3(0.70, 0.05, 0.62), at + Vector3(0.02, 0.055, 0.30), _shader(HERS), Vector3(0, 0.12, 0))
+		# The ones who got up left these behind.
+		var hoop := TorusMesh.new()
+		hoop.inner_radius = 0.086
+		hoop.outer_radius = 0.094
+		hoop.ring_segments = 6
+		_put(hoop, at + Vector3(0.0, 0.125, -0.62), _glow(GOLD, 1.5)).scale = Vector3(0.95, 2.4, 1.2)
 	var pack := _shader(CASE)
 	pack.set_shader_parameter(&"half_size", Vector3(0.31, 0.17, 0.27))
 	var tape := _glow(Color(1.0, 0.12, 0.05), 0.9)

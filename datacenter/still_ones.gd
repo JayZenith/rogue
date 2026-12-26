@@ -1,6 +1,7 @@
 extends Node3D
-## The ones that stand in the hall. Androids like him, switched off, backs to the
-## door. Nobody ever sees one move: a change waits until that one is out of
+## The ones that stand in the hall, one for every version, oldest by the door.
+## Those have his grey and his blue eyes. The further in, the taller and the
+## thinner and the less like him. Switched off, backs to the door. Nobody ever sees one move: a change waits until that one is out of
 ## sight, or until the lamps are out. No sound, nothing to hit, nothing to lock
 ## on to; the player walks round them. Two draw calls for the lot.
 
@@ -39,6 +40,7 @@ class One:
 	var here: bool = true
 	var seen: float = 0.0 ## seconds in view, ever
 	var unseen: float = 0.0 ## seconds out of view, just now
+	var age: float = 0.0 ## 0 is nearly him, 1 is this morning's
 	var solid: StaticBody3D
 
 
@@ -61,7 +63,8 @@ func _ready() -> void:
 		var o := One.new()
 		o.at = Vector3(PLACES[i].x, 0.0, PLACES[i].y)
 		o.yaw = [0.0, 0.10, -0.08, 0.05, -0.06][i % 5]
-		o.tall = [1.06, 1.0, 1.09, 1.03][i % 4]
+		o.age = clampf(inverse_lerp(41.0, -30.0, o.at.z), 0.0, 1.0)
+		o.tall = [1.0, 0.98, 1.02, 1.0][i % 4]
 		o.solid = StaticBody3D.new()
 		o.solid.collision_layer = 4 # him and nothing else: shots go through
 		o.solid.collision_mask = 0
@@ -159,6 +162,14 @@ func _skin(from: ShaderMaterial, pose: Texture2D) -> ShaderMaterial:
 		glow *= up; // nothing lit on it but the eyes
 	}
 	// Never a body across the lens.""" % [_neck - 0.01, _neck + 0.07, _neck])
+	# Nobody moves, so the frame is free to say how far along it was.
+	m.shader.code = m.shader.code.replace("INSTANCE_CUSTOM.x", "0.0").replace("varying float glow;", "varying float glow;\nvarying float age;") \
+		.replace("glow = INSTANCE_CUSTOM.w;", "glow = INSTANCE_CUSTOM.w; age = INSTANCE_CUSTOM.x;") \
+		.replace("(seam_color *", "(mix(vec3(0.16, 0.48, 1.0), seam_color, smoothstep(0.30, 0.62, age)) *") \
+		.replace("mix(suit, plate_color, plate)", "mix(suit, mix(vec3(0.34, 0.34, 0.33), plate_color, smoothstep(0.0, 0.7, age)), plate)") \
+		.replace("+ rim_color *", "+ smoothstep(0.30, 0.62, age) * rim_color *")
+	if not m.shader.code.contains("plate_color"):
+		m.shader.code = m.shader.code.replace("\tEMISSION =", "\tALBEDO = mix(mix(vec3(0.04), vec3(0.34, 0.34, 0.33), step(0.5, vc.r)), ALBEDO, smoothstep(0.0, 0.7, age));\n\tEMISSION =")
 	# A shade paler than the Swarm, so the lamp has something to find.
 	m.shader.code = m.shader.code.replace("mix(vec3(0.016), vec3(0.035, 0.034, 0.037)", "mix(vec3(0.03), vec3(0.11, 0.11, 0.115)")
 	m.set_shader_parameter(&"plate_color", Color(0.11, 0.11, 0.115))
@@ -338,8 +349,8 @@ func _draw(eye: Vector3) -> void:
 	var n: int = 0
 	var f: int = 0
 	for o in order:
-		var x := Transform3D(Basis(Vector3.UP, o.yaw + PI).scaled(Vector3.ONE * o.tall), o.at)
-		var how := Color(0.0, o.tilt, o.turn, EYES)
+		var x := Transform3D(Basis(Vector3.UP, o.yaw + PI).scaled(Vector3(1.0 - 0.20 * o.age, 1.0 + 0.30 * o.age, 1.0 - 0.20 * o.age) * o.tall), o.at)
+		var how := Color(o.age, o.tilt, o.turn, EYES)
 		if n < NEAR_MAX and o.at.distance_to(eye) < NEAR:
 			_near.set_instance_transform(n, x)
 			_near.set_instance_custom_data(n, Color(how, EYES_NEAR))

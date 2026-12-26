@@ -120,14 +120,12 @@ const WALL_SPEED: float = 26.0
 const LEAP_TIME: float = 0.62
 const LAND_DAMAGE: float = 26.0
 
-# Boss voice-over pacing. `*_LEN` are conservative spoken lengths used as a
-# local "mouth busy" timer so lines never talk over each other.
-const VOICE_LEN_SPAWN: float = 5.0
-const VOICE_LEN_LASER: float = 3.4
-const VOICE_LEN_BLAST: float = 2.1
-const VOICE_LEN_HURT: float = 4.2
-const VOICE_LEN_RAGE: float = 4.5
-const VOICE_LEN_DEATH: float = 3.3
+## How long a line keeps its mouth busy, so that lines never talk over each other.
+static func _long(line: StringName) -> float:
+	var f: String = "res://audio/voice/%s.wav" % line
+	return (load(f) as AudioStream).get_length() + 0.1 if ResourceLoader.exists(f) else 3.5
+
+
 const VOICE_LASER_MIN_GAP: float = 26.0
 const VOICE_BLAST_MIN_GAP: float = 24.0
 const VOICE_HURT_THRESHOLD: int = 20 # ~60% of HITS_TO_KILL
@@ -2805,10 +2803,10 @@ func hit() -> void:
 	if not _vo_rage_done and health <= VOICE_RAGE_THRESHOLD:
 		_vo_rage_done = true
 		_vo_hurt_done = true
-		_request_voice_priority(&"boss_rage", VOICE_LEN_RAGE, 2, 5.0)
+		_request_voice_priority(&"boss_rage", _long(&"boss_rage"), 2, 5.0)
 	elif not _vo_hurt_done and health <= VOICE_HURT_THRESHOLD:
 		_vo_hurt_done = true
-		_request_voice_priority(&"boss_hurt", VOICE_LEN_HURT, 1, 4.0)
+		_request_voice_priority(&"boss_hurt", _long(&"boss_hurt"), 1, 4.0)
 
 
 ## Every quarter of it, a piece comes off, and what is under it is bone.
@@ -2980,7 +2978,7 @@ func _on_became_active() -> void:
 			return
 		_clear_pending_voice()
 		_voice_busy_t = 0.0
-		_speak_voice(&"boss_spawn", VOICE_LEN_SPAWN, true)
+		_speak_voice(&"boss_spawn", _long(&"boss_spawn"), true)
 
 
 func _voice_on_laser() -> void:
@@ -2993,11 +2991,11 @@ func _voice_on_laser() -> void:
 		return
 	if _t - _voice_laser_last_t < VOICE_LASER_MIN_GAP:
 		return
-	if _speak_voice(&"boss_laser", VOICE_LEN_LASER):
+	if _speak_voice(&"boss_laser", _long(&"boss_laser")):
 		_voice_laser_last_t = _t
 
 
-## UNIT-07 calls the attack out while there is still time to move.
+## Pace calls the attack out while there is still time to move.
 func _warn_player(line: StringName) -> void:
 	var ga: Node = _get_game_audio()
 	if ga != null and _voice_busy_t <= 0.0:
@@ -3010,7 +3008,7 @@ func _voice_on_blast() -> void:
 	if (_t - _voice_blast_last_t) < VOICE_BLAST_MIN_GAP:
 		_warn_player(&"boss_blast")
 		return
-	if _speak_voice(&"boss_blast", VOICE_LEN_BLAST):
+	if _speak_voice(&"boss_blast", _long(&"boss_blast")):
 		_voice_blast_last_t = _t
 
 
@@ -3019,7 +3017,7 @@ func _voice_on_death() -> void:
 		return
 	_vo_death_done = true
 	_clear_pending_voice()
-	_voice_busy_t = VOICE_LEN_DEATH
+	_voice_busy_t = _long(&"boss_death")
 	if not is_inside_tree():
 		return
 	var ga: Node = _get_game_audio()

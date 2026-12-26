@@ -1,6 +1,6 @@
 extends Node3D
 ## The last sled out of the station. The others have gone on ahead, one of them
-## to a cradle. A quarter of a minute in a tunnel with nothing to shoot, and
+## to a cradle. Half a minute in a tunnel with nothing to shoot, and
 ## Maya on the radio. Then daylight.
 ## The tunnel is what moves; the sled stays where it is.
 
@@ -15,7 +15,6 @@ const RED := Color(1.0, 0.10, 0.04)
 const WARM := Color(1.0, 0.66, 0.34)
 const LONG: float = 260.0
 const GAP: float = 13.0 ## between one ring of lamps and the next
-const DAY: float = 18.4 ## when it runs out of tunnel
 
 const TUNNEL: String = """
 shader_type spatial;
@@ -104,6 +103,8 @@ var _end_mat: StandardMaterial3D
 var _along: float = 0.0
 var _speed: float = 26.0
 var _t: float = 0.0
+var _day: float = 18.4 ## when it runs out of tunnel
+var _shut: float = 13.2 ## when the wall is a wall again
 var _beats: Array = []
 var _player: Node3D
 var _we: WorldEnvironment
@@ -185,25 +186,41 @@ func go(player: Node3D, we: WorldEnvironment) -> void:
 	_film.begin(player)
 	we.environment = _air()
 	_play("ride_tunnel", 0.0)
-	get_tree().create_timer(11.6).timeout.connect(func() -> void:
-		if not _done:
-			_play("ride_tunnel", -1.0, 6.4))
+	# As long as they have things to say to each other.
+	var answer: float = maxf(6.0, 1.0 + _len(&"radio_city") + 0.4)
+	var fake: float = answer + _len(&"unit07_orb_city") + 0.8
+	var asks: float = fake + _len(&"radio_city2") + 0.6
+	_shut = asks - 0.8
+	_day = asks + _len(&"unit07_ride_face") + 1.8
+	var again: float = 11.6
+	while again < _day - 1.0:
+		get_tree().create_timer(again, false).timeout.connect(func() -> void:
+			if not _done:
+				_play("ride_tunnel", -1.0, 6.4))
+		again += 5.2
 	_beats = [
 		# Behind his shoulder, facing the way he got on, and the camera never crosses to the other side of that.
-		[0.0, func() -> void: _film.cut(Vector3(1.25, 2.15, 3.4), Vector3(0.0, 1.55, -9.0), 60.0, 5.6, Vector3(0.75, 1.95, 1.7), Vector3(0.0, 1.6, -9.0))],
+		[0.0, func() -> void: _film.cut(Vector3(1.25, 2.15, 3.4), Vector3(0.0, 1.55, -9.0), 60.0, answer - 0.6, Vector3(0.75, 1.95, 1.7), Vector3(0.0, 1.6, -9.0))],
 		[1.0, func() -> void: _talk.say([&"radio_city"])],
 		# Alongside: the wall going by behind him, right to left the whole time.
-		[5.6, func() -> void: _film.cut(Vector3(2.5, 1.55, -0.2), Vector3(-0.2, 1.62, -1.5), 40.0, 4.4, Vector3(2.35, 1.62, -0.9), Vector3(-0.2, 1.66, -1.7))],
-		[6.4, func() -> void: _talk.say([&"unit07_orb_city"])],
-		[10.0, func() -> void:
-			_film.cut(Vector3(-0.62, 1.95, 0.75), Vector3(0.15, 1.80, -12.0), 46.0, 4.6, Vector3(-0.5, 1.92, 0.35))
-			_talk.say([&"radio_city2"])],
-		[14.0, func() -> void: _talk.say([&"unit07_ride_face"], 0.1)],
-		[14.6, func() -> void:
+		[answer - 0.6, func() -> void: _film.cut(Vector3(2.5, 1.55, -0.2), Vector3(-0.2, 1.62, -1.5), 40.0, fake - answer, Vector3(2.35, 1.62, -0.9), Vector3(-0.2, 1.66, -1.7))],
+		[answer, func() -> void: _talk.say([&"unit07_orb_city"])],
+		[fake - 0.4, func() -> void:
+			_film.cut(Vector3(-0.62, 1.95, 0.75), Vector3(0.15, 1.80, -12.0), 46.0, 0.55 * (asks - fake) + 0.4, Vector3(-0.5, 1.92, 0.35))
+			_talk.say([&"radio_city2"], 0.4)],
+		# Him, being told that there are two of him.
+		[fake + 0.55 * (asks - fake), func() -> void: _film.cut(Vector3(0.55, 1.75, -2.75), Vector3(0.0, 1.78, -0.9), 34.0, 6.0, Vector3(0.45, 1.80, -2.35))],
+		[asks, func() -> void: _talk.say([&"unit07_ride_face"], 0.1)],
+		[_day - 3.8, func() -> void:
 			_end.visible = true
 			_film.cut(Vector3(0.75, 2.25, 3.1), Vector3(0.0, 1.75, -14.0), 58.0, 4.2, Vector3(0.35, 2.1, 1.5))],
-		[DAY, _out],
+		[_day, _out],
 	]
+
+
+func _len(line: StringName) -> float:
+	var f: String = "res://audio/voice/%s.wav" % line
+	return (load(f) as AudioStream).get_length() if ResourceLoader.exists(f) else 3.0
 
 
 func _air() -> Environment:
@@ -315,12 +332,12 @@ func _process(delta: float) -> void:
 	_lamp.position = Vector3(0.6, 4.6, phase - GAP * 0.5)
 	_lamp.light_energy = 2.6 + 17.0 * exp(-pow(_lamp.position.z / 3.2, 2.0))
 	# Halfway, the wall stops being a wall.
-	_mat.set_shader_parameter(&"open", smoothstep(5.2, 5.6, _t) * (1.0 - smoothstep(13.2, 13.8, _t)))
+	_mat.set_shader_parameter(&"open", smoothstep(5.2, 5.6, _t) * (1.0 - smoothstep(_shut, _shut + 0.6, _t)))
 	_sled.position = Vector3(sin(_t * 1.7) * 0.03, 0.012 * sin(_t * 37.0) + 0.02 * sin(_t * 5.3), 0)
 	_sled.rotation = Vector3(0, 0, 0.012 * sin(_t * 1.3))
 	_film.shake = maxf(_film.shake, 0.22)
 	# Daylight, a long way off and then all at once.
-	var left: float = maxf(DAY - _t, 0.0) * 62.0
+	var left: float = maxf(_day - _t, 0.0) * 62.0
 	_end.position = Vector3(0, 2.0, -maxf(left, 4.0))
 	_end.scale = Vector3.ONE * (1.0 if left < 122.0 else 122.0 / left)
 	if left > 122.0:

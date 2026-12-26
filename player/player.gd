@@ -1538,10 +1538,8 @@ func _apply_damage(amount: float, flash: float, trauma: float, knockback: Vector
 	else:
 		if _hurt_voice_cd <= 0.0:
 			_hurt_voice_cd = HURT_RESPONSE_COOLDOWN
-			_play_player_response(&"hurt", -1.0)
 		if not _low_health_spoken and health <= max_health * LOW_HEALTH_FRACTION:
 			_low_health_spoken = true
-			_play_player_response(&"low", 0.0)
 	_update_health_hud()
 
 
@@ -1578,7 +1576,6 @@ func _handle_death() -> void:
 	deaths += 1
 	_low_health_spoken = false
 	_hurt_voice_cd = 0.0
-	_play_player_response(&"death", 0.0)
 	health = 0.0
 	velocity = Vector3.ZERO
 	_knockback_velocity = Vector3.ZERO
@@ -1708,7 +1705,7 @@ func _build_health_hud() -> void:
 
 	_death_label = Label.new()
 	_death_label.name = "DeathLabel"
-	_death_label.text = "UNIT-07 OFFLINE\nRETURNING TO MENU"
+	_death_label.text = "PACE OFFLINE\nRETURNING TO MENU"
 	_death_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_death_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_death_label.anchor_left = 0.0
@@ -1801,7 +1798,7 @@ func _update_health_hud() -> void:
 	if health > max_health * LOW_HEALTH_FRACTION:
 		_low_health_spoken = false
 	if _health_label != null:
-		_health_label.text = "UNIT-07 HULL %d / %d" % [int(ceil(health)), int(max_health)]
+		_health_label.text = "PACE HULL %d / %d" % [int(ceil(health)), int(max_health)]
 	if _health_fill != null:
 		_health_fill.size = Vector2(HEALTH_BAR_WIDTH * ratio, 18.0)
 		# Green (healthy) -> amber (hurt) -> red (critical).
@@ -2851,7 +2848,7 @@ func revive(grace: float = 2.5) -> void:
 	_invulnerability = maxf(_invulnerability, grace)
 	if _death_root != null:
 		_death_root.visible = false
-		_death_label.text = "UNIT-07 OFFLINE\nRETURNING TO MENU"
+		_death_label.text = "PACE OFFLINE\nRETURNING TO MENU"
 	_update_health_hud()
 
 
