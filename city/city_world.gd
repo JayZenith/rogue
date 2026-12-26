@@ -2160,6 +2160,7 @@ func _person(root: Node3D, idx: int, pts: PackedVector2Array, speed: float, from
 	human.name = "Pedestrian%02d" % idx
 	root.add_child(human)
 	human.set(&"fine", true)
+	human.set(&"upright", true)
 	# Nobody up here has the face of anybody he knows, and nobody has anybody else's.
 	human.call(&"build", idx + 6, pts, speed, from)
 	human.set(&"world_origin", CITY_ORIGIN)
