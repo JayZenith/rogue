@@ -28,7 +28,7 @@ const STINGER_MIN_INTERVAL: float = 2.5
 const FADE_TIME: float = 1.2
 ## How often the scene tree is inspected for gameplay / boss state.
 const POLL_INTERVAL: float = 0.15
-const SFX_VOICES: int = 16
+const SFX_VOICES: int = 28
 
 const VOICE_DIR: String = "res://audio/voice/"
 const VOICE_FILES: Dictionary = {
@@ -753,9 +753,16 @@ func _pick_voice() -> AudioStreamPlayer:
 		if not _sfx_players[idx].playing:
 			_next_voice = (idx + 1) % count
 			return _sfx_players[idx]
-	# All voices busy: steal the next one in round-robin order.
-	var stolen: int = _next_voice % count
-	_next_voice = (stolen + 1) % count
+	# All busy: the one that would be missed least, quiet and nearly over.
+	var stolen: int = 0
+	var least: float = INF
+	for i in count:
+		var v: AudioStreamPlayer = _sfx_players[i]
+		var gone: float = v.get_playback_position() / maxf(v.stream.get_length(), 0.05)
+		var worth: float = v.volume_db - 30.0 * gone + (6.0 if v.bus == &"Boom" else 0.0)
+		if worth < least:
+			least = worth
+			stolen = i
 	return _sfx_players[stolen]
 
 
