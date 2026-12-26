@@ -383,6 +383,8 @@ func _drive(t: float, dt: float, fr: int) -> void:
 			for b in F._bolts:
 				if is_instance_valid(b[0]) and b[3] != 3 and (b[0].global_position as Vector3).distance_to(me + Vector3.UP) < 3.0: step = true
 			if boss_name == "osw" and dist < 6.0: way = -fwd + side * _dir
+	if boss_name == "warden" and not pad.is_locked_on():
+		_look_for(dt)
 	_go_way(way); _b(&"glide", false)
 	if step and t - _stepped > 0.46: _stepped = t
 	_b(&"sidestep", t - _stepped < 0.04); _b(&"jump", jump and fr % 6 < 3)
@@ -403,6 +405,14 @@ func _drive(t: float, dt: float, fr: int) -> void:
 	else:
 		_charge = 0.0
 		_b(&"charge", false); var fire: bool = not near_shut and not (danger and step); _b(&"shoot", fire); _b(&"shoot_left", fire)
+## Out of his sight he turns to where it is, or in the dark to where he hears it.
+func _look_for(dt: float) -> void:
+	var at: Vector3 = _boss_at()
+	if W._hide.on: at = W._hide.edge(W._hide.spot)
+	elif W._dread.mode in W._dread.ALONE: at = W._dread.mouth
+	var to: Vector3 = (at - p.global_position) * Vector3(1, 0, 1)
+	if to.length() > 1.0:
+		pad.camera_base.global_rotation.y = lerp_angle(pad.camera_base.global_rotation.y, atan2(to.x, to.z), 1.0 - exp(-2.2 * dt))
 func _laser_near(w) -> bool:
 	var l = w._active_laser
 	var a: float = l.aim_yaw if &"aim_yaw" in l else 0.0
