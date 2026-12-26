@@ -1268,14 +1268,15 @@ func _on_apply_pressed() -> void:
 
 	_set_settings_visible(false)
 	_set_main_visible(true)
-	play_button.grab_focus()
+	settings_button.grab_focus()
 
 
 func _on_cancel_pressed() -> void:
+	var from: Button = main.get_node(^"PlayOnline") if online.visible else settings_button
 	_set_settings_visible(false)
 	_set_online_visible(false)
 	_set_main_visible(true)
-	play_button.grab_focus()
+	from.grab_focus() # back on what was pressed
 
 
 func _on_play_online_pressed() -> void:
