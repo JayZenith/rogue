@@ -1032,6 +1032,9 @@ func _nearly() -> void:
 const HAD: Array[float] = [2.15, 2.0] ## seconds, from the last hit to the floor
 
 func _had_you(delta: float) -> void:
+	if ward != null:
+		ward.clear() # or it hangs there, half closed, over a thing that has fallen
+		ward.tick(delta, boss.at)
 	if boss.state != 2:
 		return
 	var me: Vector3 = _here()
@@ -1101,8 +1104,10 @@ func _round_over() -> void:
 		_at(11.6, _rise)
 	else:
 		_at(0.6, func() -> void: talk.call(&"say", [&"rsi_f2b", &"city_fin2"]))
+		_at(0.9, _down_again)
 		_at(3.4, _lamp_down)
 		_at(4.8, _lamp_down)
+		_at(6.9, _link_done)
 		_at(7.5, _rise)
 
 
@@ -1178,6 +1183,19 @@ func _link_scene() -> void:
 	_at(8.5, func() -> void:
 		film.call(&"cut", me - f * 1.7 + s * 0.85 + Vector3.UP * 1.75, me + Vector3.UP * 1.35, 34.0, 2.6, me - f * 1.4 + s * 0.6 + Vector3.UP * 1.65))
 	_at(11.0, _link_done)
+
+
+## The second one, on its back in front of you. He was standing in the way of it.
+func _down_again() -> void:
+	var me: Vector3 = _here() * Vector3(1, 0, 1)
+	var it: Vector3 = _body.position * Vector3(1, 0, 1)
+	var d: Vector3 = (me - it).normalized() if me.distance_to(it) > 0.5 else Vector3.BACK
+	var s: Vector3 = Vector3.UP.cross(d)
+	_linking = true
+	film.call(&"begin", player)
+	film.call(&"cut", it - d * 2.6 + s * 2.4 + Vector3.UP * 1.0, it + d * 1.2 + Vector3.UP * 0.6, 50.0, 2.6, it - d * 2.3 + s * 2.0 + Vector3.UP * 0.9)
+	_at(3.3, func() -> void:
+		film.call(&"cut", me - d * 2.6 + s * 1.3 + Vector3.UP * 1.2, me + Vector3.UP * 1.7, 48.0, 3.6, me - d * 2.2 + s * 1.0 + Vector3.UP * 1.3, me + Vector3.UP * 1.45))
 
 
 func _link_done() -> void:
