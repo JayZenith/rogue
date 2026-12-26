@@ -319,7 +319,7 @@ func _scuttle() -> void:
 	for i in 8:
 		if not is_inside_tree():
 			return
-		_sound("sfx/warden_claw%d.wav" % randi_range(1, 3), -3.0 - 1.2 * float(i), randf_range(0.85, 1.1))
+		_sound("sfx/warden_claw%d.wav" % _other(&"claw", 3), -3.0 - 1.2 * float(i), randf_range(0.85, 1.1))
 		await get_tree().create_timer(randf_range(0.05, 0.10), false).timeout
 
 
@@ -380,9 +380,9 @@ func _heave(strength: float, voice: bool = true) -> void:
 	flare = maxf(flare, 0.5)
 	if voice:
 		_sound("sfx/warden_step.wav", 0.0, 0.6)
-		_sound("sfx/w_slam%d.wav" % randi_range(1, 3), 2.0, 0.8)
-		_sound("sfx/warden_growl%d.wav" % randi_range(1, 2), -5.0 + strength * 5.0, 0.8)
-	_sound("sfx/warden_claw%d.wav" % randi_range(1, 3), 3.0, 0.7)
+		_sound("sfx/w_slam%d.wav" % _other(&"slam", 3), 2.0, 0.8)
+		_sound("sfx/warden_growl%d.wav" % _other(&"growl", 2), -5.0 + strength * 5.0, 0.8)
+	_sound("sfx/warden_claw%d.wav" % _other(&"claw", 3), 3.0, randf_range(0.66, 0.76))
 	_dust(3.6 if voice else 1.5)
 
 
@@ -405,6 +405,14 @@ func _dust(size: float) -> void:
 		for a in 3:
 			var ang: float = TAU * float(a) / 3.0 + _t
 			_debris.call(&"spawn_dust", _origin + Vector3(cos(ang) * 6.0, 1.0, sin(ang) * 6.0), size, Color(0.40, 0.30, 0.30, 0.45))
+
+
+var _was: Dictionary = {}
+
+## One of them, and not the one before.
+func _other(kind: StringName, n: int) -> int:
+	_was[kind] = (int(_was.get(kind, 0)) + randi_range(1, n - 1)) % n
+	return 1 + int(_was[kind])
 
 
 func _sound(path: String, db: float, pitch: float) -> void:

@@ -1666,7 +1666,7 @@ func _emit_footstep(speed: float, small: bool = false) -> void:
 		_foot_dust.emitting = true
 	if not small and sound_effect_step != null and sound_effect_step.stream != null:
 		sound_effect_step.pitch_scale = randf_range(0.88, 1.12)
-		sound_effect_step.volume_db = -19.0
+		sound_effect_step.volume_db = -9.5 + randf_range(-2.0, 1.0)
 		sound_effect_step.play()
 
 

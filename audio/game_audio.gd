@@ -28,7 +28,7 @@ const STINGER_MIN_INTERVAL: float = 2.5
 const FADE_TIME: float = 1.2
 ## How often the scene tree is inspected for gameplay / boss state.
 const POLL_INTERVAL: float = 0.15
-const SFX_VOICES: int = 16
+const SFX_VOICES: int = 28
 
 const VOICE_DIR: String = "res://audio/voice/"
 const VOICE_FILES: Dictionary = {
@@ -753,9 +753,16 @@ func _pick_voice() -> AudioStreamPlayer:
 		if not _sfx_players[idx].playing:
 			_next_voice = (idx + 1) % count
 			return _sfx_players[idx]
-	# All voices busy: steal the next one in round-robin order.
-	var stolen: int = _next_voice % count
-	_next_voice = (stolen + 1) % count
+	# All busy: the one that would be missed least, quiet and nearly over.
+	var stolen: int = 0
+	var least: float = INF
+	for i in count:
+		var v: AudioStreamPlayer = _sfx_players[i]
+		var gone: float = v.get_playback_position() / maxf(v.stream.get_length(), 0.05)
+		var worth: float = v.volume_db - 30.0 * gone + (6.0 if v.bus == &"Boom" else 0.0)
+		if worth < least:
+			least = worth
+			stolen = i
 	return _sfx_players[stolen]
 
 
@@ -821,6 +828,14 @@ func play_boss_voice(line_name: StringName, volume_db: float = 0.0) -> void:
 	if stream == null:
 		return
 	var new_priority: int = int(BOSS_VOICE_PRIORITY.get(line_name, 0))
+	# Pace is in the middle of a sentence: it lets him finish, unless it is dying.
+	if new_priority >= 100:
+		_stop_player_response_internal()
+	elif _response_player != null and _response_player.playing and not _boss_voice_player.playing:
+		if new_priority > int(BOSS_VOICE_PRIORITY.get(_boss_voice_pending, -1)):
+			_boss_voice_pending = line_name
+			_boss_voice_pending_db = volume_db
+		return
 	if _boss_voice_player.playing:
 		var current_priority: int = int(BOSS_VOICE_PRIORITY.get(_boss_voice_current, -1))
 		if new_priority >= current_priority:
@@ -1035,6 +1050,13 @@ func _on_narration_finished() -> void:
 
 
 func _on_response_finished() -> void:
+	if _boss_voice_pending != &"" and _mode != MODE_MENU and not _boss_voice_player.playing:
+		var its: StringName = _boss_voice_pending
+		_boss_voice_pending = &""
+		var said: AudioStream = _get_boss_voice_stream(its)
+		if said != null:
+			_start_boss_voice(its, said, _boss_voice_pending_db)
+			return
 	if _response_pending == &"" or _mode == MODE_MENU:
 		return
 	if _voice_player != null and _voice_player.playing:

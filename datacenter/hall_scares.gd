@@ -155,7 +155,8 @@ func drop(edge: float) -> void:
 
 func _play(p: AudioStreamPlayer3D, stream: AudioStream, at: Vector3, db: float, pitch: float = 1.0) -> void:
 	p.global_position = at
-	p.stream = stream
+	if p.stream != stream: # given the same one again it would cut itself off
+		p.stream = stream
 	p.volume_db = db
 	p.pitch_scale = pitch
 	p.play()

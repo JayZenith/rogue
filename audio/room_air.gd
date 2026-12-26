@@ -9,8 +9,12 @@ var _k: float = 0.0
 
 
 static func add(to: Node3D, path: String, db: float) -> AudioStreamPlayer:
-	var st := load(path) as AudioStreamOggVorbis
-	st.loop = true
+	var st: AudioStream = load(path)
+	if st is AudioStreamWAV:
+		(st as AudioStreamWAV).loop_end = int(st.get_length() * (st as AudioStreamWAV).mix_rate)
+		(st as AudioStreamWAV).loop_mode = AudioStreamWAV.LOOP_FORWARD
+	else:
+		(st as AudioStreamOggVorbis).loop = true
 	var p := new()
 	p.name = "RoomAir"
 	p.stream = st

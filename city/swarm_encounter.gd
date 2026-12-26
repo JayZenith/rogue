@@ -1087,6 +1087,13 @@ func _call_out() -> void:
 func _voices(file: String, which: Array, count: int, from: float) -> void:
 	var them: Array = _people.filter(func(h: Variant) -> bool: return is_instance_valid(h))
 	them.shuffle()
+	# A man and a woman: two of either might be the same scream twice.
+	for k in range(1, them.size()):
+		if them[k]._her != them[0]._her:
+			var h: Variant = them[1]
+			them[1] = them[k]
+			them[k] = h
+			break
 	for k in mini(them.size(), count):
 		var who: WeakRef = weakref(them[k])
 		var n: int = which[them[k]._her][k % which[them[k]._her].size()]

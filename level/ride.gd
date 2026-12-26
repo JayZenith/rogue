@@ -250,7 +250,7 @@ func go(player: Node3D, we: WorldEnvironment) -> void:
 	add_child(_film)
 	_film.begin(player)
 	we.environment = _air()
-	_play("ride_tunnel", 0.0)
+	_play("ride_tunnel", -2.5)
 	# As long as they have things to say to each other.
 	var answer: float = maxf(6.0, 1.0 + _len(&"radio_city") + 0.4)
 	var fake: float = answer + _len(&"unit07_orb_city") + 0.8
@@ -261,7 +261,7 @@ func go(player: Node3D, we: WorldEnvironment) -> void:
 	while again < _day - 1.0:
 		get_tree().create_timer(again, false).timeout.connect(func() -> void:
 			if not _done:
-				_play("ride_tunnel", -1.0, 6.4))
+				_play("ride_tunnel", -3.5, 6.4))
 		again += 5.2
 	_beats = [
 		# Behind his shoulder, facing the way he got on, and the camera never crosses to the other side of that.
