@@ -287,8 +287,8 @@ func _opening() -> void:
 			# Their faces, from the front.
 			talk.say([&"city_who", &"city_dishes"])
 			var l := OmniLight3D.new()
-			l.light_color = Color(0.90, 0.95, 1.0)
-			l.light_energy = 3.4
+			l.light_color = Color(1.0, 0.84, 0.70) # blue light on a face makes it chalk
+			l.light_energy = 2.8
 			l.omni_attenuation = 0.6
 			l.omni_range = 5.0
 			l.position = Vector3(1.4, 2.6, 4.6)
@@ -472,10 +472,10 @@ func _gates(open: bool, secs: float, light: float = 1.0) -> void:
 	for k in 2:
 		var s: float = float(k) * 2.0 - 1.0
 		_gate_tw.tween_property(_leaves[k], ^"position:x", s * (3.95 if open else 1.31), secs).set_trans(Tween.TRANS_QUART if open else Tween.TRANS_SINE).set_ease(Tween.EASE_OUT if open else Tween.EASE_IN_OUT)
-	_gate_tw.tween_property(_warm, ^"light_energy", 7.0 * light if open else 0.0, secs)
+	_gate_tw.tween_property(_warm, ^"light_energy", 5.0 * light if open else 0.0, secs)
 	_gate_tw.tween_method(func(f: float) -> void:
 		_lit = f
-		_warm_back.set_shader_parameter(&"lit", f), _lit, 0.85 * light if open else 0.0, secs)
+		_warm_back.set_shader_parameter(&"lit", f), _lit, 0.42 * light if open else 0.0, secs)
 
 
 ## Nowhere to go, and they are all going there.
@@ -615,21 +615,23 @@ func _saved(y: float) -> Array:
 			_say([&"fake_seven1"])
 			film.cut(STOOD + Vector3(1.25, 1.55, -2.7), Vector3(-0.2, 1.45, 49.0), 44.0, 3.0, STOOD + Vector3(1.05, 1.60, -2.2), Vector3(-0.2, 1.5, 49.0))],
 		[y + 4.6, func() -> void:
+			# And behind the last of the runners, everybody else, walking.
+			_down_they_go = GoingDown.new()
+			_down_they_go.front = 31.5
+			add_child(_down_they_go)
+			_step_aside()
 			film.cut(Vector3(2.85, 1.45, 47.5), Vector3(-0.7, 1.15, 40.0), 50.0, up - y - 4.6, Vector3(2.75, 1.5, 47.8), Vector3(-0.6, 1.2, 40.0))],
 		# It asked the whole city, and the whole city is walking. Nobody is pushed.
 		[up, func() -> void:
-			_down_they_go = GoingDown.new()
-			add_child(_down_they_go)
+			if not is_instance_valid(_down_they_go):
+				_down_they_go = GoingDown.new()
+				add_child(_down_they_go)
+			_down_they_go.front = INF
 			for h: Variant in _people:
 				if is_instance_valid(h):
 					(h as Node3D).visible = false
 			_make_way()
-			# Him too: he is at the side of it, looking on.
-			var by: Array = GoingDown.aside(Vector2(STOOD.x - 2.2, STOOD.z - 1.0), 0.75)
-			player.global_position = to_global(Vector3((by[0] as Vector2).x, STOOD.y, (by[0] as Vector2).y))
-			player.set(&"velocity", Vector3.ZERO)
-			_turn_him(by[1])
-			player.reset_physics_interpolation()
+			_step_aside()
 			film.cut(Vector3(-3.0, 9.5, 20.0), Vector3(0.0, 0.6, 46.0), 54.0, 3.2, Vector3(-1.2, 6.6, 27.5), Vector3(0.0, 0.4, 49.0))],
 		[up + 3.2, func() -> void:
 			film.cut(Vector3(-1.9, 3.0, 43.6), Vector3(0.3, -0.9, 52.0), 56.0, 3.6, Vector3(-1.5, 2.75, 45.0), Vector3(0.3, -1.3, 52.6))],
@@ -661,6 +663,15 @@ func _saved(y: float) -> Array:
 			_sound("swarm_turn", 3.0, 0.7)],
 		[g + 6.9, _hand_over],
 	]
+
+
+## Him too: he is at the side of it, looking on.
+func _step_aside() -> void:
+	var by: Array = GoingDown.aside(Vector2(STOOD.x - 2.2, STOOD.z - 1.0), 0.75)
+	player.global_position = to_global(Vector3((by[0] as Vector2).x, STOOD.y, (by[0] as Vector2).y))
+	player.set(&"velocity", Vector3.ZERO)
+	_turn_him(by[1])
+	player.reset_physics_interpolation()
 
 
 ## They have stepped back, both sides of the street, and they watch them go by.
@@ -713,6 +724,7 @@ var _asked_her: float = 0.0
 var _maya: Node3D
 var _helper: Gen
 var _helper_arm: Arm
+var _her_arm: Arm
 
 ## What colour their eyes are, all of them at once.
 func _hue(c: Color) -> void:
@@ -742,6 +754,7 @@ func _which_one(from: float) -> Array:
 		[0.7, func() -> void:
 			_maya = HumanScript.new()
 			_maya.set(&"fine", true)
+			_maya.set(&"upright", true)
 			add_child(_maya)
 			_maya.build(1, PackedVector2Array([Vector2(at.x, at.z)]), 1.4, 0)
 			_maya.position = at
@@ -760,13 +773,22 @@ func _which_one(from: float) -> Array:
 			_helper_arm.along = Vector3(-0.35, -0.9, 0.1)
 			_helper.skel.add_child(_helper_arm)
 			_helper_arm.reach = 1.0
+			# Both hands go to the same place.
+			_her_arm = Arm.new()
+			_her_arm.chain = [&"Bip01 L UpperArm", &"Bip01 L Forearm", &"Bip01 L Hand", &"Bip01 L Finger2"]
+			_her_arm.out = Vector3(0.2, -0.3, -0.9)
+			_her_arm.along = Vector3(0.25, -0.95, 0.12)
+			_maya._rig.get_node(^"Skeleton3D").add_child(_her_arm)
+			_her_arm.reach = 1.0
+			_her_arm.target = to_global(at.lerp(it, 0.47) * Vector3(1, 0, 1) + Vector3(0.0, 0.80, 0.10))
+			_helper_arm.target = _her_arm.target + global_basis * Vector3(0.02, 0.0, 0.03)
 			_maya.visible = false
 			_helper.visible = false],
 		[from, func() -> void:
 			_stand_back([me, at, it], 5.0)
 			_maya.visible = true
 			_helper.visible = true
-			_lamp(me + Vector3(-1.6, 2.5, -1.4), 3.0, 6.0, run - from + 1.0)
+			_lamp(me + Vector3(-1.6, 2.5, -1.4), 2.6, 6.0, run - from + 1.0, Color(1.0, 0.84, 0.70))
 			# Over his shoulder. It has her by the hand, and it has his eyes.
 			film.cut(me + Vector3(-1.25, 1.75, 1.5), me + Vector3(0.75, 1.25, -3.0), 40.0, 2.0, me + Vector3(-1.10, 1.70, 1.0))],
 		[from + 1.0, func() -> void: _say([&"city_helper"])],
@@ -786,7 +808,8 @@ func _which_one(from: float) -> Array:
 		# And she takes her hand back.
 		[her + 0.66 * (red - her), func() -> void:
 			_helper_arm.create_tween().tween_property(_helper_arm, ^"reach", 0.0, 0.7)
-			_maya.go(PackedVector2Array([Vector2(at.x - 0.5, at.z + 1.7)]), 1.6, Vector2(me.x, me.z - 6.0))
+			_her_arm.create_tween().tween_property(_her_arm, ^"reach", 0.0, 0.35)
+			_maya.go(PackedVector2Array([Vector2(at.x - 0.5, at.z + 1.7)]), 1.32, Vector2(me.x, me.z - 6.0))
 			film.cut(at + Vector3(-2.3, 1.45, 1.5), at + Vector3(0.25, 1.25, 0.2), 38.0, 3.0, at + Vector3(-2.0, 1.45, 1.6))],
 		[red, func() -> void:
 			film.cut(it + Vector3(-0.22, 1.62, 1.05), it + Vector3(-0.02, 1.70, 0.0), 30.0, 3.4, it + Vector3(-0.14, 1.66, 0.72))],
@@ -865,8 +888,8 @@ func _the_pet(from: float) -> Array:
 			_petted.set(&"gaze", _pet_eyes())
 			_petted.feel(&"tense", &"fear")
 			var l := OmniLight3D.new()
-			l.light_color = Color(0.90, 0.95, 1.0)
-			l.light_energy = 2.6
+			l.light_color = Color(1.0, 0.84, 0.70)
+			l.light_energy = 2.3
 			l.omni_attenuation = 0.6
 			l.omni_range = 5.0
 			l.position = at + Vector3(2.1, 2.5, -1.6)
@@ -944,7 +967,7 @@ func _pet_act() -> void:
 	var up: Vector3 = global_basis * Vector3(0, cos(a), sin(a))
 	var on: Vector3 = global_basis * Vector3(0, -sin(a), cos(a))
 	_pet_arm.along = on - Vector3.UP * 0.1
-	_pet_arm.target = c + up * (0.150 + 0.22 * (1.0 - _pet_hand.x)) + on * (0.085 - 0.10 * (1.0 - _pet_hand.x))
+	_pet_arm.target = c + up * (0.158 + 0.032 * _pet_hand.y + 0.22 * (1.0 - _pet_hand.x)) + on * (0.085 - 0.10 * (1.0 - _pet_hand.x))
 	# Palm down, thumb along the side.
 	var q: Dictionary = {&"hand.R": Vector3(0, 0, -0.65), &"thumb.01.R": Vector3(-0.25, 0, 0.45)}
 	for b: StringName in q:
@@ -1003,9 +1026,9 @@ func _the_offer(from: float) -> Array:
 
 
 ## Something to see them by, for as long as the shot is.
-func _lamp(at: Vector3, energy: float, reach: float, secs: float) -> void:
+func _lamp(at: Vector3, energy: float, reach: float, secs: float, c: Color = Color(0.72, 0.84, 1.0)) -> void:
 	var l := OmniLight3D.new()
-	l.light_color = Color(0.72, 0.84, 1.0)
+	l.light_color = c
 	l.light_energy = energy
 	l.omni_attenuation = 0.6
 	l.omni_range = reach
@@ -2362,8 +2385,6 @@ func _process(delta: float) -> void:
 			ga.call(&"set_dread", 0.0, 0.3)
 	if _pet_t >= 0.0:
 		_pet_act()
-	if is_instance_valid(_helper) and is_instance_valid(_maya) and _maya.is_inside_tree() and _helper_arm.reach >= 1.0:
-		_helper_arm.target = _maya.bone("L Hand").origin + global_basis * Vector3(0.05, -0.03, 0.0)
 	if _thought != null:
 		# It does not wait for him.
 		_drop_t -= delta
