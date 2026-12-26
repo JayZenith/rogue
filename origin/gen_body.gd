@@ -216,6 +216,8 @@ func build(look: Dictionary) -> void:
 	anim = _model.find_child("AnimationPlayer", true, false) as AnimationPlayer
 	(load("res://effects_shared/poise.gd") as Script).call(&"settle", anim)
 	anim.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_IDLE
+	# A clip that walks also carries him forward, and at its end it puts him back. Whoever moves him does that.
+	anim.root_motion_track = ^"Robot_Skeleton/Skeleton3D:root"
 	mesh = Body.build(skel, look) as MeshInstance3D
 	# The rig stands a little off its own origin.
 	_model.position = Vector3(-0.146, 0.0, 0.2)
@@ -233,12 +235,96 @@ func build(look: Dictionary) -> void:
 	bend.body = mesh
 	bend.root = self
 	skel.add_child(bend)
+	# Where the clip has a hand and where the hand is are two things, once something has bent the arm.
+	for b: String in ["hand.R", "forearm.L", "chest"]:
+		var ride := BoneAttachment3D.new()
+		ride.bone_name = b
+		skel.add_child(ride)
+		_on[b] = ride
 	for part: String in look.get("thick", {}):
 		thicken(part, look["thick"][part])
 	for part: String in look.get("gone", []):
 		lose(part)
 	scale = Vector3.ONE * float(look.get("size", 1.0))
 	play(&"Idle", 0.0)
+
+
+const Gait = preload("res://player/gait.gd")
+## How fast the floor goes by under each clip, at its own speed and full size.
+const PACE: Dictionary = {&"strafe_left": 1.80, &"strafe_right": 1.80, &"strafe_front": 1.80, &"strafe_back": 1.80, &"running_gun": 3.6}
+var feet: Gait ## the same that Pace has: a foot that is down stays down
+var _hips: Lead
+var _step: StringName = &""
+var _at_was := Vector3.INF
+var _going := Vector3.ZERO
+
+
+## The legs go where it is going, and what is above them goes on looking at you.
+class Lead extends SkeletonModifier3D:
+	var yaw: float = 0.0
+
+	func _process_modification_with_delta(_delta: float) -> void:
+		if absf(yaw) < 0.005:
+			return
+		var s: Skeleton3D = get_skeleton()
+		for b: Array in [[&"hips", yaw], [&"spine1", -yaw]]:
+			var i: int = s.find_bone(b[0])
+			var x: Transform3D = s.get_bone_global_pose(i)
+			s.set_bone_global_pose(i, Transform3D(Basis(Vector3.UP, b[1]) * x.basis, x.origin))
+
+
+## Wherever it has been moved to since last time, it got there by its own legs, if there is a floor under it.
+func stride(floor_: bool, delta: float) -> void:
+	if feet == null:
+		_hips = Lead.new()
+		skel.add_child(_hips)
+		skel.move_child(_hips, bend.get_index())
+		feet = Gait.new()
+		skel.add_child(feet)
+		feet.setup(skel)
+	var by: Vector3 = (global_position - _at_was) * Vector3(1, 0, 1) if _at_was != Vector3.INF else Vector3.ZERO
+	_at_was = global_position
+	feet.own += by
+	var now: Vector3 = by / maxf(delta, 0.001)
+	if now.length() < 60.0: # further than that it was put there
+		_going = _going.lerp(now, 1.0 - exp(-16.0 * delta))
+	var speed: float = _going.length()
+	var way: Vector3 = global_basis.orthonormalized().inverse() * _going
+	var clip: StringName = &"Idle"
+	var lead: float = 0.0
+	if not floor_:
+		clip = &"jump_3_midair"
+	elif _held == &"" and speed > 0.6:
+		# Not from one to another and back while it goes slantwise.
+		var side: bool = absf(way.x) > absf(way.z) * (0.75 if _step in [&"strafe_left", &"strafe_right"] else 1.35)
+		if side:
+			clip = &"strafe_left" if way.x > 0.0 else &"strafe_right"
+			lead = clampf(angle_difference(signf(way.x) * PI * 0.5, atan2(way.x, way.z)), -0.8, 0.8)
+		elif way.z > 0.0:
+			clip = &"running_gun" if speed > (3.2 if _step == &"running_gun" else 4.2) else &"strafe_front"
+			lead = clampf(atan2(way.x, way.z), -0.8, 0.8)
+		else:
+			clip = &"strafe_back"
+			lead = clampf(angle_difference(PI, atan2(way.x, way.z)), -0.8, 0.8)
+	if clip != _step:
+		_step = clip
+		play(clip, 0.18)
+	anim.speed_scale = clampf(speed / (float(PACE[clip]) * scale.y), 0.7, 3.2) if PACE.has(clip) else 1.0
+	_hips.yaw = lerp_angle(_hips.yaw, lead, 1.0 - exp(-10.0 * delta))
+	feet.ground = floor_ and speed < 9.0 and bend.seat <= 0.0 and not bend.lies
+	feet.still = speed < 0.3
+	feet.tall = move_toward(feet.tall, 0.6 if floor_ and _held == &"" else 0.0, delta * 5.0)
+
+
+## Whatever it was doing with its legs, it is not any more.
+func stand() -> void:
+	_step = &""
+	_at_was = Vector3.INF
+	_going = Vector3.ZERO
+	if feet != null:
+		feet.ground = false
+		feet.tall = 0.0
+		_hips.yaw = 0.0
 
 
 ## This one is him: he lights up when he speaks.
@@ -290,7 +376,11 @@ func thicken(part: String, k: Vector3) -> void:
 			mesh.skin.set_bind_pose(i, Transform3D(Basis.from_scale(k), Vector3.ZERO))
 
 
+var _on: Dictionary = {} ## bone -> what rides on it, after everything that bends it
+
 func at_bone(bone: String) -> Vector3:
+	if _on.has(bone):
+		return skel.global_transform * (_on[bone] as Node3D).position
 	return skel.global_transform * skel.get_bone_global_pose(skel.find_bone(bone)).origin
 
 
@@ -309,6 +399,7 @@ static func sprawl(k: float) -> Dictionary:
 ## stays where it lands.
 func drop(dir: float, secs: float = 0.9, sitting: bool = false) -> void:
 	secs = maxf(secs, 0.45)
+	stand()
 	_let_go()
 	bend.stand = 0.0
 	bend.breathe = 0.0
@@ -358,6 +449,7 @@ func fold() -> void:
 
 ## On the floor, properly: its weight on it, and nothing of it through it.
 func sit(turn: Dictionary) -> void:
+	stand()
 	play(&"Idle", 0.0, 0.0)
 	anim.seek(0.0, true)
 	bend.turn = turn.duplicate()
@@ -369,6 +461,7 @@ func sit(turn: Dictionary) -> void:
 
 ## On its feet again, as it was before anything happened to it.
 func wake() -> void:
+	stand()
 	_let_go()
 	_drop = null
 	bend.breathe = 0.0
@@ -399,7 +492,7 @@ const POSES: Dictionary = {
 	&"strike": {&"hips": Vector3(0.35, 0.55, 0), &"spine1": Vector3(0.35, 0.45, 0), &"neck": Vector3(-0.50, -0.70, 0), &"thigh.L": Vector3(-1.25, 0, 0.05), &"knee.L": Vector3(0.55, 0, 0), &"thigh.R": Vector3(0.75, 0, -0.08), &"knee.R": Vector3(0.70, 0, 0),
 		&"upper_arm.R": Vector3(-1.75, 0, 0.25), &"forearm.R": Vector3(-1.45, 0, 0.55), &"upper_arm.L": Vector3(0.95, 0, 0.30), &"forearm.L": Vector3(0.50, 0, 0)},
 	# Too far. One knee, one hand on the floor, and its back is open.
-	&"spent": {&"hips": Vector3(0.45, 0, 0), &"spine1": Vector3(0.50, 0.12, 0), &"neck": Vector3(-0.20, 0.30, 0), &"thigh.L": Vector3(-1.45, 0, 0.18), &"knee.L": Vector3(0.10, 0, 0), &"thigh.R": Vector3(0.05, 0, -0.12), &"knee.R": Vector3(1.50, 0, 0),
+	&"spent": {&"hips": Vector3(0.45, 0, 0), &"spine1": Vector3(0.50, 0.12, 0), &"neck": Vector3(-0.20, 0.30, 0), &"thigh.L": Vector3(-1.95, 0, 0.18), &"knee.L": Vector3(1.50, 0, 0), &"thigh.R": Vector3(-0.25, 0, -0.12), &"knee.R": Vector3(1.32, 0, 0),
 		&"upper_arm.R": Vector3(-0.55, 0, -0.30), &"forearm.R": Vector3(-0.15, 0, 0), &"upper_arm.L": Vector3(-0.60, 0, 0.35), &"forearm.L": Vector3(-1.20, 0, -0.45)},
 	# Its gun, in your face.
 	&"aim": {&"spine1": Vector3(0.05, -0.20, 0), &"neck": Vector3(0.04, 0.20, 0), &"thigh.L": Vector3(-0.28, 0, 0.10), &"knee.L": Vector3(0.22, 0, 0), &"thigh.R": Vector3(0.20, 0, -0.12), &"knee.R": Vector3(0.20, 0, 0), &"upper_arm.R": Vector3(-1.50, 0, 0.10), &"forearm.R": Vector3(-1.50, 0, 0.04), &"upper_arm.L": Vector3(0.20, 0, 0.18)}}
