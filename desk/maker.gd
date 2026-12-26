@@ -191,7 +191,7 @@ func _build_body() -> void:
 	_face = Face.new()
 	skel.add_child(_face)
 	_face.mood = &"alert"
-	_face.hood = 0.95
+	_face.hood = 0.55
 	for b: String in ["Bip01 LEye", "Bip01 REye"]:
 		var e := BoneAttachment3D.new()
 		e.bone_name = b
@@ -434,10 +434,7 @@ func sit_at(at: Vector3, yaw: float, left: Vector3, right: Vector3) -> void:
 	keys = [left, right]
 	set_process(false)
 	clip(&"sit", 0.0)
-	if steady:
-		# Most of this clip leans. The start of it does not, and slowed down it lasts a whole scene.
-		_anim.seek(0.2, true)
-		_anim.speed_scale = 0.08
+	_lean()
 	for k in 2:
 		var a: Arm = hands[k]
 		a.out = (global_basis * Vector3(0.42 if k == 0 else -0.42, -0.85, -0.25)).normalized()
@@ -447,9 +444,23 @@ func sit_at(at: Vector3, yaw: float, left: Vector3, right: Vector3) -> void:
 		(fingers[k] as Fingers).on = 1.0
 
 
+## Most of this clip leans right over. The start of it does not: there and back in that, for as long as it takes.
+func _lean() -> void:
+	_anim.speed_scale = 0.0
+	_anim.seek(0.4 + (0.8 if steady else 1.7) * (1.0 - cos(_k * 0.55)), true)
+
+
+const EYE_UP := Vector3(0, 0.08, 0) ## his eyes, over where the others have theirs sitting down. Any more and his lids come down
+
 ## Every frame: eyes, breath, fingers.
 func live(delta: float) -> void:
+	var at: Variant = gaze
+	if _sat != Vector3.INF:
+		_lean()
+		if at is Vector3:
+			gaze = at - EYE_UP
 	_look(delta)
+	gaze = at
 	_k += delta
 	_going = move_toward(_going, typing, delta * 3.5)
 	for k in 2:
