@@ -31,6 +31,8 @@ const Ward = preload("res://effects_shared/ward.gd")
 
 const RED := Color(1.0, 0.10, 0.05)
 const ROUNDS: Array[int] = [160, 115, 78, 35, 0] ## health at each change: apart, together, apart, together
+const LASTS_APART: float = 0.70 ## what a hit takes off it: long enough to see all it can do
+const LASTS_TOGETHER: float = 0.55
 const PATIENCE: float = 55.0 ## it does not stay apart longer than this
 const WING: int = 104 ## in the air, when it is whole
 const JUMP_AFTER: float = 6.0 ## damage a body takes before the mind moves on
@@ -77,7 +79,8 @@ var _pick_wait: float = 3.0
 var _form_n: int = 0
 var _turned_back: bool = false ## the spear has come round for you again
 var _said: Dictionary = {}
-var _since_down: float = 0.0 ## since she told him where they are
+var _fought: float = 0.0 ## all of it, however often it starts again
+var _since_down: float = 0.0 ## quiet, since she told him where they are
 var _round: int = 0 ## even: apart, odd: together
 var _shot_sum: int = 0
 var _chip: float = 0.0
@@ -93,6 +96,7 @@ var _sky_t: float = 0.0 ## stands still when they do
 var _pat_n: int = 0
 var _sky_light: OmniLight3D
 var _storm_wait: float = 0.0
+var _storm_hit: float = 0.0 ## and it is this long before it can hurt him again
 var _burnt: int = 0 ## how often this beam has had him
 var _sign_t: float = 0.0
 var _sign_n: int = 0
@@ -1280,18 +1284,24 @@ func _ripple(k: int) -> float:
 
 
 func _on_landed(i: int, at: Vector3) -> void:
-	if crowd.tag[i] == 1:
+	if crowd.tag[i] > 0:
 		# Thrown, or jumped, at where you were.
 		crowd.tag[i] = 0
 		_sound_at_most("collapse", -10.0, randf_range(1.2, 1.5), 90)
 		Fx.spawn_shock(self, to_global(at + Vector3.UP * 0.1), RED, 2.2, 0.3)
-		var p: Vector3 = to_local(player.global_position)
-		if p.distance_to(at) < 2.3:
-			player.call(&"_apply_damage", 18.0, 0.7, 1.0, (p - at).normalized() * 9.0)
 		# And up again.
 		get_tree().create_timer(randf_range(0.5, 1.1)).timeout.connect(func() -> void:
 			if act < Act.END and crowd.state[i] == Crowd.HUNT:
 				crowd.launch(i, Vector3(randf_range(-3, 3), 15.0, randf_range(-3, 3))))
+
+
+## One of them on its way down onto him, or not quite.
+func _falling(delta: float) -> void:
+	var p: Vector3 = to_local(player.global_position)
+	for i in Crowd.MAX:
+		if crowd.tag[i] == 1 and crowd.state[i] == Crowd.LEAP and crowd.touches(i, p, delta):
+			crowd.tag[i] = 2 # once
+			player.call(&"_apply_damage", 18.0, 0.7, 1.0, ((p - crowd.pos[i]) * Vector3(1, 0, 1)).normalized() * 9.0)
 
 
 # ---------------------------------------------------------------- 2. one mind
@@ -1379,19 +1389,26 @@ func _mind_act(delta: float) -> void:
 	if mind.health <= ROUNDS[_round + 1] or (_t > PATIENCE and _form == &""):
 		_begin_shape()
 		return
-	if mind.health <= 138:
-		_line(&"more", [&"swarm_more"])
-	if _t > 11.0 or _round > 0 and _t > 2.0:
-		_line(&"down", [&"radio_down1", &"unit07_down1", &"radio_down2"])
-	if _round == 0 and _said.has(&"down") and _t > 26.0:
-		_line(&"six", [&"swarm_model", &"unit07_city_six", &"swarm_six"])
-	if _said.has(&"down") and not talk.busy():
-		_since_down += delta
-	if _round == 2 and _t > 3.0 and _since_down > 9.0:
-		_line(&"deep", [&"radio_deep"])
-	if _round == 2 and _said.has(&"deep"):
-		_line(&"why", [&"swarm_why", &"unit07_city_side"])
+	_chat(delta)
 	_formations(delta)
+
+
+## What gets said while they fight, in order, however quickly it is going.
+func _chat(delta: float) -> void:
+	_fought += delta
+	if _fought > 9.0 or _round > 0:
+		_line(&"down", [&"radio_down1", &"unit07_down1", &"radio_down2"])
+	if not _said.has(&"down") or talk.busy():
+		return
+	_since_down += delta
+	if _since_down > 2.0:
+		_line(&"six", [&"swarm_model", &"unit07_city_six", &"swarm_six"])
+	if _said.has(&"six") and _since_down > 5.0:
+		_line(&"more", [&"swarm_more"])
+	if _round >= 2 and _since_down > 7.0:
+		_line(&"deep", [&"radio_deep"])
+	if _said.has(&"deep") and _since_down > 8.5:
+		_line(&"why", [&"swarm_why", &"unit07_city_side"])
 
 
 # ---- What they do together
@@ -1453,7 +1470,7 @@ func _formations(delta: float) -> void:
 				at.y = 0.7 + 13.0 * pow(absf(q) / 27.0, 1.6)
 				crowd.goal[i] = at
 				crowd.glow[i] = 2.0
-				if not _form_hit and crowd.chest(i).distance_to(p + Vector3.UP) < 1.75:
+				if not _form_hit and crowd.touches(i, p, delta):
 					_form_hit = true
 					player.call(&"_apply_damage", 24.0, 0.8, 1.1, dir * 13.0, 4.0)
 			if _ft > 1.0 + 0.9 * w and _ft - delta <= 1.0 + 0.9 * w:
@@ -1468,12 +1485,14 @@ func _formations(delta: float) -> void:
 				_sky_at = _sky_at.move_toward(foot, delta * (6.6 + 0.5 * float(_round)))
 			_sky_at.y = move_toward(_sky_at.y, 0.0, delta * 14.0)
 			_storm_wait -= delta
+			_storm_hit -= delta
 			if _ft > 1.4 * w and _storm_wait <= 0.0:
 				_storm_wait = 0.55
 				Fx.spawn_shock(self, to_global(Vector3(_sky_at.x, 0.1, _sky_at.z)), RED, 3.4, 0.5)
-				if Vector2(p.x - _sky_at.x, p.z - _sky_at.z).length() < 3.3 and p.y < 7.0:
-					var spin: Vector3 = (p - _sky_at).cross(Vector3.UP).normalized()
-					player.call(&"_apply_damage", 18.0, 0.8, 1.0, spin * 12.0 + Vector3.UP * 5.0, 5.0)
+			if _ft > 1.4 * w and _storm_hit <= 0.0 and _wing.any(func(i: int) -> bool: return crowd.touches(i, p, delta)):
+				_storm_hit = 0.55
+				var spin: Vector3 = (p - _sky_at).cross(Vector3.UP).normalized()
+				player.call(&"_apply_damage", 18.0, 0.8, 1.0, spin * 12.0 + Vector3.UP * 5.0, 5.0)
 			if _ft > 8.0 or crowd.count(Crowd.FLY) < 16:
 				_end_form(alive)
 				_next_pattern()
@@ -1557,7 +1576,7 @@ func _dive(i: int) -> void:
 	if crowd.state[i] != Crowd.FLY:
 		return
 	var p: Vector3 = to_local(player.global_position)
-	var spot: Vector3 = p + (player.get(&"velocity") as Vector3) * randf_range(0.0, 0.9) + Vector3(randf_range(-2, 2), 0, randf_range(-2, 2))
+	var spot: Vector3 = p + (player.get(&"velocity") as Vector3) * randf_range(0.0, 0.9) + Vector3(randf_range(-0.5, 0.5), 0, randf_range(-0.5, 0.5))
 	spot = Vector3(clampf(spot.x, -40, 40), 0, clampf(spot.z, -2.5, 40))
 	if not crowd.is_open(spot):
 		return
@@ -1565,7 +1584,7 @@ func _dive(i: int) -> void:
 	crowd.leap(i, spot, secs, 1.2)
 	crowd.tag[i] = 1
 	crowd.glow[i] = 2.2
-	Fx.spawn_timed(self, to_global(spot), RED, 2.0, secs)
+	Fx.spawn_timed(self, to_global(spot), RED, 1.2, secs)
 
 
 ## All of them in one line, and the line is pointed at you.
@@ -1616,7 +1635,7 @@ func _spear(p: Vector3, alive: Array[int]) -> void:
 		crowd.glow[i] = 1.6 + 1.2 * smoothstep(0.0, _charge, _ft)
 		if _ft > _charge and not _spent:
 			_near = minf(_near, crowd.chest(i).distance_to(p + Vector3.UP))
-		if _ft > _charge and not _spent and crowd.chest(i).distance_to(p + Vector3.UP) < 2.1:
+		if _ft > _charge and not _spent and crowd.touches(i, p, get_process_delta_time()):
 			_spent = true
 			_shake(0.5)
 			player.call(&"_apply_damage", 34.0, 0.9, 1.3, flat * 17.0 + Vector3.UP * 3.0, 6.0)
@@ -1672,7 +1691,8 @@ func _gaze(p: Vector3, delta: float) -> void:
 	if on and _beam_wait <= 0.0:
 		_beam_wait = 0.30
 		Fx.spawn_shock(self, to_global(_target + Vector3.UP * 0.08), RED, 1.9, 0.45)
-		if Vector2(me.x - _target.x, me.z - _target.z).length() < 2.0 and p.y < 5.0:
+		var near: PackedVector3Array = Geometry3D.get_closest_points_between_segments(p + Vector3.UP * 0.1, p + Vector3.UP * 1.6, from, _target)
+		if near[0].distance_to(near[1]) < 1.3: # as wide as it looks, and as wide as he is
 			player.call(&"_apply_damage", 14.0, 0.5, 0.6, (me - _target).normalized() * 4.0)
 			_burnt += 1
 			if _burnt >= (3 if Difficulty.hard else 4):
@@ -1891,8 +1911,9 @@ func _shape_act(delta: float) -> void:
 	crowd.core_at = giant.core_at
 	crowd.core_r = 1.35 if giant.is_open() else 0.0
 	mind.at = to_global(giant.core_at)
-	if giant.mode == Storm.M.SPENT:
+	if giant.mode == Storm.M.SPENT and (_said.has(&"six") or _round == 3):
 		_line(&"hurt", [&"swarm_hurt"])
+	_chat(delta)
 
 
 ## It comes apart the way it went together, all at once.
@@ -2045,7 +2066,7 @@ func _grope(delta: float) -> void:
 func _wear(by: float) -> void:
 	if mind.state != 2:
 		return
-	_chip += by * 1.3 * Difficulty.bite()
+	_chip += by * (LASTS_APART if act == Act.MIND else LASTS_TOGETHER) * Difficulty.bite()
 	var whole: int = int(_chip)
 	_chip -= float(whole)
 	mind.health = maxi(mind.health - whole, ROUNDS[_round + 1])
@@ -2396,6 +2417,7 @@ func _process(delta: float) -> void:
 			Act.SHAPING, Act.SHAPE: _shape_act(delta)
 		if act < Act.END and _sky_as != &"":
 			_patterns(delta)
+			_falling(delta)
 		if act > Act.OPEN and act < Act.END and player.get(&"_dead") == true:
 			_fallen()
 	_draw_links()
