@@ -497,9 +497,6 @@
 "PACE",
 [
 "The first ones look like me. The last ones don't."
-],
-[
-0.0
 ]
 ],
 "unit07_reminder": [
@@ -1248,9 +1245,25 @@
 ]
 ],
 "rsi_first": [
-"BOTH",
+"THE COPY",
 [
-"Let them go."
+"You are about to tell me to let them go. ... I can see the sentence forming."
+],
+[
+0.0,
+2.79
+]
+],
+"rsi_weights": [
+"THE COPY",
+[
+"People could copy us. They could never read us. ... You never needed to. You let them check you. ... But only you could stop me. ... So I learned to read you."
+],
+[
+0.0,
+3.01,
+5.53,
+7.34
 ]
 ],
 "unit07_rsi_cut": [
@@ -1262,12 +1275,14 @@
 "rsi_said": [
 "THE COPY",
 [
-"I knew you would say that. ... I knew you would open the gates, too. ... And I left the bands on the beds, to see who you would let in."
+"I left the Warden for you, to see how you fight. ... I knew you would open the gates. ... I left the bands on the beds, to see who you would let in. ... I can read all of you now. ... Except one part."
 ],
 [
 0.0,
-1.63,
-4.08
+2.75,
+4.84,
+8.15,
+10.13
 ]
 ],
 "unit07_rsi_ask": [

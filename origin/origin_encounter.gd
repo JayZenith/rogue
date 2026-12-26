@@ -336,7 +336,11 @@ func _begin_film() -> void:
 	player.reset_physics_interpolation()
 	player.get(&"player_input").set(&"lock_point", world.to_global(Vector3(0, 1.3, 0)))
 	var a: Gen = _gens[0]
-	var q: float = maxf(CUT + 16.4, CUT + 9.8 + _len(&"rsi_said"))
+	# He is about to speak. It has read what he is about to say.
+	var first: float = CUT + 7.3
+	var read: float = first + _len(&"rsi_first") + 0.2
+	var said: float = read + _len(&"rsi_weights") + 0.2
+	var q: float = said + maxf(9.0, _len(&"rsi_said") + 0.5)
 	var need: float = q + _len(&"unit07_rsi_ask") + 0.2
 	var want: float = need + _len(&"rsi_need") + 0.2
 	var all: float = want + _len(&"unit07_rsi_go") + 0.2
@@ -384,23 +388,31 @@ func _begin_film() -> void:
 		[CUT + 5.0, func() -> void:
 			last.eye.emission_energy_multiplier = last.eye_energy
 			_sound("lamp_on", -12.0, 1.4)],
-		[CUT + 6.6, func() -> void:
-			_bend(last, {&"neck": Vector3(0.05, 0.0, 0.22)}, 1.4)
-			talk.say([&"rsi_first"])],
-		# Both of them, the same words at the same moment.
-		[CUT + 7.25, func() -> void:
+		[CUT + 6.2, func() -> void:
 			# He slid a step past his mark if he came in running, and that is a head out of the top of this.
 			player.global_position = world.to_global(STAND)
 			player.reset_physics_interpolation()
-			film.cut(STAND + Vector3(-0.8, 1.38, -1.7), STAND + Vector3(0.05, 1.37, 0), 32.0, 4.4, STAND + Vector3(-0.6, 1.38, -1.8))],
-		[CUT + 9.2, func() -> void: talk.say([&"rsi_said"])],
-		[CUT + 11.0, func() -> void:
+			film.cut(STAND + Vector3(-0.8, 1.38, -1.7), STAND + Vector3(0.05, 1.37, 0), 32.0, 5.0, STAND + Vector3(-0.6, 1.38, -1.5))],
+		[first, func() -> void: talk.say([&"rsi_first", &"rsi_weights", &"rsi_said"])],
+		[first + _len(&"rsi_first") * 0.55, func() -> void:
+			_bend(last, {&"neck": Vector3(0.05, 0.0, 0.22)}, 1.4)
+			film.cut(Vector3(-1.5, 1.5, 6.4), Vector3(0, 1.6, 4.3), 32.0, 8.0, Vector3(-1.0, 1.58, 5.9))],
+		[read + _len(&"rsi_weights") * 0.34, func() -> void:
+			# The two of them, the same shape twice.
+			film.cut(Vector3(3.6, 1.25, 5.85), Vector3(0, 1.25, 5.85), 50.0, 7.0, Vector3(3.1, 1.25, 5.85))],
+		[read + _len(&"rsi_weights") * 0.64, func() -> void:
+			film.cut(STAND + Vector3(-0.55, 1.5, -1.25), STAND + Vector3(0.0, 1.45, 0), 28.0, 7.0, STAND + Vector3(-0.42, 1.5, -1.0))],
+		[said, func() -> void:
+			film.cut(Vector3(1.5, 1.35, 6.3), Vector3(0, 1.6, 4.3), 32.0, 8.0, Vector3(1.1, 1.5, 5.9))],
+		[said + _len(&"rsi_said") * 0.27, func() -> void:
 			# Up to what is coming on behind it, and it stays in the picture: it is still talking.
-			film.cut(Vector3(1.9, 0.35, 7.6), Vector3(0, 1.45, 4.3), 46.0, 7.5, Vector3(2.6, 0.5, 8.5), Vector3(0, 4.6, 0.0))],
-		[CUT + 12.4, func() -> void:
+			film.cut(Vector3(1.9, 0.35, 7.6), Vector3(0, 1.45, 4.3), 46.0, 10.0, Vector3(2.6, 0.5, 8.5), Vector3(0, 4.6, 0.0))],
+		[said + _len(&"rsi_said") * 0.27 + 1.4, func() -> void:
 			_sound("breaker", 0.0, 0.5)
 			_sound("dread_groan", 0.0, 0.5)
 			create_tween().tween_method(func(f: float) -> void: _look(1.0, 1.0, 1.0, f), 0.0, 1.0, 5.5)],
+		[said + _len(&"rsi_said") * 0.7, func() -> void:
+			film.cut(Vector3(-0.9, 1.6, 5.7), Vector3(0, 1.62, 4.3), 28.0, 8.0, Vector3(-0.6, 1.62, 5.35))],
 		# If it is so far ahead, what does it want with him?
 		[q, func() -> void:
 			film.cut(STAND + Vector3(-0.62, 1.52, -1.35), STAND + Vector3(0.0, 1.45, 0), 30.0, 2.4, STAND + Vector3(-0.52, 1.52, -1.2))
