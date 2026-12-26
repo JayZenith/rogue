@@ -1962,8 +1962,6 @@ func _hurt_mind(power: int) -> void:
 	Burst.spawn_burst(self, to_global(c), Color(1.0, 0.90, 0.78), 0.85 + 0.12 * float(power), false)
 	Burst.spawn_sparks(self, to_global(c), Color(1.0, 0.85, 0.60), 24, 19.0)
 	Fx.spawn_shock(self, to_global(c), Color(1.0, 0.80, 0.62), 2.6 + 0.4 * float(power), 0.22)
-	if power > 1:
-		Impact.stop(self, 0.045)
 
 
 ## Whoever it is talking to just now, nearest first.
@@ -1989,7 +1987,6 @@ func _cut_off(i: int) -> void:
 	crowd.mind = -1
 	_dark = 1.7 * (1.5 if Difficulty.easy else 1.0) # an opening is never shorter than this
 	_struck_t = 0.0
-	Impact.stop(self, 0.10)
 	Burst.spawn_burst(self, to_global(c), RED, 1.9, false)
 	Burst.spawn_sparks(self, to_global(c), Color(1.0, 0.6, 0.35), 40, 20.0)
 	Fx.spawn_shock(self, to_global(c), RED, 9.0, 0.45)
@@ -2320,6 +2317,15 @@ func _go_down() -> void:
 
 
 # ---------------------------------------------------------------- every frame
+## No captions over a fight.
+func in_fight() -> bool:
+	return act > Act.OPEN and act < Act.END
+
+
+func _enter_tree() -> void:
+	add_to_group(&"fights")
+
+
 func _process(delta: float) -> void:
 	if act == Act.WAIT or not is_instance_valid(player):
 		return
@@ -2327,12 +2333,12 @@ func _process(delta: float) -> void:
 	var inside: bool = is_instance_valid(_zoo) and _in_zoo
 	if world.air != null:
 		world.air.indoors = 1.0 if inside else 0.0
-		world.air.hush = 1.0 if _quiet else 0.0
-	crowd.hush = 1.0 if inside else 0.6 if _quiet else 0.0
+		world.air.hush = 0.3 if _quiet else 0.0
+	crowd.hush = 1.0 if inside else 0.25 if _quiet else 0.0
 	if _quiet:
 		var ga: Node = get_node_or_null(^"/root/GameAudio")
 		if ga != null:
-			ga.call(&"set_dread", 0.0, 1.0)
+			ga.call(&"set_dread", 0.0, 0.3)
 	if _pet_t >= 0.0:
 		_pet_act()
 	if is_instance_valid(_helper) and is_instance_valid(_maya) and _maya.is_inside_tree() and _helper_arm.reach >= 1.0:
@@ -2590,7 +2596,7 @@ func _sound(n: String, db: float, pitch: float) -> void:
 	s.stream = load("res://audio/sfx/%s.wav" % n)
 	s.volume_db = db
 	s.pitch_scale = pitch
-	s.bus = &"SFX" if n == "hit" or n.begins_with("city_") or n.begins_with("panic_") or n.begins_with("link_") else &"Dread"
+	s.bus = &"Weight" if n in ["swarm_slam", "collapse", "hit"] else &"SFX" if n.begins_with("city_") or n.begins_with("panic_") or n.begins_with("link_") else &"Dread"
 	add_child(s)
 	s.finished.connect(s.queue_free)
 	s.play()

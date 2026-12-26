@@ -111,7 +111,6 @@ func _break(at: Vector3) -> void:
 	_say(&"core_hit", 3.0, 0.7)
 	_say(&"swarm_slam", -2.0, 1.25)
 	if is_inside_tree():
-		Impact.stop(self, 0.07)
 		Impact.land(get_parent(), at, (at - global_position).normalized(), 1.2, GOLD, self)
 	broke.emit()
 

@@ -343,7 +343,7 @@ func _step(delta: float) -> void:
 				if _again:
 					_again = false
 					_wait = 0.15 # straight off that wall as well
-				_sound("warden_step", -5.0, 1.3)
+				_sound("warden_step", 0.0, 1.3)
 				_thump(0.5)
 		"wind":
 			_put(_put_still(delta))
@@ -477,7 +477,7 @@ func _sound(n: String, db: float, pitch: float) -> void:
 	a.volume_db = db + 6.0
 	a.unit_size = 9.0
 	a.pitch_scale = pitch
-	a.bus = &"SFX"
+	a.bus = &"Weight" if n in ["swarm_slam", "collapse", "hit", "warden_step"] else &"SFX"
 	add_child(a)
 	a.position = at
 	a.finished.connect(a.queue_free)

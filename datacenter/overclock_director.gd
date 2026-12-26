@@ -87,18 +87,11 @@ var escape_skill: float = 0.0
 var _unlocked: Dictionary = {}
 
 # ---------------------------------------------------------------- time
-var _slow_until: int = 0
-var _slow_scale: float = 1.0
-var _stop_until: int = 0
-var _time_scale: float = 1.0
 
 # ---------------------------------------------------------------- fx state
 var _ab: float = 0.0
 var _glitch: float = 0.0
-var _slowfx: float = 0.0
-var _flash: float = 0.0
 var _overclock_t: float = 0.0
-var _hits_this_frame: int = 0
 var _last_health: float = -1.0
 var _player_dead_seen: bool = false
 var _boss_dead_seen: bool = false
@@ -202,7 +195,6 @@ func boss_damage_mult() -> int:
 
 
 func register_boss_hit() -> void:
-	_hits_this_frame += 1
 	_ab = maxf(_ab, 0.35)
 
 
@@ -210,7 +202,6 @@ func enter_phase2() -> void:
 	if _phase2:
 		return
 	_phase2 = true
-	hit_stop(0.22)
 	_glitch = 0.6
 	# No words for it. It goes and gets a pillar.
 	pulse(_boss_pos(), Color(1.0, 0.1, 0.03), 1.6)
@@ -218,20 +209,10 @@ func enter_phase2() -> void:
 
 func perfect_dodge(kind: String) -> void:
 	_overclock_t = OVERCLOCK_TIME
-	_flash = maxf(_flash, 0.2)
 	_ab = 1.0
 	if player != null and is_instance_valid(player):
 		pulse(player.global_position, Color(0.1, 0.9, 1.0), 1.2)
 	_show_callout("PERFECT DODGE", "OVERCLOCK  //  x%d DAMAGE" % OVERCLOCK_DAMAGE_MULT, Color(0.45, 0.95, 1.0))
-
-
-func slowmo(scale: float, real_seconds: float) -> void:
-	_slow_scale = minf(scale, _slow_scale) if Time.get_ticks_msec() < _slow_until else scale
-	_slow_until = maxi(_slow_until, Time.get_ticks_msec() + int(real_seconds * 1000.0))
-
-
-func hit_stop(real_seconds: float) -> void:
-	_stop_until = maxi(_stop_until, Time.get_ticks_msec() + int(real_seconds * 1000.0))
 
 
 # ---------------------------------------------------------------- learning (inert)
@@ -312,7 +293,6 @@ func _get_up() -> void:
 		_again.kill()
 	if _fade != null:
 		_fade.color.a = 0.0
-	_slow_until = 0
 	player.call(&"revive", 8.0)
 
 
@@ -323,9 +303,6 @@ func _put_back() -> void:
 	if _won():
 		_get_up()
 		return
-	_slow_until = 0
-	_stop_until = 0
-	_time_scale = 1.0
 	Engine.time_scale = 1.0
 	_overclock_t = 0.0
 	_phase2 = false
@@ -358,7 +335,6 @@ func on_boss_killed() -> void:
 # ================================================================ frame
 func _process(_delta: float) -> void:
 	var real_dt: float = minf(get_process_delta_time() / maxf(Engine.time_scale, 0.01), 0.1)
-	var now: int = Time.get_ticks_msec()
 	# Parked (city / legacy world took over): hide every overlay and release time.
 	var host := get_parent() as Node3D
 	var parked: bool = host != null and not host.is_visible_in_tree()
@@ -372,31 +348,13 @@ func _process(_delta: float) -> void:
 			Engine.time_scale = 1.0
 		return
 
-	if _hits_this_frame >= 2:
-		hit_stop(0.05 + 0.018 * _hits_this_frame)
-	_hits_this_frame = 0
 
 	_watch_player()
 	_watch_boss()
 
-	# Time scale: hit-stop beats slow-mo beats normal; ease back out of slow-mo.
-	var target: float = 1.0
-	if now < _stop_until:
-		target = 0.03
-	elif now < _slow_until:
-		target = _slow_scale
-	if target < _time_scale:
-		_time_scale = target
-	else:
-		_time_scale = lerpf(_time_scale, target, 1.0 - exp(-real_dt * 7.0))
-	Engine.time_scale = _time_scale
-
-	_overclock_t = maxf(0.0, _overclock_t - real_dt * Engine.time_scale)
-	var slow_target: float = 1.0 if now < _slow_until else 0.0
-	_slowfx = lerpf(_slowfx, slow_target, 1.0 - exp(-real_dt * (14.0 if slow_target > _slowfx else 4.0)))
+	_overclock_t = maxf(0.0, _overclock_t - real_dt)
 	_ab = lerpf(_ab, 0.0, 1.0 - exp(-real_dt * 5.0))
 	_glitch = lerpf(_glitch, 0.0, 1.0 - exp(-real_dt * 4.0))
-	_flash = lerpf(_flash, 0.0, 1.0 - exp(-real_dt * 9.0))
 	_update_racks(get_process_delta_time())
 	_update_ui(real_dt)
 
@@ -412,11 +370,8 @@ func _watch_player() -> void:
 		var dmg: float = _last_health - health
 		_glitch = maxf(_glitch, clampf(dmg / 28.0, 0.25, 1.0))
 		_ab = maxf(_ab, clampf(dmg / 20.0, 0.3, 1.2))
-		if dmg >= 15.0:
-			hit_stop(0.09)
 	if health <= 0.0 and not _player_dead_seen:
 		_player_dead_seen = true
-		slowmo(0.2, 0.3) # the blow; then he falls as fast as he would
 		_glitch = 1.0
 		on_player_killed()
 	elif health > 0.0:
@@ -431,10 +386,6 @@ func _watch_boss() -> void:
 		_boss_dead_seen = true
 		if _reviving:
 			_get_up()
-		# One beat to see it was that shot. Then all of it comes down at its own speed.
-		hit_stop(0.14)
-		slowmo(0.45, 0.55)
-		_flash = 0.18
 		pulse(_boss_pos(), Color(1.0, 0.8, 0.35), 2.0)
 		on_boss_killed()
 
@@ -556,7 +507,6 @@ func _update_ui(real_dt: float) -> void:
 		danger = maxf(danger, 0.3)
 	_post_mat.set_shader_parameter("aberration", _ab)
 	_post_mat.set_shader_parameter("glitch", _glitch)
-	_post_mat.set_shader_parameter("slowmo", _slowfx)
 	_post_mat.set_shader_parameter("danger", danger)
 	_post_mat.set_shader_parameter("overclock", clampf(_overclock_t / 0.6, 0.0, 1.0))
 	var fear: float = 0.0
@@ -567,7 +517,6 @@ func _update_ui(real_dt: float) -> void:
 	_post_mat.set_shader_parameter("dread", _dread_fx)
 	_post_mat.set_shader_parameter("still", boss._dread.still if fear > 0.0 and boss._dread.mode not in [13, 14] else 0.0)
 	_post_mat.set_shader_parameter("scare", _scare_fx * _scare_fx)
-	_post_mat.set_shader_parameter("flash", _flash)
 	_post_mat.set_shader_parameter("seed", floorf(Time.get_ticks_msec() / 170.0))
 	_post_mat.set_shader_parameter("sway", Comfort.shake)
 

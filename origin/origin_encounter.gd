@@ -954,7 +954,7 @@ func _sound(n: String, db: float, pitch: float) -> void:
 	s.stream = load("res://audio/sfx/%s.wav" % n)
 	s.volume_db = db
 	s.pitch_scale = pitch
-	s.bus = &"Dread"
+	s.bus = &"Weight" if n in ["swarm_slam", "collapse", "hit"] else &"Dread"
 	add_child(s)
 	s.finished.connect(s.queue_free)
 	s.play()

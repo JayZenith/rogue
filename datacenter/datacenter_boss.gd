@@ -683,6 +683,7 @@ func _build() -> void:
 	_blast_charge_audio = _make_audio("res://audio/sfx/warden_inhale.wav", 50.0)
 	_blast_fire_audio = _make_audio("res://audio/sfx/warden_burst.wav", 60.0)
 	_step_audio = _make_audio("res://audio/sfx/warden_step.wav", 34.0)
+	_load_thumps()
 	_claw_audio = _make_audio("res://audio/sfx/warden_claw1.wav", 34.0)
 	var claws := AudioStreamRandomizer.new()
 	for i in 3:
@@ -1591,7 +1592,6 @@ func _touch_down() -> void:
 	_plant(_flat)
 	_on_footstep(_flat, 1.6)
 	thump(&"land", _flat, 5.0)
-	thump(&"groan", _flat + Vector3.UP * 6.0, 0.0, 0.85)
 
 
 ## Between two flashes of the lamp: `gap` metres in front of the player, wrong.
@@ -1620,8 +1620,6 @@ func _blink(gap: float) -> void:
 func _land() -> void:
 	_touch_down()
 	_crater(_flat, 5.0)
-	if _dir() != null:
-		_dir().hit_stop(0.05)
 	var host: Node = _get_effect_parent()
 	if host != null and host.has_method(&"destroy_obstacles_in_radius"):
 		host.call(&"destroy_obstacles_in_radius", _flat, 7.5, _flat, 10.0)
@@ -1658,28 +1656,49 @@ static func _set_of(n: String, k: int) -> Array:
 
 
 ## A landing is the loudest thing in the room, and a claw is not.
-const HEFT: Dictionary = {&"land": -1.0, &"slam": -5.0, &"hit": -5.0, &"step": -7.0, &"swing": -11.0, &"claw": -8.0, &"groan": -13.0}
+const HEFT: Dictionary = {&"land": -1.0, &"slam": -3.0, &"hit": -3.0, &"step": -8.0, &"swing": -10.0, &"claw": -10.0, &"groan": -15.0}
 static var _weights: Dictionary = {}
 var _thumps: Array[AudioStreamPlayer3D] = []
 var _thump_i: int = 0
 var _thump_was: Dictionary = {}
 var thumped: int = 0
 
-func thump(what: StringName, at: Vector3, db: float = 0.0, pitch: float = 1.0) -> void:
+## Read in while it is being built: on the first blow it would cost a frame.
+func _load_thumps() -> void:
 	if _weights.is_empty():
 		_weights = {&"land": _set_of("land", 3), &"slam": _set_of("slam", 3), &"step": _set_of("step", 5), &"claw": _set_of("claw", 5), &"hit": _set_of("hit", 3), &"groan": _set_of("groan", 4), &"swing": _set_of("swing", 3)}
+	for i in 10:
+		var p := AudioStreamPlayer3D.new()
+		p.bus = &"Weight"
+		p.unit_size = 18.0
+		p.max_distance = 220.0
+		p.max_db = 3.0
+		p.panning_strength = 0.8
+		p.attenuation_filter_cutoff_hz = 20500.0
+		add_child(p)
+		p.top_level = true
+		_thumps.append(p)
+
+
+## The least there is between two of a kind, in seconds: blows, not a rattle.
+const APART: Dictionary = {&"land": 0.35, &"slam": 0.30, &"hit": 0.30, &"step": 0.34, &"claw": 0.26, &"swing": 0.50, &"groan": 4.0}
+## A hand or a foot going down is not heard under one of these.
+const BIG: Array[StringName] = [&"land", &"slam", &"hit"]
+var _thump_ms: Dictionary = {}
+var _big_ms: int = -10000
+
+
+func thump(what: StringName, at: Vector3, db: float = 0.0, pitch: float = 1.0) -> void:
 	if _thumps.is_empty():
-		for i in 14:
-			var p := AudioStreamPlayer3D.new()
-			p.bus = &"Weight"
-			p.unit_size = 18.0
-			p.max_distance = 220.0
-			p.max_db = 6.0
-			p.panning_strength = 0.8
-			p.attenuation_filter_cutoff_hz = 20500.0
-			add_child(p)
-			p.top_level = true
-			_thumps.append(p)
+		_load_thumps()
+	var now: int = Time.get_ticks_msec()
+	if now - int(_thump_ms.get(what, -10000)) < int(1000.0 * float(APART[what])):
+		return
+	if what in BIG:
+		_big_ms = now
+	elif what != &"swing" and now - _big_ms < 380:
+		return
+	_thump_ms[what] = now
 	var p: AudioStreamPlayer3D = _thumps[_thump_i]
 	# A step never cuts a landing short.
 	for i in _thumps.size():
@@ -1696,7 +1715,7 @@ func thump(what: StringName, at: Vector3, db: float = 0.0, pitch: float = 1.0) -
 	p.stream = set_[k]
 	p.global_position = at
 	p.volume_db = db + float(HEFT[what])
-	p.pitch_scale = pitch * randf_range(0.93, 1.06)
+	p.pitch_scale = pitch * randf_range(0.94, 1.05)
 	p.play()
 	thumped += 1
 
@@ -2976,18 +2995,16 @@ func _on_footstep(at: Vector3, strength: float = 1.0, claw: bool = false) -> voi
 		var soft: float = -9.0 * _dread.still
 		if claw:
 			thump(&"claw", at, lerpf(-5.0, 1.0, clampf(strength, 0.0, 1.0)) + soft)
-			if strength > 0.4:
-				thump(&"step", at, -7.0 + soft, 1.18)
 		else:
 			thump(&"step", at, -1.0 + 2.0 * strength + soft)
-		if randf() < 0.3:
+		if randf() < 0.10:
 			thump(&"groan", global_position + Vector3.UP * 7.0, -7.0 + soft)
 	if claw or _crawl > 0.5:
-		_claw_audio.volume_db = lerpf(_claw_db, _claw_db - 13.0, _dread.still)
+		_claw_audio.volume_db = lerpf(_claw_db, _claw_db - 13.0, _dread.still) - 10.0 # only the depth under the other one
 		_claw_audio.play()
 	if not claw and _step_audio != null and _step_audio.stream != null:
 		_step_audio.pitch_scale = randf_range(0.72, 0.82)
-		_step_audio.volume_db = -26.0 * _dread.still - 3.0 + 3.0 * (1.0 - strength)
+		_step_audio.volume_db = -26.0 * _dread.still - 12.0 + 3.0 * (1.0 - strength)
 		_step_audio.play()
 	# Only when all of it lands. Every step would be a shake that never stops.
 	if strength > 1.4 and player != null and is_instance_valid(player) and player is Node3D and player.has_method(&"add_camera_shake_trauma"):
@@ -3340,7 +3357,6 @@ func _shed() -> void:
 		_step_impact_vel = -4.0
 		_dread._pain_cd = 0.0
 		if _dir() != null:
-			_dir().hit_stop(0.10)
 			_dir().pulse(global_position, Color(1.0, 0.35, 0.10), 1.0)
 
 

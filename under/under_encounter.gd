@@ -802,7 +802,7 @@ func _ask(d: Vector3, me: Vector3) -> void:
 	_tell([&"unit07_under_ask2"])
 	await _wait(2.4)
 	_turn(0.0)
-	_air.create_tween().tween_property(_air, ^"volume_db", -17.0, 1.5)
+	_air.create_tween().tween_property(_air, ^"volume_db", -11.0, 1.5)
 	_his_face(me, 30.0, 7.0, 1.75, 1.35)
 	await _wait(2.6)
 	# Who he is asking.
@@ -1184,6 +1184,14 @@ func _build_hud() -> void:
 	top.add_child(_fade)
 
 
+func in_fight() -> bool:
+	return act == Act.HUNT
+
+
+func _enter_tree() -> void:
+	add_to_group(&"fights")
+
+
 func _say_hint(s: String, secs: float) -> void:
 	var tw := _hint.create_tween()
 	if s == "":
@@ -1203,7 +1211,7 @@ func _sound(n: String, db: float, pitch: float) -> void:
 	a.stream = load("res://audio/sfx/%s.wav" % n)
 	a.volume_db = db
 	a.pitch_scale = pitch
-	a.bus = &"SFX"
+	a.bus = &"Weight" if n in ["swarm_slam", "collapse", "hit"] else &"SFX"
 	add_child(a)
 	a.finished.connect(a.queue_free)
 	a.play()

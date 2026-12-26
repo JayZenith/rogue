@@ -125,8 +125,6 @@ var _towers: Array[Tower] = []
 var _strip: MeshInstance3D
 var _strip_mat: ShaderMaterial
 var _lamps: Array = [] ## the link: [node, light, wait, lost, how far down, core, strand]
-var _gold_note: Label
-var _gold_fade: Tween
 var _threads: MultiMeshInstance3D ## from their hands to it
 var _heat := PackedFloat32Array()
 var _pool: MeshInstance3D ## the floor it is standing on, lit
@@ -870,7 +868,6 @@ func _build_screen() -> void:
 	_dark.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_hud.add_child(_dark)
 	_note = _label(24, 0.115, Color(1.0, 0.42, 0.34))
-	_gold_note = _label(34, 0.165, Color(1.0, 0.78, 0.42))
 	_hint = _label(20, 0.80, Color(1.0, 0.86, 0.66))
 	_title = _label(104, 0.72, Color(1, 1, 1))
 	_under = _label(20, 0.55, Color(1, 1, 1))
@@ -901,7 +898,7 @@ func _label(size: int, y: float, c: Color) -> Label:
 
 
 func _say_note(s: String, secs: float = 3.4) -> void:
-	if phase == P.FIGHT:
+	if phase in [P.FIGHT, P.LAST, P.TOGETHER, P.SMALL]:
 		return
 	_note.text = s
 	var tw := create_tween()
@@ -910,21 +907,14 @@ func _say_note(s: String, secs: float = 3.4) -> void:
 	tw.tween_property(_note, ^"modulate:a", 0.0, 0.8)
 
 
-func _gold(line: String, secs: float = 3.8) -> void:
-	_gold_note.text = line
-	_gold_note.add_theme_color_override(&"font_color", Color(1.0, 0.78, 0.42))
-	if _gold_fade != null:
-		_gold_fade.kill()
-	_sound_on("link_open", -9.0, 1.25, &"SFX")
-	var tw := create_tween()
-	_gold_fade = tw
-	tw.tween_property(_gold_note, ^"modulate:a", 1.0, 0.25)
-	tw.tween_interval(secs)
-	tw.tween_property(_gold_note, ^"modulate:a", 0.0, 0.8)
-
-
 # ---------------------------------------------------------------- the rounds
+## No captions over a fight, nor while it gets up for the next round.
+func in_fight() -> bool:
+	return phase in [P.FIGHT, P.DOWN]
+
+
 func begin() -> void:
+	add_to_group(&"fights")
 	_body = enc.get(&"last")
 	_height = 0.0
 	_go(P.FIGHT)
@@ -2177,12 +2167,12 @@ func _begin_call(me: Vector3) -> void:
 	_sound("warden_inhale", 3.0, 0.8)
 	_sound_on("link_open", -5.0, 1.25, &"SFX")
 	if kind == 2:
-		_gold("THE GOLD IS A LIE.   GET OFF IT", 2.0)
+		# Nobody calls this one, and its gold is wrong from the start.
+		_floor_mat.set_shader_parameter(&"tint", Vector3(GOLD.r, GOLD.g, GOLD.b).lerp(Vector3(RED.r, RED.g, RED.b), 0.45))
 		if _call_n == 2:
 			talk.call(&"say", [&"rsi_read"])
 	else:
 		talk.call(&"cut_to", [&"maya_go_right" if _call_side > 0.0 else &"maya_go_left"])
-		_gold("IT WILL HIT THE OTHER HALF.   GET ON THE GOLD" if kind == 0 else "GET ON THE GOLD", 2.0)
 
 
 func _call(delta: float, me: Vector3) -> void:
@@ -2211,8 +2201,6 @@ func _call(delta: float, me: Vector3) -> void:
 			_floor_mat.set_shader_parameter(&"tint", Vector3(RED.r, RED.g, RED.b))
 			if kind == 1:
 				_sound("scare_hit", -3.0, 0.8)
-				_gold("IT LIED", 1.6)
-				_gold_note.add_theme_color_override(&"font_color", Color(1.0, 0.22, 0.14))
 	if _mt >= lands and not _call_fell:
 		_call_fell = true
 		_floor.visible = false
@@ -2224,11 +2212,7 @@ func _call(delta: float, me: Vector3) -> void:
 		if hit:
 			# Not out, but you will not trust it again.
 			_hurt(minf(58.0, maxf(18.0, (float(player.get(&"health")) - 12.0) / Difficulty.harm())) if kind == 1 else 34.0, -_right0 * falls)
-			if kind == 1:
-				_gold("IT WANTED YOU THERE", 2.2)
-				_gold_note.add_theme_color_override(&"font_color", Color(1.0, 0.22, 0.14))
 		else:
-			_gold("IT MISSED.   HIT IT NOW", 1.8)
 			_all_in()
 		if kind == 1:
 			_found_out()

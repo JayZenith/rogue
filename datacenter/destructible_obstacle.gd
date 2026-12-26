@@ -919,15 +919,13 @@ func _free_after(node: Node, seconds: float) -> void:
 func _play_destruction_audio(world_pos: Vector3, volume_db: float, pitch: float, heavy: bool, parent: Node) -> void:
 	# Throttle cue spam when dozens of structures collapse in the same frame.
 	var now_ms: int = Time.get_ticks_msec()
-	if now_ms - _last_audio_cue_ms < 15:
+	if now_ms - _last_audio_cue_ms < 320: # one crash, not one for every piece
 		return
 	_last_audio_cue_ms = now_ms
 	# Prefer the GameAudio autoload (collapse + explosion cues) when available.
 	var ga: Node = _game_audio()
 	if ga != null and ga.has_method(&"play_sfx"):
 		ga.call(&"play_sfx", [&"w_crash1", &"w_crash2", &"w_crash3"].pick_random(), volume_db, pitch * randf_range(0.92, 1.08))
-		if heavy:
-			ga.call(&"play_sfx", &"explosion")
 		return
 	# Fallback: positional explosion.wav from the project assets.
 	_ensure_shared()

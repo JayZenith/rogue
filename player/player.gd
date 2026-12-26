@@ -593,6 +593,7 @@ var _reel: SkeletonModifier3D
 var _reel_t: float = -1.0 ## struck hard, this long ago; until it is over he is not his own
 var _reel_v := Vector3.ZERO
 var _reel_sparks: int = 0
+const HEAVY: float = 24.0 ## a blow of this and up sends him skidding
 const REEL_FREE: float = 0.26 ## from here a dodge or a jump gets him out
 const REEL_SECS: float = 0.50
 
@@ -641,7 +642,6 @@ func stagger(push: Vector3) -> void:
 	_body_lean = Vector2.ZERO
 	_body_lean_v = Vector2.ZERO
 	_invulnerability = maxf(_invulnerability, 0.95)
-	Impact.stop(self, 0.11)
 	add_camera_shake_trauma(0.5)
 
 
@@ -1585,10 +1585,6 @@ func on_bullet_hit(collider: Object, _world_point: Vector3, lethal: bool) -> voi
 	_hitmarker_t = 0.30 if lethal else (0.10 if rang else 0.22)
 	# It lands: heavier the more there was behind it.
 	var weight: float = _last_shot_ratio if collider == null or collider.has_method(&"hit") else 0.0
-	if lethal and collider != null:
-		Impact.stop(self, 0.075)
-	elif weight > 0.55:
-		Impact.stop(self, 0.035 + 0.035 * weight)
 	if weight > 0.3:
 		add_camera_shake_trauma(0.22 * weight)
 	var col: Color = Color(1.0, 0.42, 0.22, 1.0) if lethal else Color(1.0, 1.0, 1.0, 1.0)
@@ -1766,6 +1762,8 @@ func _apply_damage(amount: float, flash: float, trauma: float, knockback: Vector
 	if health <= 0.0:
 		_handle_death()
 	else:
+		if amount >= HEAVY and knockback.length() > 0.5 and not player_input.scripted:
+			stagger(knockback.normalized() * 12.0)
 		if _hurt_voice_cd <= 0.0:
 			_hurt_voice_cd = HURT_RESPONSE_COOLDOWN
 		if not _low_health_spoken and health <= max_health * LOW_HEALTH_FRACTION:
@@ -1801,8 +1799,6 @@ func _flinch(push: Vector3, amount: float) -> void:
 	Impact.land(get_parent(), spot, from, 0.2 + 0.45 * hard, Color(1.0, 0.45, 0.18), self)
 	# What runs in him comes out the way the blow went.
 	Impact.bleed(get_parent(), global_position + Vector3.UP * 1.15, -from + Vector3.UP * 0.35, hard)
-	if amount >= 18.0:
-		Impact.stop(self, 0.05)
 
 
 func _handle_death() -> void:

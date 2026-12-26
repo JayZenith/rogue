@@ -1,66 +1,16 @@
 extends Node
-## What a hit leaves behind: a moment where nothing moves, sparks that fly like
+## What a hit leaves behind: sparks that fly like
 ## metal, a puff of smoke, and a mark that glows and goes out.
 
 const EnergyFx = preload("res://effects_shared/energy_fx.gd")
 const MARKS: int = 28
 
-static var _stop: Node = null
 static var _marks: Array[MeshInstance3D] = []
 static var _burn: Shader
 static var _spark: ParticleProcessMaterial
 static var _streak: QuadMesh
 static var _smoke: ParticleProcessMaterial
 static var _puff: QuadMesh
-
-var _until: int = 0 ## by the wall clock; everybody else plays with the other one
-var _hold: bool = false
-var _after: float = 1.0 ## what somebody else has asked for in the meantime
-var _begun: bool = false
-
-
-## Everything stops for this many real seconds. Never on top of a slowdown that
-## is already going on.
-static func stop(by: Node, secs: float) -> void:
-	if by == null or not by.is_inside_tree():
-		return
-	if is_instance_valid(_stop):
-		_stop._until = maxi(_stop._until, Time.get_ticks_msec() + int(secs * 1000.0))
-		return
-	if Engine.time_scale < 0.95:
-		return
-	_stop = (load("res://effects_shared/impact.gd") as Script).new()
-	_stop._until = Time.get_ticks_msec() + int(secs * 1000.0)
-	_stop._hold = true
-	_stop.process_priority = 1000
-	by.get_tree().root.add_child(_stop)
-
-
-static func stopped() -> bool:
-	return is_instance_valid(_stop)
-
-
-func _process(_delta: float) -> void:
-	if not _hold:
-		return
-	if absf(Engine.time_scale - 0.04) > 0.001 and Engine.time_scale > 0.0:
-		_after = Engine.time_scale if _begun else 1.0
-	_begun = true
-	if Time.get_ticks_msec() >= _until:
-		_hold = false
-		_stop = null
-		Engine.time_scale = _after
-		queue_free()
-	else:
-		Engine.time_scale = 0.04
-
-
-func _exit_tree() -> void:
-	if _hold:
-		_hold = false
-		_stop = null
-		Engine.time_scale = 1.0
-
 
 ## Against something: `power` 0 a tap, 1 a full charge, more for the globe.
 static func land(host: Node, at: Vector3, out: Vector3, power: float, hot: Color, on: Object) -> void:

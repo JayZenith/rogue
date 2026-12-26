@@ -359,7 +359,6 @@ func _land(you_live: bool) -> void:
 	b._play_sfx(&"collapse", 2.0, 0.95)
 	_shake(0.75 if last else 0.6)
 	if b._dir() != null:
-		b._dir().hit_stop(0.07)
 		b._dir().pulse(tip, Color(1.0, 0.5, 0.2), 1.2)
 	if not _on_wall:
 		b._crater(tip * Vector3(1, 0, 1), 5.0)
