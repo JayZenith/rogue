@@ -6,7 +6,7 @@ extends Node
 const VoiceLight = preload("res://player/voice_light.gd")
 const GAP: float = 0.22
 ## Level by speaker, matched to how loud each was recorded.
-const LEVEL: Dictionary = {"ny": 3.0, "me": 3.0, "poem": 3.0, "vo": 3.0, "swarm": 2.0, "unit07": 3.0, "fake": 1.0, "radio": 3.0, "city": 3.0, "rsi": 2.0, "keeper": 2.0, "maya": 3.0, "under": 4.0, "gen": 2.0, "news": 1.0}
+const LEVEL: Dictionary = {"ny": 3.0, "me": 3.0, "poem": 3.0, "vo": 3.0, "swarm": 5.0, "unit07": 3.0, "fake": 1.0, "radio": 3.0, "city": 3.0, "rsi": 2.0, "keeper": 2.0, "maya": 3.0, "under": 4.0, "gen": 2.0, "news": 1.0}
 
 var _queue: Array[StringName] = []
 var _voice: AudioStreamPlayer
@@ -38,7 +38,8 @@ func say(lines: Array, wait: float = 0.0) -> void:
 ## Drop whatever has not been said yet and let this in next.
 func cut_to(lines: Array) -> void:
 	_queue.clear()
-	if _voice.playing:
+	# The last word of a line is never cut in half.
+	if _voice.playing and _voice.stream.get_length() - _voice.get_playback_position() > 0.9:
 		_voice.stop()
 		current = &""
 	_wait = 0.0

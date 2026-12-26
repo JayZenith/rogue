@@ -344,7 +344,7 @@ func _step(delta: float) -> void:
 				if _again:
 					_again = false
 					_wait = 0.15 # straight off that wall as well
-				_sound("warden_step", 0.0, 1.3)
+				_sound("warden_step", -4.0, randf_range(1.2, 1.4))
 				_thump(0.5)
 		"wind":
 			_put(_put_still(delta))
