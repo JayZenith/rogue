@@ -119,6 +119,7 @@ var _damage_flash: float = 0.0
 var _invulnerability: float = 0.0
 var _dead: bool = false
 var _death_timer: float = 0.0
+var _landed_with := Vector3.ZERO ## the speed he touched down with, running out
 var _menu_return_requested: bool = false
 var _hud_layer: CanvasLayer
 var _damage_overlay: ColorRect
@@ -969,6 +970,13 @@ func apply_input(delta: float) -> void:
 		# and running jumps preserve momentum.
 		velocity.x = h_velocity.x
 		velocity.z = h_velocity.z
+		# What he came down with goes out through his legs, not all in one tick.
+		_landed_with *= exp(-13.0 * delta)
+		if not _dead and _landed_with.length() > h_velocity.length() + 0.3:
+			velocity.x = _landed_with.x
+			velocity.z = _landed_with.z
+		else:
+			_landed_with = Vector3.ZERO
 	elif _knockback_velocity != Vector3.ZERO:
 		# His speed carries over in the air. The blow is added fresh every tick, so last tick's comes off.
 		velocity.x -= _knock_was.x
@@ -1017,6 +1025,8 @@ func apply_input(delta: float) -> void:
 		_coasts = true
 		_glide_vel = quick
 		velocity = Vector3(quick.x, maxf(velocity.y, 0.0), quick.z)
+	if on_air:
+		_landed_with = Vector3(velocity.x, 0.0, velocity.z).limit_length(8.0)
 	# External knockback from blasts decays smoothly and never touches input.
 	velocity.x += _knockback_velocity.x
 	velocity.z += _knockback_velocity.z
@@ -3141,6 +3151,7 @@ func revive(grace: float = 2.5) -> void:
 	if _eye_mat != null:
 		_eye_mat.emission_energy_multiplier = _eye_rest
 	_dead = false
+	_landed_with = Vector3.ZERO
 	_reel_t = -1.0
 	_reel.call(&"stop")
 	_death_timer = 0.0
