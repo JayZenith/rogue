@@ -725,12 +725,12 @@ func _plain(b: Button) -> void:
 func _tap(db: float, pitch: float = 1.0) -> void:
 	if _is_headless or _anim_time < 0.2:
 		return
-	_tap_n += 1
+	_tap_n = (_tap_n + randi_range(1, 3)) % 4
 	var a := AudioStreamPlayer.new()
-	a.stream = load("res://audio/sfx/key_%d.wav" % (1 + (_tap_n * 7) % 4))
+	a.stream = load("res://audio/sfx/key_%d.wav" % (1 + _tap_n))
 	a.bus = &"SFX"
 	a.volume_db = db
-	a.pitch_scale = pitch * (0.95 + 0.04 * float(_tap_n % 3))
+	a.pitch_scale = pitch * randf_range(0.93, 1.05)
 	add_child(a)
 	a.finished.connect(a.queue_free)
 	a.play()

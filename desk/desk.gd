@@ -102,7 +102,7 @@ var _diving: bool = false
 var _is_end: bool = false
 var _part: int = 0
 var _watch_car: bool = false
-var _key_n: int = 0
+var _key_was: int = 0
 var _runs: Pane
 var _side: MeshInstance3D
 var _front: ShaderMaterial
@@ -190,8 +190,7 @@ func _note(n: int) -> void:
 			if s != l.text:
 				l.text = s
 				if not new.left(int(f)).ends_with(" "):
-					_key_n += 1
-					_sound("key_%d" % (1 + (_key_n * 7) % 4), -18.0, 0.9 + 0.04 * float(_key_n % 4)), 0.0, float(new.length()) + 0.1, typed)
+					_key(-18.0)), 0.0, float(new.length()) + 0.1, typed)
 		tw.tween_interval(0.6)
 		was += new + "\n"
 		all += typed + 0.6
@@ -251,8 +250,7 @@ func _mutter() -> void:
 			return
 		_me.typing = 1.0
 		for k in randi_range(5, 16):
-			_key_n += 1
-			_sound("key_%d" % (1 + (_key_n * 7) % 4), -25.0 - 3.0 * float(_key_n % 3), 0.86 + 0.05 * float(_key_n % 4))
+			_key(-28.0)
 			await get_tree().create_timer(randf_range(0.07, 0.24), false).timeout
 			if not is_inside_tree():
 				return
@@ -755,7 +753,7 @@ func _chosen() -> void:
 				while _term.lines.size() > 8:
 					_term.lines.pop_front()
 				_term.redraw()
-				_sound("key_%d" % (1 + k % 4), -8.0, 0.9))
+				_key(-8.0))
 			at += lerpf(0.48, 0.14, minf(float(k) / 8.0, 1.0))
 		_at(at + 0.3, func() -> void:
 			_muffle(420.0, 0.8))
@@ -851,7 +849,7 @@ func _chosen() -> void:
 		_me.gaze = PANE
 		_cut(Vector3(-0.42, 1.46, 1.35), Vector3(0.90, 1.30, -1.35), 50.0, 5.0, Vector3(-0.36, 1.44, 1.10)))
 	for k in 9:
-		_at(_midnight - 1.7 + 0.21 * float(k), func() -> void: _sound("key_%d" % (1 + (k * 7) % 4), -10.0, 0.9 + 0.03 * float(k % 4)))
+		_at(_midnight - 1.7 + 0.21 * float(k), func() -> void: _key(-10.0))
 	_at(_midnight, func() -> void:
 		_party = 0.0
 		_date("JANUARY 1, 2027"))
@@ -978,8 +976,7 @@ func _build_panes() -> void:
 	_phone_pane.chat()
 	_phone_pane.say_chat("where are you")
 	_term.key.connect(func() -> void:
-		_key_n += 1
-		_sound("key_%d" % (1 + (_key_n * 7) % 4), -11.0 - 3.0 * float(_key_n % 3), 0.92 + 0.05 * float(_key_n % 4)))
+		_key(-14.0))
 
 
 func _build_room() -> void:
@@ -1981,7 +1978,11 @@ func _loop(path: String, bus: StringName, db: float) -> AudioStreamPlayer:
 	a.bus = bus
 	a.volume_db = db
 	add_child(a)
-	a.finished.connect(a.play)
+	if a.stream is AudioStreamWAV: # started again by hand it leaves a gap
+		(a.stream as AudioStreamWAV).loop_end = int(a.stream.get_length() * (a.stream as AudioStreamWAV).mix_rate)
+		(a.stream as AudioStreamWAV).loop_mode = AudioStreamWAV.LOOP_FORWARD
+	else:
+		(a.stream as AudioStreamOggVorbis).loop = true
 	a.play()
 	return a
 
@@ -1993,6 +1994,12 @@ func _once(path: String, db: float) -> AudioStreamPlayer:
 	a.volume_db = db
 	add_child(a)
 	return a
+
+
+## No two keys the same, and never the same one twice running.
+func _key(db: float) -> void:
+	_key_was = (_key_was + randi_range(1, 3)) % 4
+	_sound("key_%d" % (1 + _key_was), db + randf_range(-3.5, 2.5), randf_range(0.86, 1.06))
 
 
 func _sound(n: String, db: float, pitch: float) -> void:
