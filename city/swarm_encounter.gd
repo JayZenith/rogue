@@ -1217,7 +1217,7 @@ func _patterns(delta: float) -> void:
 	for k in n:
 		var at: Vector3 = _sky_at + Pattern.in_sky(_sky_as, k, n, _sky_t, p - _sky_at) * (1.0 if _sky_as in [&"funnel", &"halo"] else 1.08)
 		at.y = maxf(at.y, 1.0)
-		at.x = clampf(at.x, -25.0, 25.0)
+		at.x = clampf(at.x, -25.0, 25.0) if _form != &"storm" else at.x
 		crowd.goal[_wing[k]] = at
 		crowd.glow[_wing[k]] = _ripple(k)
 	if act == Act.MIND:
@@ -1263,6 +1263,8 @@ func _keep_off(c: Vector3, p: Vector3, delta: float) -> void:
 	if Vector2(dx, c.z - p.z).length() < OFF:
 		var way: float = signf(c.z - p.z) if absf(c.z - p.z) > 2.0 else (1.0 if p.z < 6.0 else -1.0)
 		c.z = p.z + way * sqrt(maxf(OFF * OFF - dx * dx, 100.0))
+	# Over the station it goes higher, or the roof is in the way of it.
+	c.y += 8.0 * smoothstep(2.0, -10.0, c.z)
 	var near: float = Vector2(_sky_at.x - p.x, _sky_at.z - p.z).length()
 	_sky_at = _sky_at.lerp(c, 1.0 - exp(-lerpf(2.6, 0.9, smoothstep(12.0, OFF, near)) * delta))
 
@@ -1577,7 +1579,7 @@ func _dive(i: int) -> void:
 		return
 	var p: Vector3 = to_local(player.global_position)
 	var spot: Vector3 = p + (player.get(&"velocity") as Vector3) * randf_range(0.0, 0.9) + Vector3(randf_range(-0.5, 0.5), 0, randf_range(-0.5, 0.5))
-	spot = Vector3(clampf(spot.x, -40, 40), 0, clampf(spot.z, -2.5, 40))
+	spot = Vector3(clampf(spot.x, -40.9, 40.9), 0, clampf(spot.z, -32.0, 40.9))
 	if not crowd.is_open(spot):
 		return
 	var secs: float = 1.25 * Difficulty.warn()
@@ -1934,7 +1936,9 @@ func _collapse() -> void:
 
 func _on_slam(at: Vector3) -> void:
 	_sound("swarm_slam", 3.0, 0.9)
-	Burst.spawn_burst(self, to_global(at + Vector3.UP * 0.6), RED, 0.7, false)
+	# Dust and bits of street. No light: it is right under him.
+	Fx.spawn_shock(self, to_global(at + Vector3.UP * 0.1), RED, 6.0, 0.6)
+	Burst.spawn_sparks(self, to_global(at + Vector3.UP * 0.4), Color(1.0, 0.45, 0.20), 30, 13.0)
 	_shake(0.35)
 
 
