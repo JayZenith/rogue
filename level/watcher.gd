@@ -168,7 +168,7 @@ func _walk_on() -> void:
 	elif lv.datacenter != null and is_instance_valid(lv.datacenter):
 		var dc = lv.datacenter; var l: Vector3 = dc.to_local(me)
 		if dc.boss_was_defeated: to = lv.legacy_portal.get_trigger_world_center() - Vector3(0, 0, 3)
-		else: to = dc.core.global_position; fast = false
+		else: to = dc.core.global_position + Vector3(0, 0, 9.5); fast = false # In front of it. He used to run round and round it.
 	if to == Vector3.INF:
 		for a in held.keys(): _b(a, false)
 		return
