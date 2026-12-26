@@ -10,7 +10,7 @@ var at := Vector3.ZERO ## world
 
 
 func is_alive() -> bool:
-	return state == 2 and health > 0
+	return state in [1, 2] and health > 0 # while it changes shape you still have hold of it
 
 
 func get_lock_point() -> Vector3:

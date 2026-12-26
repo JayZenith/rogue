@@ -1197,8 +1197,10 @@ func _patterns(delta: float) -> void:
 	elif act == Act.SHAPE:
 		_floor_as = &"ring"
 		_floor_at = Vector3(p.x, 0, p.z)
-		_sky_as = &"funnel" # the ones there is no place for go round it with the rest
-		_sky_at = giant.root
+		# The ones there is no place for go round with the rest, or round the router when there is no storm to go round.
+		var up: bool = not giant.active or giant.mode in [Storm.M.WHIRL, Storm.M.REACH]
+		_sky_as = &"funnel" if up else &"halo"
+		_sky_at = giant.root if up else giant.core_at + Vector3.UP * 3.5
 	_muster(_ranks, Crowd.HUNT, _floor_at)
 	var n: int = _ranks.size()
 	for k in n:
@@ -1262,7 +1264,10 @@ func _keep_off(c: Vector3, p: Vector3, delta: float) -> void:
 	var dx: float = absf(c.x - p.x)
 	if Vector2(dx, c.z - p.z).length() < OFF:
 		var way: float = signf(c.z - p.z) if absf(c.z - p.z) > 2.0 else (1.0 if p.z < 6.0 else -1.0)
-		c.z = p.z + way * sqrt(maxf(OFF * OFF - dx * dx, 100.0))
+		var by: float = sqrt(maxf(OFF * OFF - dx * dx, 100.0))
+		if p.z + way * by > 46.0:
+			way = -1.0 # not out behind the fence, where nothing reaches it
+		c.z = p.z + way * by
 	# Over the station it goes higher, or the roof is in the way of it.
 	c.y += 8.0 * smoothstep(2.0, -10.0, c.z)
 	var near: float = Vector2(_sky_at.x - p.x, _sky_at.z - p.z).length()
@@ -1667,7 +1672,7 @@ func _spear(p: Vector3, alive: Array[int]) -> void:
 func _gaze(p: Vector3, delta: float) -> void:
 	_sky_as = &"eye"
 	var ahead := Vector3(clampf(_sky_at.x, -9, 9), 13.5, p.z + (21.0 if _sky_at.z > p.z else -21.0))
-	if ahead.z < -20.0 or ahead.z > 58.0:
+	if ahead.z < -20.0 or ahead.z > 46.0:
 		ahead.z = p.z + (21.0 if p.z < 24.0 else -21.0)
 	_sky_at = _sky_at.lerp(ahead, 1.0 - exp(-2.0 * delta))
 	var w: float = Difficulty.warn()
@@ -1812,7 +1817,6 @@ func _begin_shape() -> void:
 		crowd.glow[crowd.mind] = 1.0
 	crowd.mind = -1
 	mind.state = 1
-	mind.visible = false
 	for i in Crowd.MAX:
 		if crowd.state[i] == Crowd.WALL:
 			crowd.drop(i, Vector3.ZERO, false)
@@ -1888,8 +1892,10 @@ func _shape_act(delta: float) -> void:
 	if act == Act.SHAPE:
 		_keep_up(delta, 30)
 	if not giant.active:
-		mind.at = to_global(_floor_at + Vector3.UP * 5.0)
+		# Wherever it was, and then down to where they are coming together.
+		mind.at = mind.at.lerp(to_global(_floor_at + Vector3.UP * 7.0), 1.0 - exp(-4.0 * delta))
 		return
+	mind.at = to_global(giant.core_at)
 	# The square first, then out of the air.
 	var fast: bool = act == Act.SHAPING
 	_take_more = maxf(_take_more, 0.0) + delta * (46.0 if fast else 2.4)
@@ -1912,7 +1918,6 @@ func _shape_act(delta: float) -> void:
 		return
 	crowd.core_at = giant.core_at
 	crowd.core_r = 1.35 if giant.is_open() else 0.0
-	mind.at = to_global(giant.core_at)
 	if giant.mode == Storm.M.SPENT and (_said.has(&"six") or _round == 3):
 		_line(&"hurt", [&"swarm_hurt"])
 	_chat(delta)
@@ -2130,7 +2135,7 @@ func _begin_end() -> void:
 	var all: Array[int] = crowd.living()
 	# Some of it is left standing, to say so.
 	_last = -1
-	var spot: Vector3 = Vector3(clampf(c.x, -14, 14), 0, clampf(c.z + 6.0, 16.0, 34.0))
+	var spot: Vector3 = _open_spot(Vector3(clampf(c.x, -14, 14), 0, clampf(c.z + 6.0, 16.0, 34.0)))
 	for i in all:
 		if crowd.state[i] == Crowd.HOLD:
 			_last = i
@@ -2161,6 +2166,8 @@ func _begin_end() -> void:
 		[1.45, func() -> void:
 			_sound("dread_groan", 3.0, 0.6)],
 		[1.6, func() -> void:
+			Burst.spawn_sparks(self, to_global(giant.core_at), Color(1.0, 0.55, 0.30), 70, 16.0)
+			_sound("core_hit", 2.0, 0.6)
 			giant.fall(true)
 			_sound("swarm_slam", 4.0, 0.7)
 			film.shake = 0.6],
@@ -2248,6 +2255,41 @@ func _sees(p: Vector3, c: Vector3) -> bool:
 			if Geometry3D.get_closest_point_to_segment(t, p, to).distance_to(t) < 2.3:
 				return false
 	return true
+
+
+## The nearest place to `to` with room for all of them, and nothing between them and the lens.
+func _open_spot(to: Vector3) -> Vector3:
+	var space: PhysicsDirectSpaceState3D = get_world_3d().direct_space_state
+	var best: Vector3 = to
+	var score: float = INF
+	for x in range(-14, 15, 2):
+		for z in range(14, 37, 2):
+			var at := Vector3(x, 0, z)
+			var far: float = at.distance_to(to)
+			if far >= score:
+				continue
+			var free: bool = true
+			# Where they stand, wider the further back, and then as far as the lens.
+			for dz in range(-8, 6):
+				var half: int = 2 + maxi(-dz, 0) / 2
+				for dx in range(-half, half + 1):
+					if crowd.rise(at + Vector3(dx, 0, dz)) > 0.35:
+						free = false
+						break
+				if not free:
+					break
+			if not free:
+				continue
+			for eye: Vector3 in [Vector3(1.9, 1.05, 4.6), Vector3(0.9, 1.35, 2.7)]:
+				for look: Vector3 in [Vector3(0, 1.5, 0), Vector3(-1.2, 1.2, -1.2), Vector3(1.2, 1.2, -1.2), Vector3(0, 0.4, 0)]:
+					var q := PhysicsRayQueryParameters3D.create(to_global(at + eye), to_global(at + look), 1)
+					q.hit_from_inside = true
+					q.exclude = [(player as CollisionObject3D).get_rid()]
+					free = free and space.intersect_ray(q).is_empty()
+			if free:
+				score = far
+				best = at
+	return best
 
 
 ## The first of these places that can see all of it, with nothing against the lens.

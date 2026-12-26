@@ -208,6 +208,11 @@ func height(p: Vector3) -> float:
 	return h if h <= CLIMBABLE else 0.0
 
 
+## The top of whatever is there, walls and all.
+func rise(p: Vector3) -> float:
+	return _high[cell(p)]
+
+
 func is_open(p: Vector3) -> bool:
 	return absf(p.x) < 41.0 and p.z > -33.0 and p.z < 41.0 and _high[cell(p)] <= CLIMBABLE
 
