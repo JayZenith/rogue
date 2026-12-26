@@ -38,6 +38,26 @@ const HEARS: Dictionary = {&"calm": [&"listen", &"listen2"], &"tense": [&"tense"
 const EYES: float = 1.55
 const RESTS: Array[StringName] = [&"idle", &"idle2", &"idle3", &"listen", &"listen2", &"tense"]
 
+
+
+## Whatever the clip does with it, a head is held up, and looks where they look.
+class Neck extends Bend:
+	var up: float = 0.0 ## 1: hardly leans over at all
+	var on: float = 0.0 ## 1: the clip does not decide where it points either
+
+	func _process_modification_with_delta(delta: float) -> void:
+		if up > 0.001:
+			var s: Skeleton3D = get_skeleton()
+			var i: int = s.find_bone(&"Bip01 Head")
+			var x: Transform3D = s.get_bone_global_pose(i)
+			var rest: Basis = s.get_bone_global_rest(i).basis.orthonormalized()
+			var e: Vector3 = (x.basis.orthonormalized() * rest.inverse()).get_euler()
+			var lean: float = signf(e.z) * (minf(absf(e.z), 0.06) + maxf(absf(e.z) - 0.06, 0.0) * 0.2)
+			e = Vector3(e.x * (1.0 - 0.7 * on * up), e.y * (1.0 - 0.8 * on * up), lerpf(e.z, lean, up))
+			s.set_bone_global_pose(i, Transform3D((Basis.from_euler(e) * rest).scaled_local(x.basis.get_scale()), x.origin))
+		super(delta)
+
+
 static var _libs: Dictionary = {}
 static var _mats: Dictionary = {}
 static var round_him: Node3D ## the robot in the road
@@ -66,7 +86,8 @@ var _pace: float = 0.0 ## how fast they are really going
 var _her: int = 0
 var _rig: Node3D = null
 var _anim: AnimationPlayer = null
-var _bend: Bend
+var _bend: Neck
+var upright: bool = false ## their head stays level, and on what they look at
 var _face: Face
 var _held: Dictionary = {} ## bone -> turn, over and above the clip
 var _hold_tw: Tween
@@ -135,7 +156,7 @@ func _build_body() -> void:
 		_libs[female] = load(PEOPLE + "moves/%s.res" % ("f" if female else "m"))
 	_anim.add_animation_library(&"move", _libs[female])
 	var skel := _rig.get_node(^"Skeleton3D") as Skeleton3D
-	_bend = Bend.new()
+	_bend = Neck.new()
 	skel.add_child(_bend)
 	_face = Face.new()
 	skel.add_child(_face)
@@ -236,7 +257,7 @@ func look_up(k: float, secs: float = 0.5) -> void:
 func _pose() -> void:
 	var now: Dictionary = _held.duplicate()
 	var p: float = _head.y + _tip
-	var v := Vector3(0, _head.x, 0) + Vector3(cos(_head.x), 0, -sin(_head.x)) * -p
+	var v := Vector3(0, _head.x, 0) + Vector3(cos(_head.x * 0.5), 0, -sin(_head.x * 0.5)) * -p # half way round, or the two together put the head on one side
 	for b: Array in [[&"Bip01 Spine1", 0.16], [&"Bip01 Neck", 0.34], [&"Bip01 Head", 0.50]]:
 		now[b[0]] = (now.get(b[0], Vector3.ZERO) as Vector3) + v * float(b[1])
 	if _ease > 0.01:
@@ -290,6 +311,8 @@ func _look(delta: float) -> void:
 	# The head goes with the words.
 	want.y -= 0.15 * _face.shape.x
 	_face.eyes = _face.eyes.lerp((want + (_glance * 0.6 if steady and not fixed else Vector2.ZERO) - _head).clamp(Vector2(-0.42, -0.25), Vector2(0.42, 0.25)), 1.0 - exp(-22.0 * delta))
+	_bend.up = move_toward(_bend.up, 1.0 if upright and not _low() else 0.0, delta * 2.5)
+	_bend.on = move_toward(_bend.on, 1.0 if at != Vector3.INF else 0.0, delta * 2.0)
 	_head = _head.lerp(want * 0.88, 1.0 - exp(-(8.0 if state == STATE_FLEE else 4.6) * delta))
 	_pose()
 

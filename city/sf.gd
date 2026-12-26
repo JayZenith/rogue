@@ -111,7 +111,7 @@ func _weld() -> void:
 		by[key].append([mi, x])
 	for key: Material in by:
 		# The big ones are drawn in their own space.
-		if by[key].size() < 2 or key in _live:
+		if by[key].size() < 2 or (key is ShaderMaterial and key in _live):
 			continue
 		var st := SurfaceTool.new()
 		for q: Array in by[key]:
