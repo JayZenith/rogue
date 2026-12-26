@@ -828,6 +828,14 @@ func play_boss_voice(line_name: StringName, volume_db: float = 0.0) -> void:
 	if stream == null:
 		return
 	var new_priority: int = int(BOSS_VOICE_PRIORITY.get(line_name, 0))
+	# Pace is in the middle of a sentence: it lets him finish, unless it is dying.
+	if new_priority >= 100:
+		_stop_player_response_internal()
+	elif _response_player != null and _response_player.playing and not _boss_voice_player.playing:
+		if new_priority > int(BOSS_VOICE_PRIORITY.get(_boss_voice_pending, -1)):
+			_boss_voice_pending = line_name
+			_boss_voice_pending_db = volume_db
+		return
 	if _boss_voice_player.playing:
 		var current_priority: int = int(BOSS_VOICE_PRIORITY.get(_boss_voice_current, -1))
 		if new_priority >= current_priority:
@@ -1042,6 +1050,13 @@ func _on_narration_finished() -> void:
 
 
 func _on_response_finished() -> void:
+	if _boss_voice_pending != &"" and _mode != MODE_MENU and not _boss_voice_player.playing:
+		var its: StringName = _boss_voice_pending
+		_boss_voice_pending = &""
+		var said: AudioStream = _get_boss_voice_stream(its)
+		if said != null:
+			_start_boss_voice(its, said, _boss_voice_pending_db)
+			return
 	if _response_pending == &"" or _mode == MODE_MENU:
 		return
 	if _voice_player != null and _voice_player.playing:
