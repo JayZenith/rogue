@@ -26,6 +26,9 @@ var _home: float = -1.0 ## on its way back to the player's own camera
 var _home_from: Transform3D
 var _home_fov: float = 60.0
 const HOME: float = 0.85
+var _home_secs: float = HOME
+var _home_round: bool = false ## he stands in the way: round him, not through him
+var _home_turn: float = 0.0
 
 
 ## In headless runs there is no camera, but the timing is the same.
@@ -126,10 +129,41 @@ func finish(face: Vector3, straight: bool = false) -> void:
 		_home_from = cam.global_transform
 		_home_fov = cam.fov
 		_lens.dof_blur_far_enabled = false
+		var a: Vector3 = _home_from.origin - _chest()
+		var b: Vector3 = _prev.global_position - _chest()
+		var near := Geometry2D.get_closest_point_to_segment(Vector2.ZERO, Vector2(a.x, a.z), Vector2(b.x, b.z))
+		_home_round = is_instance_valid(_player) and near.length() < 0.9
+		_home_turn = angle_difference(atan2(a.x, a.z), atan2(b.x, b.z))
+		_home_secs = HOME + (0.45 * absf(_home_turn) / PI if _home_round else 0.0)
 	else:
 		_drop_cam()
 	_shot = []
 	ended.emit()
+
+
+func _chest() -> Vector3:
+	return _player.global_position + Vector3.UP * 1.4 if is_instance_valid(_player) else Vector3.ZERO
+
+
+## From in front of him to behind him, on a curve with him in the middle of it.
+func _round_him(k: float) -> Transform3D:
+	var c: Vector3 = _chest()
+	var a: Vector3 = _home_from.origin - c
+	var b: Vector3 = _prev.global_position - c
+	var a0: float = atan2(a.x, a.z)
+	var turn: float = _home_turn + angle_difference(a0 + _home_turn, atan2(b.x, b.z))
+	var out: float = maxf(lerpf(Vector2(a.x, a.z).length(), Vector2(b.x, b.z).length(), k), minf(2.2, Vector2(b.x, b.z).length()))
+	var at: Vector3 = Vector3(0.0, lerpf(a.y, b.y, k), out).rotated(Vector3.UP, a0 + turn * k)
+	var ray := PhysicsRayQueryParameters3D.create(c, c + at * 1.1, 1)
+	if _player is CollisionObject3D:
+		ray.exclude = [(_player as CollisionObject3D).get_rid()]
+	var hit: Dictionary = get_world_3d().direct_space_state.intersect_ray(ray)
+	if not hit.is_empty() and k > 0.05 and k < 0.95:
+		at = at.limit_length(maxf(c.distance_to(hit.position) - 0.25, 0.8))
+	var e0: Vector3 = _home_from.basis.get_euler()
+	var e1: Vector3 = _prev.global_transform.basis.get_euler()
+	var yaw: float = turn + angle_difference(e0.y + turn, e1.y)
+	return Transform3D(Basis.from_euler(Vector3(lerp_angle(e0.x, e1.x, k), e0.y + yaw * k, lerp_angle(e0.z, e1.z, k))), c + at)
 
 
 ## Somewhere with its own air. Null: wherever it was.
@@ -164,11 +198,11 @@ func _unhandled_input(event: InputEvent) -> void:
 func _process(delta: float) -> void:
 	if _home >= 0.0 and cam != null:
 		_home += delta
-		if _home >= HOME or not is_instance_valid(_prev) or not _prev.is_inside_tree() or not cam.current:
+		if _home >= _home_secs or not is_instance_valid(_prev) or not _prev.is_inside_tree() or not cam.current:
 			_drop_cam()
 		else:
-			var k: float = smoothstep(0.0, 1.0, _home / HOME)
-			cam.global_transform = _home_from.interpolate_with(_prev.global_transform, k)
+			var k: float = smoothstep(0.0, 1.0, _home / _home_secs)
+			cam.global_transform = _round_him(k) if _home_round and is_instance_valid(_player) else _home_from.interpolate_with(_prev.global_transform, k)
 			cam.fov = lerpf(_home_fov, _prev.fov, k)
 	if not on:
 		return
