@@ -2132,7 +2132,7 @@ func _build_humans() -> void:
 		idx += 1
 	# In at one end of the street and out at the other, at the pace of people who do it every day.
 	for w: Array in [
-			[_corner(11.4, 18.4), 1.42, 0.10], [_corner(11.9, 18.9), 1.30, 0.55],
+			[_corner(16.4, 16.4), 1.42, 0.10], [_corner(17.0, 16.9), 1.30, 0.55], # on the pavement, not down the middle of a lane
 			[_corner(4.7, -4.6, -1.0), 1.46, 0.30], [_corner(5.2, -5.1, -1.0), 1.34, 0.75],
 			[[Vector2(-17.4, -30.0), Vector2(-17.4, 1.6), Vector2(-20.6, 17.0), Vector2(-20.6, 39.0)], 1.38, 0.2],
 			[[Vector2(20.6, 39.0), Vector2(20.6, 17.0), Vector2(17.4, 1.6), Vector2(17.4, -30.0)], 1.36, 0.45]]:
