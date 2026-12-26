@@ -86,7 +86,8 @@ var _pace: float = 0.0 ## how fast they are really going
 var _her: int = 0
 var _rig: Node3D = null
 var _anim: AnimationPlayer = null
-var _bend: Neck
+var _bend: Bend
+var _neck: Neck ## the same one, if they have the kind that stays level
 var upright: bool = false ## their head stays level, and on what they look at
 var _face: Face
 var _held: Dictionary = {} ## bone -> turn, over and above the clip
@@ -156,7 +157,8 @@ func _build_body() -> void:
 		_libs[female] = load(PEOPLE + "moves/%s.res" % ("f" if female else "m"))
 	_anim.add_animation_library(&"move", _libs[female])
 	var skel := _rig.get_node(^"Skeleton3D") as Skeleton3D
-	_bend = Neck.new()
+	_neck = Neck.new()
+	_bend = _neck
 	skel.add_child(_bend)
 	_face = Face.new()
 	skel.add_child(_face)
@@ -257,7 +259,8 @@ func look_up(k: float, secs: float = 0.5) -> void:
 func _pose() -> void:
 	var now: Dictionary = _held.duplicate()
 	var p: float = _head.y + _tip
-	var v := Vector3(0, _head.x, 0) + Vector3(cos(_head.x * 0.5), 0, -sin(_head.x * 0.5)) * -p # half way round, or the two together put the head on one side
+	var round_: float = _head.x * (0.5 if upright else 1.0) # half way round, or the two together put the head on one side
+	var v := Vector3(0, _head.x, 0) + Vector3(cos(round_), 0, -sin(round_)) * -p
 	for b: Array in [[&"Bip01 Spine1", 0.16], [&"Bip01 Neck", 0.34], [&"Bip01 Head", 0.50]]:
 		now[b[0]] = (now.get(b[0], Vector3.ZERO) as Vector3) + v * float(b[1])
 	if _ease > 0.01:
@@ -311,8 +314,9 @@ func _look(delta: float) -> void:
 	# The head goes with the words.
 	want.y -= 0.15 * _face.shape.x
 	_face.eyes = _face.eyes.lerp((want + (_glance * 0.6 if steady and not fixed else Vector2.ZERO) - _head).clamp(Vector2(-0.42, -0.25), Vector2(0.42, 0.25)), 1.0 - exp(-22.0 * delta))
-	_bend.up = move_toward(_bend.up, 1.0 if upright and not _low() else 0.0, delta * 2.5)
-	_bend.on = move_toward(_bend.on, 1.0 if at != Vector3.INF else 0.0, delta * 2.0)
+	if upright and _neck != null:
+		_neck.up = move_toward(_neck.up, 0.0 if _low() else 1.0, delta * 2.5)
+		_neck.on = move_toward(_neck.on, 1.0 if at != Vector3.INF else 0.0, delta * 2.0)
 	_head = _head.lerp(want * 0.88, 1.0 - exp(-(8.0 if state == STATE_FLEE else 4.6) * delta))
 	_pose()
 
