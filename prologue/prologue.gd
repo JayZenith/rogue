@@ -86,6 +86,8 @@ func _ready() -> void:
 	add_child(home)
 	home.play()
 	_quiet = home
+	# The music goes away before the worst of it. The room does not.
+	preload("res://audio/room_air.gd").add(self, "res://audio/sfx/room_night.wav", 10.0)
 	if coda:
 		coda = false
 		_last = true

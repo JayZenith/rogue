@@ -112,6 +112,8 @@ func setup(p_player: Node3D) -> void:
 	_rise.stream = load("res://audio/sfx/rsi_rise.wav")
 	_rise.bus = &"Dread"
 	add_child(_rise)
+	# When all of that stops there is still a room, with nothing in it.
+	preload("res://audio/room_air.gd").add(world, "res://audio/sfx/station_air.ogg", -10.0)
 	for i in LOOKS.size():
 		var g := Gen.new()
 		world.add_child(g)
