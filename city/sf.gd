@@ -91,6 +91,36 @@ func build() -> void:
 		_house(Vector3(20.0 + 7.3 * float(k), 0, 71.4), k + 5)
 	_cable_car()
 	_signs()
+	_weld()
+
+
+## Hundreds of small parts, one piece for each thing they are made of.
+func _weld() -> void:
+	var by: Dictionary = {}
+	for mi: MeshInstance3D in find_children("*", "MeshInstance3D", true, false):
+		if _car.is_ancestor_of(mi):
+			continue
+		var x: Transform3D = mi.transform
+		var up: Node = mi.get_parent()
+		while up != self:
+			x = (up as Node3D).transform * x
+			up = up.get_parent()
+		var key: Material = mi.material_override
+		if not by.has(key):
+			by[key] = []
+		by[key].append([mi, x])
+	for key: Material in by:
+		# The big ones are drawn in their own space.
+		if by[key].size() < 2 or key in _live:
+			continue
+		var st := SurfaceTool.new()
+		for q: Array in by[key]:
+			var parts := SurfaceTool.new()
+			parts.create_from((q[0] as MeshInstance3D).mesh, 0)
+			parts.deindex()
+			st.append_from(parts.commit(), 0, q[1])
+			(q[0] as Node).queue_free()
+		_put(self, st.commit(), Vector3.ZERO, key)
 
 
 func _mat(code: String) -> ShaderMaterial:
