@@ -81,6 +81,8 @@ func _process(delta: float) -> void:
 				print("WATCH   lock %s held %s ward %s way %s boss %s mags %d %d ch %d" % [pad.is_locked_on(), held.keys().filter(func(k: StringName) -> bool: return held[k]), "%s %.1f" % [wd.on(), wd.n] if wd != null else "-", pad.lock_point, _boss_at(), p.right_mag.left, p.left_mag.left, p.charge_state])
 	if p.health < 45.0 and not p._dead:
 		p.health = 90.0 # nobody sees this one die
+	if not pad.scripted and boss_name == "" and pad.camera_camera != null and not pad.camera_camera.current:
+		return # the picture is still on its way back to him
 	if pad.scripted or boss_name == "" or p._dead or _paused():
 		for a: StringName in held.keys():
 			if a != &"jump" and not (a == &"move_forward" and _origin_walk()):
@@ -164,7 +166,7 @@ func _walk_on() -> void:
 		if E != null and E.act >= E.Act.END: to = E.to_global(Vector3(0, 0, 60))
 		else: fast = false; to = lv.city_world.to_global(Vector3(-1.5, 0, 16)) if lv.city_world.to_local(me).z > 18.0 else Vector3.INF
 	elif lv._in_legacy_world:
-		to = lv._station._sled.global_position
+		if lv._station != null and lv._station._sled != null: to = lv._station._sled.global_position
 	elif lv.datacenter != null and is_instance_valid(lv.datacenter):
 		var dc = lv.datacenter; var l: Vector3 = dc.to_local(me)
 		if dc.boss_was_defeated: to = lv.legacy_portal.get_trigger_world_center() - Vector3(0, 0, 3)
@@ -182,7 +184,7 @@ func _walk_on() -> void:
 		_was_at = me
 		_stuck_t = _t
 	_b(&"jump", _t - _stuck_t > 1.2 and fmod(_t - _stuck_t, 1.0) > 0.5)
-	pad.camera_base.rotation.y = lerp_angle(pad.camera_base.rotation.y, atan2(way.x, way.z), 0.05)
+	pad.camera_base.rotation.y = lerp_angle(pad.camera_base.rotation.y, atan2(way.x, way.z) - p.global_rotation.y, 0.05)
 	_go_way(way.normalized())
 	_b(&"glide", fast and left > 6.0)
 
