@@ -170,7 +170,7 @@ func _walk_on() -> void:
 	elif lv.datacenter != null and is_instance_valid(lv.datacenter):
 		var dc = lv.datacenter; var l: Vector3 = dc.to_local(me)
 		if dc.boss_was_defeated: to = lv.legacy_portal.get_trigger_world_center() - Vector3(0, 0, 3)
-		else: to = dc.core.global_position; fast = false
+		else: to = dc.core.global_position + Vector3(0, 0, 9.5); fast = false # In front of it. He used to run round and round it.
 	if to == Vector3.INF:
 		for a in held.keys(): _b(a, false)
 		return
@@ -184,7 +184,8 @@ func _walk_on() -> void:
 		_was_at = me
 		_stuck_t = _t
 	_b(&"jump", _t - _stuck_t > 1.2 and fmod(_t - _stuck_t, 1.0) > 0.5)
-	pad.camera_base.rotation.y = lerp_angle(pad.camera_base.rotation.y, atan2(way.x, way.z) - p.global_rotation.y, 0.05)
+	# In the world, not in his own turned-round one: the picture was from in front of him all the way.
+	pad.camera_base.global_rotation.y = lerp_angle(pad.camera_base.global_rotation.y, atan2(way.x, way.z), 0.05)
 	_go_way(way.normalized())
 	_b(&"glide", fast and left > 6.0)
 
@@ -384,6 +385,12 @@ func _drive(t: float, dt: float, fr: int) -> void:
 			for b in F._bolts:
 				if is_instance_valid(b[0]) and b[3] != 3 and (b[0].global_position as Vector3).distance_to(me + Vector3.UP) < 3.0: step = true
 			if boss_name == "osw" and dist < 6.0: way = -fwd + side * _dir
+	if boss_name == "warden" and not pad.is_locked_on():
+		_look_for(dt)
+	# A wall between them: round it, and no shooting at the wall.
+	_blind = _blind + dt if boss_name == "warden" and _walled(me) else 0.0
+	if _blind > 0.6 and not danger:
+		way = ((_next(me, c) - me) * Vector3(1, 0, 1)).normalized()
 	_go_way(way); _b(&"glide", false)
 	if step and t - _stepped > 0.46: _stepped = t
 	_b(&"sidestep", t - _stepped < 0.04); _b(&"jump", jump and fr % 6 < 3)
@@ -403,7 +410,23 @@ func _drive(t: float, dt: float, fr: int) -> void:
 		if p.charge_state == 0 and _charge > 0.4: _charge = 0.0; _b(&"charge", false)
 	else:
 		_charge = 0.0
-		_b(&"charge", false); var fire: bool = not near_shut and not (danger and step); _b(&"shoot", fire); _b(&"shoot_left", fire)
+		_b(&"charge", false); var fire: bool = _blind < 0.6 and not near_shut and not (danger and step); _b(&"shoot", fire); _b(&"shoot_left", fire)
+## Out of his sight he turns to where it is, or in the dark to where he hears it.
+func _look_for(dt: float) -> void:
+	var at: Vector3 = _boss_at()
+	if W._hide.on: at = W._hide.edge(W._hide.spot)
+	elif W._dread.mode in W._dread.ALONE: at = W._dread.mouth
+	var to: Vector3 = (at - p.global_position) * Vector3(1, 0, 1)
+	if to.length() > 1.0:
+		var up: float = 0.0 if W._dread.mode in W._dread.ALONE else clampf(atan2(9.0, to.length()), 0.1, 0.5)
+		pad.camera_rot.rotation.x = lerpf(pad.camera_rot.rotation.x, -up, 1.0 - exp(-2.2 * dt))
+		pad.camera_base.global_rotation.y = lerp_angle(pad.camera_base.global_rotation.y, atan2(to.x, to.z), 1.0 - exp(-2.2 * dt))
+var _blind: float = 0.0
+func _walled(me: Vector3) -> bool:
+	if W._hide.on or W._dread.mode in W._dread.ALONE: return false
+	var q := PhysicsRayQueryParameters3D.create(me + Vector3.UP * 1.6, W._chest.global_position, 1, [p.get_rid(), W.get_rid()])
+	var hit: Dictionary = p.get_world_3d().direct_space_state.intersect_ray(q)
+	return not hit.is_empty() and not W.is_ancestor_of(hit.collider)
 func _laser_near(w) -> bool:
 	var l = w._active_laser
 	var a: float = l.aim_yaw if &"aim_yaw" in l else 0.0
