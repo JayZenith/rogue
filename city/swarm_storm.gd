@@ -206,7 +206,7 @@ func _whirl(delta: float, p: Vector3) -> void:
 	if up_time < 6.4:
 		return
 	_wait -= delta
-	if _wait > 0.0 or far > REACHES or player.get(&"_dead") == true:
+	if _wait > 0.0 or far > REACHES and _wait > -3.0 or player.get(&"_dead") == true:
 		return
 	_nth += 1
 	match _nth % 4:
@@ -248,7 +248,7 @@ func _reach(p: Vector3, w: float) -> void:
 	if _t < rear * 0.78:
 		var v: Vector3 = player.get(&"velocity")
 		_mark = p * Vector3(1, 0, 1) + (v * Vector3(1, 0, 1)).limit_length(9.0) * 0.22
-		_mark = root + (_mark - root).limit_length(REACHES + 3.0)
+		_mark = root + (_mark - root).limit_length(44.0) # round a corner is no place to hide
 		_mark.y = crowd.height(_mark)
 	elif _said == 0:
 		_said = 1
@@ -279,9 +279,9 @@ func _along(f: float) -> Vector3:
 	var a: Vector3 = root + Vector3.UP * 7.0
 	# Drawn back, out to one side of it where he can see all of it, and then over and down.
 	var wide: Vector3 = out.cross(Vector3.UP) * _side
-	var high: Vector3 = root + wide * 11.0 * up - out * 2.0 * up + Vector3.UP * lerpf(8.0, 17.5, up)
+	var high: Vector3 = root + wide * 13.5 * up - out * 2.0 * up + Vector3.UP * lerpf(8.0, 20.0, up)
 	var tip: Vector3 = high.lerp(_mark + Vector3.UP * 0.6, down) + Vector3.UP * 5.0 * down * (1.0 - down)
-	var mid: Vector3 = (root + wide * 8.0 * up * (1.0 - down) + out * (far * 0.45 * down) + Vector3.UP * lerpf(8.5, 10.0, down))
+	var mid: Vector3 = (root + wide * 9.0 * up * (1.0 - down) + out * (far * 0.45 * down) + Vector3.UP * lerpf(8.5, 10.0, down))
 	return a.lerp(mid, f).lerp(mid.lerp(tip, f), f)
 
 
@@ -331,6 +331,10 @@ func _begin_ring(p: Vector3) -> void:
 	_turn_to(M.RING)
 	_mark = p * Vector3(1, 0, 1)
 	_from = root
+	_dir = ((root - p) * Vector3(1, 0, 1)).normalized()
+	# Down the street rather than into a house.
+	if absf(_mark.x + _dir.x * 14.0) > 16.0:
+		_dir = Vector3(-signf(_mark.x) * 0.4, 0, 0.92 if _mark.z < 14.0 else -0.92).normalized()
 	# The way through starts more or less where he is looking.
 	var cam: Camera3D = get_viewport().get_camera_3d()
 	var look: Vector3 = -cam.global_basis.z if cam != null else Vector3.FORWARD
@@ -353,6 +357,7 @@ func _ring(delta: float, p: Vector3, w: float) -> void:
 	root = _from.lerp(_mark, smoothstep(0.0, round_, _t))
 	if _t > round_ + SHUT * w:
 		slammed.emit(_mark)
+		root = _street(_mark + _dir * 13.0, p) # and it comes away from him
 		_spend()
 
 
@@ -534,7 +539,7 @@ func _heart(delta: float) -> void:
 	var at: Vector3 = root + Vector3.UP * TOP + Vector3(sin(_turn * 0.9 + 4.0), 0.35 * sin(_turn * 2.0), cos(_turn * 0.7 + 3.4)) * 1.0
 	match mode:
 		M.WAVE: at = root - _dir * 1.5 + Vector3.UP * 8.5
-		M.RING: at = root + Vector3.UP * 9.0
+		M.RING: at = _mark + _dir * 14.0 + Vector3.UP * 7.5 # outside of it, where he can look at both
 		M.SPENT: at = root + Vector3.UP * (7.2 + 0.3 * sin(_t * 2.2))
 	core_at = core_at.lerp(at, 1.0 - exp(-5.0 * delta))
 	bare = move_toward(bare, 1.0 if _air > 0.0 or mode not in [M.WHIRL, M.REACH] else 0.0, delta * 5.0)
