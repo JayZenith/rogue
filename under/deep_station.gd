@@ -27,8 +27,11 @@ uniform sampler2D cast_n : hint_normal, repeat_enable, filter_linear_mipmap_anis
 varying vec3 wp;
 varying vec3 wn;
 float h(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5); }
+// In whole numbers, or two squares side by side do not agree about the corner they share.
+float hi(ivec2 q) { uint k = uint(q.x) * 1597334677u ^ uint(q.y) * 3812015801u; k = (k ^ (k >> 16u)) * 2654435769u; k ^= k >> 15u; return float(k & 0xffffffu) / 16777215.0; }
 float n2(vec2 p) { vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f);
-	return mix(mix(h(i), h(i + vec2(1, 0)), f.x), mix(h(i + vec2(0, 1)), h(i + vec2(1, 1)), f.x), f.y); }
+	ivec2 q = ivec2(i);
+	return mix(mix(hi(q), hi(q + ivec2(1, 0)), f.x), mix(hi(q + ivec2(0, 1)), hi(q + ivec2(1, 1)), f.x), f.y); }
 void vertex() { wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; wn = normalize(mat3(MODEL_MATRIX) * NORMAL); }
 void fragment() {
 	if (wp.y < above) { discard; }
@@ -128,8 +131,11 @@ varying vec3 lp;
 varying vec3 ln;
 varying vec3 at;
 float h(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5); }
+// In whole numbers, or two squares side by side do not agree about the corner they share.
+float hi(ivec2 q) { uint k = uint(q.x) * 1597334677u ^ uint(q.y) * 3812015801u; k = (k ^ (k >> 16u)) * 2654435769u; k ^= k >> 15u; return float(k & 0xffffffu) / 16777215.0; }
 float n2(vec2 p) { vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f);
-	return mix(mix(h(i), h(i + vec2(1, 0)), f.x), mix(h(i + vec2(0, 1)), h(i + vec2(1, 1)), f.x), f.y); }
+	ivec2 q = ivec2(i);
+	return mix(mix(hi(q), hi(q + ivec2(1, 0)), f.x), mix(hi(q + ivec2(0, 1)), hi(q + ivec2(1, 1)), f.x), f.y); }
 void vertex() { lp = VERTEX; ln = NORMAL; at = MODEL_MATRIX[3].xyz; }
 void fragment() {
 	vec3 a = abs(ln);
@@ -416,6 +422,11 @@ func _air() -> Environment:
 	e.fog_enabled = true
 	e.fog_light_color = Color(0.016, 0.028, 0.032)
 	e.fog_density = 0.010
+	# Damp air, not smoke: at the usual thickness every lamp in here was a wall of sand.
+	e.volumetric_fog_density = 0.006
+	e.volumetric_fog_albedo = Color(0.75, 0.86, 0.92)
+	e.volumetric_fog_ambient_inject = 0.0
+	e.volumetric_fog_length = 48.0
 	Look.dress(e, &"under")
 	Room.light(e, [[Vector3(0, 1, 0), Vector2(0.10, 2.4), Color(0.70, 0.88, 1.0), 1.4], [Vector3(-1, 0.2, 0.2), Vector2(1.4, 0.10), Color(0.45, 0.78, 1.0), 1.0],
 		[Vector3(0.0, 0.16, 1), Vector2(0.16, 0.05), Color(0.62, 0.86, 1.0), 0.36], [Vector3(0.0, 0.16, -1), Vector2(0.16, 0.05), Color(0.62, 0.86, 1.0), 0.36]], 0.22)
@@ -497,8 +508,11 @@ func _build_door(steel: Material, dark: Material, yellow: Material) -> void:
 shader_type spatial;
 varying vec3 lp;
 float h(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5); }
+// In whole numbers, or two squares side by side do not agree about the corner they share.
+float hi(ivec2 q) { uint k = uint(q.x) * 1597334677u ^ uint(q.y) * 3812015801u; k = (k ^ (k >> 16u)) * 2654435769u; k ^= k >> 15u; return float(k & 0xffffffu) / 16777215.0; }
 float n2(vec2 p) { vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f);
-	return mix(mix(h(i), h(i + vec2(1, 0)), f.x), mix(h(i + vec2(0, 1)), h(i + vec2(1, 1)), f.x), f.y); }
+	ivec2 q = ivec2(i);
+	return mix(mix(hi(q), hi(q + ivec2(1, 0)), f.x), mix(hi(q + ivec2(0, 1)), hi(q + ivec2(1, 1)), f.x), f.y); }
 void vertex() { lp = VERTEX; }
 void fragment() {
 	float s = step(0.5, fract((lp.x + lp.y) * 3.2));
