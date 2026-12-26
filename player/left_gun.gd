@@ -19,6 +19,13 @@ var _flash_fx: ShaderMaterial
 var _light: OmniLight3D
 var _muzzle: Node3D
 var recoil: float = 0.0
+var ch: float = 0.0 ## how built the big one is, 0..1
+var charging: bool = false
+var _ch_t: float = -1.0 ## how long it has been held
+var _ch_shut: bool = false ## let go of it first
+var _ch_full: bool = false
+var _ch_go: float = 0.0 ## let go: it leaves as soon as the arm is up
+var _ch_was: float = 0.0
 
 
 func setup(p: Player, skel: Skeleton3D) -> void:
@@ -68,6 +75,43 @@ func hold_off(secs: float) -> void:
 
 func drop() -> void:
 	_tap = 0.0
+	_ch_go = 0.0
+	_let_go()
+	_ch_shut = _player.player_input.charging
+
+
+func _let_go() -> void:
+	ch = 0.0
+	charging = false
+	_ch_t = -1.0
+	_ch_full = false
+
+
+## The same as the other arm's: held, it builds; let go, it goes.
+func _build(delta: float, able: bool) -> void:
+	var held: bool = _player.player_input.charging and not _player.player_input.scripted
+	if not held:
+		_ch_shut = false
+		if charging:
+			_ch_was = ch
+			_ch_go = Player.CHARGE_RELEASE_BUFFER
+		elif _ch_t >= 0.0 and able:
+			_tap = Player.TAP_BUFFER_TIME
+		_let_go()
+		return
+	if _ch_shut or not able:
+		_let_go()
+		return
+	_ch_t = maxf(_ch_t, 0.0) + delta
+	if _ch_t < Player.TAP_WINDOW:
+		return
+	if not charging:
+		charging = true
+		_player._begin_charge_feedback()
+	ch = minf(1.0, ch + delta / maxf(Player.CHARGE_TIME, 0.01))
+	if ch >= 1.0 and not _ch_full:
+		_ch_full = true
+		_player._on_charge_reached_full()
 
 
 func tick(delta: float) -> void:
@@ -76,18 +120,25 @@ func tick(delta: float) -> void:
 	_tap = maxf(0.0, _tap - delta)
 	# Whatever the right arm is doing, this one reloads and fires by itself.
 	var mag: Magazine = _player.left_mag
-	var able: bool = mag.can() and not _player.reload.on()
-	if held and able:
+	var able: bool = mag.can() and not _player.reload.on(0)
+	_build(delta, able)
+	_ch_go = maxf(0.0, _ch_go - delta)
+	if held and able and not charging and _ch_go <= 0.0:
 		_tap = Player.TAP_BUFFER_TIME
 	if not able:
 		_tap = 0.0
-	if _tap > 0.0:
+	if _tap > 0.0 or charging or _ch_go > 0.0:
 		_linger = Player.GUN_LINGER_TIME
 	else:
-		_linger = maxf(0.0, (minf(_linger, 0.1) if _player.reload.on() else _linger) - delta)
+		_linger = maxf(0.0, (minf(_linger, 0.1) if _player.reload.on(0) else _linger) - delta)
 	weight = move_toward(lerpf(weight, 1.0 if _linger > 0.0 else 0.0, 1.0 - exp(-(30.0 if _linger > 0.0 else 9.0) * delta)), 1.0 if _linger > 0.0 else 0.0, delta * 0.4)
 	if _cool <= 0.0 and weight > 0.96:
-		if _tap > 0.0:
+		if _ch_go > 0.0 and able:
+			_ch_go = 0.0
+			_tap = 0.0
+			_fire(_ch_was, _player.get_charged_hits(_ch_was))
+			_player._take(mag, Player.CHARGE_COSTS)
+		elif _tap > 0.0 and not charging:
 			_tap = 0.0
 			_fire(0.0, 1)
 			_player._take(mag, 1)
@@ -139,8 +190,12 @@ func _process(delta: float) -> void:
 		return
 	_flash_t = maxf(0.0, _flash_t - delta)
 	recoil *= exp(-8.5 * delta)
-	_flash.visible = _flash_t > 0.0 and _heavy_ratio > 0.0
-	if _flash.visible:
+	_flash.visible = _flash_t > 0.0 and _heavy_ratio > 0.0 or charging
+	if charging:
+		var beat: float = 0.02 * sin(Time.get_ticks_msec() * 0.011) if ch >= 1.0 else 0.0
+		_flash.scale = Vector3.ONE * (0.07 + 0.22 * ch + beat)
+		_flash_fx.set_shader_parameter(&"fade", 1.0)
+	elif _flash.visible:
 		_flash.scale = Vector3.ONE * (0.24 + 0.4 * _heavy_ratio)
 		_flash_fx.set_shader_parameter(&"fade", clampf(_flash_t / 0.12, 0.0, 1.0))
-	_light.light_energy = 22.0 * _flash_t
+	_light.light_energy = maxf(22.0 * _flash_t, (1.0 + 3.2 * ch) if charging else 0.0)

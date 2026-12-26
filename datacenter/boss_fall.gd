@@ -8,7 +8,7 @@ const CityFx = preload("res://city/city_swarm_fx.gd")
 
 enum P { HIPS, NECK, HEAD, SHO_L, SHO_R, ELB_L, ELB_R, HAN_L, HAN_R, HIP_L, HIP_R, KNE_L, KNE_R, ANK_L, ANK_R, N }
 
-const SIZE: Array[float] = [2.7, 2.6, 2.3, 1.9, 1.9, 1.1, 1.1, 0.9, 0.9, 1.9, 1.9, 1.2, 1.2, 1.3, 1.3]
+const SIZE: Array[float] = [3.7, 3.6, 2.3, 2.2, 2.2, 1.9, 1.9, 1.4, 1.4, 2.4, 2.4, 2.1, 2.1, 1.9, 1.9]
 const HEAVY: Array[float] = [5.0, 4.0, 2.0, 2.5, 2.5, 1.0, 1.0, 0.8, 0.8, 3.0, 3.0, 1.4, 1.4, 1.2, 1.2]
 const PULL: float = 17.0 ## it is very big, so it seems slow
 const SETTLED: float = 5.0
@@ -29,8 +29,33 @@ var _thud: float = 0.0
 var _chest_turn := Vector3.ZERO
 
 
+## The ends of its horns and its jaw: as far as they go, its head cannot lie any lower.
+var _horns: Array = []
+var _prop: float = 0.0
+
+
+func _find_horns() -> void:
+	for m: MeshInstance3D in b._head.find_children("*", "MeshInstance3D", true, false):
+		if m.mesh == null or m.mesh.get_surface_count() == 0:
+			continue
+		var box: AABB = m.mesh.get_aabb()
+		for i in 8:
+			_horns.append([m, box.get_center() + (box.get_endpoint(i) - box.get_center()) * 0.8])
+
+
+func _hold_up_head() -> void:
+	var floor_y: float = b.global_position.y if b.open else 0.0
+	var low: float = INF
+	for h: Array in _horns:
+		if is_instance_valid(h[0]):
+			low = minf(low, (h[0].global_transform * (h[1] as Vector3)).y - floor_y)
+	if low < INF:
+		_prop = clampf(_prop - clampf(low, -0.25, 0.05), 0.0, 4.5)
+
+
 func start(who: Node3D) -> void:
 	b = who
+	_find_horns()
 	_k = b._rig.global_basis.get_scale().y
 	var rig: Transform3D = b._rig.global_transform
 	_at.resize(P.N)
@@ -152,7 +177,7 @@ func _pull(i: int, j: int, length: float, stiff: float, only: int) -> void:
 
 
 func _keep_out(i: int) -> void:
-	var r: float = SIZE[i]
+	var r: float = SIZE[i] + (_prop if i == P.HEAD else 0.0)
 	var p: Vector3 = _at[i]
 	var floor_y: float = b.global_position.y if b.open else 0.0
 	if p.y < floor_y + r:
@@ -173,6 +198,11 @@ func _keep_out(i: int) -> void:
 			p += (by.normalized() if by.length() > 0.1 else b.global_basis.x * _side) * (least - by.length()) * 0.5
 	p.x = clampf(p.x, -41.0 + r, 41.0 - r)
 	p.z = clampf(p.z, -69.0 + r, 69.0 - r)
+	for q in Vaults.posts:
+		var by := Vector2(p.x, p.z) - q
+		if by.length() < r + 0.7:
+			by = (by.normalized() if by.length() > 0.05 else Vector2.RIGHT) * (r + 0.7)
+			p = Vector3(q.x + by.x, p.y, q.y + by.y)
 	for w: Rect2 in Vaults.WALLS:
 		var box: Rect2 = w.grow(r * 0.8)
 		if p.y > Vaults.HEIGHT + r or not box.has_point(Vector2(p.x, p.z)):
@@ -262,9 +292,16 @@ func _pose() -> void:
 		_limb(hip, _at[P.KNE_L + side] - _at[P.HIP_L + side], hips, big)
 		_limb(knee, _at[P.ANK_L + side] - _at[P.KNE_L + side], hips, big)
 		foot.quaternion = foot.quaternion.slerp(Quaternion(Vector3.RIGHT, 0.55), 0.04)
+		# Its toes come to rest on what is under them, not in it.
+		var toe: Vector3 = foot.global_basis.orthonormalized().z
+		if _down[P.ANK_L + side] and Vector2(toe.x, toe.z).length() > 0.1:
+			var out: Vector3 = Vector3(toe.x, 0.0, toe.z).normalized()
+			foot.global_basis = foot.global_basis.orthonormalized().slerp(Basis(Vector3.UP.cross(out), Vector3.UP, out), 0.14).scaled(big)
 	var face: Basis = _frame(trunk.x, _at[P.HEAD] - b._head.global_position)
 	b._head.global_basis = b._head.global_basis.orthonormalized().slerp(face, 0.22).scaled(big * 1.3)
 	b._jaw.rotation.x = lerpf(b._jaw.rotation.x, 0.62, 0.05)
+	_hold_up_head()
+	b._put_fingers_down(0.5)
 
 
 static func _limb(n: Node3D, down: Vector3, body: Basis, big: Vector3) -> void:

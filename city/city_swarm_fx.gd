@@ -20,6 +20,7 @@ static var _meshes: Dictionary = {}
 # --- Shared resource caches -------------------------------------------------
 static func release_caches() -> void:
 	_mats.clear()
+	_looks.clear()
 	_meshes.clear()
 
 
@@ -60,6 +61,38 @@ static func mat(color: Color, style: StringName = &"mid") -> StandardMaterial3D:
 	m.albedo_color = Color(c.r * br, c.g * br, c.b * br, alpha)
 	_mats[key] = m
 	return m
+
+
+static func unit_plane() -> PlaneMesh:
+	if not _meshes.has(&"plane"):
+		var m := PlaneMesh.new()
+		m.size = Vector2.ONE
+		_meshes[&"plane"] = m
+	return _meshes[&"plane"] as PlaneMesh
+
+
+const HEAD: String = "shader_type spatial;\nrender_mode unshaded, blend_mix, depth_draw_never, shadows_disabled, cull_disabled;\nuniform float k = 0.0;\nvoid fragment() {\n"
+static var _looks: Dictionary = {}
+
+static func _look(key: StringName, body: String) -> ShaderMaterial:
+	if not _looks.has(key):
+		var sh := Shader.new()
+		sh.code = HEAD + body + "}"
+		_looks[key] = sh
+	var m := ShaderMaterial.new()
+	m.shader = _looks[key]
+	return m
+
+
+## A shadow: round, or a long one.
+static func gloom(long: bool) -> ShaderMaterial:
+	if long:
+		return _look(&"long", "	float d = abs(UV.x - 0.5) * 2.0;\n	ALBEDO = vec3(0.0);\n	ALPHA = 0.86 * k * smoothstep(1.0, 0.25, d) * smoothstep(0.0, 0.06, UV.y) * smoothstep(1.0, 0.90, UV.y);\n")
+	return _look(&"round", "	float d = length(UV - 0.5) * 2.0;\n	ALBEDO = vec3(0.0);\n	ALPHA = 0.90 * k * smoothstep(1.0, mix(0.1, 0.55, k), d);\n")
+
+
+static func dust() -> ShaderMaterial:
+	return _look(&"dust", "	vec2 p = (UV - 0.5) * 2.0;\n	float d = length(p);\n	float a = atan(p.y, p.x);\n	float torn = 0.72 + 0.16 * sin(a * 7.0 + d * 5.0) + 0.12 * sin(a * 17.0 - d * 9.0);\n	ALBEDO = vec3(0.30, 0.28, 0.27);\n	ALPHA = 0.42 * k * k * torn * smoothstep(0.35, 0.80, d) * smoothstep(1.0, 0.84, d);\n")
 
 
 static func unit_box() -> BoxMesh:
@@ -128,7 +161,7 @@ static func spawn_marker(host: Node, pos: Vector3, color: Color, radius: float, 
 	if not _valid(host):
 		return null
 	var m := GroundMarker.new()
-	m.setup(radius, duration, mat(color, &"fill"), mat(color, &"mid"), mat(color, &"bright"), mat(color, &"white"), unit_torus(), unit_disc(), fill)
+	m.setup(radius, duration, gloom(false), unit_plane())
 	host.add_child(m)
 	m.global_position = Vector3(pos.x, pos.y, pos.z)
 	return m
@@ -151,7 +184,7 @@ static func spawn_lane(host: Node, from: Vector3, dir: Vector3, length: float, w
 		d = Vector3(0.0, 0.0, 1.0)
 	d = d.normalized()
 	var n := LaneMarker.new()
-	n.setup(length, width, mat(color, &"dim"), mat(color, &"mid"), mat(color, &"white"), unit_box())
+	n.setup(length, width, gloom(true), unit_plane())
 	host.add_child(n)
 	n.global_position = Vector3(from.x, ground_y + 0.085, from.z)
 	n.rotation.y = atan2(d.x, d.z)
@@ -174,7 +207,7 @@ static func spawn_shock(host: Node, pos: Vector3, color: Color, radius: float, d
 	if not _valid(host):
 		return null
 	var n := Shock.new()
-	n.setup(radius, duration, mat(color, &"bright"), mat(color, &"white"), mat(color, &"col"), unit_torus(), unit_box(), column, col_height)
+	n.setup(radius, duration, dust(), unit_plane())
 	host.add_child(n)
 	n.global_position = Vector3(pos.x, pos.y, pos.z)
 	return n
@@ -199,216 +232,92 @@ static func spawn_wave(host: Node, pos: Vector3, dir: Vector3, color: Color, hal
 # ---------------------------------------------------------------------------
 # GroundMarker
 # ---------------------------------------------------------------------------
+## Nothing is drawn on the floor for you. What is coming down has a shadow, and
+## it gathers under it. That is all there is to go by, and it is enough.
 class GroundMarker extends Node3D:
-	var _radius: float = 1.0
 	var _dur: float = 1.0
 	var _t: float = 0.0
-	var _state: int = 0  # 0 telegraph, 1 detonate flash, 2 fizzle
-	var _flash_t: float = 0.0
-	var _flash_dur: float = 0.26
-	var _ring: MeshInstance3D
-	var _close: MeshInstance3D
-	var _fill: MeshInstance3D
-	var _m_white: Material
+	var _over: float = -1.0
+	var _m: ShaderMaterial
 
-	func setup(radius: float, duration: float, m_fill: Material, m_ring: Material, m_bright: Material, m_white: Material, torus: Mesh, disc: Mesh, with_fill: bool) -> void:
-		_radius = maxf(radius, 0.2)
+	func setup(radius: float, duration: float, look: ShaderMaterial, plane: Mesh) -> void:
 		_dur = maxf(duration, 0.05)
-		_m_white = m_white
-		_t = 0.0
-		_state = 0
-		_flash_t = 0.0
-		if with_fill:
-			_fill = MeshInstance3D.new()
-			_fill.mesh = disc
-			_fill.material_override = m_fill
-			_fill.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			_fill.scale = Vector3(_radius * 0.95, 0.02, _radius * 0.95)
-			_fill.position = Vector3(0.0, 0.035, 0.0)
-			_fill.transparency = 0.30
-			add_child(_fill)
-		_ring = MeshInstance3D.new()
-		_ring.mesh = torus
-		_ring.material_override = m_ring
-		_ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		_ring.scale = Vector3(_radius, 2.2, _radius)
-		_ring.position = Vector3(0.0, 0.06, 0.0)
-		add_child(_ring)
-		_close = MeshInstance3D.new()
-		_close.mesh = torus
-		_close.material_override = m_bright
-		_close.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		_close.scale = Vector3(_radius * 1.6, 2.2, _radius * 1.6)
-		_close.position = Vector3(0.0, 0.075, 0.0)
-		add_child(_close)
+		_m = look
+		var mi := MeshInstance3D.new()
+		mi.mesh = plane
+		mi.material_override = _m
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mi.scale = Vector3(radius * 2.7, 1.0, radius * 2.7)
+		mi.position.y = 0.07
+		add_child(mi)
 
 	func _ready() -> void:
 		add_to_group(&"city_swarm_fx")
-		_update_telegraph(0.0)
 
 	func _process(delta: float) -> void:
-		match _state:
-			0:
-				_t += delta
-				_update_telegraph(delta)
-			1:
-				_flash_t += delta
-				var f: float = clampf(_flash_t / _flash_dur, 0.0, 1.0)
-				if _ring != null:
-					var s: float = _radius * (1.0 + 0.5 * (f * (2.0 - f)))
-					_ring.scale = Vector3(s, 2.6, s)
-					_ring.transparency = f
-				if _close != null:
-					_close.transparency = f
-				if f >= 1.0:
-					queue_free()
-			2:
-				_flash_t += delta
-				var g: float = clampf(_flash_t / 0.16, 0.0, 1.0)
-				if _ring != null:
-					_ring.transparency = g
-				if _close != null:
-					_close.transparency = g
-				if g >= 1.0:
-					queue_free()
+		_t += delta
+		var k: float = minf(_t / _dur, 1.0)
+		if _over >= 0.0:
+			_over += delta
+			if _over > 0.25:
+				queue_free()
+				return
+			k *= 1.0 - _over / 0.25
+		_m.set_shader_parameter(&"k", k)
 
-	func _update_telegraph(_delta: float) -> void:
-		var k: float = clampf(_t / _dur, 0.0, 1.0)
-		var pulse: float = 0.5 + 0.5 * sin(_t * 16.0)
-		if _close != null:
-			var s: float = _radius * lerpf(1.62, 1.0, k)
-			_close.scale = Vector3(s, 2.2, s)
-			_close.transparency = clampf(0.30 * (1.0 - k) + 0.08 * pulse, 0.0, 1.0)
-		if _ring != null:
-			_ring.transparency = clampf(0.08 + 0.22 * pulse, 0.0, 1.0)
-		if _fill != null:
-			_fill.transparency = clampf(0.30 + 0.40 * (1.0 - k), 0.0, 1.0)
-
-	## True while still in the telegraph (no flash / fizzle started).
 	func is_telegraphing() -> bool:
-		return _state == 0
+		return _over < 0.0
 
 	func detonate() -> void:
-		if _state != 0:
-			return
-		_state = 1
-		_flash_t = 0.0
-		if _fill != null:
-			_fill.visible = false
-		if _close != null:
-			_close.visible = false
-		if _ring != null:
-			_ring.material_override = _m_white
-			_ring.transparency = 0.0
-			_ring.scale = Vector3(_radius, 2.6, _radius)
+		if _over < 0.0:
+			_over = 0.0
 
 	func fizzle() -> void:
-		if _state != 0:
-			return
-		_state = 2
-		_flash_t = 0.0
-		if _fill != null:
-			_fill.visible = false
-		if _close != null:
-			_close.visible = false
+		detonate()
 
 
 # ---------------------------------------------------------------------------
 # LaneMarker
 # ---------------------------------------------------------------------------
 class LaneMarker extends Node3D:
-	var _outer: MeshInstance3D
-	var _core: MeshInstance3D
-	var _m_core: Material
-	var _m_white: Material
 	var _t: float = 0.0
-	var _state: int = 0  # 0 telegraph, 1 bloom, 2 fizzle
-	var _ft: float = 0.0
-	var _fade: float = 0.45
-	var _hold: float = 0.10
+	var _over: float = -1.0
+	var _m: ShaderMaterial
 
-	func setup(length: float, width: float, m_outer: Material, m_core: Material, m_white: Material, box: Mesh) -> void:
-		_m_core = m_core
-		_m_white = m_white
+	func setup(length: float, width: float, look: ShaderMaterial, plane: Mesh) -> void:
 		length = maxf(length, 0.5)
-		_outer = MeshInstance3D.new()
-		_outer.mesh = box
-		_outer.material_override = m_outer
-		_outer.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		_outer.scale = Vector3(width, 0.03, length)
-		_outer.position = Vector3(0.0, 0.0, length * 0.5)
-		add_child(_outer)
-		_core = MeshInstance3D.new()
-		_core.mesh = box
-		_core.material_override = m_core
-		_core.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		_core.scale = Vector3(maxf(width * 0.26, 0.1), 0.045, length)
-		_core.position = Vector3(0.0, 0.012, length * 0.5)
-		add_child(_core)
+		_m = look
+		var mi := MeshInstance3D.new()
+		mi.mesh = plane
+		mi.material_override = _m
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mi.scale = Vector3(width * 2.4, 1.0, length)
+		mi.position.z = length * 0.5
+		add_child(mi)
 
 	func _ready() -> void:
 		add_to_group(&"city_swarm_fx")
-		_pulse()
-
-	func _pulse() -> void:
-		if _state != 0:
-			return
-		var a: float = 0.5 + 0.5 * sin(_t * 13.0)
-		if _outer != null:
-			_outer.transparency = clampf(0.16 + 0.30 * a, 0.0, 1.0)
-		if _core != null:
-			_core.transparency = clampf(0.02 + 0.44 * (0.5 + 0.5 * sin(_t * 13.0 + 0.8)), 0.0, 1.0)
 
 	func _process(delta: float) -> void:
-		match _state:
-			0:
-				_t += delta
-				_pulse()
-			1:
-				_ft += delta
-				if _ft <= _hold:
-					return
-				var k: float = clampf((_ft - _hold) / maxf(_fade, 0.05), 0.0, 1.0)
-				if _core != null:
-					_core.transparency = k
-				if _outer != null:
-					_outer.transparency = k
-				if k >= 1.0:
-					queue_free()
-			2:
-				_ft += delta
-				var g: float = clampf(_ft / 0.16, 0.0, 1.0)
-				if _core != null:
-					_core.transparency = g
-				if _outer != null:
-					_outer.transparency = g
-				if g >= 1.0:
-					queue_free()
+		_t += delta
+		var k: float = minf(_t / 0.35, 1.0)
+		if _over >= 0.0:
+			_over += delta
+			if _over > 0.35:
+				queue_free()
+				return
+			k *= 1.0 - _over / 0.35
+		_m.set_shader_parameter(&"k", k)
 
 	func is_telegraphing() -> bool:
-		return _state == 0
+		return _over < 0.0
 
-	## Fired: white-hot flash that fades over `fade` seconds.
-	func bloom(fade: float = 0.45) -> void:
-		if _state != 0:
-			return
-		_state = 1
-		_ft = 0.0
-		_fade = maxf(fade, 0.08)
-		if _core != null:
-			_core.material_override = _m_white
-			_core.transparency = 0.0
-		if _outer != null:
-			_outer.material_override = _m_core
-			_outer.transparency = 0.0
+	func bloom(_fade: float = 0.45) -> void:
+		fizzle()
 
 	func fizzle() -> void:
-		if _state != 0:
-			return
-		_state = 2
-		_ft = 0.0
-		if _core != null:
-			_core.visible = false
+		if _over < 0.0:
+			_over = 0.0
 
 
 # ---------------------------------------------------------------------------
@@ -529,55 +438,37 @@ class WaveVisual extends Node3D:
 # ---------------------------------------------------------------------------
 # Shock (expanding ring + optional vertical column)
 # ---------------------------------------------------------------------------
+## Dust, thrown outwards along the ground.
 class Shock extends Node3D:
-	var _ring: MeshInstance3D
-	var _col: MeshInstance3D
 	var _radius: float = 1.0
 	var _dur: float = 0.42
 	var _t: float = 0.0
-	var _has_col: bool = false
-	var _col_w: float = 0.75
-	var _col_h: float = 5.2
+	var _m: ShaderMaterial
+	var _mesh: MeshInstance3D
 
-	func setup(radius: float, duration: float, m_ring: Material, m_white: Material, m_col: Material, torus: Mesh, box: Mesh, column: bool, col_height: float) -> void:
+	func setup(radius: float, duration: float, look: ShaderMaterial, plane: Mesh) -> void:
 		_radius = maxf(radius, 0.3)
-		_dur = maxf(duration, 0.1)
-		_has_col = column
-		_col_h = maxf(col_height, 1.0)
-		_ring = MeshInstance3D.new()
-		_ring.mesh = torus
-		_ring.material_override = m_ring
-		_ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		_ring.position = Vector3(0.0, 0.09, 0.0)
-		add_child(_ring)
-		if column:
-			_col = MeshInstance3D.new()
-			_col.mesh = box
-			_col.material_override = m_col
-			_col.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			_col.position = Vector3(0.0, _col_h * 0.5, 0.0)
-			add_child(_col)
-		_col_h = maxf(col_height, 1.0)
+		_dur = maxf(duration, 0.1) * 1.7
+		_m = look
+		_mesh = MeshInstance3D.new()
+		_mesh.mesh = plane
+		_mesh.material_override = _m
+		_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_mesh.position.y = 0.10
+		_mesh.scale = Vector3.ONE * 0.2
+		add_child(_mesh)
 
 	func _ready() -> void:
 		add_to_group(&"city_swarm_fx")
-		_update()
 
 	func _process(delta: float) -> void:
 		_t += delta
-		if _t >= _dur:
+		var k: float = _t / _dur
+		if k >= 1.0:
 			queue_free()
 			return
-		_update()
+		var s: float = _radius * 2.4 * (0.25 + 0.75 * (1.0 - pow(1.0 - k, 3.0)))
+		_mesh.scale = Vector3(s, 1.0, s)
+		_m.set_shader_parameter(&"k", 1.0 - k)
 
-	func _update() -> void:
-		var k: float = clampf(_t / _dur, 0.0, 1.0)
-		var eased: float = 1.0 - pow(1.0 - k, 2.2)
-		if _ring != null:
-			var s: float = _radius * (0.22 + 0.85 * eased)
-			_ring.scale = Vector3(s, 2.5, s)
-			_ring.transparency = clampf(k * 0.95, 0.0, 1.0)
-		if _has_col and _col != null:
-			var w: float = _col_w * (0.5 + 1.15 * eased)
-			_col.scale = Vector3(w, _col_h, w)
-			_col.transparency = clampf(pow(k, 0.75), 0.0, 1.0)
+

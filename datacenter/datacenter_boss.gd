@@ -62,6 +62,7 @@ const Fall = preload("res://datacenter/boss_fall.gd")
 const DreadScript = preload("res://datacenter/boss_dread.gd")
 const Ward = preload("res://effects_shared/ward.gd")
 const Melee = preload("res://datacenter/boss_melee.gd")
+const Room = preload("res://datacenter/boss_room.gd")
 const HITS_TO_KILL: int = 34
 const HEALTH_BAR_SEGMENTS: int = 10
 const HIDE: float = 0.34 ## what a shot is worth in the hall. Any more and it was dead before it had got to you
@@ -230,6 +231,15 @@ class Foot:
 	var to := Vector3.ZERO
 	var t := 1.0 # 0..1 while swinging, 1 = planted
 	var since := 1.0 # seconds since it landed
+	var h := 0.0 # how high what it stands on is
+	var h0 := 0.0
+	var over := 0.0 # what it has to be lifted over on the way
+	var strain := 0.0 # past 1 it cannot reach where it is planted
+	var swing := 0.0 # which way the elbow or the knee is turned
+	var push := Vector3.ZERO
+	var palm := 2.3
+	var tuck := 0.0 # the shoulder pulled in
+	var was := Vector3.ZERO
 var _feet: Array[Foot] = [Foot.new(), Foot.new()]
 var _last_foot: int = 1
 var _double_support: float = 0.0
@@ -244,6 +254,8 @@ var _tilt_cd: float = 4.0
 var _gaze: SpotLight3D
 var _dread: DreadScript
 var _club: Club
+var _room := Room.new() ## what is in the way, and how to get past it
+var _arch: float = 0.0 ## extra height in a jump, for what is under it
 var _hid: float = 0.0 ## how long there has been a pillar between you
 var _owed: float = 0.0 ## how long it has been waiting to get at a pillar
 var _plates_off: int = 0
@@ -329,6 +341,7 @@ var _head_pitch_target: float = 0.14
 
 # Emergence-only wobble layers (0 while active).
 var _emerge_roll: float = 0.0
+var _rear: float = 0.0 ## nose up, in the shaft
 var _emerge_rig_y: float = 0.0
 var _emerge_torso_bias: float = 0.0
 
@@ -383,6 +396,7 @@ var _blast_fire_audio: AudioStreamPlayer3D
 
 
 func _ready() -> void:
+	_room.b = self
 	_dread = DreadScript.new()
 	_dread.name = "Dread"
 	add_child(_dread)
@@ -914,6 +928,7 @@ func _build_ribcage() -> void:
 func _add_dangler(parent: Node3D, at: Vector3, length: float) -> void:
 	var n := Node3D.new()
 	n.position = at
+	n.set_meta(&"long", length + 0.5)
 	parent.add_child(n)
 	var kink: float = _sculpt.rng.randf_range(-0.25, 0.25)
 	_sculpt.path([Vector3.ZERO, Vector3(kink, -length * 0.4, 0.1), Vector3(-kink, -length * 0.8, -0.1), Vector3(0, -length, 0)], 0.08, 0.05, _joint_mat, n, 0.0, 0.0, 0.0, 5)
@@ -941,6 +956,9 @@ func _animate_details(delta: float) -> void:
 			var chain: Array = _fingers[h][k]
 			for j in 3:
 				(chain[j] as Node3D).rotation.x = lerp_angle((chain[j] as Node3D).rotation.x, rest[j] + _finger_kick[i] * (0.5 if j == 0 else 0.8), 1.0 - exp(-14.0 * delta))
+	_put_fingers_down(1.0 - exp(-(40.0 if _crawl > 0.5 else 14.0) * delta))
+	if not _room.shaft and state != State.DORMANT and _emerge_t > DROP_TIME:
+		_shove_through()
 	var gape: float = maxf(_roar, _blast_visual_charge)
 	if _face_t > 0.0 or _grab_t > 0.0:
 		gape = 1.0
@@ -958,6 +976,14 @@ func _animate_details(delta: float) -> void:
 	for i in _danglers.size():
 		var ph: float = _t * 1.7 + float(i) * 1.3
 		var hang := Vector3(_dangle.x + 0.07 * sin(ph), 1.0, _dangle.z + 0.07 * cos(ph * 0.8)).normalized()
+		var from: Vector3 = _danglers[i].global_position
+		var long: float = float(_danglers[i].get_meta(&"long", 0.0)) * RIG_SCALE
+		if long > 0.0 and not _room.shaft:
+			var high: float = maxf(from.y - (_room.surf(from) if from.y > Room.TOP - 0.5 else 0.0) - 0.15, 0.0)
+			if high < long:
+				# The end of it lies on the floor and drags.
+				var side: Vector3 = Vector3(hang.x, 0.0, hang.z) - Basis(Vector3.UP, _yaw).z * -0.4
+				hang = Vector3.UP * (high / long) + side.normalized() * sqrt(maxf(1.0 - high * high / (long * long), 0.0))
 		_danglers[i].global_basis = Basis(Quaternion(Vector3.UP, hang)).scaled(Vector3.ONE * RIG_SCALE)
 
 
@@ -1217,6 +1243,7 @@ func _inside(p: Vector3, x: float, z0: float, z1: float) -> Vector3:
 
 func _physics_process(delta: float) -> void:
 	_t += delta
+	_room.look()
 	_hit_flash = maxf(0.0, _hit_flash - delta * 5.0)
 	_blast_kick *= exp(-4.5 * delta)
 	if _blast_kick < 0.001:
@@ -1264,7 +1291,9 @@ func _process_emerging(delta: float) -> void:
 		# Hand over hand out of the shaft, in three hauls, face down.
 		var k: float = clampf((_emerge_t - HAUL_TIME) / (RISE_TIME - HAUL_TIME), 0.0, 1.0)
 		var e: float = k - 0.9 * sin(k * TAU * 3.0) / (TAU * 3.0)
-		global_position = _emerge_origin + Vector3(0.0, -CRAWL_DEPTH * (1.0 - e), CRAWL_OUT * e)
+		# Head up the shaft, and level once its chest is over the edge.
+		global_position = _emerge_origin + Vector3(0.0, -lerpf(CRAWL_DEPTH, 13.5, smoothstep(CLAW_TIME - 0.05, CLAW_TIME + 0.35, _emerge_t)) * (1.0 - e), lerpf(2.6, CRAWL_OUT - 2.2, smoothstep(0.5, 1.0, e)))
+		_rear = 1.05 * (1.0 - smoothstep(0.45, 0.95, e))
 		_emerge_roll = sin(k * TAU * 1.5) * 0.10 * (1.0 - k)
 		# It has seen the lamp.
 		_dread.frozen = _emerge_t > LOOK_TIME + 0.1
@@ -1278,7 +1307,7 @@ func _process_emerging(delta: float) -> void:
 		_perched_top = false
 		_dread.frozen = false
 		_walled = true
-		_begin_leap(_emerge_origin + Vector3(0.0, 0.0, STEP_OUT_DISTANCE))
+		_begin_leap(_emerge_origin + Vector3(0.0, 0.0, STEP_OUT_DISTANCE + 2.5)) # its arms clear of the pillars
 		_dread.dark = 0.0
 	elif _walled:
 		_wall_t += delta
@@ -1306,7 +1335,7 @@ func _perch_for_entrance() -> void:
 		var to: Vector3 = player.global_position - global_position
 		_yaw = atan2(to.x, to.z)
 	rotation.y = _yaw
-	_lift = Vaults.HEIGHT * 0.88
+	_lift = Room.RIDE
 	_plant(global_position)
 	_gaze_yaw = _yaw
 
@@ -1331,7 +1360,7 @@ func _fold(p: Vector3) -> Transform3D:
 		return Transform3D(_frame.basis, _frame * (p - _flat))
 	if not _walled or absf(p.x) <= WALL_X:
 		# Rack walls are ground too, a long way up.
-		var h: float = Vaults.top(p.x, p.z) if _on_its_feet() or _perched_top else 0.0
+		var h: float = _room.surf(p) if _on_its_feet() or _perched_top else 0.0
 		return Transform3D(Basis.IDENTITY, p + Vector3.UP * h)
 	var side: float = signf(p.x)
 	return Transform3D(Basis(Vector3.BACK, side * PI * 0.5), Vector3(side * WALL_X, absf(p.x) - WALL_X, p.z))
@@ -1346,29 +1375,35 @@ func _body_frame() -> Transform3D:
 	var at := Vector3.ZERO
 	var up := Vector3.ZERO
 	for i in 7:
-		var f: Transform3D = _fold(_flat + Vector3((float(i) - 3.0) * 2.4, 0.0, 0.0))
+		var p: Vector3 = _flat + Vector3((float(i) - 3.0) * 2.4, 0.0, 0.0)
+		var f := Transform3D(Basis.IDENTITY, p)
+		if absf(p.x) > WALL_X:
+			f = _fold(p)
 		at += f.origin / 7.0
-		up += f.basis.y
+		# Bit by bit round the corner, not a seventh of it at a time.
+		var turned: float = clampf((absf(p.x) - WALL_X) / 2.4 + 0.5, 0.0, 1.0) * PI * 0.5
+		up += Vector3(-signf(p.x) * sin(turned), cos(turned), 0.0)
 	var ang: float = atan2(-up.x, up.y)
-	return Transform3D(Basis(Vector3.BACK, ang), at)
+	return Transform3D(Basis(Vector3.BACK, ang), at + Vector3.UP * _lift * clampf(up.y / 7.0, 0.0, 1.0))
 
 
 ## On all fours the body rides up over a rack wall as it gets there; walking, it
 ## only steps over.
 func _climb_over(delta: float) -> void:
-	var near: float = Vaults.nearest(global_position.x, global_position.z)
 	var want: float = 0.0
 	if _on_its_feet() or _perched_top:
-		want = Vaults.HEIGHT * lerpf(0.25, 0.88, _crawl) * smoothstep(7.5, 2.0, near)
-	_lift = lerpf(_lift, want, 1.0 - exp(-11.0 * delta))
+		var v := Vector3(_planar_vel.x, 0.0, _planar_vel.y)
+		want = _room.rise(_base() + v * (0.20 if _walled else 0.10), atan2(v.x, v.z) if _walled and v.length() > 4.0 else _yaw, _crawl)
+	_lift = lerpf(_lift, want, 1.0 - exp(-(18.0 if _walled else 10.0) * delta))
 	if _lift < 0.02:
 		_lift = 0.0
 
 
 func _place_mount() -> void:
-	if not _walled:
+	if not _airborne:
 		_climb_over(get_physics_process_delta_time())
-		_frame = Transform3D(Basis.IDENTITY, global_position + Vector3.UP * _lift)
+	if not _walled:
+		_frame = Transform3D(Basis(Vector3.RIGHT, -_rear) if _room.shaft else Basis.IDENTITY, global_position + Vector3.UP * _lift)
 	_mount.global_transform = Transform3D(_frame.basis * Basis(Vector3.UP, _yaw), _frame.origin)
 	var cap := _col.shape as CapsuleShape3D
 	var h: float = lerpf(17.0, 9.0, _crawl) * RIG_SCALE
@@ -1449,6 +1484,8 @@ func _process_wall(delta: float, player_alive: bool) -> void:
 			if _fly():
 				_land()
 			return
+	if _wall_phase == 3:
+		return # it has just let go
 	_frame = _body_frame()
 	global_position = _frame.origin
 	rotation.y = _yaw
@@ -1481,22 +1518,29 @@ func _begin_leap(to := Vector3.INF) -> void:
 		yaw_to = atan2(d.x, d.z)
 	_leap_from = Transform3D(_frame.basis * Basis(Vector3.UP, _yaw) * Basis(Vector3.UP, yaw_to).inverse(), _frame.origin)
 	_yaw = yaw_to
+	_frame.basis = _leap_from.basis
 	rotation.y = _yaw
-	_flat = land if open else Vaults.off_posts(land, POST_ROOM - 0.5)
+	_flat = _room.landing(land)
 	_bend = Vector3.ZERO
 	if not open:
 		# Whichever side of the pillars there is room on, decided before it lets go.
 		var aside: Vector3 = ((_flat - _leap_from.origin) * Vector3(1, 0, 1)).normalized().cross(Vector3.UP)
-		for much: float in [0.0, 4.0, -4.0, 7.0, -7.0, 10.0, -10.0]:
-			var clear: bool = true
+		var most: float = 0.0
+		for much: float in [0.0, 4.0, -4.0, 7.0, -7.0, 10.0, -10.0, 13.0, -13.0]:
+			var room: float = 99.0
 			for i in range(1, 12):
 				var p: Vector3 = _leap_from.origin.lerp(_flat, float(i) / 12.0) + aside * much * sin(PI * float(i) / 12.0)
-				clear = clear and Vaults.off_posts(p, 4.6) == p
-			if clear:
+				for q in Vaults.posts:
+					room = minf(room, q.distance_to(Vector2(p.x, p.z)))
+			# The first with room for all of it, or else the one with the most.
+			if room > most + 0.3:
+				most = room
 				_bend = aside * much
+			if room > 6.2:
 				break
 	if to == Vector3.INF and not _knocked and is_instance_valid(player) and _is_player_alive():
-		CityFx.spawn_timed(_get_effect_parent(), _flat + Vector3.UP * 0.05, Melee.RED, 9.5, LEAP_TIME)
+		shade(_flat, 6.5, LEAP_TIME)
+	_arch = 0.0 if open else _room.arch(_leap_from.origin, _flat, _bend)
 	_lift = 0.0
 	_wall_phase = 3
 	_wall_t = 0.0
@@ -1510,7 +1554,14 @@ var _bend := Vector3.ZERO ## how far out the pounce swings
 func _fly() -> bool:
 	var k: float = clampf(_wall_t / LEAP_TIME, 0.0, 1.0)
 	_frame.basis = _leap_from.basis.slerp(Basis.IDENTITY, smoothstep(0.0, 0.8, k)).orthonormalized()
-	_frame.origin = _leap_from.origin.lerp(_flat, k) + Vector3.UP * (13.0 if open else 5.0) * sin(PI * k) * (1.0 - k) + _bend * sin(PI * k)
+	_frame.origin = _leap_from.origin.lerp(_flat, k) + Vector3.UP * (13.0 if open else 5.0) * sin(PI * k) * (1.0 - k) + _bend * sin(PI * k) + Vector3.UP * _arch * 4.0 * k * (1.0 - k)
+	if not open:
+		# Turning over in the air it keeps its head out of the side of the hall.
+		var over: float = 0.0
+		for q: Vector3 in [Vector3(0.0, 6.0, 11.0), Vector3(6.5, 8.0, 5.0), Vector3(-6.5, 8.0, 5.0), Vector3(0.0, 14.0, 4.0)]:
+			var x: float = (_frame * (Basis(Vector3.UP, _yaw) * q)).x
+			over = x - clampf(x, -WALL_X, WALL_X) if absf(x) - WALL_X > absf(over) else over
+		_frame.origin.x -= over * smoothstep(0.0, 0.15, k) * (1.0 - smoothstep(0.9, 1.0, k))
 	global_position = _frame.origin
 	return k >= 1.0
 
@@ -1523,8 +1574,10 @@ func _plant(at: Vector3) -> void:
 		_feet[i].pos = _foot_home(i, at, _yaw)
 		_feet[i].yaw = _yaw
 		_feet[i].t = 1.0
+		_feet[i].h = _room.surf(_feet[i].pos) if _on_its_feet() or _perched_top else 0.0
 		_hands[i].pos = _hand_home(i, at)
 		_hands[i].t = 1.0
+		_hands[i].h = _room.surf(_hands[i].pos) if _on_its_feet() or _perched_top else 0.0
 
 
 func _touch_down() -> void:
@@ -1561,6 +1614,10 @@ func _blink(gap: float) -> void:
 
 func _land() -> void:
 	_touch_down()
+	thump(&"land", _flat, 2.0)
+	_crater(_flat, 5.0)
+	if _dir() != null:
+		_dir().hit_stop(0.05)
 	var host: Node = _get_effect_parent()
 	if host != null and host.has_method(&"destroy_obstacles_in_radius"):
 		host.call(&"destroy_obstacles_in_radius", _flat, 7.5, _flat, 10.0)
@@ -1568,8 +1625,110 @@ func _land() -> void:
 		_dread.fell()
 		return
 	if _is_player_alive() and player.has_method(&"apply_blast_damage"):
-		player.rpc(&"apply_blast_damage", LAND_DAMAGE, _flat + Vector3.UP, 9.5, 12.0)
+		var out: Vector3 = (player.global_position - _flat) * Vector3(1, 0, 1)
+		strike_him(LAND_DAMAGE, _flat + Vector3.UP, 9.5, (out.normalized() if out.length() > 0.2 else Basis(Vector3.UP, _yaw).z) * 14.0, 6.5)
 	_dread.landed()
+
+
+## A blow that takes him off his feet, if it was one. The push is where he goes.
+func strike_him(hurt: float, from: Vector3, reach: float, push: Vector3, lift: float) -> void:
+	var had: float = player.get(&"health")
+	player.rpc(&"apply_blast_damage", hurt, from, reach, 8.0)
+	if float(player.get(&"health")) >= had:
+		return
+	thump(&"hit", player.global_position + Vector3.UP)
+	if float(player.get(&"health")) > 0.0 and player.has_method(&"floor_him"):
+		player.call(&"floor_him", push, lift)
+	var field: Node = _debris()
+	if field != null:
+		field.call(&"spawn_sparks", player.global_position + Vector3.UP * 1.1, &"steel", 1.4, 0.9, push.normalized())
+
+
+## The weight of it. Louder than anything it says, and nothing turns it down.
+const THUMPS: Dictionary = {&"land": preload("res://audio/sfx/warden_land.wav"), &"slam": preload("res://audio/sfx/warden_slam.wav"), &"hit": preload("res://audio/sfx/warden_hit.wav")}
+var _thumps: Array[AudioStreamPlayer] = []
+var _thump_i: int = 0
+var thumped: int = 0
+
+func thump(what: StringName, at: Vector3, db: float = 0.0, pitch: float = 1.0) -> void:
+	if _thumps.is_empty():
+		for i in 4:
+			var p := AudioStreamPlayer.new()
+			p.bus = &"SFX"
+			add_child(p)
+			_thumps.append(p)
+	var p: AudioStreamPlayer = _thumps[_thump_i]
+	_thump_i = (_thump_i + 1) % _thumps.size()
+	var far: float = at.distance_to(player.global_position) if is_instance_valid(player) else 20.0
+	p.stream = THUMPS[what]
+	p.volume_db = db - 14.0 * smoothstep(12.0, 70.0, far)
+	p.pitch_scale = pitch * randf_range(0.94, 1.05)
+	p.play()
+	thumped += 1
+
+
+func _debris() -> Node:
+	var host: Node = _get_effect_parent()
+	return host.get(&"debris_field") if host != null and is_instance_valid(host.get(&"debris_field")) else null
+
+
+## What is left where it came down: dust, bits of floor, a mark.
+func _crater(at: Vector3, size: float) -> void:
+	var field: Node = _debris()
+	if field == null:
+		return
+	field.call(&"spawn_scorch", at, size * 0.8)
+	for i in 3:
+		var a: float = TAU * (float(i) + randf()) / 3.0
+		var to := Vector3(cos(a), 0.0, sin(a))
+		field.call(&"spawn_dust", at + to * size * 0.6 + Vector3.UP * 0.4, size * 0.62, Color(0.40, 0.41, 0.44, 0.42))
+		field.call(&"spawn_sparks", at + to * size * 0.4 + Vector3.UP * 0.2, &"steel", 1.3, 0.6, to)
+
+
+## A hand dragged over the floor.
+func scrape(at: Vector3, hard: bool) -> void:
+	var field: Node = _debris()
+	if field == null:
+		return
+	var p := Vector3(at.x, 0.15, at.z)
+	field.call(&"spawn_sparks", p, &"steel", 1.2 if hard else 0.8, 0.5 if hard else 0.35, Vector3.UP * 0.3)
+	if hard:
+		field.call(&"spawn_dust", p + Vector3.UP * 0.3, 1.5, Color(0.40, 0.41, 0.44, 0.35))
+
+
+## Its shadow, where it is coming down: no edge, no colour, and darker the nearer it is.
+static var _shade_mat: Shader
+
+func shade(at: Vector3, radius: float, secs: float) -> void:
+	if _shade_mat == null:
+		_shade_mat = Shader.new()
+		_shade_mat.code = "shader_type spatial;
+render_mode unshaded, blend_mix, depth_draw_never, shadows_disabled, cull_disabled;
+uniform float k = 0.0;
+void fragment() {
+	float d = length(UV - 0.5) * 2.0;
+	ALBEDO = vec3(0.0);
+	ALPHA = 0.88 * k * smoothstep(1.0, mix(0.1, 0.55, k), d);
+}"
+	var mi := MeshInstance3D.new()
+	var q := PlaneMesh.new()
+	q.size = Vector2.ONE * radius * 2.6
+	mi.mesh = q
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var m := ShaderMaterial.new()
+	m.shader = _shade_mat
+	mi.material_override = m
+	var host: Node = _get_effect_parent()
+	if host == null:
+		return
+	host.add_child(mi)
+	mi.global_position = at * Vector3(1, 0, 1) + Vector3.UP * 0.06
+	mi.reset_physics_interpolation()
+	var tw := mi.create_tween()
+	var dim := func(v: float) -> void: m.set_shader_parameter(&"k", v)
+	tw.tween_method(dim, 0.0, 1.0, maxf(secs, 0.05)).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	tw.tween_method(dim, 1.0, 0.0, 0.25)
+	tw.tween_callback(mi.queue_free)
 
 
 ## A spot `gap` metres out along the player's line of sight, inside the hall.
@@ -1860,6 +2019,17 @@ func _process_active(delta: float) -> void:
 		if player_alive and not open and not _in_your_face():
 			_blink(12.0)
 		_scare()
+	_room.tick(delta, player if player_alive and not _walled else null)
+	if _room.busy():
+		# Not while it is climbing. That is when you shoot it.
+		_dread.arm = false
+		_dread.jump = false
+		if &"swat" in _dread:
+			_dread.set(&"swat", false)
+		if _dread.mode != DreadScript.Mode.SWIPE or _swipe_t < 0.0:
+			_dread.swipe = false
+		_laser_cd = maxf(_laser_cd, 0.35)
+		_blast_cd = maxf(_blast_cd, 0.35)
 	_swipe(delta, player_alive)
 	_touch(delta, player_alive)
 	_hold_view(delta)
@@ -1894,7 +2064,11 @@ func _process_active(delta: float) -> void:
 		dir_player = to_player / maxf(dist_player, 0.001)
 
 	if player_alive and not _dead and not _melee.on() and _swipe_t < 0.0 and not _dread.holds_fire:
-		if dist_player < Melee.REACH + 1.0 and (_blast_cd <= 0.0 or _dread.arm):
+		if _dread.swat:
+			_melee.swat()
+			_blast_cd = maxf(_blast_cd, 1.0)
+			_laser_cd = maxf(_laser_cd, 1.0)
+		elif dist_player < Melee.REACH + 1.0 and (_blast_cd <= 0.0 or _dread.arm):
 			_melee.sweep()
 			_blast_cd = SWEEP_COOLDOWN * (0.75 if _phase2 else 1.0) * Difficulty.rest()
 			_laser_cd = maxf(_laser_cd, 1.8)
@@ -1915,6 +2089,7 @@ func _process_active(delta: float) -> void:
 			_blast_cd = maxf(_blast_cd, 2.0)
 			_warn_player(&"boss_laser")
 	_dread.arm = false
+	_dread.swat = false
 	_dread.jump = false
 
 	# ---- Decide facing, movement and look target ----
@@ -1961,6 +2136,11 @@ func _process_active(delta: float) -> void:
 					var go: Vector3 = to_goal.limit_length(1.0) * _dread.speed
 					want_vx = go.x
 					want_vz = go.z
+				if _room.hidden and _dread.mode not in DreadScript.ALONE and _dread.mode != DreadScript.Mode.BLACKOUT:
+					# Something is in the way, and it deals with it.
+					var past: Vector3 = _room.steer(_dread.speed if _dread.speed > 0.0 else CHASE_SPEED)
+					want_vx = past.x
+					want_vz = past.z
 	else:
 		if not _blast_charging:
 			_yaw_vel = lerpf(_yaw_vel, 0.0, 1.0 - exp(-4.0 * delta))
@@ -1974,8 +2154,9 @@ func _process_active(delta: float) -> void:
 		_yaw_vel = 0.0
 	elif has_look_target:
 		var yaw_res: Vector2 = _damp_angle(_yaw, desired_yaw, _yaw_vel, YAW_SMOOTH_TIME, delta)
-		_yaw = yaw_res.x
-		_yaw_vel = yaw_res.y
+		var turned: float = _room.turn(_yaw, yaw_res.x, _crawl)
+		_yaw_vel = yaw_res.y if turned == yaw_res.x else 0.0
+		_yaw = turned
 		rotation.y = _yaw
 
 	# Smooth planar velocity (acceleration and braking).
@@ -1999,6 +2180,8 @@ func _process_active(delta: float) -> void:
 	if not open:
 		# Racks it goes through. The pillars it goes round.
 		var way: Vector3 = Vaults.round_posts(global_position, Vector3(velocity.x, 0.0, velocity.z), POST_ROOM)
+		if not _dread.frozen:
+			way = _room.shoulder(way, _yaw, _crawl, delta)
 		velocity.x = way.x
 		velocity.z = way.z
 	_walk_safe_reset_pose_layers()
@@ -2118,7 +2301,7 @@ func _update_animation(delta: float) -> void:
 	_tilt = r.x
 	_tilt_vel = r.y
 
-	var crawling: bool = _emerge_t < DROP_TIME if state == State.EMERGING else state == State.ACTIVE and (_dread.crawl or _melee.on() or _swipe_t >= 0.0 or Vaults.nearest(global_position.x, global_position.z) < 6.5 and not _club.on) and (not _blast_charging or Vaults.nearest(global_position.x, global_position.z) < 6.5)
+	var crawling: bool = _emerge_t < DROP_TIME if state == State.EMERGING else state == State.ACTIVE and (_dread.crawl or _melee.on() or _swipe_t >= 0.0 or (Vaults.nearest(global_position.x, global_position.z) < 6.5 or _room.hidden and _room.walls) and not _club.on)
 	_crawl = move_toward(lerpf(_crawl, 1.0 if crawling else 0.0, 1.0 - exp(-4.5 * delta)), 1.0 if crawling else 0.0, delta * 0.15)
 	_lean = lerpf(_lean, 1.0 if _dread.lean and state == State.ACTIVE else 0.0, 1.0 - exp(-12.0 * delta))
 	_limp = lerpf(_limp, 1.0 if _dread.limp and state == State.ACTIVE else 0.0, 1.0 - exp(-9.0 * delta))
@@ -2241,7 +2424,8 @@ func _pick_goal() -> Vector3:
 			# In the dark: right in front of your eyes, or right behind your back.
 			p = _in_view(-14.0 if _dread.behind else 13.0)
 	p.y = global_position.y
-	return Vaults.off_posts(_inside(p, 34.0, -60.0, 62.0), POST_ROOM)
+	p = Vaults.off_posts(_inside(p, 31.5, -60.0, 62.0), POST_ROOM)
+	return p if _dread.mode in DreadScript.ALONE or _dread.mode == DreadScript.Mode.BLACKOUT else _room.landing(p)
 
 
 ## Where a foot wants to stand for a body at `base` facing `yaw`.
@@ -2250,16 +2434,21 @@ func _foot_home(i: int, base: Vector3, yaw: float) -> Vector3:
 
 
 ## Beside a rack wall there is only the wall: a hand or a foot goes on top of it.
-func _on_top(p: Vector3) -> Vector3:
-	if not _on_its_feet() or _walled or _crawl < 0.3:
+func _on_top(p: Vector3, near: float = 2.8, talons: float = 0.0) -> Vector3:
+	if _airborne or not (_on_its_feet() or _perched_top) or absf(p.x) > WALL_X - 1.0 and _walled:
 		return p
-	return Vaults.off_posts(Vaults.grip(p, 2.6), 1.8)
+	if talons > 0.0:
+		p = _room.span(p, Vector3(sin(_yaw), 0.0, cos(_yaw)) * talons)
+	# Up on something, it plants what it can on top of it.
+	return _room.hold(p, maxf(near, remap(_lift, 4.0, 10.0, near, near + 3.8)) if _lift > 4.0 else near)
 
 
 ## Plants, lifts and places the feet. Steps are chosen from where the body is
 ## going, so walking, retreating, strafing and turning on the spot all work and
 ## the sole never slides.
 func _update_feet(delta: float) -> void:
+	_room.shaft = state == State.EMERGING and _emerge_t < GONE_TIME
+	_room.mouth = _emerge_origin
 	var base: Vector3 = _base()
 	if _airborne:
 		# Legs trailing, spread.
@@ -2272,6 +2461,9 @@ func _update_feet(delta: float) -> void:
 			_feet[i].pos = _foot_home(i, base, _yaw)
 			_feet[i].yaw = _yaw
 			_feet[i].t = 1.0
+			_feet[i].h = _room.surf(_feet[i].pos) if _perched_top else 0.0
+			if _emerge_t < GONE_TIME and state == State.EMERGING:
+				_feet[i].pos = _out_of_the_shaft(i, _feet[i].pos)
 		return
 	var vel := Vector3(_planar_vel.x, 0.0, _planar_vel.y)
 	var speed: float = vel.length()
@@ -2284,16 +2476,18 @@ func _update_feet(delta: float) -> void:
 		f.since += delta
 		f.pos.y = base.y
 		if f.t >= 1.0:
+			f.h = move_toward(f.h, _room.surf(f.pos) if absf(f.pos.x) < WALL_X else 0.0, delta * 30.0)
 			continue
 		swinging = i
 		f.t = minf(f.t + delta / dur, 1.0)
 		var ahead: float = dur * (1.0 - f.t)
 		var yaw_to: float = _yaw + clampf(_yaw_vel * (ahead + 0.25), -0.5, 0.5)
-		f.to = _foot_home(i, base + vel * ahead, yaw_to) + (vel * (dur * 0.5 + pause)).limit_length(4.4)
+		_aim_step(f, _on_top(_foot_home(i, base + vel * ahead, yaw_to) + (vel * (dur * 0.5 + pause)).limit_length(4.4)))
 		# Drags off the floor, hangs, then drives down.
 		var e: float = smoothstep(0.06, 0.90, f.t)
 		f.pos = f.from.lerp(f.to, e)
 		f.pos.y = base.y
+		_carry(f, e)
 		f.yaw = lerp_angle(f.from_yaw, yaw_to, e)
 		_phase = (-PI * 0.5 if i == 0 else PI * 0.5) + PI * e
 		if f.t >= 1.0:
@@ -2318,13 +2512,12 @@ func _update_feet(delta: float) -> void:
 		var worst: float = 1.0
 		for i in 2:
 			var off: float = (_feet[i].pos - _foot_home(i, base, _yaw)).length() / 0.8
-			off = maxf(off, absf(angle_difference(_feet[i].yaw, _yaw)) / 0.30)
+			off = maxf(off, absf(angle_difference(_feet[i].yaw, _yaw)) / 0.30) + (4.0 if _feet[i].strain > 1.0 else 0.0)
 			if off > worst:
 				worst = off
 				next = i
 	if next >= 0:
-		_feet[next].t = 0.0
-		_feet[next].from = _feet[next].pos
+		_lift_off(_feet[next], _foot_home(next, base, _yaw))
 		_feet[next].from_yaw = _feet[next].yaw
 
 
@@ -2369,16 +2562,17 @@ func _swipe(delta: float, player_alive: bool) -> void:
 		_swipe_mark.y = 0.0
 		_swipe_mark = Vaults.off_posts(_swipe_mark, 1.9)
 	if was < _swipe_up and _swipe_t >= _swipe_up:
-		CityFx.spawn_timed(_get_effect_parent(), _swipe_mark + Vector3.UP * 0.05, Color(1.0, 0.12, 0.05), SWIPE_REACH, _swipe_at - _swipe_up)
+		shade(_swipe_mark, 3.6, _swipe_at - _swipe_up)
 	if was < _swipe_at and _swipe_t >= _swipe_at:
 		_on_footstep(_swipe_mark, 1.5, true)
-		_play_sfx(&"swarm_slam", 1.0, 1.0)
-		CityFx.spawn_shock(_get_effect_parent(), _swipe_mark + Vector3.UP * 0.1, Color(1.0, 0.20, 0.08), SWIPE_REACH * 1.25, 0.4)
+		thump(&"slam", _swipe_mark)
+		_crater(_swipe_mark, 2.6)
 		var host: Node = _get_effect_parent()
 		if host != null and host.has_method(&"destroy_obstacles_in_radius"):
 			host.call(&"destroy_obstacles_in_radius", _swipe_mark, 3.4, _swipe_mark, 9.0)
 		if player_alive and player.global_position.y < 3.0 and not Vaults.blocked(_swipe_mark + Vector3.UP * 1.2, player.global_position + Vector3.UP * 1.2):
-			player.rpc(&"apply_blast_damage", 32.0, _swipe_mark, SWIPE_REACH, 17.0)
+			var out: Vector3 = (player.global_position - _swipe_mark) * Vector3(1, 0, 1)
+			strike_him(32.0, _swipe_mark, SWIPE_REACH, (out.normalized() if out.length() > 0.2 else Basis(Vector3.UP, _yaw).z) * 13.0, 7.5)
 		_touch_cd = 0.9
 		if _stuck:
 			_dread._say(preload("res://audio/sfx/warden_scrape.wav"), 3.0, 0.8)
@@ -2414,7 +2608,7 @@ func _touch(delta: float, player_alive: bool) -> void:
 		if fast > 5.0 and fast < 80.0 and _touch_cd <= 0.0 and _dread.mode not in DreadScript.ALONE and _dread.mode != DreadScript.Mode.BLACKOUT:
 			_touch_cd = 0.9
 			player.rpc(&"apply_blast_damage", 15.0, h.pos, TOUCH + 1.5, 15.0)
-			_play_sfx(&"swarm_slam", -5.0, 1.35)
+			thump(&"hit", h.pos, -4.0, 1.25)
 		elif player is CharacterBody3D:
 			var out: Vector3 = off.normalized() if off.length() > 0.05 else Basis(Vector3.UP, _yaw).z
 			(player as CharacterBody3D).move_and_collide(out * minf(TOUCH - off.length(), 14.0 * delta))
@@ -2441,10 +2635,12 @@ func _solve_legs() -> void:
 			pitch = maxf(pitch, 0.30 * smoothstep(1.4, 3.6, trail) * _pose_blend) if trail > 1.4 else pitch
 		var face := Basis(Vector3.UP, f.yaw + (-0.12 if i == 0 else 0.12)) * Basis(Vector3.RIGHT, pitch)
 		# Roll over the ball when the heel is up, over the heel when the toe is.
-		var pivot := Vector3(0.0, -ANKLE_H, 1.7 if pitch > 0.0 else -0.8) * RIG_SCALE
+		var pivot := Vector3(0.0, -ANKLE_H, 3.2 if pitch > 0.0 else -1.4) * RIG_SCALE
 		var flat_pivot: Vector3 = Basis(Vector3.UP, f.yaw) * pivot
-		var ground: Transform3D = _fold(f.pos)
-		var ankle_w: Vector3 = ground * (Vector3.UP * (ANKLE_H * RIG_SCALE + lift) + flat_pivot - face * pivot)
+		var ground: Transform3D = _under(f)
+		if _airborne:
+			ground.origin = _clear_of(f, ground.origin, 1.9)
+		var ankle_w: Vector3 = ground * (Vector3.UP * (ANKLE_H * RIG_SCALE + 0.12 + lift) + flat_pivot - face * pivot)
 		face = ground.basis * face
 		var hip: Node3D = _leg_l if i == 0 else _leg_r
 		var knee: Node3D = _knee_l if i == 0 else _knee_r
@@ -2458,13 +2654,68 @@ func _solve_legs() -> void:
 		if _crawl > 0.001:
 			# Crawling, the knees fold up and out like a spider's.
 			hip.basis = Basis(d.normalized(), (0.85 if i == 0 else -0.85) * _crawl) * hip.basis
+		f.strain = d.length() / ((THIGH + SHIN) * 0.998)
+		# And whichever way keeps them out of what is beside it.
+		var hip_w: Vector3 = _rig.global_transform * hip.position
+		var knee_r: Vector3 = hip.basis * Vector3(0.0, -THIGH, 0.0)
+		var along: Vector3 = d.normalized()
+		var best: float = _room.swivel(hip_w, ankle_w, func(a: float) -> Vector3: return _rig.global_transform * (hip.position + knee_r.rotated(along, a)), f.swing, _club.on)
+		f.swing = lerpf(f.swing, best, 1.0 - exp(-12.0 * get_physics_process_delta_time()))
+		hip.basis = Basis(along, f.swing) * hip.basis
 		knee.basis = Basis(Vector3.RIGHT, PI - knee_in)
 		ankle.basis = (hip.basis * knee.basis).inverse() * inv_rot * face
 
 
+## Braced against the side of the shaft on the way up, and then out over the edge of it, one after the other.
+func _out_of_the_shaft(i: int, p: Vector3) -> Vector3:
+	var off: Vector3 = (p - _emerge_origin) * Vector3(1, 0, 1)
+	var wall: Vector3 = _emerge_origin + off.limit_length(6.6)
+	wall.y = p.y
+	var out: float = clampf((_emerge_t - (RISE_TIME - 1.25 + 0.55 * float(i))) / 0.55, 0.0, 1.0)
+	if out <= 0.0:
+		return wall
+	var edge: Vector3 = _emerge_origin + off.normalized() * 10.6
+	var up: Vector3 = wall
+	up.y = lerpf(wall.y, 0.0, smoothstep(0.0, 0.55, out)) + 3.0 * sin(PI * out)
+	return up.lerp(Vector3(edge.x, up.y, edge.z), smoothstep(0.35, 1.0, out))
+
+
 ## Where a hand wants to be planted while crawling.
 func _hand_home(i: int, base: Vector3) -> Vector3:
-	return _on_top(base + Basis(Vector3.UP, _yaw) * Vector3(-5.9 if i == 0 else 5.9, 0.0, 7.4))
+	return _on_top(base + Basis(Vector3.UP, _yaw) * Vector3(-5.9 if i == 0 else 5.9, 0.0, 7.4), 3.6, 4.6)
+
+
+## The step it is taking: up first and then across to somewhere higher, across and then down to somewhere lower.
+func _carry(f: Foot, e: float) -> void:
+	var h1: float = _room.surf(f.to) if absf(f.to.x) < WALL_X else 0.0
+	var k: float = smoothstep(0.0, 0.42, e) if h1 > f.h0 else smoothstep(0.60, 1.0, e)
+	f.h = lerpf(f.h0, h1, k) + f.over * sin(PI * e)
+
+
+func _lift_off(f: Foot, to: Vector3) -> void:
+	f.t = 0.0
+	f.from = f.pos
+	f.to = to
+	f.h0 = f.h
+	f.over = 0.0
+	if absf(f.pos.x) > WALL_X or absf(to.x) > WALL_X:
+		return
+	var high: float = maxf(f.h, _room.surf(to))
+	for k: float in [0.25, 0.4, 0.5, 0.6, 0.75]:
+		if _room.surf(f.pos.lerp(to, k)) > high + 1.0:
+			f.over = Room.TOP + 1.0 - high
+
+
+## It does not change its mind half way through a step about whether it is going up on something.
+func _aim_step(f: Foot, to: Vector3) -> void:
+	if f.t < 0.35 or absf(_room.surf(to) - _room.surf(f.to)) < 1.0:
+		f.to = to
+
+
+func _under(f: Foot) -> Transform3D:
+	if _airborne or absf(f.pos.x) > WALL_X:
+		return _fold(f.pos)
+	return Transform3D(Basis.IDENTITY, f.pos + Vector3.UP * f.h)
 
 
 ## The arms are front legs in the crawl: same rule as the feet, planted or moving.
@@ -2480,8 +2731,12 @@ func _update_hands(delta: float) -> void:
 		# Up over the rim, one and then the other, and they hold.
 		for i in 2:
 			var up: float = clampf((_emerge_t - CLAW_TIME - 1.1 * float(i)) / 0.28, 0.0, 1.0)
-			var rim: Vector3 = _emerge_origin + Vector3(-5.4 if i == 0 else 5.4, 0.9, 9.6)
-			_hands[i].pos = (rim + Vector3(0.0, -13.0, -4.5)).lerp(rim, up) + Vector3.UP * 4.0 * sin(PI * up)
+			var rim: Vector3 = _emerge_origin + Vector3(-3.7 if i == 0 else 3.7, 0.17, 8.2)
+			# Up the inside of it, and then over.
+			var at: Vector3 = (_emerge_origin + Vector3(-3.4 if i == 0 else 3.4, 0.0, 0.5)).lerp(rim, smoothstep(0.45, 1.0, up))
+			at.y = lerpf(-14.0, 0.17, smoothstep(0.0, 0.6, up)) + 3.5 * sin(PI * up)
+			_hands[i].pos = at
+			_hands[i].h = 0.0
 			if up >= 1.0 and _hands[i].t < 1.0:
 				_on_footstep(rim, 0.9, true)
 				# Whatever was stood there is not stood there now.
@@ -2494,6 +2749,7 @@ func _update_hands(delta: float) -> void:
 		for i in 2:
 			_hands[i].pos = _hand_home(i, base)
 			_hands[i].t = 1.0
+			_hands[i].h = _room.surf(_hands[i].pos)
 		return
 	var vel := Vector3(_planar_vel.x, 0.0, _planar_vel.y)
 	var dur: float = lerpf(0.42, 0.15, clampf(vel.length() / 20.0, 0.0, 1.0))
@@ -2508,34 +2764,44 @@ func _update_hands(delta: float) -> void:
 			var hit: float = clampf((_swipe_t - _swipe_at + 0.11) / 0.11, 0.0, 1.0)
 			h.pos = h.from.lerp(up, k).lerp(_swipe_mark, hit * hit)
 			h.t = 1.0
+			h.h = move_toward(h.h, 0.0, delta * 40.0)
 			continue
 		if _melee.t >= 0.0 and i == _melee.hand:
 			h.pos = _melee.hand_at()
 			h.t = 1.0
+			h.h = move_toward(h.h, 0.0, delta * 40.0)
+			if not open:
+				# An arm does not go through a pillar: it folds in, and past it.
+				var arm: Vector3 = (h.pos - global_position) * Vector3(1, 0, 1)
+				var far: float = arm.length()
+				for a: float in [-0.24, -0.12, 0.0, 0.12, 0.24]:
+					far = minf(far, Vaults.reach(global_position + Vector3.UP * 1.5, arm.normalized().rotated(Vector3.UP, a), far + 1.6) - 1.6 + 6.0 * absf(a))
+				far = maxf(far, 4.5)
+				h.push = h.push.lerp(arm.normalized() * (far - arm.length()), 1.0 - exp(-30.0 * delta))
+				h.pos += h.push
 			continue
 		h.pos.y = base.y
 		if h.t >= 1.0:
+			h.h = move_toward(h.h, _room.surf(h.pos) if absf(h.pos.x) < WALL_X else 0.0, delta * 30.0)
 			continue
 		busy = true
 		h.t = minf(h.t + delta / dur, 1.0)
-		h.to = _hand_home(i, base + vel * dur * (1.0 - h.t)) + (vel * dur * 0.7).limit_length(3.2)
+		_aim_step(h, _on_top(_hand_home(i, base + vel * dur * (1.0 - h.t)) + (vel * dur * 0.7).limit_length(3.2), 3.6, 4.6))
 		h.pos = h.from.lerp(h.to, smoothstep(0.05, 0.9, h.t))
+		_carry(h, smoothstep(0.05, 0.9, h.t))
 		if h.t >= 1.0:
 			_on_footstep(h.pos, 0.45, true)
-	if busy:
-		return
 	var worst: float = 1.6
 	var next: int = -1
 	for i in 2:
-		if laser_on and i == LASER_HAND or _swipe_t >= 0.0 and i == _swipe_hand or _melee.t >= 0.0 and i == _melee.hand:
+		if _hands[i].t < 1.0 or busy and _hands[i].strain < 1.0 or laser_on and i == LASER_HAND or _swipe_t >= 0.0 and i == _swipe_hand or _melee.t >= 0.0 and i == _melee.hand:
 			continue
-		var off: float = _hands[i].pos.distance_to(_hand_home(i, base))
+		var off: float = _hands[i].pos.distance_to(_hand_home(i, base)) + (4.0 if _hands[i].strain > 1.0 else 0.0)
 		if off > worst:
 			worst = off
 			next = i
 	if next >= 0:
-		_hands[next].t = 0.0
-		_hands[next].from = _hands[next].pos
+		_lift_off(_hands[next], _hand_home(next, base))
 
 
 static func _limb_basis(down: Vector3, fwd: Vector3) -> Basis:
@@ -2557,19 +2823,35 @@ func _solve_arms() -> void:
 		var arm: Node3D = _arm_l if i == 0 else _arm_r
 		var elbow: Node3D = _elbow_l if i == 0 else _elbow_r
 		var lift: float = 2.6 * sin(PI * h.t) if h.t < 1.0 else 0.0
-		var at: Vector3 = _fold(h.pos) * (Vector3.UP * (0.5 + lift))
+		var ground: Transform3D = _under(h)
+		# Up on its fingertips. Flat, when it is hitting something with it.
+		var hitting: bool = h.t >= 1.0 and not _airborne and (h.pos.distance_to(h.was) > 4.0 * get_physics_process_delta_time() and (_swipe_t >= 0.0 and i == _swipe_hand or _melee.t >= 0.0 and i == _melee.hand) or i == _swipe_hand and is_stuck())
+		h.was = h.pos
+		h.palm = lerpf(h.palm, 0.75 if hitting and _crawl > 0.25 else Room.PALM, 1.0 - exp(-(22.0 if hitting else 7.0) * get_physics_process_delta_time()))
+		var at: Vector3 = ground * (Vector3.UP * (h.palm + lift))
+		if _club.grip <= 0.0:
+			at = _clear_of(h, at, 0.6)
 		if i == LASER_HAND and _laser_pose > 0.01 and is_instance_valid(_active_laser):
 			at = at.lerp(laser_hand(_active_laser.aim_yaw) + Vector3.UP * 1.5, smoothstep(0.05, 0.75, _laser_pose))
 		if _club.grip > 0.0:
 			at = at.lerp(_club.hand(i), _club.grip) if _crawl > 0.01 else _club.hand(i)
+		# It does not fit between the pillars square on: the shoulder on that side is pulled in.
+		h.tuck = lerpf(h.tuck, _room.tight(_chest_off.global_transform * Vector3(-3.45 if i == 0 else 3.45, arm.position.y, arm.position.z)) * _crawl if _club.grip <= 0.0 else 0.0, 1.0 - exp(-9.0 * get_physics_process_delta_time()))
+		arm.position.x = (-3.45 if i == 0 else 3.45) * (1.0 - 0.36 * h.tuck)
 		var d: Vector3 = inv * at - arm.position
 		var l: float = clampf(d.length(), 1.5, (UPPER_ARM + FOREARM) * 0.997)
+		h.strain = d.length() / ((UPPER_ARM + FOREARM) * 0.997)
 		var dn: Vector3 = d.normalized()
 		var pole: Vector3 = inv.basis * (out * (-1.0 if i == 0 else 1.0) + _frame.basis.y * 0.7 - ahead * 0.5)
 		if state == State.EMERGING and _emerge_t < RISE_TIME:
 			pole = inv.basis * (Vector3.UP * 1.6 + out * (-0.12 if i == 0 else 0.12))
 		pole = (pole - dn * pole.dot(dn)).normalized()
 		var a: float = acos(clampf((UPPER_ARM * UPPER_ARM + l * l - FOREARM * FOREARM) / (2.0 * UPPER_ARM * l), -1.0, 1.0))
+		if _crawl > 0.1:
+			var chest: Transform3D = _chest_off.global_transform
+			var best: float = _room.swivel(chest * arm.position, at, func(q: float) -> Vector3: return chest * (arm.position + (dn * cos(a) + pole.rotated(dn, q) * sin(a)) * UPPER_ARM), h.swing, _club.on)
+			h.swing = lerpf(h.swing, best, 1.0 - exp(-12.0 * get_physics_process_delta_time()))
+			pole = pole.rotated(dn, h.swing)
 		var upper: Vector3 = dn * cos(a) + pole * sin(a)
 		var lower: Vector3 = (dn * l - upper * UPPER_ARM).normalized()
 		var fwd: Vector3 = (inv.basis * ahead).normalized()
@@ -2578,6 +2860,29 @@ func _solve_arms() -> void:
 		var k: float = maxf(smoothstep(0.0, 0.85, _crawl), _club.grip)
 		arm.quaternion = arm.quaternion.slerp(arm_b.get_rotation_quaternion(), k)
 		elbow.quaternion = elbow.quaternion.slerp(elbow_b.get_rotation_quaternion(), k)
+
+
+## Kept out of things on its way through the air, without snapping from one side of them to the other.
+func _clear_of(f: Foot, at: Vector3, r: float) -> Vector3:
+	var off: Vector3 = _room.clear(at, r, _club.on) - at
+	f.push = f.push.lerp(off, 1.0 - exp(-24.0 * get_physics_process_delta_time())) if off.length() < 12.0 else off
+	return at + f.push
+
+
+## Its talons on the ground, whatever the arm is doing, and the loose cables lying on it.
+func _put_fingers_down(k: float) -> void:
+	for i in 2:
+		var elbow: Node3D = _elbow_l if i == 0 else _elbow_r
+		var palm: Vector3 = elbow.global_transform * Vector3(0.0, -FOREARM, 0.0)
+		var ground: Transform3D = _under(_hands[i]) if state != State.DEAD else Transform3D(Basis.IDENTITY, Vector3(palm.x, _room.surf(palm) if palm.y > Room.TOP - 1.0 else 0.0, palm.z))
+		if _airborne:
+			ground = Transform3D(Basis.IDENTITY, Vector3(palm.x, _room.surf(palm), palm.z))
+		if _room.shaft and palm.y < 0.4:
+			continue
+		var n: Vector3 = ground.basis.y
+		var out: Vector3 = _mount.global_basis.orthonormalized().z + (palm - (_arm_l if i == 0 else _arm_r).global_position).normalized() * 0.7
+		out = (out - n * out.dot(n)).normalized()
+		_room.fingers(_fingers[i], out, (out + out.cross(n) * (1.0 if i == 0 else -1.0)).normalized(), ground.origin, n, k)
 
 
 ## Claw marks torn into whatever it climbs, still hot when they are made.
@@ -2603,7 +2908,6 @@ func _build_gouges() -> void:
 		d.top_level = true
 		d.size = Vector3(3.6, 1.6, 5.0)
 		d.texture_albedo = _gouge_tex[0]
-		d.texture_emission = _gouge_tex[1]
 		d.visible = false
 		add_child(d)
 		_gouges.append(d)
@@ -2750,7 +3054,9 @@ func _apply_pose() -> void:
 		_spine_vel += ((want - _spine) * 38.0 - _spine_vel * 7.5) * dt
 		_spine += _spine_vel * dt
 		_chest.rotation = _spine
-	_rig.position = Vector3(_j_show[J.RIG_X], _j_show[J.RIG_Y], _lunge_z - 3.5 * _crawl + 2.5 * _lean)
+	# Low, but never with its hips in the floor.
+	var sunk: float = _j_show[J.RIG_Y] + HIP_Y - 1.7
+	_rig.position = Vector3(_j_show[J.RIG_X], _j_show[J.RIG_Y] + (0.5 * (sqrt(sunk * sunk + 0.25) - sunk)), _lunge_z - 3.5 * _crawl + 2.5 * _lean)
 	_rig.rotation.z = _j_show[J.RIG_ROLL]
 	_rig.rotation.x = _j_show[J.RIG_PITCH]
 	_rig.rotation.y = 0.10 * sin(_phase) * _pose_blend
@@ -3368,7 +3674,8 @@ func _smash_through() -> void:
 		return
 	var dir: Vector3 = going.normalized()
 	_smash_band(lerpf(LEG_REACH, 6.0, _crawl), 2.6, 1.6, dir)
-	_smash_band(SHOULDER_REACH, 6.0, SHOULDER_Y, dir)
+	if _crawl < 0.5:
+		_smash_band(SHOULDER_REACH, 6.0, SHOULDER_Y, dir)
 
 
 func _smash_band(reach: float, height: float, y: float, dir: Vector3) -> void:
@@ -3389,6 +3696,23 @@ func _smash_band(reach: float, height: float, y: float, dir: Vector3) -> void:
 		obs.call(&"destroy", contact, push, 7.0)
 		smashed += 1
 		_react_to_smash(off, obs.get(&"kind") == &"pillar")
+		_room.bump()
+
+
+## Every part of it that meets something breakable breaks it, where it meets it.
+func _shove_through() -> void:
+	if _room.things.is_empty() or open:
+		return
+	for i in 2:
+		var knee: Vector3 = (_knee_l if i == 0 else _knee_r).global_position
+		var foot: Vector3 = (_ankle_l if i == 0 else _ankle_r).global_position
+		var elbow: Node3D = _elbow_l if i == 0 else _elbow_r
+		var palm: Vector3 = elbow.global_transform * Vector3(0.0, -FOREARM - 0.6, 0.0)
+		_room.shove(knee, foot, 0.5, 6.0)
+		_room.shove(foot + Vector3.DOWN * 1.1, foot + Basis(Vector3.UP, _feet[i].yaw).z * 5.8 + Vector3.DOWN * 1.35, 0.4, 6.0)
+		_room.shove(elbow.global_position, palm, 0.8, 7.0)
+		_room.shove((_leg_l if i == 0 else _leg_r).global_position, knee, 0.8, 6.0)
+	_room.shove(_torso.global_position, _chest.global_position, 2.0, 7.0)
 
 
 ## The hit travels through the body: it checks, twists off the shoulder that

@@ -430,10 +430,10 @@ static func _make_glow_mat(color: Color, energy: float) -> StandardMaterial3D:
 	return mat
 
 
-static func _make_spark_mesh(color: Color) -> BoxMesh:
+static func _make_spark_mesh(color: Color, size: Vector3 = Vector3(0.055, 0.32, 0.055)) -> BoxMesh:
 	var mat := _make_glow_mat(color, 6.0)
 	var mesh := BoxMesh.new()
-	mesh.size = Vector3(0.055, 0.32, 0.055)
+	mesh.size = size
 	mesh.material = mat
 	return mesh
 
@@ -499,6 +499,7 @@ static func _ensure_fx_shared() -> void:
 		&"rack": _make_spark_mesh(Color(0.3, 0.82, 1.0)),
 		&"pillar": _make_spark_mesh(Color(1.0, 0.62, 0.22)),
 		&"crate": _make_spark_mesh(Color(1.0, 0.62, 0.22)),
+		&"steel": _make_spark_mesh(Color(1.0, 0.66, 0.30), Vector3(0.014, 0.13, 0.014)),
 	}
 
 	# Scorch decal-like floor quad with generated radial soot texture.

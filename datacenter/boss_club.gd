@@ -284,7 +284,11 @@ func _hold(delta: float) -> float:
 		_aim = b._yaw
 		_measure()
 		var way := Vector3(sin(_aim), 0.0, cos(_aim))
-		_lane = CityFx.spawn_lane(b._get_effect_parent(), b.global_position + way * 6.0, way, 24.5, WIDE * 2.0, RED, 0.0)
+		# The shadow of it, all the way along.
+		_lane = Node3D.new()
+		b.add_child(_lane)
+		for i in 6:
+			b.shade(b.global_position + way * (8.0 + 4.0 * float(i)), WIDE * 1.15, left + DROP_TIME)
 		b._play_sfx(&"warden_inhale", 3.0, 1.2)
 	if last and _t - delta < 0.25 and _t >= 0.25:
 		b._play_sfx(&"breaker", 4.0, 0.7)
@@ -333,7 +337,7 @@ func _land(you_live: bool) -> void:
 	var host: Node = b._get_effect_parent()
 	var last: bool = blows == _last_blow()
 	if is_instance_valid(_lane):
-		_lane.call(&"bloom", 0.3)
+		_lane.queue_free()
 	_lane = null
 	_from = _stop
 	_deg = _stop
@@ -348,16 +352,17 @@ func _land(you_live: bool) -> void:
 		var wide: float = (off - f * along).length()
 		if along > 4.0 and along < 31.0 and wide < WIDE and b.player.global_position.y < 3.2:
 			hits += 1
-			b.player.rpc(&"apply_blast_damage", HURT, b.player.global_position - (off - f * along) * 0.8 - f * 0.4, 5.0, 19.0)
+			var out: Vector3 = off - f * along
+			b.strike_him(HURT, b.player.global_position - out * 0.8 - f * 0.4, 5.0, (out.normalized() + f * 0.3) * 13.0, 6.0)
 	b._on_footstep(tip * Vector3(1, 0, 1), 1.7)
-	b._play_sfx(&"swarm_slam", 5.0, 0.62)
+	b.thump(&"land", tip, 3.0, 0.85)
 	b._play_sfx(&"collapse", 2.0, 0.95)
 	_shake(0.75 if last else 0.6)
 	if b._dir() != null:
 		b._dir().hit_stop(0.07)
 		b._dir().pulse(tip, Color(1.0, 0.5, 0.2), 1.2)
 	if not _on_wall:
-		CityFx.spawn_shock(host, tip * Vector3(1, 0, 1) + Vector3.UP * 0.12, Color(1.0, 0.45, 0.18), 9.0, 0.45)
+		b._crater(tip * Vector3(1, 0, 1), 5.0)
 	for i in 3:
 		_dust(root + f * (13.0 + 8.0 * float(i)) + Vector3.UP * (Vaults.HEIGHT if _on_wall else 0.6), 3.2)
 	_sparks(tip)
@@ -530,7 +535,7 @@ func let_go() -> void:
 	if not on:
 		return
 	if is_instance_valid(_lane):
-		_lane.call(&"fizzle")
+		_lane.queue_free()
 	_lane = null
 	if b._walled:
 		b._touch_down()

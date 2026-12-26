@@ -247,6 +247,7 @@ func tick(delta: float, boss: Node3D, player: Node3D, busy: bool, seen: bool, en
 			crawl = (_prowl or enraged) and not busy
 			min_dist = 10.0 if crawl else 0.0
 			_stop_start(delta, busy)
+			_in_reach(delta, dist, busy)
 			if busy:
 				twist = false
 			# Unwatched, it closes in quicker.
@@ -285,6 +286,7 @@ func tick(delta: float, boss: Node3D, player: Node3D, busy: bool, seen: bool, en
 					wants_goal = true
 					_cry(SHRIEKS, 1.0, 1.25)
 		Mode.CIRCLE:
+			_in_reach(delta, dist, busy)
 			_stop_start(delta, busy)
 			if fmod(_t, 0.3) < delta:
 				wants_goal = true
@@ -296,6 +298,7 @@ func tick(delta: float, boss: Node3D, player: Node3D, busy: bool, seen: bool, en
 			if _t >= _dur:
 				_enter(Mode.DASH)
 		Mode.STALK:
+			_in_reach(delta, dist, busy)
 			_stop_start(delta, busy)
 			if busy:
 				_enter(Mode.NONE)
@@ -360,6 +363,22 @@ func tick(delta: float, boss: Node3D, player: Node3D, busy: bool, seen: bool, en
 
 
 const REACH: float = 17.0
+const TOUCHING: float = 12.5 ## near enough that anything alive would have hit you
+var swat: bool = false ## asks for the short one
+var _reach_t: float = 0.0
+
+## It never just stands there next to you.
+func _in_reach(delta: float, dist: float, busy: bool) -> void:
+	if busy or dist > TOUCHING:
+		_reach_t = 0.0 if busy else maxf(0.0, _reach_t - delta)
+		return
+	_reach_t += delta
+	if _reach_t > float(Difficulty.pick(1.2, 0.6, 0.55)):
+		_reach_t = 0.0
+		_enter(Mode.NONE)
+		_cd = maxf(_cd, 0.5)
+		swat = true
+
 
 ## It did not come all that way to look at you.
 func _strike(dist: float) -> void:
@@ -841,7 +860,7 @@ func _ambient(delta: float, dist: float, enraged: bool) -> void:
 		if randf() < 0.45:
 			_cry(CROAKS, 2.0)
 		else:
-			_say(preload("res://audio/sfx/warden_breath.wav"), 3.0)
+			_say(preload("res://audio/sfx/warden_breath.wav"), -4.0)
 	_cry_cd -= delta
 	_pain_cd -= delta
 	# Something in one ear, or your own voice coming out of it.

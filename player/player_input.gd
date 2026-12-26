@@ -17,10 +17,10 @@ const LOCK_MAX_RANGE: float = 70.0
 const LOCK_BREAK_RANGE: float = 92.0
 const LOCK_LOS_GRACE: float = 0.75
 const LOCK_CAMERA_SMOOTH_TIME: float = 0.16
-const LOCK_MANUAL_YAW_LIMIT: float = 0.62
-const LOCK_MANUAL_PITCH_LIMIT: float = 0.42
-const LOCK_MANUAL_DECAY: float = 3.2
-const LOCK_MANUAL_HOLD: float = 0.7 ## seconds his own aim stays put before it eases back
+const LOCK_MANUAL_YAW_LIMIT: float = 1.15 ## pushed past this to the side, it lets go of the mark
+const LOCK_MANUAL_PITCH_LIMIT: float = 0.85
+const LOCK_MANUAL_DECAY: float = 1.6
+const LOCK_MANUAL_HOLD: float = 2.0 ## seconds with no hand on it and no shot fired before it eases back
 const LOCK_OWN_AIM: float = 0.022 ## past this the shots go where he points, and not at the mark
 const SPRINT_FOV_KICK: float = 3.0 ## wider when he runs
 const SPRINT_FOV_MIN_SPEED: float = 3.2
@@ -51,7 +51,8 @@ var _lag := Vector3.ZERO ## the camera has weight as well: it is late, and then 
 var _lag_vel := Vector3.ZERO
 var nova_held: bool = false ## R, or R2
 var left_shooting: bool = false ## L1, held: the other arm
-var charging: bool = false ## L2, held: the big one
+var charging: bool = false ## L2, held: the left arm's big one
+var charging_right: bool = false ## R2: the right arm's. Both together: nova
 var glide_held: bool = false ## the left stick, pressed in
 var glide_pull: float = 0.0
 var grand: float = 0.0 ## 1: what is in front of you is as high as a building, so see more of it
@@ -71,6 +72,7 @@ var _lock_pitch_vel: float = 0.0
 var _lock_los_lost_t: float = 0.0
 var _lock_manual_offset: Vector2 = Vector2.ZERO
 var _lock_hand_t: float = 0.0 ## since he last moved it himself
+var _hand_still: float = 0.0 ## the same, whatever he is shooting
 var _lock_next_t: float = 0.0
 var _cam_zero_forward: Vector3 = Vector3(0.0, 0.0, -1.0)
 
@@ -135,6 +137,7 @@ func _process(delta: float) -> void:
 		nova_held = false
 		left_shooting = false
 		charging = false
+		charging_right = false
 		glide_held = false
 		step_asked = 0.0
 		reload_asked = 0.0
@@ -170,7 +173,11 @@ func _process(delta: float) -> void:
 		_pending_scroll = Vector2.ZERO
 		_glance(manual_look + _mouse_look, delta)
 		_lock_follow_hand(delta)
-		_track_lock_camera(delta)
+		if absf(_lock_manual_offset.x) >= LOCK_MANUAL_YAW_LIMIT - 0.001 and _hand_still <= 0.0:
+			clear_lock_on() # he is looking at something else
+			locked_now = false
+		else:
+			_track_lock_camera(delta)
 	else:
 		_lock_manual_offset = Vector2.ZERO
 		_lock_hand_t = 0.0
@@ -184,9 +191,11 @@ func _process(delta: float) -> void:
 		aiming = false
 		camera_animation.play("far")
 
-	nova_held = Input.is_action_pressed(&"nova")
 	left_shooting = Input.is_action_pressed(&"shoot_left")
 	charging = Input.is_action_pressed(&"charge")
+	charging_right = Input.is_action_pressed(&"charge_right")
+	# Both at once is the biggest one, when he has it. When he has not, it is one from each arm.
+	nova_held = Input.is_action_pressed(&"nova") or charging and charging_right and (get_parent().nova.busy() or get_parent().nova.ready_to_go())
 	glide_held = Input.is_action_pressed(&"glide")
 	step_asked = 0.14 if Input.is_action_just_pressed(&"sidestep") else maxf(0.0, step_asked - delta)
 	reload_asked = 0.3 if Input.is_action_just_pressed(&"reload") else maxf(0.0, reload_asked - delta)
@@ -205,6 +214,9 @@ func _process(delta: float) -> void:
 		var ch_pos: Vector2 = camera_camera.get_viewport().get_visible_rect().size * 0.5
 		var ray_from = camera_camera.project_ray_origin(ch_pos)
 		var ray_dir = camera_camera.project_ray_normal(ch_pos)
+		if locked_now and _is_lock_active():
+			ray_from = camera_camera.global_position
+			ray_dir = aim_way()
 
 		_aim_ray.from = ray_from
 		_aim_ray.to = ray_from + ray_dir * 1000.0
@@ -245,9 +257,32 @@ func _glance(by: Vector2, delta: float) -> void:
 	_lock_manual_offset = (was + by).clamp(-far, far)
 	if not scripted: # at once, as if it were not held on anything
 		rotate_camera(_lock_manual_offset - was)
+	_hand_still = 0.0 if by.length() > 0.0004 else _hand_still + delta
 	_lock_hand_t = 0.0 if by.length() > 0.0004 else _lock_hand_t + delta
+	# It is his for as long as he is using it.
+	if not scripted and (shooting or left_shooting or charging or charging_right or nova_held):
+		_lock_hand_t = 0.0
 	if scripted or _lock_hand_t > LOCK_MANUAL_HOLD:
 		_lock_manual_offset *= exp(-LOCK_MANUAL_DECAY * delta)
+
+
+## Which way he is pointing while locked on: at the mark, and then as far off it as
+## he has pushed. The view is not always centred on the mark, so this is not the middle of the screen.
+func aim_way() -> Vector3:
+	var d: Vector3 = (lock_point - camera_camera.global_position).normalized()
+	d = d.rotated(Vector3.UP, -_lock_manual_offset.x)
+	var right: Vector3 = d.cross(Vector3.UP)
+	if right.length() < 0.05:
+		return d
+	var up: float = asin(clampf(d.y, -1.0, 1.0))
+	return d.rotated(right.normalized(), clampf(up - _lock_manual_offset.y, -1.5, 1.5) - up)
+
+
+## Where on the screen that is.
+func aim_spot() -> Vector2:
+	if not is_locked_on() or scripted:
+		return camera_camera.get_viewport().get_visible_rect().size * 0.5
+	return camera_camera.unproject_position(camera_camera.global_position + aim_way() * 50.0)
 
 
 ## He has pulled it off the mark himself.
@@ -258,15 +293,15 @@ func own_aim() -> bool:
 ## He has brought it round onto another one: that is the one he means.
 func _lock_follow_hand(delta: float) -> void:
 	_lock_next_t = maxf(0.0, _lock_next_t - delta)
-	if _lock_next_t > 0.0 or _lock_hand_t > 0.1 or _lock_manual_offset.length() < 0.12:
+	if _lock_next_t > 0.0 or _hand_still > 0.1 or _lock_manual_offset.length() < 0.12:
 		return
 	_lock_next_t = 0.12 # looking for them all is not free
 	var picked: Dictionary = _select_lock_candidate(lock_target)
 	if not (picked.get("node") is Node3D):
 		return
-	var mid: Vector2 = camera_camera.get_viewport().get_visible_rect().size * 0.5
+	var mid: Vector2 = aim_spot()
 	var next: float = camera_camera.unproject_position(picked["point"]).distance_to(mid)
-	if next < mid.y * 0.16 and next < 0.5 * camera_camera.unproject_position(lock_point).distance_to(mid):
+	if next < camera_camera.get_viewport().get_visible_rect().size.y * 0.08 and next < 0.5 * camera_camera.unproject_position(lock_point).distance_to(mid):
 		_assign_lock_target(picked["node"] as Node3D, picked["point"])
 		_lock_manual_offset = Vector2.ZERO
 		_lock_next_t = 0.35
@@ -703,7 +738,7 @@ func _follow(body: CharacterBody3D, delta: float) -> void:
 func _keep_him_in(him: Node3D, delta: float) -> void:
 	var nod: float = 0.0
 	if locked_on and not scripted and him != null:
-		var at: Vector3 = camera_camera.global_transform.affine_inverse() * (him.global_position + Vector3.UP * 1.05)
+		var at: Vector3 = camera_camera.global_transform.affine_inverse() * (him.global_position + Vector3.UP * (0.15 if him.has_method(&"is_floored") and him.is_floored() else 1.05))
 		if at.z < -0.05:
 			var under: float = atan2(-at.y, -at.z) - camera_camera.nod
 			nod = -clampf(under - deg_to_rad(camera_camera.fov) * 0.5 * 0.86, 0.0, 0.7)

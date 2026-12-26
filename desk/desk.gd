@@ -400,13 +400,12 @@ func _awake() -> void:
 	_at(c + 7.0, func() -> void: _feed.scroll_to(3))
 	_at(c + 7.4, func() -> void: _phone_shot(5.0))
 	_at(c + 10.2, func() -> void: _feed.reply("Roger that", 1.0))
-	var early: float = _len(&"me_early")
 	_at(c + 12.0, func() -> void:
 		_date("")
-		_cut(BED + Vector3(-0.40, 0.94, 0.80), BED + Vector3(0.0, 0.70, 0.985), 32.0, early + 1.8, BED + Vector3(-0.37, 0.925, 0.815)))
-	_at(c + 12.6, func() -> void: talk.say([&"me_early"]))
-	_at(c + 12.6 + early, func() -> void: _bed_music.create_tween().tween_property(_bed_music, ^"volume_db", -50.0, 0.9))
-	_at(c + 13.4 + early, _leave)
+		_cut(BED + Vector3(-0.40, 0.94, 0.80), BED + Vector3(0.0, 0.70, 0.985), 32.0, 4.2, BED + Vector3(-0.37, 0.925, 0.815)))
+	# He has nothing to say to that. Nor would you.
+	_at(c + 14.6, func() -> void: _bed_music.create_tween().tween_property(_bed_music, ^"volume_db", -50.0, 0.9))
+	_at(c + 15.6, _leave)
 
 
 func _tuesday() -> void:

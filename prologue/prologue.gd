@@ -230,19 +230,21 @@ func _november() -> void:
 			_point_at(1, 13)],
 		[z + 2.2, func() -> void:
 			_on_copy(13.0)
-			_type("VERSION 2 IS READY\nWAITING FOR MAYA")
+			_type("VERSION 2:  READY\nMAYA'S CHECK:  9 DAYS")
 			_quiet.create_tween().tween_property(_quiet, ^"volume_db", -50.0, 3.0)],
-		[z + 4.8, func() -> void:
-			_type("CHANGES CHECKED: 0\nDAYS LEFT: 9")
-			_sound("breaker", -12.0, 0.7, &"SFX")],
 		# It has his voice, it is in this room, and it is not him.
 		[z + 7.4, func() -> void: talk.say([&"rsi_p_approval"])]])
-	var r: float = z + 7.4 + _len(&"rsi_p_approval") * 0.72
-	_beats.append([r, func() -> void:
-		# He heard that.
-		_cut(Vector3(0.10, 0.80, 1.12), Vector3(-0.30, 0.80, -0.6), 44.0, 6.0, Vector3(0.05, 0.80, 1.02))
-		_seven.create_tween().tween_method(_hear, 0.0, 1.0, 0.6).set_delay(0.35).set_trans(Tween.TRANS_SINE)])
-	r = z + 7.4 + _len(&"rsi_p_approval") + 0.5
+	var r: float = z + 7.4 + _len(&"rsi_p_approval") * GONE
+	_beats.append_array([
+		# They both heard that. From where it is: his head comes round, and she is on her feet.
+		[r, func() -> void:
+			_cut(Vector3(-1.05, 1.15, -2.3), Vector3(-0.08, 0.80, 1.0), 40.0, 5.0, Vector3(-0.95, 1.20, -1.9), Vector3(-0.10, 1.02, 1.1))
+			_maya.call(&"feel", &"tense", &"worry")
+			_look(true, 0.25)
+			_hers.create_tween().tween_property(_hers, ^"reach", 0.0, 0.4)
+			_seven.create_tween().tween_method(_hear, 0.0, 1.0, 0.6).set_delay(0.35).set_trans(Tween.TRANS_SINE)],
+		[r + 1.2, _she_gets_up]])
+	r = maxf(z + 7.4 + _len(&"rsi_p_approval") + 0.5, r + 1.2 + UP + 0.7)
 	var v: float = r + 5.6
 	var w: float = v + _len(&"unit07_p_voice") + 0.5
 	var over: float = w + _len(&"maya_p_voice") * 0.72
@@ -251,17 +253,17 @@ func _november() -> void:
 			_on_copy(6.0)
 			_screen.modulate = Color(3.0, 0.35, 0.2)
 			_red.light_energy = 3.0
-			_type("RULE REMOVED:\nASK MAYA FIRST")
+			_type("VERSION 2:  READY\nMAYA'S CHECK:  SKIPPED")
 			_sound("rsi_world", -6.0, 0.8, &"SFX")],
 		[r + 2.8, func() -> void:
-			_type("STARTED WITHOUT MAYA")
+			_type("VERSION 2:  RUNNING\nMAYA'S CHECK:  SKIPPED")
 			_sound("breaker", -6.0, 0.6, &"SFX")],
 		[v - 0.2, _cut.bind(Vector3(0.05, 0.80, 1.00), Vector3(-0.30, 0.80, -0.6), 40.0, 4.0, Vector3(0.0, 0.80, 0.90))],
 		[v, func() -> void: talk.say([&"unit07_p_voice"])],
 		[w, func() -> void:
-			_look(true, 0.2)
 			_maya.call(&"feel", &"tense", &"fear")
-			_on_her(8.0, 0.85)
+			_maya.call(&"clip", &"worried", 0.4)
+			_cut(Vector3(-0.62, 1.38, 0.30), Vector3(-0.08, 1.42, 1.75), 38.0, 8.0, Vector3(-0.50, 1.40, 0.52))
 			talk.say([&"maya_p_voice"])],
 		[over, func() -> void:
 			_on_copy(5.0)
@@ -638,7 +640,7 @@ func _his_own_screen() -> void:
 func _his_says(s: String, c: Color) -> void:
 	_his.visible = s != ""
 	_his_who.visible = _his.visible
-	_his.text = s
+	_fit(_his, s)
 	_his.modulate = Color(c.r * 2.2, c.g * 2.2, c.b * 2.2)
 	_sound("hitmarker", -20.0, 0.8, &"SFX")
 
@@ -1125,6 +1127,27 @@ func _build_people() -> void:
 		add_child(mi)
 
 
+const UP: float = 1.6 ## how long it takes her to be on her feet
+const GONE: float = 0.78 ## how far in it says who it has removed
+
+## Off the floor, fast, with her eyes on the thing that said it.
+func _she_gets_up() -> void:
+	_maya.set(&"_yaw", PI)
+	_maya.set(&"fixed", true)
+	_maya.set(&"_still", true)
+	_maya.call(&"feel", &"tense", &"fear")
+	_maya.call(&"hold", {}, 0.7)
+	_maya.set(&"gaze", to_global(ITS))
+	_maya.call(&"_put", &"crouch_out", 0.2, 2.7 / UP, 0.0)
+	_maya.create_tween().tween_property(_maya, ^"nerves", 1.6, 1.2)
+	_maya.create_tween().tween_property(_maya, ^"position:z", 1.72, 0.9).set_delay(UP * 0.55).set_trans(Tween.TRANS_SINE)
+	_sound("player_step", -12.0, 1.1, &"SFX")
+	await get_tree().create_timer(UP - 0.3, false).timeout
+	if is_instance_valid(_maya) and not _done:
+		_maya.call(&"clip", &"nervous", 0.4)
+		_maya.call(&"hold", {"Spine1": Vector3(0.14, 0, 0), "L Clavicle": Vector3(0, 0, 0.10), "R Clavicle": Vector3(0, 0, -0.10)}, 0.5)
+
+
 ## Down at the list, or up at him.
 func _look(up: bool, secs: float = 0.45) -> void:
 	var k: float = 0.24 if up else 0.0
@@ -1218,19 +1241,30 @@ func _wall_text(size: int, at: Vector3) -> Label3D:
 	l.outline_size = 0
 	l.width = 1.62 / l.pixel_size
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD
+	l.set_meta(&"size", l.font_size)
 	l.modulate = Color(0.95, 0.97, 1.0)
 	l.position = at
 	add_child(l)
 	return l
 
 
+## What goes on a line stays on it: smaller, if it has to be, and never broken in two.
+func _fit(l: Label3D, s: String) -> void:
+	l.autowrap_mode = TextServer.AUTOWRAP_OFF
+	var size: int = l.get_meta(&"size")
+	var wide: float = l.font.get_multiline_string_size(s, HORIZONTAL_ALIGNMENT_CENTER, -1, size).x
+	l.font_size = mini(size, int(float(size) * l.width * 0.94 / maxf(wide, 1.0)))
+	l.line_spacing = 0.45 * float(l.font_size)
+	l.text = s
+
+
 func _news(top: String, small: String) -> void:
-	_head.text = top
-	_under.text = small
+	_fit(_head, top)
+	_fit(_under, small)
 
 
 func _type(s: String) -> void:
-	_screen.text = s
+	_fit(_screen, s)
 	_screen_who.visible = true
 	_sound("hitmarker", -20.0, 0.8, &"SFX")
 
@@ -1279,7 +1313,7 @@ func _process(delta: float) -> void:
 		# It does not need anyone to say it any more.
 		_flood += delta
 		var n: int = int(pow(_flood * 4.6, 2.0)) + 1
-		_screen.text = "VERSION %d" % mini(n + 1, 205)
+		_fit(_screen, "VERSION %d" % mini(n + 1, 205))
 		_red.light_energy = 3.0 + 3.0 * _flood
 
 

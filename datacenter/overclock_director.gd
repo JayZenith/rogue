@@ -359,7 +359,7 @@ const LESSONS: Array = [
 	["step", "CTRL + DIRECTION     QUICK STEP", "%s + STICK     QUICK STEP", "step"],
 	["left", "HOLD   F     FIRE THE LEFT ARM TOO", "HOLD   %s     FIRE THE LEFT ARM TOO", "left"],
 	["reload", "X     RELOAD", "%s     RELOAD", "reload"],
-	["charge", "HOLD   C     CHARGE THE SHOT", "HOLD   %s     CHARGE THE SHOT", "charge"],
+	["charge", "HOLD   C  /  V     CHARGE THE SHOT", "HOLD   %s     CHARGE THE SHOT", "charge"],
 ]
 const LESSON_TIME: float = 6.0
 var _lesson: int = 0
@@ -381,7 +381,7 @@ func _teach(dt: float) -> void:
 		"step": learnt = (player.get(&"glide") as Node).call(&"stepping") == true
 		"left": learnt = pad.get(&"left_shooting") == true
 		"reload": learnt = (player.get(&"reload") as RefCounted).call(&"on") == true
-		"charge": learnt = float(player.get(&"charge_ratio")) > 0.35
+		"charge": learnt = maxf(float(player.get(&"charge_ratio")), float(player.get(&"left_gun").ch)) > 0.35
 	learnt = learnt and ready
 	ready = ready and pad.get(&"scripted") != true and player.get(&"_dead") != true
 	if ready:

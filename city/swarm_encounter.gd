@@ -367,8 +367,25 @@ func _say(lines: Array) -> void:
 
 
 ## Him, from in front, wherever he is stood.
+## On the cut: nobody stands between him and the lens, or him and who he is talking to.
+func _stand_back(who: Array, r: float) -> void:
+	for h: Variant in _people:
+		if not is_instance_valid(h):
+			continue
+		var p := Vector2(h.position.x, h.position.z)
+		for n in 4:
+			for w: Vector3 in who:
+				var off: Vector2 = p - Vector2(w.x, w.z)
+				if off.length() < r:
+					# Behind him rather than in front, so that he is not alone in the street.
+					p = Vector2(w.x, w.z) + (off if off.length() > 0.1 else Vector2(1, 0)).normalized() * (r + 0.4 * float(int(h.human_index) % 5))
+		h.position.x = p.x
+		h.position.z = p.y
+
+
 func _at_seven(from: float, to: float, fov: float, secs: float) -> void:
 	var me: Vector3 = to_local(player.global_position)
+	_stand_back([me], maxf(from, to) + 1.6)
 	var f: Vector3 = (player.get(&"player_model") as Node3D).global_basis.z.normalized()
 	var side: Vector3 = f.cross(Vector3.UP)
 	film.cut(me + f * from + side * from * 0.3 + Vector3.UP * 1.35, me + Vector3.UP * 1.45, fov, secs, me + f * to + side * to * 0.28 + Vector3.UP * 1.42, me + Vector3.UP * 1.5)
@@ -603,6 +620,16 @@ func _saved(y: float) -> Array:
 		[up, func() -> void:
 			_down_they_go = GoingDown.new()
 			add_child(_down_they_go)
+			for h: Variant in _people:
+				if is_instance_valid(h):
+					(h as Node3D).visible = false
+			_make_way()
+			# Him too: he is at the side of it, looking on.
+			var by: Array = GoingDown.aside(Vector2(STOOD.x - 2.2, STOOD.z - 1.0), 0.75)
+			player.global_position = to_global(Vector3((by[0] as Vector2).x, STOOD.y, (by[0] as Vector2).y))
+			player.set(&"velocity", Vector3.ZERO)
+			_turn_him(by[1])
+			player.reset_physics_interpolation()
 			film.cut(Vector3(14.0, 9.0, 47.0), Vector3(-6.0, 0.0, 26.0), 58.0, 3.0, Vector3(12.6, 10.5, 48.5), Vector3(-5.0, 0.0, 28.0))],
 		[up + 3.0, func() -> void:
 			film.cut(Vector3(-12.0, 5.0, 33.0), Vector3(2.0, 0.5, 47.0), 50.0, 3.6, Vector3(-9.5, 4.2, 35.0), Vector3(1.5, 0.8, 47.5))],
@@ -613,6 +640,10 @@ func _saved(y: float) -> Array:
 					(h as Node).queue_free()
 			if is_instance_valid(_down_they_go):
 				_down_they_go.queue_free()
+			player.global_position = to_global(STOOD)
+			player.set(&"velocity", Vector3.ZERO)
+			_turn_him(0.0)
+			player.reset_physics_interpolation()
 			_gates(false, 1.5)
 			_sound("glass_wall", -14.0, 0.55)
 			film.cut(Vector3(0.0, 1.5, 41.0), Vector3(0.0, 1.8, 49.0), 40.0, 2.0, Vector3(0.0, 1.5, 41.4))],
@@ -630,6 +661,27 @@ func _saved(y: float) -> Array:
 			_sound("swarm_turn", 3.0, 0.7)],
 		[g + 6.9, _hand_over],
 	]
+
+
+## They have stepped back, both sides of the street, and they watch them go by.
+func _make_way() -> void:
+	var stood: Array[Vector2] = []
+	for i in Crowd.MAX:
+		if crowd.state[i] in [Crowd.OFF, Crowd.PERCH, Crowd.WALL, Crowd.FLY]:
+			continue
+		var p := Vector2(crowd.pos[i].x, crowd.pos[i].z)
+		var to: Array = GoingDown.aside(p, 1.3)
+		p = to[0]
+		var free: bool = p.y < 46.5 and to[2]
+		for q in stood:
+			free = free and q.distance_to(p) > 0.95
+		if not free:
+			crowd.state[i] = Crowd.OFF
+			continue
+		stood.append(p)
+		crowd.state[i] = Crowd.HUNT
+		crowd.pos[i] = Vector3(p.x, 0.0, p.y)
+		crowd.hold(i, crowd.pos[i], to[1], 2.0)
 
 
 ## Down the street and by him on both sides.
@@ -711,6 +763,7 @@ func _which_one(from: float) -> Array:
 			_maya.visible = false
 			_helper.visible = false],
 		[from, func() -> void:
+			_stand_back([me, at, it], 5.0)
 			_maya.visible = true
 			_helper.visible = true
 			_lamp(me + Vector3(-1.6, 2.5, -1.4), 3.0, 6.0, run - from + 1.0)
@@ -1637,13 +1690,15 @@ func _curtain(p: Vector3, alive: Array[int]) -> void:
 		_end_form(alive)
 
 
-## A lit bar on the ground under each of them that is really there. The bar and
+## A shadow on the ground under each of them that is really there. The shadow and
 ## the body over it are what hits; between and beside them nothing does.
 func _wall_marks(p: Vector3, moving: bool) -> void:
 	const WIDE: int = 18
 	const HALF: float = 1.1
 	while _bars.size() < WIDE:
-		var m: MeshInstance3D = Fx._mi(Fx.unit_box(), Fx.mat(RED, &"mid"))
+		var g: ShaderMaterial = Fx.gloom(false)
+		g.set_shader_parameter(&"k", 1.0)
+		var m: MeshInstance3D = Fx._mi(Fx.unit_plane(), g)
 		add_child(m)
 		_bars.append(m)
 	for c in WIDE:
@@ -1662,11 +1717,8 @@ func _wall_marks(p: Vector3, moving: bool) -> void:
 		var bar: MeshInstance3D = _bars[c]
 		bar.visible = low
 		if low:
-			# Broad far off, where it would be a thread, and thin at your feet, where it would glare.
-			var off: float = (p.z - at.z) * _form_dir.z
-			bar.position = Vector3(at.x, crowd.height(at) + 0.09, at.z)
-			bar.scale = Vector3(HALF * 2.0, 0.05, lerpf(0.28, 1.1, smoothstep(2.0, 20.0, off)))
-			bar.material_override = Fx.mat(RED, &"bright" if off > 6.0 else &"mid")
+			bar.position = Vector3(at.x, crowd.height(at) + 0.07, at.z)
+			bar.scale = Vector3(HALF * 2.9, 1.0, 1.9)
 
 
 static func wall_meets(chest: Vector3, p: Vector3, half: float) -> bool:

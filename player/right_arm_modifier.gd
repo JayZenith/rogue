@@ -136,25 +136,29 @@ const THROWN: Array[Vector3] = [Vector3(0.66, -0.74, 0.02), Vector3(0.62, -0.38,
 const REACH: Array[Vector3] = [Vector3(0.36, -0.62, 0.70), Vector3(0.10, -0.12, 0.98)] ## out in front, before it
 const PULLED: Array[Vector3] = [Vector3(0.42, -0.16, -0.89), Vector3(0.20, -0.10, 0.97)] ## the elbow driven back: home
 const LEVEL: Array[Vector3] = [Vector3(0.34, -0.84, -0.42), Vector3(0.10, 0.02, 0.99)] ## at the hip, ready
-var _in: float = 0.0 ## how much of him is loading
+var _in: Array[float] = [0.0, 0.0] ## how much of each arm is loading
 
 
-## Both arms are thrown down and out, and the guns come open. Then one elbow is
-## driven back past his ribs and that gun goes home against it, then the other,
-## and his shoulders go round with each. From behind it is two elbows, one, two.
+## The arm is thrown down and out, and its gun comes open. Then the elbow is
+## driven back past his ribs and the gun goes home against it, and his shoulders
+## go round with it. The other arm has its own business.
 func _reload() -> void:
 	var delta: float = get_process_delta_time()
 	var r: Reload = _player.get(&"reload")
-	var on: bool = r != null and r.on() and not bool(_player.get(&"_dead"))
-	_in = move_toward(_in, 1.0 if on and r.k < 0.93 else 0.0, delta * (9.0 if on else 7.0))
-	var w: float = smoothstep(0.0, 1.0, _in) * (1.0 - float((_player.get(&"nova") as Node).get(&"weight")))
+	var free: float = 1.0 - float((_player.get(&"nova") as Node).get(&"weight"))
+	var ws: Array[float] = [0.0, 0.0]
+	for i in 2:
+		var on: bool = r != null and r.on(i) and not bool(_player.get(&"_dead"))
+		_in[i] = move_toward(_in[i], 1.0 if on and r.k[i] < 0.93 else 0.0, delta * (9.0 if on else 7.0))
+		ws[i] = smoothstep(0.0, 1.0, _in[i]) * free
+	var w: float = maxf(ws[0], ws[1])
 	if w < 0.003:
 		return
-	var k: float = r.k if on else 1.0
 	var turn: float = 0.0
 	var way: Array = []
 	for i in 2:
-		var s: float = (k - (Reload.LEFT_IN if i == 0 else Reload.RIGHT_IN)) * Reload.secs() # seconds to it
+		var k: float = r.k[i] if r.on(i) else 1.0
+		var s: float = (k - Reload.HOME) * Reload.secs() # seconds to it
 		var reach: float = smoothstep(-0.34, -0.12, s)
 		var pull: float = smoothstep(-0.075, 0.0, s)
 		var rest: float = smoothstep(0.13, 0.36, s)
@@ -162,11 +166,14 @@ func _reload() -> void:
 		for j in 2:
 			both.append(THROWN[j].lerp(REACH[j], reach).lerp(PULLED[j], pull).lerp(LEVEL[j], rest))
 		way.append(both)
-		turn += (0.20 * reach * (1.0 - pull) - 0.42 * pull * (1.0 - rest)) * (1.0 if i == 1 else -1.0)
+		turn += (0.20 * reach * (1.0 - pull) - 0.42 * pull * (1.0 - rest)) * (1.0 if i == 1 else -1.0) * ws[i]
 	for bi: int in _spine_bones:
 		var g: Transform3D = _skeleton.get_bone_global_pose(bi)
-		_skeleton.set_bone_global_pose(bi, Transform3D((Basis(Quaternion(Vector3.UP, turn * w / 3.0) * Quaternion(Vector3.RIGHT, 0.14 * w / 3.0)) * g.basis).orthonormalized(), g.origin))
+		_skeleton.set_bone_global_pose(bi, Transform3D((Basis(Quaternion(Vector3.UP, turn / 3.0) * Quaternion(Vector3.RIGHT, 0.14 * w / 3.0)) * g.basis).orthonormalized(), g.origin))
 	for i in 2:
+		w = ws[i]
+		if w < 0.003:
+			continue
 		var x: float = 1.0 if i == 0 else -1.0
 		var a: Array = _left if i == 0 else [_upper_arm, _forearm, _hand]
 		var round_ := Basis(Vector3.UP, turn)

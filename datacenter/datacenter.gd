@@ -251,7 +251,7 @@ var _red_glow: StandardMaterial3D
 
 
 func _ready() -> void:
-	preload("res://audio/room_air.gd").add(self, "res://audio/sfx/hall_air.ogg", -5.0)
+	preload("res://audio/room_air.gd").add(self, "res://audio/sfx/hall_air.ogg", -11.0)
 	environment = _create_environment()
 	_make_materials()
 	_build_debris_field()
@@ -1908,6 +1908,7 @@ func _process(delta: float) -> void:
 	for i in _bay_mats.size():
 		_bay_mats[i].emission_energy_multiplier = ([_cyan_soft, _cyan_glow, _amber_glow][i] as StandardMaterial3D).emission_energy_multiplier * core.power
 	_core_halo_mat.emission_energy_multiplier = maxf(_halo_energy, 0.15) * lerpf(0.04, 1.0, live)
+	_core_halo.visible = not core_was_activated # nothing drawn on the floor to fight on
 	if _core_beam_mat != null:
 		var beam_target: float = 0.0 if core_was_activated else 0.2 * (0.9 + 0.1 * sin(_fx_time * 2.2))
 		_beam_intensity = lerpf(_beam_intensity, beam_target, 1.0 - exp(-delta * 9.0))

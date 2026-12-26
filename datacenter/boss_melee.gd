@@ -4,7 +4,7 @@ extends Node3D
 ##          round. Jump it, or be out of its reach. Hurt, it brings it back again.
 ##  POUNCE  you are far: it folds up, dead still, and then it is where you were.
 ##          The hand comes down straight after.
-## The floor says where, both times, before it moves.
+## It says so itself: the arm goes back and tears the floor, or its shadow is already on you.
 
 const Vaults = preload("res://datacenter/vaults.gd")
 const CityFx = preload("res://city/city_swarm_fx.gd")
@@ -19,6 +19,10 @@ const BACK: float = 0.72 ## arm going back
 const CROSS: float = 0.44 ## and round
 const AGAIN: float = 0.62 ## between one way and the other
 const SWEPT: float = 34.0
+const SWAT_BACK: float = 0.44 ## the short one, when you are right there: hardly any arm, and straight across
+const SWAT_CROSS: float = 0.24
+const SWAT_WIDE: float = 1.0
+const SWAT: float = 22.0
 const FOLD: float = 0.72 ## before it leaves the floor
 const AIMS: float = 0.24 ## how much of that it is still following you
 const LANDS: float = 9.5 ## as far as it hurts
@@ -40,7 +44,9 @@ var _yaw: float = 0.0
 var _was: float = 0.0
 var _hurt: bool = false
 var _chew: float = 0.0
-var _arc: MeshInstance3D
+var short: bool = false ## this one is the short one
+var swats: int = 0
+var _drag: float = 0.0
 
 
 func on() -> bool:
@@ -53,17 +59,32 @@ func set_in() -> bool:
 
 
 func _back() -> float:
-	return BACK * Difficulty.warn()
+	return (SWAT_BACK if short else BACK) * Difficulty.warn()
 
 
-func sweep() -> void:
+func _cross() -> float:
+	return SWAT_CROSS if short else CROSS
+
+
+func _wide() -> float:
+	return SWAT_WIDE if short else WIDE
+
+
+## You are in its face. It does not need to wind up for that.
+func swat() -> void:
+	sweep(true)
+
+
+func sweep(quick: bool = false) -> void:
+	short = quick
 	var right: Vector3 = Basis(Vector3.UP, b._yaw).x
 	# From the side you are not on, so it has all the way round to come.
 	hand = 0 if (b.player.global_position - b.global_position).dot(right) > 0.0 else 1
-	_left = int(Difficulty.pick(0, 1 if b._phase2 else 0, 1))
+	_left = 0 if quick else int(Difficulty.pick(0, 1 if b._phase2 else 0, 1))
 	sweeps += 1
+	swats += int(quick)
 	_wind()
-	b._play_sfx(&"warden_inhale", 3.0, 0.85)
+	b._play_sfx(&"warden_inhale", 3.0, 1.45 if quick else 0.85)
 
 
 func _wind() -> void:
@@ -72,7 +93,8 @@ func _wind() -> void:
 	_from = b._hands[hand].pos
 	_hurt = false
 	_chew = 0.0
-	_was = WIDE
+	_was = _wide()
+	_drag = 0.0
 
 
 func pounce(from_dark: bool = false) -> void:
@@ -109,7 +131,7 @@ func _folded(delta: float) -> void:
 	if fold < aims:
 		mark = _where()
 	elif was < aims:
-		CityFx.spawn_timed(b._get_effect_parent(), mark + Vector3.UP * 0.05, RED, LANDS, FOLD * Difficulty.warn() - fold + b.LEAP_TIME)
+		b.shade(mark, 6.5, FOLD * Difficulty.warn() - fold + b.LEAP_TIME)
 		b._play_sfx(&"warden_inhale", 3.0, 1.2)
 	if fold >= FOLD * Difficulty.warn():
 		fold = -1.0
@@ -124,8 +146,8 @@ func _folded(delta: float) -> void:
 
 ## The angle the arm is at, from +WIDE (all the way back) to -WIDE (all the way round).
 func _angle() -> float:
-	var k: float = clampf((t - _back()) / CROSS, 0.0, 1.0)
-	return lerpf(WIDE, -WIDE, k * k * (3.0 - 2.0 * k))
+	var k: float = clampf((t - _back()) / _cross(), 0.0, 1.0)
+	return lerpf(_wide(), -_wide(), k * k * (3.0 - 2.0 * k))
 
 
 func _swept(delta: float) -> void:
@@ -134,9 +156,14 @@ func _swept(delta: float) -> void:
 	t += delta
 	if was < back * 0.55 and t >= back * 0.55:
 		_yaw = b._yaw
-		_draw(back * 0.45 + CROSS)
-	if t >= back * 0.55:
-		_show(clampf((t - back * 0.55) / (back * 0.45), 0.0, 1.0))
+		# You hear it take hold of the floor, and see what comes off it: that is the side it is coming from.
+		b._on_footstep(spot(_wide() + 0.2), 0.6, true)
+		b._play_sfx(&"warden_scrape", -4.0, 1.5)
+	if t >= back * 0.45:
+		_drag -= delta
+		if _drag <= 0.0:
+			_drag = 0.05
+			b.scrape(b._hands[hand].pos, t > back)
 	if t < back:
 		return
 	if was < back:
@@ -146,12 +173,12 @@ func _swept(delta: float) -> void:
 	var at: Vector3 = spot(now)
 	b._touch_cd = 0.9
 	_chew -= delta
-	if _chew <= 0.0 and t < back + CROSS:
+	if _chew <= 0.0 and t < back + _cross():
 		_chew = 0.07
 		var host: Node = b._get_effect_parent()
 		if host != null and host.has_method(&"destroy_obstacles_in_radius"):
 			host.call(&"destroy_obstacles_in_radius", at, 3.0, b.global_position, 13.0)
-	if not _hurt and t < back + CROSS + delta:
+	if not _hurt and t < back + _cross() + delta:
 		var off: Vector3 = (b.player.global_position - b.global_position) * Vector3(1, 0, 1)
 		# Yours, measured the way the arm is.
 		var you: float = angle_difference(_yaw, atan2(off.x, off.z)) * _side
@@ -160,14 +187,13 @@ func _swept(delta: float) -> void:
 			hits += 1
 			# From the side it came from: it carries you with it.
 			var way: Vector3 = Vector3(cos(_yaw), 0.0, -sin(_yaw)) * _side
-			b.player.rpc(&"apply_blast_damage", SWEPT, b.player.global_position + way.rotated(Vector3.UP, -you * _side) * 0.6, 6.0, 21.0)
-			b._play_sfx(&"swarm_slam", 3.0, 0.9)
+			var to: Vector3 = -way.rotated(Vector3.UP, -you * _side)
+			b.strike_him(SWAT if short else SWEPT, b.player.global_position - to * 0.6, 6.0, (to + off.normalized() * 0.55).normalized() * (13.0 if short else 17.0), 5.5 if short else 7.0)
 	_was = now
-	if was < back + CROSS and t >= back + CROSS:
+	if was < back + _cross() and t >= back + _cross():
 		b._on_footstep(at, 1.2, true)
-		b._play_sfx(&"warden_scrape", 2.0, 1.1)
-		_wipe()
-	if t >= back + CROSS + 0.30:
+		b._play_sfx(&"warden_scrape", -1.0, 1.1)
+	if t >= back + _cross() + (0.18 if short else 0.30):
 		if _left > 0:
 			# The other arm, back the other way.
 			_left -= 1
@@ -192,71 +218,11 @@ func hand_at() -> Vector3:
 		if t < back * 0.55:
 			_yaw = b._yaw
 		var k: float = smoothstep(0.0, back * 0.75, t)
-		return _from.lerp(spot(WIDE + 0.25 * k), k) + Vector3.UP * (3.5 * sin(PI * k) + 1.6 * k)
+		return _from.lerp(spot(_wide() + 0.25 * k), k) + Vector3.UP * (3.5 * sin(PI * k) + 1.6 * k)
 	return spot(_angle()) + Vector3.UP * 0.7
-
-
-## The floor it is going to cross.
-func _draw(_secs: float) -> void:
-	_wipe()
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var n: int = 40
-	for i in n:
-		var a0: float = _yaw + _side * lerpf(WIDE, -WIDE, float(i) / float(n))
-		var a1: float = _yaw + _side * lerpf(WIDE, -WIDE, float(i + 1) / float(n))
-		for q: Array in [[a0, 0.0], [a1, 0.0], [a1, 1.0], [a0, 0.0], [a1, 1.0], [a0, 1.0]]:
-			var r: float = lerpf(5.0, REACH, q[1])
-			st.set_uv(Vector2((float(i) if q[0] == a0 else float(i + 1)) / float(n), q[1]))
-			st.add_vertex(Vector3(sin(q[0]), 0.0, cos(q[0])) * r)
-	_arc = MeshInstance3D.new()
-	_arc.mesh = st.commit()
-	_arc.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	var m := ShaderMaterial.new()
-	m.shader = _shader()
-	_arc.material_override = m
-	b._get_effect_parent().add_child(_arc)
-	_arc.global_position = b.global_position * Vector3(1, 0, 1) + Vector3.UP * 0.07
-	_arc.reset_physics_interpolation()
-
-
-func _show(k: float) -> void:
-	if is_instance_valid(_arc):
-		(_arc.material_override as ShaderMaterial).set_shader_parameter(&"k", k)
-
-
-func _wipe() -> void:
-	if is_instance_valid(_arc):
-		_arc.queue_free()
-	_arc = null
-
-
-static var _made: Shader
-
-static func _shader() -> Shader:
-	if _made == null:
-		_made = Shader.new()
-		_made.code = "shader_type spatial;
-render_mode unshaded, blend_add, cull_disabled, depth_draw_never, shadows_disabled;
-uniform float k = 0.0;
-void fragment() {
-	// fills from the side it comes from; the outer edge is bright from the start
-	float edge = smoothstep(0.93, 0.97, UV.y);
-	float full = 1.0 - smoothstep(k * 1.05 - 0.05, k * 1.05, UV.x);
-	float lines = 0.75 + 0.25 * step(0.5, fract(UV.x * 20.0));
-	float a = 0.07 + 0.17 * full * lines * smoothstep(0.0, 0.6, UV.y) + 0.9 * edge;
-	ALBEDO = vec3(1.0, 0.11, 0.04) * 1.5;
-	ALPHA = a * smoothstep(0.0, 0.03, UV.x) * smoothstep(1.0, 0.97, UV.x);
-}"
-	return _made
 
 
 func let_go() -> void:
 	t = -1.0
 	fold = -1.0
 	_left = 0
-	_wipe()
-
-
-func _exit_tree() -> void:
-	_wipe()

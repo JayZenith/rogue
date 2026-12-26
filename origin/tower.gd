@@ -1,6 +1,6 @@
 extends AnimatableBody3D
 ## One building, used as a fist: up out of the floor, or down from the streets
-## overhead. The square it will fill is drawn first.
+## overhead. The floor splits there first.
 
 const LOOK: String = """
 shader_type spatial;
@@ -27,22 +27,24 @@ void fragment() {
 """
 const MARK: String = """
 shader_type spatial;
-render_mode unshaded, blend_add, depth_draw_never, shadows_disabled;
+render_mode unshaded, blend_mix, depth_draw_never, shadows_disabled;
 uniform float f = 0.0;
 uniform float hit = 0.0; // 1 when it lands, and then it cools
 float h21(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
 void fragment() {
 	// The sheet is three times the square, so there is room for the cracks.
 	vec2 p = (UV - 0.5) * 3.0;
-	float m = 0.5 - max(abs(p.x), abs(p.y));
-	float in_ = step(0.0, m);
-	float warn = in_ * (smoothstep(0.035, 0.0, m) * 2.5 + step(max(abs(p.x), abs(p.y)), 0.5 * f) * 0.55);
 	float a = atan(p.y, p.x) / TAU + 0.5;
 	float d = length(p);
 	float ray = a * 13.0 + (h21(vec2(floor(d * 9.0), 3.0)) - 0.5) * 0.35;
 	float id = h21(vec2(mod(floor(ray), 13.0), 1.0));
 	float crack = smoothstep(0.10 / max(d, 0.2), 0.0, abs(fract(ray) - 0.5)) * smoothstep(0.55 + 0.95 * id, 0.35, d);
-	ALBEDO = vec3(1.0, 0.07, 0.03) * mix(warn, crack * 2.2 * hit * hit, step(0.0001, hit));
+	float open = max(f, step(0.0001, hit));
+	float sq = max(abs(p.x), abs(p.y));
+	float shade = smoothstep(0.62, 0.30, sq) * 0.80 * open;
+	crack *= step(d, 0.25 + 1.25 * open);
+	ALBEDO = vec3(0.0);
+	ALPHA = max(shade, crack * open) * mix(1.0, hit, step(0.0001, hit));
 }
 """
 const WARN: float = 1.0
@@ -146,7 +148,7 @@ func _physics_process(delta: float) -> void:
 		_mark_mat.set_shader_parameter(&"hit", 1.0)
 		struck.emit(position, half)
 	if _mark.visible:
-		# The floor stays broken and red a moment longer.
+		# The floor stays broken a moment longer.
 		_mark_mat.set_shader_parameter(&"hit", maxf(1.0 - s / 0.9, 0.001))
 		_mark.visible = s < 0.9
 	if s < _stay:

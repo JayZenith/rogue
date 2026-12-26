@@ -15,7 +15,7 @@ wet = 0.2
 [sub_resource type="AudioEffectCompressor" id="3"]
 resource_name = "DuckUnderDread"
 threshold = -20.0
-ratio = 3.0
+ratio = 1.4
 attack_us = 8000.0
 release_ms = 420.0
 sidechain = &"Dread"
@@ -80,7 +80,7 @@ bus/6/name = &"Dread"
 bus/6/solo = false
 bus/6/mute = false
 bus/6/bypass_fx = false
-bus/6/volume_db = -5.0
+bus/6/volume_db = -10.0
 bus/6/send = &"Master"
 bus/7/name = &"Voice"
 bus/7/solo = false

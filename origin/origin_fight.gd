@@ -47,7 +47,7 @@ enum S { ONE, SWARM, WARDEN }
 const FLOCK: int = 260 ## of them, round the bright one
 ## What a landing sends out: a low wall of light. As high as you have to jump.
 const WAVE: String = """shader_type spatial;
-render_mode unshaded, blend_add, cull_disabled, depth_draw_never, shadows_disabled;
+render_mode unshaded, blend_mix, cull_disabled, depth_draw_never, shadows_disabled;
 uniform vec3 tint = vec3(1.0);
 uniform float gone = 0.0;
 varying float up;
@@ -56,7 +56,9 @@ void fragment() {
 	float base = smoothstep(0.16, 0.0, up) * 1.5;
 	float veil = (1.0 - up) * (1.0 - up) * 0.55;
 	float lip = smoothstep(0.86, 0.97, up) * 0.5;
-	ALBEDO = tint * (base + veil + lip) * (1.0 - gone) * smoothstep(1.0, 4.0, -VERTEX.z);
+	// The floor's own dust, pushed out ahead of the blow. No colour in it.
+	ALBEDO = vec3(0.46, 0.47, 0.50);
+	ALPHA = clamp((base * 0.45 + veil + lip * 0.7) * 0.85, 0.0, 0.8) * (1.0 - gone) * smoothstep(1.0, 4.0, -VERTEX.z);
 }"""
 ## White inside, its colour at the edge, thin at the back. Not across the lens on the way past.
 const BOLT: String = """shader_type spatial;
@@ -282,19 +284,16 @@ func _build_strip() -> void:
 	_strip_mat = ShaderMaterial.new()
 	_strip_mat.shader = Shader.new()
 	_strip_mat.shader.code = """shader_type spatial;
-render_mode unshaded, blend_add, depth_draw_never, shadows_disabled;
+render_mode unshaded, blend_mix, depth_draw_never, shadows_disabled;
 uniform float f = 0.0;
-uniform vec3 tint = vec3(1.0, 0.09, 0.04);
+uniform vec3 tint = vec3(0.0);
 uniform vec2 wide_long = vec2(1.9, 12.0);
 void fragment() {
-	// Two edges that close on one line. When they meet, it is there.
-	float a = abs(UV.x - 0.5) * wide_long.x;
+	// The shadow of what is about to come along it, and it draws in.
+	float a = abs(UV.x - 0.5) * 2.0;
 	float d = 1.0 - UV.y;
-	float at = wide_long.x * 0.5 * (1.0 - f);
-	float edge = exp(-abs(a - at) * 26.0) * 1.5;
-	float cut = exp(-a * 30.0) * (0.35 + 2.4 * f * f);
-	float in_ = step(at, a) * smoothstep(wide_long.x * 0.5, 0.0, a) * 0.16;
-	ALBEDO = tint * (edge + cut + in_) * smoothstep(0.0, 0.05, d) * smoothstep(1.0, 0.92, d) * smoothstep(1.0, 3.5, -VERTEX.z);
+	ALBEDO = vec3(0.0);
+	ALPHA = (0.25 + 0.65 * f) * smoothstep(1.0, mix(0.2, 0.6, f), a) * smoothstep(0.0, 0.08, d) * smoothstep(1.0, 0.88, d);
 }"""
 	_strip.material_override = _strip_mat
 	_strip.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -1954,14 +1953,10 @@ render_mode unshaded, blend_mix, depth_draw_never, shadows_disabled;
 uniform float f = 0.0;
 uniform float set_ = 0.0;
 void fragment() {
-	// Its shadow, and an edge that closes on it.
+	// Its shadow, and nothing else.
 	float d = length(UV - 0.5) * 2.6;
-	float shade = smoothstep(1.05, 0.55, d) * (0.35 + 0.45 * f);
-	float edge = exp(-abs(d - 1.0) * 60.0) * (0.35 + 1.3 * set_);
-	float ring = exp(-abs(d - (1.3 - 0.3 * f)) * 60.0) * (1.0 - set_);
-	float hot = edge + ring * 0.8;
-	ALBEDO = vec3(1.0, 0.10, 0.04) * hot * 2.0;
-	ALPHA = clamp(max(shade, hot), 0.0, 1.0);
+	ALBEDO = vec3(0.0);
+	ALPHA = smoothstep(1.15, mix(0.25, 0.75, max(f, set_)), d) * (0.30 + 0.62 * max(f, set_));
 }"""
 	_hand_mark.material_override = _hand_mat
 	_hand_mark.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF

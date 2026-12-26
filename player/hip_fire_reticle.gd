@@ -9,6 +9,7 @@ const PULSE_DECAY: float = 7.5
 var _alpha: float = 1.0
 var _pulse: float = 0.0
 var _dirty: bool = true
+var _off := Vector2.ZERO
 var _hidden_for_peer: bool = false
 var _player: Node = null
 
@@ -54,6 +55,14 @@ func _process(delta: float) -> void:
 		var aim_val: Variant = inp.get("aiming")
 		if aim_val is bool:
 			aiming_now = aim_val
+		# Locked on, it is wherever he is really pointing.
+		var off: Vector2 = inp.call(&"aim_spot") - get_viewport_rect().size * 0.5 if inp.camera_camera.is_inside_tree() else Vector2.ZERO
+		if not off.is_equal_approx(_off):
+			_off = off
+			offset_left = -32.0 + off.x
+			offset_right = 32.0 + off.x
+			offset_top = -32.0 + off.y
+			offset_bottom = 32.0 + off.y
 	var dead_val: Variant = p.get("_dead")
 	var menu_val: Variant = p.get("_menu_return_requested")
 	var dead: bool = (dead_val is bool and dead_val) or (menu_val is bool and menu_val)

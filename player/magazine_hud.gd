@@ -48,19 +48,19 @@ func _draw() -> void:
 	_side(player.left_mag, -1.0, 0)
 	_side(player.right_mag, 1.0, 1)
 	if _tell > 0.0:
-		var s: String = "HOLD   " + (Comfort.named("charge") if Comfort.pad else "C")
+		var s: String = "HOLD   " + (Comfort.named("charge") if Comfort.pad else "C  /  V")
 		var w: float = UI_FONT.get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, 22).x
 		draw_string_outline(UI_FONT, Vector2(-w * 0.5, R + 40.0), s, HORIZONTAL_ALIGNMENT_LEFT, -1, 22, 9, Color(0, 0, 0, 0.9 * _tell))
 		draw_string(UI_FONT, Vector2(-w * 0.5, R + 40.0), s, HORIZONTAL_ALIGNMENT_LEFT, -1, 22, Color(1.0, 0.97, 0.90, _tell))
 
 
 func _side(m: Magazine, side: float, i: int) -> void:
-	var loading: bool = player.reload.on() and not player.reload.home[i]
+	var loading: bool = not player.reload.home[i]
 	var n: int = Magazine.SHOTS
 	var step: float = SPAN * 2.0 / float(n)
 	var lit: float = float(m.left)
 	if loading:
-		lit = float(n) * clampf(player.reload.k / (Reload.LEFT_IN if i == 0 else Reload.RIGHT_IN), 0.0, 1.0)
+		lit = float(n) * clampf(player.reload.k[i] / Reload.HOME, 0.0, 1.0)
 	for j in n:
 		# From the bottom up, so it empties downwards.
 		var a: float = SPAN - (float(j) + 0.5) * step

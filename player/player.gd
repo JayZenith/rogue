@@ -413,7 +413,7 @@ func _physics_process(delta: float) -> void:
 		_land_squash = minf(0.0, _land_squash + delta * 9.0)
 	# Smooth hip-fire arm raise: quick ~0.15 s rise on firing/trigger, lingers
 	# ~0.5 s after release, then eases back down.
-	var shooting_now: bool = (player_input.shooting or player_input.charging) and right_mag.can() and not reload.on()
+	var shooting_now: bool = (player_input.shooting or player_input.charging_right) and right_mag.can() and not reload.on(1)
 	if shooting_now:
 		_gun_linger_t = GUN_LINGER_TIME
 		_hip_fire_buffer_t = 0.16
@@ -499,8 +499,8 @@ func _show_state(delta: float) -> void:
 	for m: ShaderMaterial in _body_mats:
 		m.set_shader_parameter(&"load_l", left_mag.part())
 		m.set_shader_parameter(&"load_r", right_mag.part())
-		m.set_shader_parameter(&"strip_l", DRY if reload.on() and not reload.home[0] else SHOT_BLUE.lerp(Color(1.6, 1.8, 2.0), left_mag.flash))
-		m.set_shader_parameter(&"strip_r", DRY if reload.on() and not reload.home[1] else SHOT_BLUE.lerp(Color(1.6, 1.8, 2.0), right_mag.flash))
+		m.set_shader_parameter(&"strip_l", DRY if not reload.home[0] else SHOT_BLUE.lerp(Color(1.6, 1.8, 2.0), left_mag.flash))
+		m.set_shader_parameter(&"strip_r", DRY if not reload.home[1] else SHOT_BLUE.lerp(Color(1.6, 1.8, 2.0), right_mag.flash))
 		m.set_shader_parameter(&"hull", part)
 		m.set_shader_parameter(&"strip_hull", back)
 		m.set_shader_parameter(&"hit_flash", 0.12 * _sting * _sting)
@@ -584,7 +584,115 @@ func _strolling() -> bool:
 	return m > 0.05 and m < (0.62 if _strolls else 0.52) and _gun_raise < 0.05 and float(left_gun.weight) < 0.05 and not glide.on
 
 
+var _down_t: float = -1.0 ## knocked off his feet, this long ago
+var _down_was: bool = false
+var _down_yaw: float = 0.0
+const DOWN_SECS: float = 0.62 ## on the floor by then, and he can be up again as soon as he asks
+const UP_BY: float = 1.0 ## and gets up by himself
+const UP_SECS: float = 0.42
+
+
+const SQUARE_RATE: float = 1.905 ## his sidestep, at the speed of his run
+@onready var _strafe_rate: float = animation_tree["parameters/strafe_speed/scale"]
+
+
+func _squared_up() -> bool:
+	return player_input.is_locked_on() and not player_input.scripted and not player_input.aiming
+
+
+## Him turned to what he is locked on to. The model faces +Z.
+func _to_mark() -> Quaternion:
+	var way: Vector3 = (player_input.lock_point - global_position) * Vector3(1, 0, 1)
+	if way.length() < 0.4:
+		return orientation.basis.get_rotation_quaternion()
+	return Basis.looking_at(-way.normalized()).get_rotation_quaternion()
+
+
+func is_floored() -> bool:
+	return _down_t >= 0.0
+
+
+## Hit by something the size of a truck: through the air, onto his back, and up again.
+## Nothing else can hurt him until he is.
+func floor_him(push: Vector3, lift: float = 6.5) -> void:
+	if _dead or _menu_return_requested or health <= 0.0 or _down_t >= 0.0:
+		return
+	_down_t = 0.0
+	_down_was = false
+	_cancel_charge(false)
+	_cancel_jump_charge()
+	left_gun.call(&"drop")
+	_mantle_active = false
+	_jump_flight_t = 0.0
+	_knockback_velocity = Vector3.ZERO
+	velocity = push * Vector3(1, 0, 1) + Vector3.UP * lift
+	motion = Vector2.ZERO
+	orientation.origin = Vector3.ZERO
+	var way: Vector3 = orientation.basis.inverse() * push
+	if _fall != null:
+		_fall.queue_free()
+	_fall = (load("res://player/fall.gd") as GDScript).new(1.0 if way.z > 0.0 else -1.0)
+	gait.get_parent().add_child(_fall)
+	for k: StringName in [&"walk", &"run", &"glide", &"tall"]:
+		gait.set(k, 0.0)
+	gait.ground = false
+	_invulnerability = maxf(_invulnerability, 2.2)
+	Impact.stop(self, 0.09)
+	add_camera_shake_trauma(0.85)
+
+
+func _while_down(delta: float) -> void:
+	_down_t += delta
+	var on_floor: bool = is_on_floor() and _down_t > 0.10
+	_gun_raise = 0.0
+	charge_latched = player_input.charging_right
+	velocity.y -= 24.0 * delta
+	if on_floor:
+		# He slides, and stops.
+		var flat: Vector3 = velocity * Vector3(1, 0, 1) * exp(-5.5 * delta)
+		velocity = Vector3(flat.x, minf(velocity.y, 0.0), flat.z)
+		if not _down_was:
+			_down_was = true
+			_emit_landing_fx(0.0)
+			sound_effect_land.pitch_scale = 0.66
+			sound_effect_land.volume_db = _land_base_db + 7.0
+			sound_effect_land.play()
+			add_camera_shake_trauma(0.4)
+	move_and_slide()
+	var up: float = 0.0
+	if _rise_t >= 0.0:
+		_rise_t += delta
+		up = smoothstep(0.0, 1.0, _rise_t / UP_SECS)
+	elif _down_was and (_down_t > UP_BY or _down_t > DOWN_SECS and (player_input.step_asked > 0.0 or player_input.jumping)):
+		_rise_t = 0.0
+	player_input.jumping = false
+	_fall.step(delta * 1.9)
+	_fall.influence = 1.0 - up
+	player_model.global_transform.basis = orientation.basis * Basis.IDENTITY.slerp(_fall.tip().orthonormalized(), 1.0 - up)
+	player_model.position.y = move_toward(player_model.position.y, 0.0, delta * 2.0)
+	if up >= 1.0:
+		_stand_again()
+
+
+var _rise_t: float = -1.0
+
+func _stand_again() -> void:
+	_down_t = -1.0
+	_rise_t = -1.0
+	if _fall != null and not _dead:
+		_fall.queue_free()
+		_fall = null
+	player_model.global_transform.basis = orientation.basis
+	_invulnerability = 0.9
+	_stuck_t = 0.0
+	_stuck_has_anchor = false
+	gait.give(0.5)
+
+
 func apply_input(delta: float) -> void:
+	if _down_t >= 0.0 and not _dead and not _menu_return_requested:
+		_while_down(delta)
+		return
 	if _dead or _menu_return_requested:
 		# Dead: freeze control and motion until the main menu takes over.
 		motion = Vector2.ZERO
@@ -634,7 +742,7 @@ func apply_input(delta: float) -> void:
 	if nova.tick(delta):
 		if charge_state != ChargeState.IDLE:
 			_cancel_charge(false)
-		charge_latched = player_input.charging
+		charge_latched = player_input.charging_right
 		left_gun.call(&"drop")
 	else:
 		_try_shoot(delta)
@@ -774,7 +882,7 @@ func apply_input(delta: float) -> void:
 
 	if gliding and not player_input.aiming:
 		var to_way: Vector3 = camera_x * player_input.motion.x + camera_z * player_input.motion.y
-		if to_way.length() > 0.05:
+		if to_way.length() > 0.05 and not _squared_up():
 			orientation.basis = Basis(orientation.basis.get_rotation_quaternion().slerp(Basis.looking_at(to_way).get_rotation_quaternion(), minf(1.0, delta * 9.0)))
 		animate(Animations.WALK, delta)
 		root_motion = Transform3D.IDENTITY
@@ -783,6 +891,16 @@ func apply_input(delta: float) -> void:
 			animate(Animations.JUMP_UP, delta)
 		else:
 			animate(Animations.JUMP_DOWN, delta)
+	elif _squared_up() and not nova.busy():
+		# Locked on: he faces it, whichever way his feet take him, and no slower for it.
+		var to: Quaternion = _to_mark()
+		orientation.basis = Basis(orientation.basis.get_rotation_quaternion().slerp(to, 1.0 - exp(-14.0 * delta)))
+		var apart: float = angle_difference(player_input.get_camera_base_quaternion().get_euler().y, to.get_euler().y)
+		animate(Animations.STRAFE, delta)
+		var legs: Vector2 = motion.rotated(apart)
+		animation_tree["parameters/strafe/blend_position"] = Vector2(legs.x, -legs.y)
+		animation_tree["parameters/strafe_speed/scale"] = _strafe_rate * SQUARE_RATE
+		root_motion = Transform3D(animation_tree.get_root_motion_rotation(), animation_tree.get_root_motion_position())
 	elif player_input.aiming or nova.busy():
 		# Convert orientation to quaternions for interpolating rotation.
 		var q_from: Quaternion = orientation.basis.get_rotation_quaternion()
@@ -814,6 +932,11 @@ func apply_input(delta: float) -> void:
 	if nova.busy() and (on_air or (gliding and not player_input.aiming)):
 		# Off the ground or skating, he still turns to what he is about to throw at.
 		orientation.basis = Basis(orientation.basis.get_rotation_quaternion().slerp(nova.facing(), 1.0 - exp(-ROTATION_INTERPOLATE_SPEED * delta)))
+
+	if _squared_up() and not nova.busy() and (on_air or gliding):
+		orientation.basis = Basis(orientation.basis.get_rotation_quaternion().slerp(_to_mark(), 1.0 - exp(-12.0 * delta)))
+	if current_animation != Animations.STRAFE or not _squared_up():
+		animation_tree["parameters/strafe_speed/scale"] = _strafe_rate
 
 	# Apply root motion to orientation.
 	orientation *= root_motion
@@ -1018,13 +1141,13 @@ func _apply_model_visual_basis(delta: float) -> void:
 func _try_shoot(delta: float = 1.0 / 60.0) -> void:
 	if player_input == null:
 		return
-	var held: bool = player_input.charging
+	var held: bool = player_input.charging_right
 	# Latch: after damage cancels a held charge, require a release + fresh press.
 	if charge_latched and not held:
 		charge_latched = false
 	match charge_state:
 		ChargeState.IDLE:
-			if held and not charge_latched and not _dead and not _menu_return_requested and right_mag.can() and not reload.on():
+			if held and not charge_latched and not _dead and not _menu_return_requested and right_mag.can() and not reload.on(1):
 				charge_state = ChargeState.PRESSED
 				_charge_hold_t = 0.0
 				charge_ratio = 0.0
@@ -1107,7 +1230,7 @@ func _can_fire_now() -> bool:
 
 
 func _queue_tap_shot() -> void:
-	if not right_mag.can() or reload.on():
+	if not right_mag.can() or reload.on(1):
 		return
 	# Keep the shooting arm raised/lingering while the buffered tap resolves.
 	_gun_linger_t = maxf(_gun_linger_t, GUN_LINGER_TIME)
@@ -1135,23 +1258,27 @@ func _see_to_guns(delta: float) -> void:
 		return
 	if nova.busy() or glide.stepping():
 		reload.stop()
-	elif not reload.on() and charge_state == ChargeState.IDLE and _pending_charge_t <= 0.0:
-		var other: bool = (pad.left_shooting and left_mag.can()) or (pad.shooting and right_mag.can()) or _unfired < 0.45 and (left_mag.can() or right_mag.can())
-		var dry: bool = not left_mag.can() or not right_mag.can()
-		# With nobody about he tops them up himself.
-		var idle: bool = _unfired > 3.0 and (Difficulty.easy or not pad.is_locked_on())
-		if pad.reload_asked > 0.0 or dry and not other or idle:
+	else:
+		var right_free: bool = charge_state == ChargeState.IDLE and _pending_charge_t <= 0.0
+		if pad.reload_asked > 0.0:
 			pad.reload_asked = 0.0
-			reload.begin()
+			if right_free and not left_gun.charging:
+				reload.ask()
+		# Each of them, the moment it is dry. With nobody about he tops them up himself.
+		var idle: bool = _unfired > 3.0 and (Difficulty.easy or not pad.is_locked_on())
+		if not left_mag.can() or idle and not left_gun.charging:
+			reload.begin(0)
+		if right_free and (not right_mag.can() or idle):
+			reload.begin(1)
 	reload.tick(delta)
-	if reload.on():
+	if reload.on(1):
 		_gun_linger_t = 0.0
 		_pending_tap_t = 0.0
 
 
 ## Guns up, he fights at a jog. Loading, not even that.
 func gun_pace() -> float:
-	if reload.on():
+	if reload.both():
 		return Difficulty.pick(0.72, 0.58, 0.58)
 	return Difficulty.pick(0.80, 0.62, 0.60) if guns_up() else 1.0
 
@@ -1179,23 +1306,41 @@ func right_arm_skeleton() -> Skeleton3D:
 	return gait.get_skeleton()
 
 
-## Both thrown open: what was in them comes out, and the heat with it.
-func guns_open() -> void:
-	for i in 2:
-		_steam_of(i).throw_open(self)
-	gait.jolt_v += Vector3(0.9, 0.0, 0.0)
+## Thrown open: what was in it comes out, and the heat with it. `i` 0 left, 1 right.
+func gun_open(i: int) -> void:
+	_steam_of(i).throw_open(self)
+	gait.jolt_v += Vector3(0.45, 0.8 * (1.0 if i == 1 else -1.0), 0.0)
 
 
-func guns_unlatch() -> void:
-	_play_sfx(&"guns_open", 0.0, randf_range(0.97, 1.03))
+const LOADS: AudioStream = preload("res://audio/sfx/gun_load.wav")
+var _load_voice: Array[AudioStreamPlayer] = []
+
+## All of it is one sound: it lets go, it winds up, and it goes home on the beat.
+func gun_unlatch(i: int, secs: float) -> void:
+	if _load_voice.is_empty():
+		for j in 2:
+			var p := AudioStreamPlayer.new()
+			p.bus = &"SFX"
+			add_child(p)
+			_load_voice.append(p)
+	var v: AudioStreamPlayer = _load_voice[i]
+	v.stream = LOADS
+	v.volume_db = -3.0
+	v.pitch_scale = 1.7 / secs
+	v.play()
 
 
-## One of them driven home. `i` 0 left, 1 right.
+func gun_hush(i: int) -> void:
+	if i < _load_voice.size():
+		_load_voice[i].stop()
+
+
+## Driven home.
 func gun_home(i: int) -> void:
-	_play_sfx(&"guns_home", 1.0, 1.0 if i == 1 else 0.93)
 	gait.jolt_v += Vector3(-0.9, 1.6 * (1.0 if i == 1 else -1.0), 0.0)
 	gait.give(0.35)
 	_steam_of(i).knock()
+	player_input.camera_camera.call(&"kick", 0.006)
 
 
 func _begin_charge_feedback() -> void:
@@ -1266,7 +1411,7 @@ func _fire_shot(charged: bool, ratio: float) -> void:
 ## release without firing. Called on real damage (latches the button until it
 ## is released so it can't auto-recharge), death, fall respawn and menu return.
 func _cancel_charge(feedback: bool = false) -> void:
-	var held: bool = player_input != null and player_input.charging
+	var held: bool = player_input != null and player_input.charging_right
 	var was_charging: bool = charge_state == ChargeState.CHARGING or charge_state == ChargeState.FULL
 	var shown_ratio: float = charge_ratio if was_charging else 0.0
 	charge_latched = held
@@ -2945,6 +3090,8 @@ func revive(grace: float = 2.5) -> void:
 	if _eye_mat != null:
 		_eye_mat.emission_energy_multiplier = _eye_rest
 	_dead = false
+	_down_t = -1.0
+	_rise_t = -1.0
 	_death_timer = 0.0
 	_damage_flash = 0.0
 	velocity = Vector3.ZERO
