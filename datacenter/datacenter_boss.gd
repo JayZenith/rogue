@@ -1407,6 +1407,11 @@ func begin_emergence(core_origin: Vector3, target_player: Node3D) -> void:
 	var host: Node = get_parent()
 	if host != null and host.get(&"vault") is PhysicsBody3D:
 		add_collision_exception_with(host.get(&"vault"))
+	if host != null and host.has_method(&"get_destructible_obstacles"):
+		# It goes round the pillars by itself. Bumping into one threw it a couple of metres.
+		for o: Node in host.call(&"get_destructible_obstacles"):
+			if o is PhysicsBody3D and o.get(&"kind") == &"pillar":
+				add_collision_exception_with(o)
 	_last_anim_pos = global_position
 	visible = true
 	collision_layer = 0
@@ -2563,6 +2568,11 @@ func _process_active(delta: float) -> void:
 		var way: Vector3 = Vaults.round_posts(global_position, Vector3(velocity.x, 0.0, velocity.z), POST_ROOM)
 		if not _dread.frozen:
 			way = _room.shoulder(way, _yaw, _crawl, delta)
+			for q in Vaults.posts:
+				# Too near one already: out from it, at a walk.
+				var from := Vector3(global_position.x - q.x, 0.0, global_position.z - q.y)
+				if from.length() < POST_ROOM - 0.6 and from.length() > 0.05:
+					way += from.normalized() * minf((POST_ROOM - from.length()) * 3.0, 6.0)
 		velocity.x = way.x
 		velocity.z = way.z
 	_walk_safe_reset_pose_layers()
@@ -3724,7 +3734,7 @@ func hit() -> void:
 	if _dead or state != State.ACTIVE:
 		return
 	var d: Node = _dir()
-	_chip += float(d.boss_damage_mult() if d != null else 1) * Difficulty.bite() * (0.6 if _club.on and _club.ph != Club.Ph.DOWN else 1.0) * (1.6 if is_stuck() else 1.0) * (1.0 if open else HIDE)
+	_chip += float(d.boss_damage_mult() if d != null else 1) * Difficulty.bite() * (0.6 if _club.on and _club.ph != Club.Ph.DOWN else 1.0) * (1.6 if is_stuck() else 1.0) * (1.0 if open else HIDE * float(Difficulty.pick(0.8, 1.0, 1.0)))
 	health -= int(_chip)
 	_chip -= floorf(_chip)
 	if not open and _club.done == 0 and _club.ph != Club.Ph.DOWN and _owed < 14.0:
