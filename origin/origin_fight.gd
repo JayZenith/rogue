@@ -867,7 +867,7 @@ func _build_screen() -> void:
 	_dark.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_dark.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_hud.add_child(_dark)
-	_note = _label(24, 0.115, Color(1.0, 0.42, 0.34))
+	_note = _label(24, 0.130, Color(1.0, 0.42, 0.34))
 	_hint = _label(20, 0.80, Color(1.0, 0.86, 0.66))
 	_title = _label(104, 0.72, Color(1, 1, 1))
 	_under = _label(20, 0.55, Color(1, 1, 1))
