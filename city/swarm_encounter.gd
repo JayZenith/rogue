@@ -1000,7 +1000,8 @@ func _the_offer(from: float) -> Array:
 			_zoo = (load("res://city/zoo.gd") as Script).new()
 			_zoo.position = ZOO
 			add_child(_zoo)
-			_zoo.call(&"build")
+			_zoo.call(&"build")],
+		[1.4, func() -> void:
 			# And everybody who comes after that. It takes a moment to fetch them, and nobody sees it here.
 			_down_they_go = GoingDown.new()
 			_down_they_go.visible = false

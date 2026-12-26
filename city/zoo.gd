@@ -163,10 +163,13 @@ func _write(s: String, at: Vector3, size: int, c: Color) -> void:
 	add_child(l)
 
 
+## A piece a frame: all at once it stopped the game for a third of a second.
 func build() -> void:
+	visible = false
 	for path in _asked:
 		_kept.append(ResourceLoader.load_threaded_get(path))
 	_asked.clear()
+	await get_tree().process_frame
 	env = Environment.new()
 	env.background_mode = Environment.BG_COLOR
 	env.background_color = Color(0.010, 0.007, 0.008)
@@ -220,16 +223,19 @@ func build() -> void:
 		_box(Vector3(0.05, 1.05, 0.05), Vector3(float(x) * 2.7, 0.5, 2.92), steel)
 	for cx in [-1, 0, 1]:
 		_room(W * float(cx), cx)
+		await get_tree().process_frame
 	her = _person(9, Vector3(1.05, 0, -2.75))
 	her.call(&"clip", &"sit", 0.0)
 	her.call(&"feel", &"calm")
 	her.set(&"fixed", true)
+	await get_tree().process_frame
 	# Next door he has the same window, and he likes it.
 	him = _person(4, Vector3(W - 1.0, 0, -3.2))
 	him.call(&"feel", &"calm", &"warm")
 	him.set(&"face_at", Vector2(W - 1.1, -9.0))
 	him.set(&"_yaw", PI)
 	him.rotation.y = PI
+	await get_tree().process_frame
 	# Two of them, on their rounds.
 	var red := {"plate": Color(0.045, 0.045, 0.05), "joint": Color(0.05, 0.05, 0.055), "glow": Color(1.0, 0.07, 0.03), "eye": 11.0, "seam_energy": 2.4}
 	for k in 2:
@@ -241,9 +247,9 @@ func build() -> void:
 		g.bend.turn = {&"neck": [Vector3(0.10, 0.10, 0.22), Vector3(0.06, -0.16, 0.0)][k]}
 		g.anim.seek(0.8 * float(k), true)
 		_keepers.append(g)
+		await get_tree().process_frame
 	her.set(&"gaze", to_global(Vector3(0.1, 0.55, -1.7)))
 	_build_watchers()
-	visible = false
 
 
 func _room(x: float, which: int) -> void:
