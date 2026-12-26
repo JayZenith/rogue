@@ -1096,14 +1096,14 @@ func _round_over() -> void:
 	_shake(0.5)
 	create_tween().tween_property(_music, ^"volume_db", -24.0, 0.8)
 	if round_ == 0:
-		_at(1.6, func() -> void: talk.call(&"say", [&"rsi_f1b", &"city_fin1", &"city_fin1b"]))
-		_at(6.6, _link_scene)
-		_at(12.6, _rise)
+		_at(0.6, func() -> void: talk.call(&"say", [&"rsi_f1b", &"city_fin1", &"city_fin1b"]))
+		_at(5.6, _link_scene)
+		_at(11.6, _rise)
 	else:
-		_at(1.6, func() -> void: talk.call(&"say", [&"rsi_f2b", &"city_fin2"]))
-		_at(4.6, _lamp_down)
-		_at(6.0, _lamp_down)
-		_at(9.0, _rise)
+		_at(0.6, func() -> void: talk.call(&"say", [&"rsi_f2b", &"city_fin2"]))
+		_at(3.4, _lamp_down)
+		_at(4.8, _lamp_down)
+		_at(7.5, _rise)
 
 
 ## Everything it took down about you, and it says so.
@@ -1175,9 +1175,9 @@ func _link_scene() -> void:
 	film.call(&"begin", player)
 	film.call(&"cut", me - f * 3.4 + s * 1.5 + Vector3.UP * 0.7, me + Vector3.UP * 5.5, 54.0, 3.0, me - f * 2.9 + s * 1.2 + Vector3.UP * 1.0, me + Vector3.UP * 1.5)
 	_lamp_down()
-	_at(9.5, func() -> void:
+	_at(8.5, func() -> void:
 		film.call(&"cut", me - f * 1.7 + s * 0.85 + Vector3.UP * 1.75, me + Vector3.UP * 1.35, 34.0, 2.6, me - f * 1.4 + s * 0.6 + Vector3.UP * 1.65))
-	_at(12.0, _link_done)
+	_at(11.0, _link_done)
 
 
 func _link_done() -> void:
