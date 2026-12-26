@@ -502,11 +502,11 @@ func _process(delta: float) -> void:
 	_draw_all()
 	_draw_trails(delta)
 	var heard: float = linear_to_db(maxf(1.0 - hush, 0.0001))
-	var want: float = linear_to_db(clampf(close * 0.32, 0.0001, 0.8)) + heard
+	var want: float = linear_to_db(clampf(close * 0.32, 0.0001, 0.8)) - 2.0 + heard
 	if want > -50.0 and not _feet.playing:
 		_feet.play()
 	# You hear the size of it, and how near.
-	var air: float = linear_to_db(clampf(over * 0.16, 0.0001, 1.0)) - 2.0 + heard
+	var air: float = linear_to_db(clampf(over * 0.16, 0.0001, 1.0)) - 4.5 + heard
 	if air > -40.0 and not _wings.playing:
 		_wings.play()
 	_wings.volume_db = lerpf(_wings.volume_db, air, 1.0 - exp(-6.0 * delta))
