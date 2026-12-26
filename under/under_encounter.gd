@@ -528,9 +528,9 @@ func _on_moved() -> void:
 func _on_hurt(_power: int) -> void:
 	if act != Act.HUNT:
 		return
-	if _stage == 1 and keeper.boss.health <= 12:
+	if _stage == 1 and keeper.boss.health <= 18:
 		# It learns that, too.
-		keeper.boss.health = 12
+		keeper.boss.health = 18
 		_stage = 2
 		_st = 0.0
 		_unspot()

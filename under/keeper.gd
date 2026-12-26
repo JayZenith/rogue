@@ -103,8 +103,8 @@ func setup(p_player: Node3D) -> void:
 	boss = Rival.new()
 	boss.name = "CityBoss"
 	boss.title = "THE KEEPER"
-	boss.health = 30
-	boss.max_health = 30
+	boss.health = 45
+	boss.max_health = 45
 	add_child(boss)
 	body = Gen.new()
 	add_child(body)
@@ -340,8 +340,8 @@ func _step(delta: float) -> void:
 			if f >= 1.0:
 				_busy = ""
 				_wait = maxf(_wait, randf_range(1.3, 2.2) * Difficulty.rest())
-				if _stung and not alone and not Difficulty.easy:
-					_wait = 0.45
+				if _stung and not alone:
+					_wait = Difficulty.pick(1.0, 0.45, 0.45) # holding the triggers does not hold it off
 				_stung = false
 				if _again:
 					_again = false
