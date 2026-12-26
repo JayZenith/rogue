@@ -152,7 +152,8 @@ const TORSO_Y: float = HIP_Y + 0.7
 const UPPER_ARM: float = 3.3 * ARM_K
 const FOREARM: float = 3.35 * ARM_K # elbow to knuckles
 const ANKLE_H: float = 0.9
-const STANCE_X: float = 3.3 # metres from centre line to each foot
+const SHO := Vector3(2.30, 3.00, -0.05) ## its shoulders, on its chest. Narrow, and they slope
+const STANCE_X: float = 2.2 # metres from centre line to each foot
 
 # Per-joint-channel damping times (seconds); see enum J.
 const JOINT_SMOOTH_TIMES: Array[float] = [
@@ -255,7 +256,7 @@ var _tilt_cd: float = 4.0
 var _gaze: SpotLight3D
 var _dread: DreadScript
 var _club: Club
-const HEAD_REST := Vector3(0.0, 5.45, 1.15) ## on its chest
+const HEAD_REST := Vector3(0.0, 5.95, 0.95) ## on its chest
 const NECK: int = 9
 var _hide := Hide.new() ## behind a rack wall, looking
 var _crane := Vector3.ZERO ## how far its head is from where it belongs
@@ -475,23 +476,29 @@ func _build() -> void:
 	_col_chest.disabled = true
 	add_child(_col_chest)
 
-	# Titan android finish: gunmetal ceramic plates over a black under-suit,
-	# red-hot seam bands; crimson lacquer accents; dark actuator metal.
-	_body_mat = Kit.material(Color(0.035, 0.034, 0.038), Color(0.020, 0.012, 0.012), Color(1.0, 0.10, 0.03), 1.2, 0.30, 0.55)
-	_armor_mat = Kit.material(Color(0.36, 0.022, 0.015), Color(0.02, 0.012, 0.012), Color(1.0, 0.12, 0.04), 1.6, 0.20, 0.35)
-	_joint_mat = Kit.material(Color(0.05, 0.045, 0.046), Color(0.034, 0.018, 0.017), Color(1.0, 0.10, 0.03), 0.8, 0.28, 0.5)
-	_bone_mat = Kit.material(Color(0.46, 0.39, 0.30), Color(0.05, 0.035, 0.03), Color(1.0, 0.2, 0.06), 0.5, 0.40, 0.05)
-	_joint_plain = _make_mat(Color(0.05, 0.052, 0.06), 0.85, 0.32)
-	_armor_mats = [_body_mat, _armor_mat, _joint_mat, _bone_mat]
-	for m: ShaderMaterial in _armor_mats:
-		m.set_shader_parameter("rim_color", Color(1.0, 0.10, 0.05))
-		m.set_shader_parameter("rim_energy", 0.55)
-	_mats = {"bone": _bone_mat, "sinew": _joint_mat, "vein": _body_mat, "plate": _armor_mat, "dark": _body_mat}
+	# The same dead skin as its face, all the way down. Cable where there were tendons, and wrapping.
+	_body_mat = Kit.material(Color(0.030, 0.028, 0.027), Color(0.022, 0.020, 0.019), Color(0.10, 0.025, 0.012), 0.5, 0.80, 0.0)
+	_joint_mat = Kit.material(Color(0.050, 0.046, 0.043), Color(0.036, 0.032, 0.029), Color(0.10, 0.025, 0.012), 0.4, 0.78, 0.0)
+	_bone_mat = ShaderMaterial.new()
+	_bone_mat.shader = preload("res://datacenter/skull.gdshader")
+	_bone_mat.set_shader_parameter(&"grain", 0.62)
+	_bone_mat.set_shader_parameter(&"tone", 1.12)
+	_bone_mat.set_shader_parameter(&"wet", 0.2)
+	_bone_mat.set_shader_parameter(&"rim_gain", 0.035)
+	var nail := ShaderMaterial.new()
+	nail.shader = _bone_mat.shader
+	nail.set_shader_parameter(&"tone", 0.42)
+	nail.set_shader_parameter(&"wet", 0.4)
+	_armor_mat = ShaderMaterial.new()
+	_armor_mat.shader = preload("res://datacenter/wrap.gdshader")
+	_joint_plain = _make_mat(Color(0.026, 0.023, 0.021), 0.0, 0.9)
+	_armor_mats = [_body_mat, _armor_mat, _joint_mat, _bone_mat, nail]
+	_mats = {"bone": _bone_mat, "sinew": _joint_mat, "vein": _body_mat, "plate": _armor_mat, "nail": nail}
 	_sculpt = Sculpt.new()
 	for m in _armor_mats:
 		m.set_shader_parameter("rim_color", Color(0.4, 0.55, 0.8))
 		m.set_shader_parameter("rim_energy", 0.12)
-		m.set_shader_parameter("clearcoat_amount", 0.25)
+		m.set_shader_parameter("clearcoat_amount", 0.0)
 		m.set_shader_parameter("wear", 0.95)
 	_vent_mat = _make_glow_mat(Color(1.0, 0.32, 0.08), 2.5)
 	_eye_mat = _make_glow_mat(Color(1.0, 0.18, 0.08), 0.05)
@@ -508,16 +515,11 @@ func _build() -> void:
 	_mount.add_child(_rig)
 
 	# ---- Legs (hip -> knee -> ankle pivots, origin of the boss is at its feet) ----
-	_leg_l = _build_leg(-1.75, "LegL")
-	_leg_r = _build_leg(1.75, "LegR")
+	_leg_l = _build_leg(-1.05, "LegL")
+	_leg_r = _build_leg(1.05, "LegR")
 
 	# ---- Pelvis ----
-	_loft(Kit.pelvis_rings(1.9, 1.7, 1.2), _joint_mat, _rig, Vector3(0, TORSO_Y - 1.55, 0), Vector3(0, TORSO_Y + 0.3, 0))
-	for side in [-1.0, 1.0]:
-		# Flared hip bones and hanging tassets of torn plate.
-		_sculpt.path([Vector3(0.2 * side, TORSO_Y - 0.9, -0.9), Vector3(1.7 * side, TORSO_Y + 0.15, -0.5), Vector3(2.3 * side, TORSO_Y + 0.35, 0.6), Vector3(1.5 * side, TORSO_Y - 0.4, 1.3)], 0.34, 0.12, _bone_mat, _rig, 1.0, 0.0, 0.2)
-		for k in 3:
-			_sculpt.blade(2.2 - 0.4 * k, 0.42, 0.10, 0.2, _armor_mat, _rig, Vector3((0.4 + 0.6 * k) * side, TORSO_Y - 0.5, 1.0 - 0.25 * k), Vector3((0.5 + 0.85 * k) * side, TORSO_Y - 3.0, 1.35 - 0.2 * k))
+	_sculpt.add(Kit.loft([Kit.ring(-1.7, 0.35, 0.30), Kit.ring(-1.2, 0.95, 0.62), Kit.ring(-0.5, 1.28, 0.78), Kit.ring(0.1, 1.20, 0.74), Kit.ring(0.6, 0.90, 0.60)], 20), _armor_mat, _rig, Transform3D(Basis.IDENTITY, Vector3(0, TORSO_Y, 0)))
 
 	# ---- Torso pivot ----
 	_torso = Node3D.new()
@@ -584,17 +586,12 @@ func _build() -> void:
 		hollow.scale = Vector3(0.45, 1.25, 0.95)
 		_sculpt.path([Vector3(0.52 * side, 0.74, 0.18), Vector3(0.47 * side, 0.60, 0.50), Vector3(0.20 * side, 0.50, 0.80)], 0.075, 0.035, _skull_mat, _head, 1.0, 0.0, 0.2)
 		_sculpt.path([Vector3(0.055 * side, 0.66, 0.81), Vector3(0.035 * side, 0.48, 0.83)], 0.040, 0.018, _joint_plain, _head)
-		# What it wore there once, laid back along the bone. One of them is most of the way gone.
-		if side > 0.0:
-			_sculpt.path([Vector3(0.50, 1.30, -0.55), Vector3(0.80, 1.55, -1.15), Vector3(0.95, 2.05, -1.80), Vector3(0.80, 2.60, -2.25)], 0.13, 0.010, _bone_mat, _head, 1.0, 0.0, 0.18)
-		else:
-			_sculpt.path([Vector3(-0.50, 1.30, -0.55), Vector3(-0.74, 1.46, -0.98), Vector3(-0.82, 1.62, -1.25)], 0.13, 0.085, _bone_mat, _head, 1.0, 0.0, 0.18)
 		# Side mandible, folded in against the jaw.
 		var hinge := Node3D.new()
 		hinge.position = Vector3(0.40 * side, 0.38, 0.28)
 		_head.add_child(hinge)
 		_mandibles.append(hinge)
-		_sculpt.path([Vector3.ZERO, Vector3(0.10 * side, -0.42, 0.22), Vector3(0.0 * side, -0.82, 0.46), Vector3(-0.16 * side, -1.02, 0.62)], 0.095, 0.012, _bone_mat, hinge, 1.0, 0.0, 0.2)
+		_sculpt.path([Vector3.ZERO, Vector3(0.07 * side, -0.30, 0.17), Vector3(0.01 * side, -0.56, 0.33), Vector3(-0.09 * side, -0.70, 0.44)], 0.070, 0.010, _skull_mat, hinge, 1.0, 0.0, 0.2)
 	# A hole where the lower face should be, and the teeth it still has.
 	var pit := StandardMaterial3D.new()
 	pit.albedo_color = Color(0.006, 0.002, 0.002)
@@ -627,12 +624,7 @@ func _build() -> void:
 	var throat := _add_sphere(0.16, Vector3(0.0, 0.12, 0.30), _vent_mat, _head)
 	throat.scale = Vector3(1.0, 1.0, 0.7)
 	_build_strands()
-
-	# Blades fanning off the back, over the shoulders.
-	for side in [-1.0, 1.0]:
-		for k in 3:
-			var kf: float = float(k)
-			_blade(4.4 - 0.8 * kf, 0.34, 0.12, -0.5, _bone_mat, _chest_off, Vector3((0.7 + 0.35 * kf) * side, 4.6 - 0.8 * kf, -1.5), Vector3((2.0 + 1.1 * kf) * side, 8.6 - 1.7 * kf, -3.6))
+	_build_drapes()
 
 	# The stare: a red beam on whatever the head is tracking.
 	_gaze = SpotLight3D.new()
@@ -650,8 +642,8 @@ func _build() -> void:
 	_head.add_child(_gaze)
 
 	# ---- Arms with cannons (shoulder -> elbow pivots) ----
-	_arm_l = _build_arm(-3.45, "ArmL")
-	_arm_r = _build_arm(3.45, "ArmR")
+	_arm_l = _build_arm(-SHO.x, "ArmL")
+	_arm_r = _build_arm(SHO.x, "ArmR")
 
 	# ---- Health bar floating above the head ----
 	_health_bar = Node3D.new()
@@ -930,15 +922,105 @@ var _strand_t: float = 0.0
 var _strand_go: float = 1.0
 var _drag := Vector3.ZERO
 
-## Torn cable: one from the crown of an otherwise bare head, one from each side, and
-## longer rags of it off the collar and the arms. They drift, all the time, in no
-## wind. When they stop, it is about to move.
+## Torn cable: one from the crown of an otherwise bare head and one from each side. They
+## drift, all the time, in no wind. When they stop, it is about to move.
 func _build_strands() -> void:
 	var tube: ArrayMesh = _tube()
 	for q: Array in [
-		[_head, Vector3(0.05, 2.50, -0.30), Vector3(0.10, 1.0, -0.15), 2.7, 0.050, 0.0], [_head, Vector3(-0.62, 1.28, -0.12), Vector3(-1.0, 0.25, -0.10), 3.1, 0.044, 0.0], [_head, Vector3(0.62, 1.20, -0.12), Vector3(1.0, 0.12, -0.10), 2.8, 0.044, 0.0],
-		[_chest_off, Vector3(-1.9, 4.6, -0.9), Vector3(-0.75, 0.10, -0.65), 6.2, 0.085, 1.0], [_chest_off, Vector3(1.8, 4.6, -0.9), Vector3(0.75, 0.22, -0.65), 7.0, 0.085, 1.0], [_chest_off, Vector3(-1.5, 1.6, -0.9), Vector3(-0.85, -0.15, -0.5), 5.4, 0.075, 1.0], [_chest_off, Vector3(1.6, 1.2, -0.9), Vector3(0.85, -0.10, -0.55), 5.8, 0.075, 1.0]]:
+		[_head, Vector3(0.05, 2.50, -0.30), Vector3(0.10, 1.0, -0.15), 2.7, 0.050, 0.0], [_head, Vector3(-0.62, 1.28, -0.12), Vector3(-1.0, 0.25, -0.10), 3.1, 0.044, 0.0], [_head, Vector3(0.62, 1.20, -0.12), Vector3(1.0, 0.12, -0.10), 2.8, 0.044, 0.0]]:
 		_strand(tube, q[0], q[1], q[2], q[3], q[4], q[5])
+
+
+const DRAPE = preload("res://datacenter/drape.gdshader")
+var _drape_mat: ShaderMaterial
+var _drape_pull := Vector3.ZERO
+var _drape_was := Vector3.INF
+var _drape_floor: float = 0.0
+
+
+## What it is hung with, from the shoulders and round the hips, down past where its legs
+## would be. Standing still there is no telling what is in there.
+func _build_drapes() -> void:
+	_drape_mat = ShaderMaterial.new()
+	_drape_mat.shader = DRAPE
+	_armor_mats.append(_drape_mat)
+	var rng: RandomNumberGenerator = _sculpt.rng
+	var hips: Array = []
+	for ring in 2:
+		for k in 15:
+			var a: float = TAU * (float(k) + 0.5 * float(ring)) / 15.0
+			var o := Vector3(sin(a) * (1.22 - 0.10 * ring), 0.0, cos(a) * (0.80 - 0.10 * ring))
+			hips.append([Vector3(o.x, TORSO_Y + 0.1 + rng.randf_range(-0.5, 0.25), o.z), Vector3(cos(a), 0, -sin(a)), rng.randf_range(8.8, 10.8) - 1.2 * ring, rng.randf_range(0.30, 0.46)])
+	_drape(_rig, hips)
+	var top: Array = []
+	for side in [-1.0, 1.0]:
+		for k in 6:
+			# Along the slope of the shoulder, before and behind.
+			var t: float = (float(k) + 0.5) / 6.0
+			for z in [1.0, -1.0]:
+				if z > 0.0 and k < 2:
+					continue
+				top.append([Vector3(lerpf(0.25, 2.0, t) * side, lerpf(4.20, 3.15, t), lerpf(0.66, 0.70, t) * z), Vector3(1.0, 0, -0.25 * side * z), rng.randf_range(3.5, 8.0) if z > 0.0 else rng.randf_range(8.0, 12.0), rng.randf_range(0.20, 0.36)])
+	_drape(_chest_off, top)
+
+
+func _drape(on: Node3D, strips: Array) -> void:
+	const LONG: int = 26
+	const ACROSS: int = 4
+	var verts := PackedVector3Array()
+	var norms := PackedVector3Array()
+	var uvs := PackedVector2Array()
+	var uv2 := PackedVector2Array()
+	var cols := PackedColorArray()
+	var idx := PackedInt32Array()
+	for q: Array in strips:
+		var first: int = verts.size()
+		var ph: float = _sculpt.rng.randf() * 6.0
+		for i in LONG + 1:
+			for j in ACROSS + 1:
+				verts.append(q[0])
+				norms.append((q[1] as Vector3).normalized())
+				uvs.append(Vector2(float(j) / float(ACROSS), float(i) / float(LONG)))
+				uv2.append(Vector2(float(q[2]) * RIG_SCALE, ph))
+				cols.append(Color(float(q[3]) * RIG_SCALE, 1.0 if (q[0] as Vector3).z > 0.1 else 0.0, 0))
+		for i in LONG:
+			for j in ACROSS:
+				var a: int = first + i * (ACROSS + 1) + j
+				idx.append_array([a, a + 1, a + ACROSS + 1, a + 1, a + ACROSS + 2, a + ACROSS + 1])
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = verts
+	arrays[Mesh.ARRAY_NORMAL] = norms
+	arrays[Mesh.ARRAY_TEX_UV] = uvs
+	arrays[Mesh.ARRAY_TEX_UV2] = uv2
+	arrays[Mesh.ARRAY_COLOR] = cols
+	arrays[Mesh.ARRAY_INDEX] = idx
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	var n := MeshInstance3D.new()
+	n.mesh = mesh
+	n.material_override = _drape_mat
+	n.custom_aabb = AABB(Vector3.ONE * -16.0, Vector3.ONE * 32.0)
+	on.add_child(n)
+
+
+func _hang(delta: float) -> void:
+	if _drape_mat == null or not is_inside_tree():
+		return
+	var at: Vector3 = _torso.global_position
+	var went: Vector3 = (at - _drape_was) / maxf(delta, 0.001) if _drape_was != Vector3.INF and at.distance_to(_drape_was) < 6.0 else Vector3.ZERO
+	_drape_was = at
+	_drape_pull = _drape_pull.lerp((-went * 0.028).limit_length(0.62), 1.0 - exp(-3.0 * delta))
+	var low: float = -60.0 if _room.shaft else _room.surf(at) if absf(at.x) < WALL_X else 0.0
+	_drape_floor = low if absf(low - _drape_floor) > 30.0 else lerpf(_drape_floor, low, 1.0 - exp(-10.0 * delta))
+	_drape_mat.set_shader_parameter(&"clock", _strand_t)
+	_drape_mat.set_shader_parameter(&"ground", _drape_floor)
+	_drape_mat.set_shader_parameter(&"pull", _drape_pull)
+	_drape_mat.set_shader_parameter(&"knee_l", _knee_l.global_position)
+	_drape_mat.set_shader_parameter(&"knee_r", _knee_r.global_position)
+	_drape_mat.set_shader_parameter(&"hips", at.y)
+	_drape_mat.set_shader_parameter(&"ahead", Vector3(sin(_yaw), 0.0, cos(_yaw)))
+	_drape_mat.set_shader_parameter(&"upright", (1.0 - _crawl) if not _walled and not _airborne else 0.0)
 
 
 func _strand(tube: ArrayMesh, on: Node3D, at: Vector3, way: Vector3, long: float, wide: float, rag: float) -> void:
@@ -991,6 +1073,7 @@ func _drift_strands(delta: float) -> void:
 	var tight: bool = _melee != null and _melee.on() or _swipe_t >= 0.0 or _dead or _awake() and _dread.taut()
 	_strand_go = move_toward(_strand_go, 0.0 if tight else 1.0, delta * (7.0 if tight else 0.8))
 	_strand_t += delta * _strand_go
+	_hang(delta)
 	# Behind it, when it goes anywhere.
 	_drag = _drag.lerp(-Vector3(_planar_vel.x, 0.0, _planar_vel.y) * 0.05 + _hide.drift(), 1.0 - exp(-2.2 * delta))
 	for q: Array in _strands:
@@ -1006,20 +1089,21 @@ func _build_neck() -> void:
 		_chest_off.add_child(n)
 		_neck.append(n)
 		var r: float = lerpf(0.30, 0.17, float(i) / float(NECK - 1))
-		_sculpt.path([Vector3(-r * 0.95, 0, -0.05), Vector3(0, 0.05, 0.06), Vector3(r * 0.95, 0, -0.05)], 0.15, 0.13, _bone_mat, n, 1.0, 0.0, 0.3, 6)
-		_blade(0.62 - 0.035 * float(i), 0.085, 0.11, 0.0, _bone_mat, n, Vector3(0, 0, -0.05), Vector3(0, 0.22, -0.8))
+		_sculpt.path([Vector3(-r * 0.95, 0, -0.05), Vector3(0, 0.05, 0.06), Vector3(r * 0.95, 0, -0.05)], 0.12, 0.10, _bone_mat, n, 1.0, 0.0, 0.3, 6)
+		_blade(0.34, 0.07, 0.10, 0.0, _bone_mat, n, Vector3(0, 0, -0.10), Vector3(0, 0.12, -0.6))
 		var cord := Node3D.new()
 		n.add_child(cord)
+		_sculpt.path([Vector3(0, -0.08, 0), Vector3(0, 0.5, 0.02), Vector3(0, 1.08, 0)], r * 0.86, r * 0.80, _bone_mat, cord, 1.0, 0.0, 0.0, 9)
 		for k in 4:
 			var a: float = TAU * float(k) / 4.0 + 0.6
-			var o := Vector3(sin(a), 0, cos(a)) * r * (0.9 if k % 2 == 0 else 0.62)
+			var o := Vector3(sin(a), 0, cos(a)) * r * 0.98
 			_sculpt.path([o + Vector3(0, -0.06, 0), o * 0.72 + Vector3(0, 0.5, 0), o * 0.93 + Vector3(0, 1.06, 0)], 0.052, 0.046, _joint_mat, cord, 0.0, 0.0, 0.0, 4)
 
 
 func _lay_neck() -> void:
 	if _neck.is_empty():
 		return
-	var from := Vector3(0.0, 4.25, -0.55)
+	var from := Vector3(0.0, 4.30, -0.15)
 	var hold: Transform3D = _head.transform
 	var to: Vector3 = hold * Vector3(0.0, 0.22, -0.42)
 	var far: float = from.distance_to(to)
@@ -1036,49 +1120,36 @@ func _lay_neck() -> void:
 		(_neck[i].get_child(0) as Node3D).scale = Vector3(1.0, maxf(on.length(), 0.05) if i < NECK - 1 else 0.2, 1.0)
 
 
-## Open cage: spine, ribs that close like teeth, and the furnace behind them.
+## One long flat shape: skin over ribs, no stomach, a shawl of old wrapping from the
+## neck down over the shoulders. Something is still alight in there, a long way in.
 func _build_ribcage() -> void:
-	# Column from pelvis to neck, bowed backwards.
 	for k in 11:
-		var y: float = -0.7 + 0.56 * float(k)
-		var z: float = -0.75 - 0.55 * sin(clampf((y + 0.7) / 6.0, 0.0, 1.0) * PI)
+		var y: float = -0.7 + 0.50 * float(k)
 		var host: Node3D = _torso if y < 1.2 else _chest_off
-		_sculpt.path([Vector3(-0.42, y, z), Vector3(0, y + 0.12, z + 0.1), Vector3(0.42, y, z)], 0.20, 0.20, _bone_mat, host, 1.0, 0.0, 0.3)
-		_sculpt.path([Vector3(0, y - 0.3, z), Vector3(0, y + 0.3, z)], 0.34, 0.34, _joint_mat, host, 0.0)
-		_blade(1.0 + 0.12 * float(k), 0.17, 0.26, 0.0, _bone_mat, host, Vector3(0, y, z - 0.2), Vector3(0, y + 0.55, z - 1.5))
-	# Sinew where a stomach should be.
-	for k in 9:
-		var a: float = lerpf(-2.3, 2.3, float(k) / 8.0)
-		var o := Vector3(sin(a), 0, cos(a) * 0.7)
-		_sculpt.path([o * 1.0 + Vector3(0, -0.6, 0), o * 0.62 + Vector3(0, 0.5, -0.15), o * 1.35 + Vector3(0, 1.8, 0)], 0.15, 0.10, _joint_mat if k % 4 != 1 else _body_mat, _torso, 0.0, 1.0 if k % 4 == 1 else 0.0)
-	# Dark lining, so the cage is a hollow and not a hole.
-	var lining := _loft(Kit.torso_rings(2.0, 4.6, 0.9), _joint_plain, _chest_off, Vector3(0, 0.9, -0.55), Vector3(0, 5.5, -0.55))
-	lining.scale.z = 0.8
-	var heart := _add_sphere(0.46, Vector3(0.15, 2.9, 0.45), _core_mat, _chest_off)
-	heart.scale = Vector3(1.0, 1.35, 0.9)
+		_blade(0.42, 0.13, 0.20, 0.0, _bone_mat, host, Vector3(0, y, -0.55), Vector3(0, y + 0.12, -1.2))
+	# The waist of it, wound tight.
+	_sculpt.add(Kit.loft([Kit.ring(-0.5, 1.12, 0.70), Kit.ring(0.3, 0.86, 0.56), Kit.ring(1.0, 0.80, 0.52), Kit.ring(1.7, 0.98, 0.60), Kit.ring(2.2, 1.0, 0.55)], 20), _armor_mat, _torso)
+	_sculpt.add(Kit.loft([Kit.ring(0.7, 0.70, 0.45), Kit.ring(1.2, 1.02, 0.62, 0.02), Kit.ring(1.9, 1.34, 0.76, 0.05), Kit.ring(2.7, 1.52, 0.84, 0.06), Kit.ring(3.3, 1.42, 0.72, 0.02), Kit.ring(3.8, 1.05, 0.56, -0.05), Kit.ring(4.5, 0.42, 0.40, -0.12), Kit.ring(4.8, 0.24, 0.24, -0.15)], 26), _bone_mat, _chest_off)
 	for k in 7:
-		var a: float = TAU * float(k) / 7.0
-		var o := Vector3(sin(a), cos(a), 0)
-		_sculpt.path([Vector3(0.15, 2.9, 0.6) + o * 0.4, Vector3(0.15, 2.9, 0.75) + o * 1.1, Vector3(0, 3.0, -0.3) + o * 1.9], 0.13, 0.06, _joint_mat if k % 2 == 0 else _body_mat, _chest_off, 0.0, float(k % 2))
-	for k in 6:
-		var a: float = TAU * float(k) / 6.0 + 0.3
-		var o := Vector3(sin(a), cos(a) * 1.3, 0)
-		_sculpt.path([Vector3(0.15, 2.9, 0.1) + o * 0.62, Vector3(0.15, 2.9, 0.72) + o * 0.40, Vector3(0.15, 2.9, 0.98) - o * 0.06], 0.13, 0.07, _joint_mat, _chest_off, 0.0, 0.0, 0.1, 6)
-	for k in 7:
-		var y: float = 4.9 - 0.62 * float(k)
-		var w: float = 2.75 - 0.05 * float(k * k)
-		var tip_x: float = 0.22 + 0.13 * float(k)
+		var y: float = 3.55 - 0.36 * float(k)
+		var w: float = 1.54 - 0.012 * float(k * k)
 		for side in [-1.0, 1.0]:
-			_sculpt.path([Vector3(0.3 * side, y + 0.35, -1.15), Vector3(w * 0.72 * side, y + 0.3, -1.05), Vector3(w * side, y - 0.1, 0.15), Vector3(w * 0.72 * side, y - 0.55, 1.35), Vector3(tip_x * side, y - 0.85, 1.85)], 0.22, 0.03, _bone_mat, _chest_off, 1.0, 0.0, 0.12)
-	# Collar: ragged plate and muscle carrying the shoulders.
+			_sculpt.path([Vector3(w * 0.80 * side, y + 0.30, -0.46), Vector3(w * 1.0 * side, y + 0.12, 0.05), Vector3(w * 0.74 * side, y - 0.10, 0.60), Vector3((0.22 + 0.07 * float(k)) * side, y - 0.26, 0.86 - 0.02 * float(k))], 0.10, 0.055, _bone_mat, _chest_off, 1.0, 0.0, 0.12)
+	# The hole, and what is left of the fire.
+	var pit := _add_sphere(0.34, Vector3(0.06, 2.05, 0.82), _joint_plain, _chest_off)
+	pit.scale = Vector3(0.50, 2.3, 0.30)
+	var heart := _add_sphere(0.10, Vector3(0.06, 2.10, 0.895), _core_mat, _chest_off)
+	heart.scale = Vector3(0.62, 2.6, 0.30)
 	for side in [-1.0, 1.0]:
-		_sculpt.path([Vector3(0, 4.7, -0.7), Vector3(1.7 * side, 4.9, -0.6), Vector3(3.4 * side, 4.0, 0)], 0.85, 0.55, _joint_mat, _chest_off, 0.0, 0.0, 0.0, 10)
-		_sculpt.path([Vector3(0.15 * side, 4.55, 1.2), Vector3(1.7 * side, 4.95, 0.9), Vector3(3.3 * side, 4.3, 0.3)], 0.17, 0.2, _bone_mat, _chest_off, 1.0, 0.0, 0.15)
-		for k in 5:
-			var fx: float = 0.5 + 0.65 * float(k)
-			_blade(2.0 - 0.12 * float(k), 0.55, 0.13, 0.3, _armor_mat, _chest_off, Vector3(fx * side, 5.15 - 0.12 * float(k), -0.7), Vector3((fx + 0.35) * side, 3.9 - 0.2 * float(k), 1.4))
-		_add_dangler(_chest_off, Vector3(1.1 * side, 1.0, 0.9), 2.4)
-		_add_dangler(_chest_off, Vector3(1.9 * side, 1.7, 0.2), 3.2)
+		# Its edges, and what somebody once tried to close it with.
+		_sculpt.path([Vector3(0.06, 2.92, 0.82), Vector3(0.06 + 0.24 * side, 2.45, 0.90), Vector3(0.06 + 0.23 * side, 1.65, 0.88), Vector3(0.06, 1.20, 0.76)], 0.085, 0.07, _bone_mat, _chest_off, 1.0, 0.0, 0.3)
+	for k in 4:
+		var y: float = 2.62 - 0.36 * float(k)
+		_sculpt.path([Vector3(-0.26, y, 0.86), Vector3(0.06, y + 0.05, 0.99), Vector3(0.38, y - 0.04, 0.86)], 0.022, 0.022, _joint_mat, _chest_off, 0.0, 0.0, 0.0, 4)
+	# Sloped, from high on the neck right down to the arms.
+	var shawl: Array = [Kit.ring(5.05, 0.34, 0.32, -0.12), Kit.ring(4.75, 0.40, 0.42, -0.12), Kit.ring(4.40, 0.66, 0.52, -0.10), Kit.ring(4.00, 1.18, 0.66, -0.06), Kit.ring(3.60, 1.76, 0.76, -0.04), Kit.ring(3.20, 2.26, 0.82, -0.02), Kit.ring(2.80, 2.58, 0.84, 0.0), Kit.ring(2.45, 2.62, 0.82, 0.0), Kit.ring(2.25, 2.30, 0.74, 0.0)]
+	shawl.reverse()
+	_sculpt.add(Kit.loft(shawl, 30), _armor_mat, _chest_off)
 
 
 ## Loose cable that always hangs straight down, whatever the body is doing.
@@ -1088,8 +1159,7 @@ func _add_dangler(parent: Node3D, at: Vector3, length: float) -> void:
 	n.set_meta(&"long", length + 0.5)
 	parent.add_child(n)
 	var kink: float = _sculpt.rng.randf_range(-0.25, 0.25)
-	_sculpt.path([Vector3.ZERO, Vector3(kink, -length * 0.4, 0.1), Vector3(-kink, -length * 0.8, -0.1), Vector3(0, -length, 0)], 0.08, 0.05, _joint_mat, n, 0.0, 0.0, 0.0, 5)
-	_blade(0.45, 0.09, 0.05, 0.12, _bone_mat, n, Vector3(0, -length, 0), Vector3(0.05, -length - 0.5, 0.1))
+	_sculpt.path([Vector3.ZERO, Vector3(kink, -length * 0.4, 0.1), Vector3(-kink, -length * 0.8, -0.1), Vector3(0, -length, 0)], 0.055, 0.03, _joint_mat, n, 0.0, 0.0, 0.0, 5)
 	_danglers.append(n)
 
 
@@ -1106,7 +1176,7 @@ func _animate_details(delta: float) -> void:
 				_finger_kick[i] = randf_range(-0.9, 0.9)
 			_finger_kick[i] *= exp(-9.0 * delta)
 			var drum: float = 0.13 * sin(_t * 2.6 - float(k) * 0.75 + float(h) * 1.7) if not frozen else 0.0
-			var rest := Vector3(-0.30, -0.42, -0.30) + Vector3.ONE * drum
+			var rest := Vector3(-0.03, -0.09, -0.12) + Vector3.ONE * drum * 0.3
 			rest = rest.lerp(Vector3(0.18, -0.10, -0.12), open)
 			rest = rest.lerp(Vector3(-1.32, 0.42, 0.30), _crawl)
 			rest = rest.lerp(Vector3(-0.55, -1.05, -0.95), _club.grip)
@@ -1157,29 +1227,26 @@ func _build_leg(x: float, node_name: String) -> Node3D:
 	hip.name = node_name
 	hip.position = Vector3(x, HIP_Y, 0.0)
 	_rig.add_child(hip)
-	_sculpt.limb(hip, THIGH, 1.25, signf(x), _mats, 9)
+	_sculpt.limb(hip, THIGH, 0.72, signf(x), _mats, 0.0)
 
 	var knee := Node3D.new()
 	knee.name = node_name + "Knee"
 	knee.position = Vector3(0.0, -THIGH, 0.0)
 	hip.add_child(knee)
-	_add_sphere(0.58, Vector3(0, 0, 0), _joint_plain, knee)
-	_sculpt.limb(knee, SHIN, 1.15, signf(x), _mats, 8)
+	_sculpt.limb(knee, SHIN, 0.56, signf(x), _mats, 0.75)
 
 	var ankle := Node3D.new()
 	ankle.name = node_name + "Ankle"
 	ankle.position = Vector3(0.0, -SHIN, 0.0)
 	knee.add_child(ankle)
-	_add_sphere(0.46, Vector3(0, 0, 0), _joint_plain, ankle)
 	# Bird foot: three long toes and a heel spur.
 	for k in 4:
 		var cx: float = float(k) - 1.0
 		if k == 3:
-			_sculpt.path([Vector3(0, 0.1, -0.1), Vector3(0, -0.25, -0.8), Vector3(0, -0.88, -1.5)], 0.30, 0.02, _bone_mat, ankle, 1.0, 0.0, 0.15)
+			_sculpt.path([Vector3(0, 0.1, -0.1), Vector3(0, -0.25, -0.8), Vector3(0, -0.88, -1.5)], 0.19, 0.02, _bone_mat, ankle, 1.0, 0.0, 0.15)
 		else:
-			_sculpt.path([Vector3(0.1 * cx, 0.1, 0.1), Vector3(0.5 * cx, 0.05, 1.1), Vector3(0.95 * cx, -0.45, 2.1 - 0.2 * absf(cx)), Vector3(1.15 * cx, -0.62, 2.7 - 0.3 * absf(cx)), Vector3(1.3 * cx, -0.90, 3.5 - 0.4 * absf(cx))], 0.36, 0.015, _bone_mat, ankle, 1.0, 0.0, 0.28)
-			_sculpt.path([Vector3(0.1 * cx, 0.35, 0.0), Vector3(0.5 * cx, 0.42, 1.1), Vector3(0.95 * cx, -0.12, 2.0)], 0.10, 0.05, _joint_mat, ankle, 0.0)
-	_blade(1.5, 0.30, 0.20, 0.25, _bone_mat, knee, Vector3(0, 0.1, 0.85), Vector3(0, 1.5, 1.35))
+			_sculpt.path([Vector3(0.1 * cx, 0.1, 0.1), Vector3(0.5 * cx, 0.05, 1.1), Vector3(0.95 * cx, -0.45, 2.1 - 0.2 * absf(cx)), Vector3(1.15 * cx, -0.62, 2.7 - 0.3 * absf(cx)), Vector3(1.3 * cx, -0.90, 3.5 - 0.4 * absf(cx))], 0.22, 0.015, _bone_mat, ankle, 1.0, 0.0, 0.28)
+			_sculpt.path([Vector3(0.1 * cx, 0.35, 0.0), Vector3(0.5 * cx, 0.42, 1.1), Vector3(0.95 * cx, -0.20, 2.0)], 0.05, 0.03, _joint_mat, ankle, 0.0)
 	if x < 0.0:
 		_knee_l = knee
 		_ankle_l = ankle
@@ -1193,34 +1260,20 @@ func _build_arm(x: float, node_name: String) -> Node3D:
 	# Shoulder pivot (returns the shoulder; stores elbow on the boss).
 	var shoulder := Node3D.new()
 	shoulder.name = node_name
-	shoulder.position = Vector3(x, 12.9 - 9.0, 0.0)
+	shoulder.position = Vector3(x, SHO.y, SHO.z)
 	_chest_off.add_child(shoulder)
 	var side: float = signf(x)
-	# Bare shoulder joint under a ragged half-cap of plate.
-	_add_sphere(0.78, Vector3.ZERO, _joint_plain, shoulder)
-	for k in 7:
-		var ca: float = side * (-0.7 + 0.45 * float(k))
-		var co := Vector3(sin(ca), 0.0, cos(ca))
-		_blade(2.3 + 0.3 * sin(float(k) * 2.3), 0.62, 0.12, 0.35, _armor_mat, shoulder, Vector3(0, 1.0, 0) + co * 0.35, Vector3(0, -0.7, 0) + co * 1.75)
-	for k in 3:
-		var kf: float = float(k)
-		_blade(2.3 - 0.45 * kf, 0.34, 0.26, -0.25, _bone_mat, shoulder, Vector3((0.35 + 0.5 * kf) * side, 1.05 - 0.35 * kf, 0.1), Vector3((1.3 + 1.0 * kf) * side, 3.0 - 0.95 * kf, -0.35))
-	_sculpt.limb(shoulder, UPPER_ARM, 1.12, side, _mats, 7)
+	_sculpt.limb(shoulder, UPPER_ARM, 0.56, side, _mats, 0.97)
 
 	var elbow := Node3D.new()
 	elbow.name = node_name + "Elbow"
 	elbow.position = Vector3(0.0, -UPPER_ARM, 0.0)
 	shoulder.add_child(elbow)
-	_add_sphere(0.50, Vector3.ZERO, _joint_plain, elbow)
-	_sculpt.limb(elbow, FOREARM - 0.7, 0.70, side, _mats, 6)
-	_blade(1.6, 0.30, 0.18, 0.0, _bone_mat, elbow, Vector3(0, 0.0, -0.5), Vector3(0, 0.75, -2.0))
-	# No gun: a hand far too long for it, with a furnace burning in the palm.
+	_sculpt.limb(elbow, FOREARM - 0.7, 0.44, side, _mats, 0.42)
+	# No gun: a hand far too long for it.
 	var hand_i: int = 0 if x < 0.0 else 1
 	_fingers[hand_i] = _sculpt.hand(elbow, Vector3(0, -FOREARM + 0.75, 0), side, _mats)
-	var palm := _add_sphere(0.27, Vector3(0.0, -FOREARM + 0.35, 0.42), _vent_mat, elbow)
-	palm.scale = Vector3(1.0, 1.25, 0.45)
 	_add_dangler(elbow, Vector3(0.35 * side, -FOREARM * 0.55, -0.3), 2.6)
-	_add_dangler(elbow, Vector3(-0.3 * side, -FOREARM * 0.75, -0.2), 1.7)
 	if x < 0.0:
 		_elbow_l = elbow
 	else:
@@ -2628,6 +2681,8 @@ func _update_animation(delta: float) -> void:
 	_limp = lerpf(_limp, 1.0 if _dread.limp and state == State.ACTIVE else 0.0, 1.0 - exp(-9.0 * delta))
 	_update_hands(delta)
 	_crouch = lerpf(_crouch, maxf(_dread.crouch, Melee.CROUCH if _melee.fold >= 0.0 else 0.0) if state == State.ACTIVE else 0.0, 1.0 - exp(-5.0 * delta))
+	if _hide.on and _hide.spot.how == Hide.How.STANDS:
+		_crouch = 0.0 # as tall as it is
 	_compute_pose_targets(speed_ratio)
 	for j in J.COUNT:
 		var res: Vector2 = _damp(_j_cur[j], _j_target[j], _j_vel[j], JOINT_SMOOTH_TIMES[j], delta)
@@ -3155,6 +3210,11 @@ func _update_hands(delta: float) -> void:
 		_lift_off(_hands[next], _hand_home(next, base))
 
 
+## Nothing to hold on to where it just stands: its arms hang.
+func _grips(i: int) -> float:
+	return 0.0 if _hide.on and _hide.spot.how == Hide.How.STANDS else _hide.grip(i)
+
+
 static func _limb_basis(down: Vector3, fwd: Vector3) -> Basis:
 	var y: Vector3 = -down.normalized()
 	var x: Vector3 = y.cross(fwd).normalized()
@@ -3186,13 +3246,13 @@ func _solve_arms() -> void:
 			at = at.lerp(laser_hand(_active_laser.aim_yaw) + Vector3.UP * 1.5, smoothstep(0.05, 0.75, _laser_pose))
 		if _club.grip > 0.0:
 			at = at.lerp(_club.hand(i), _club.grip) if _crawl > 0.01 else _club.hand(i)
-		var edge: float = _hide.grip(i)
+		var edge: float = _grips(i)
 		if edge > 0.0:
 			# Up and out from behind it, and then on to it.
 			at = at.lerp(_hide.palm(i), edge) + _hide.out() * 2.6 * sin(PI * edge)
 		# It does not fit between the pillars square on: the shoulder on that side is pulled in.
-		h.tuck = lerpf(h.tuck, _room.tight(_chest_off.global_transform * Vector3(-3.45 if i == 0 else 3.45, arm.position.y, arm.position.z)) * _crawl if _club.grip <= 0.0 else 0.0, 1.0 - exp(-9.0 * get_physics_process_delta_time()))
-		arm.position.x = (-3.45 if i == 0 else 3.45) * (1.0 - 0.36 * h.tuck)
+		h.tuck = lerpf(h.tuck, _room.tight(_chest_off.global_transform * Vector3(-SHO.x if i == 0 else SHO.x, arm.position.y, arm.position.z)) * _crawl if _club.grip <= 0.0 else 0.0, 1.0 - exp(-9.0 * get_physics_process_delta_time()))
+		arm.position.x = (-SHO.x if i == 0 else SHO.x) * (1.0 - 0.36 * h.tuck)
 		var d: Vector3 = inv * at - arm.position
 		var l: float = clampf(d.length(), 1.5, (UPPER_ARM + FOREARM) * 0.997)
 		h.strain = d.length() / ((UPPER_ARM + FOREARM) * 0.997)
@@ -3228,9 +3288,21 @@ func _clear_of(f: Foot, at: Vector3, r: float) -> Vector3:
 	return at + f.push
 
 
+## Nothing to do with them: straight down, all together.
+func _let_hang(chains: Array, side: float, k: float) -> void:
+	for f in chains.size():
+		for j in 3:
+			var n: Node3D = chains[f][j]
+			var fan: float = (-0.12 * side if f == 4 else (float(f) - 1.5) * 0.02) if j == 0 else 0.0
+			n.quaternion = n.quaternion.slerp(Quaternion.from_euler(Vector3(n.rotation.x, 0.0, fan)), k)
+
+
 ## Its talons on the ground, whatever the arm is doing, and the loose cables lying on it.
 func _put_fingers_down(k: float) -> void:
 	for i in 2:
+		if state != State.DEAD and not _airborne and _crawl < 0.2 and _club.grip < 0.01 and _grips(i) < 0.01 and _laser_pose < 0.05:
+			_let_hang(_fingers[i], 1.0 if i == 1 else -1.0, k)
+			continue
 		var elbow: Node3D = _elbow_l if i == 0 else _elbow_r
 		var palm: Vector3 = elbow.global_transform * Vector3(0.0, -FOREARM, 0.0)
 		var ground: Transform3D = _under(_hands[i]) if state != State.DEAD else Transform3D(Basis.IDENTITY, Vector3(palm.x, _room.surf(palm) if palm.y > Room.TOP - 1.0 else 0.0, palm.z))
@@ -3238,7 +3310,7 @@ func _put_fingers_down(k: float) -> void:
 			ground = Transform3D(Basis.IDENTITY, Vector3(palm.x, _room.surf(palm), palm.z))
 		if _room.shaft and palm.y < 0.4:
 			continue
-		if _hide.grip(i) > 0.15:
+		if _grips(i) > 0.15:
 			_hide.curl(_fingers[i], k)
 			continue
 		var n: Vector3 = ground.basis.y
@@ -3347,12 +3419,11 @@ func _compute_pose_targets(speed_ratio: float) -> void:
 	var step: float = _step_impact
 	var w: float = maxf(b, _step_weight)
 
-	# ---- Arms: hang wide and heavy, elbows back, guns level. They barely
-	# swing; the shoulders carry the walk. ----
-	var arm_l_x: float = 0.34 + 0.13 * b * s
-	var arm_r_x: float = 0.34 - 0.13 * b * s
-	var elbow_l: float = -0.46 + 0.05 * breathe * idle + 0.10 * b * s
-	var elbow_r: float = -0.46 - 0.05 * breathe * idle - 0.10 * b * s
+	# ---- Arms: they hang. Straight down, and they do not swing. ----
+	var arm_l_x: float = 0.02 + 0.05 * b * s
+	var arm_r_x: float = 0.02 - 0.05 * b * s
+	var elbow_l: float = -0.07 + 0.04 * b * s - 0.30 * _crouch
+	var elbow_r: float = -0.07 - 0.04 * b * s - 0.30 * _crouch
 	arm_l_x -= 0.40 * _crouch
 	arm_r_x -= 0.40 * _crouch
 	elbow_l -= 0.18 * _crouch
@@ -3361,7 +3432,7 @@ func _compute_pose_targets(speed_ratio: float) -> void:
 	arm_r_x -= 0.55 * _limp
 	elbow_l += 0.35 * _limp
 	elbow_r += 0.35 * _limp
-	var splay: float = 0.19 + 0.34 * _crouch + 0.02 * breathe * idle
+	var splay: float = 0.0 + 0.30 * _crouch
 
 	# Blast telegraph: raise both cannons outward with a charge tremble, then
 	# thrust forward on release (kick impulse).
@@ -3394,7 +3465,7 @@ func _compute_pose_targets(speed_ratio: float) -> void:
 	# Under the pillar it bends back; after it, right over.
 	var back: float = maxf(-_club.swing, 0.0)
 	var over: float = maxf(_club.swing, 0.0)
-	_j_target[J.TORSO_PITCH] = -0.42 * back + 0.72 * over + 0.17 + 0.42 * _crouch + 0.95 * _crawl + 0.22 * _lean + 0.55 * _limp + 0.22 * _bow + 0.16 * _roar + 0.028 * breathe * idle + 0.07 * b * clampf(speed_ratio, 0.0, 1.0) - 0.14 * charge + 0.10 * kick + _emerge_torso_bias - 0.10 * flinch - 0.09 * step + 0.02 * laser - 0.07 * backstep
+	_j_target[J.TORSO_PITCH] = -0.42 * back + 0.72 * over + 0.07 + 0.10 * b + 0.42 * _crouch + 0.95 * _crawl + 0.22 * _lean + 0.55 * _limp + 0.22 * _bow + 0.16 * _roar + 0.028 * breathe * idle + 0.07 * b * clampf(speed_ratio, 0.0, 1.0) - 0.14 * charge + 0.10 * kick + _emerge_torso_bias - 0.10 * flinch - 0.09 * step + 0.02 * laser - 0.07 * backstep
 	_j_target[J.TORSO_ROLL] = -0.10 * c * w + turn_lean + 0.12 * c * _crawl + 0.12 * _limp + 0.03 * flinch * sin(_t * 38.0) + 0.03 * laser
 	_j_target[J.TORSO_YAW] = -_twist - 0.17 * s * b + 0.03 * sin(_t * 0.5) * idle + (0.55 * angle_difference(_yaw, _active_laser.aim_yaw) if is_instance_valid(_active_laser) else 0.0) * laser
 	_j_target[J.TORSO_Y] = 0.018 * sin(_t * 2.7) * b - 0.14 * flinch
@@ -3406,7 +3477,7 @@ func _compute_pose_targets(speed_ratio: float) -> void:
 	# ---- Rig: weight shift over the stance leg, bob, roll ----
 	# The body vaults over the planted leg and drops onto the next one.
 	var bob: float = 0.42 * absf(c) * w - 0.30 * b
-	_j_target[J.RIG_Y] = -0.9 * back - 2.6 * over - 1.15 - 3.6 * _crouch - 8.0 * _crawl - 1.5 * _lean - 1.6 * _limp + bob + idle * 0.05 * breathe + _emerge_rig_y - 0.55 * charge + 0.06 * kick + 0.75 * step - 0.35 * backstep - 0.55 * _roar
+	_j_target[J.RIG_Y] = -0.9 * back - 2.6 * over - 0.10 - 1.0 * b - 3.6 * _crouch - 8.0 * _crawl - 1.5 * _lean - 1.6 * _limp + bob + idle * 0.05 * breathe + _emerge_rig_y - 0.55 * charge + 0.06 * kick + 0.75 * step - 0.35 * backstep - 0.55 * _roar
 	_j_target[J.RIG_X] = 0.85 * c * w + 0.05 * laser
 	_j_target[J.RIG_ROLL] = 0.05 * c * w + _emerge_roll + clampf(_yaw_vel * 0.014, -0.03, 0.03)
 	_j_target[J.RIG_PITCH] = 0.0
@@ -3443,6 +3514,12 @@ func _apply_pose() -> void:
 	_rig.rotation.z = _j_show[J.RIG_ROLL] + _hide.sway()
 	_rig.rotation.x = _j_show[J.RIG_PITCH]
 	_rig.rotation.y = 0.10 * sin(_phase) * _pose_blend
+	# Whatever they were last holding is forgotten: they hang.
+	var plumb: float = (_torso.rotation.x + (_chest.rotation.x if _chest != null else 0.0)) * (1.0 - clampf(_roar + _blast_visual_charge, 0.0, 1.0))
+	_arm_l.rotation = Vector3(_arm_l.rotation.x - plumb, 0.0, _arm_l.rotation.z)
+	_arm_r.rotation = Vector3(_arm_r.rotation.x - plumb, 0.0, _arm_r.rotation.z)
+	_elbow_l.rotation = Vector3(_elbow_l.rotation.x, 0.0, 0.0)
+	_elbow_r.rotation = Vector3(_elbow_r.rotation.x, 0.0, 0.0)
 	_solve_legs()
 	_solve_arms()
 	if _club != null and _club.on and is_inside_tree():
@@ -3489,7 +3566,7 @@ func _update_glow() -> void:
 	var core_energy: float = lerpf(em_core, ac_core, w)
 	var light_energy: float = lerpf(em_light, ac_light, w)
 	var base_eye_col: Color = Color(1.0, 0.18, 0.08).lerp(Color(0.86, 0.92, 0.74), 1.0 if _hide.on else 0.0)
-	var base_core_col: Color = Color(1.0, 0.45, 0.1)
+	var base_core_col: Color = Color(0.85, 0.24, 0.06)
 	if w > 0.0001:
 		var hit_t: float = clampf(_hit_flash, 0.0, 1.0)
 		var eye_col: Color = base_eye_col.lerp(Color(1.0, 0.85, 0.75), hit_t)
@@ -3520,7 +3597,7 @@ func _update_glow() -> void:
 		_eye_mat.emission = _eye_mat.emission.lerp(Color(0.80, 1.0, 0.70), _shine * (1.0 if _dread.mode in DreadScript.ALONE else 0.55))
 		eye_energy = maxf(eye_energy, 9.0 * _shine)
 	_eye_mat.emission_energy_multiplier = eye_energy
-	_core_mat.emission_energy_multiplier = core_energy
+	_core_mat.emission_energy_multiplier = core_energy * 0.15
 	_eye_light.light_energy = light_energy
 	# Seen in the air more than on the walls, so it never paints the whole picture red.
 	_gaze.light_energy = light_energy * 3.2

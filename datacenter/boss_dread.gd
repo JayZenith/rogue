@@ -49,7 +49,9 @@ const DIM: Dictionary = {
 }
 
 const CROAKS: Array = [preload("res://audio/sfx/warden_croak1.wav"), preload("res://audio/sfx/warden_croak2.wav"), preload("res://audio/sfx/warden_croak3.wav")]
-const SHRIEKS: Array = [preload("res://audio/sfx/warden_shriek1.wav"), preload("res://audio/sfx/warden_shriek2.wav")]
+const SHRIEKS: Array = [preload("res://audio/sfx/warden_scream1.wav"), preload("res://audio/sfx/warden_scream2.wav"), preload("res://audio/sfx/warden_scream3.wav")]
+const MOANS: Array = [preload("res://audio/sfx/warden_moan1.wav"), preload("res://audio/sfx/warden_moan2.wav"), preload("res://audio/sfx/warden_moan3.wav")]
+const EYES: float = 0.80 ## how much of `show` is its eyes over the edge, and no more of it
 const GROWLS: Array = [preload("res://audio/sfx/warden_growl1.wav"), preload("res://audio/sfx/warden_growl2.wav")]
 const PAINS: Array = [preload("res://audio/sfx/warden_pain1.wav"), preload("res://audio/sfx/warden_pain2.wav")]
 ## It repeats things you said.
@@ -112,6 +114,8 @@ var _trail_s: float = 1.0
 var _moves: int = 0
 var _lead: float = 0.7 # HUNT: how long the lamp is out before it is in front of you
 var _peek_last: bool = true
+var silent: bool = false # this hunt it gives you nothing to go on
+var _shy_cd: float = 0.0
 var _there: bool = false # it has come down behind it
 var _sprung: bool = false
 var placed: bool = false # HUNT: in front of you, and you cannot see it yet
@@ -612,13 +616,9 @@ func _enter(m: Mode) -> void:
 			_hunt_cd = maxf(_hunt_cd, 40.0)
 			if big:
 				_dur = 1.25
-				_hit.volume_db = 5.0
-				_hit.pitch_scale = randf_range(0.92, 1.04)
-				_hit.play()
+				_shock(10.0)
 			else:
-				_play(preload("res://audio/sfx/dread_sting.wav"), 3.0)
-			_cry_cd = 0.0
-			_cry(SHRIEKS, 8.0, 0.9)
+				_shock(7.0)
 		Mode.HUSH:
 			_dur = randf_range(6.5, 10.0)
 			closing = false
@@ -639,7 +639,9 @@ func _enter(m: Mode) -> void:
 			far_look = randf() < 0.65
 			_dur = 1.0
 			_first = true
-			_limit = 14.0
+			# The first time you hear where it is. After that, mostly, you do not.
+			silent = hunts > 1 and randf() < 0.7
+			_limit = 27.0 if silent else 16.0
 			_still_t = 0.0
 			_tick_cd = 1.0
 			holds_fire = true
@@ -715,7 +717,7 @@ func _quiet_now() -> float:
 		Mode.HUSH:
 			return 1.0 if _t > 0.5 else 0.0
 		Mode.HUNT, Mode.FLASHES:
-			return 0.75
+			return 1.0 if silent and mode == Mode.HUNT else 0.75
 	return 0.0
 
 
@@ -760,6 +762,8 @@ func _run_trail(delta: float, boss: Node3D) -> void:
 	var k: float = clampf(_trail_t / _trail_s, 0.0, 1.0)
 	mouth = (_trail[0] as Vector3).lerp(_trail[1], k)
 	_claw_cd -= delta
+	if silent and mode == Mode.HUNT and k > 0.4:
+		_claw_cd = 1.0 # and there it stops, half way to wherever it was going
 	if _claw_cd <= 0.0 and k < 1.0:
 		_claw_cd = randf_range(0.15, 0.27)
 		_say(CLAWS.pick_random(), 6.0, 0.8)
@@ -787,11 +791,7 @@ func _hunt(delta: float, boss: Node3D, player: Node3D) -> void:
 			# And it is there.
 			showing = true
 			scare = true
-			_hit.volume_db = 6.0
-			_hit.pitch_scale = randf_range(0.92, 1.04)
-			_hit.play()
-			_cry_cd = 0.0
-			_cry(SHRIEKS, 9.0, 0.8)
+			_shock(10.0)
 		# One look at it. Then it is on its way.
 		if showing and not _sprung and _t > _lead + 1.05:
 			_sprung = true
@@ -818,7 +818,7 @@ func _hunt(delta: float, boss: Node3D, player: Node3D) -> void:
 		_still_t = 0.0
 	_still_t += delta
 	var gap: float = at.distance_to(hide.edge(hide.spot)) if hide.on else 99.0
-	if beat in [Beat.GOING, Beat.WAITING] and (_t > _limit or _t > 4.0 and _still_t > 6.5):
+	if beat in [Beat.GOING, Beat.WAITING] and (_t > _limit or _t > 4.0 and _still_t > (10.0 if silent else 7.0)):
 		# Then it comes looking for you. You hear it get there.
 		_turn_to(Beat.STALKS)
 		hide.want = 0.0
@@ -848,11 +848,13 @@ func _hunt(delta: float, boss: Node3D, player: Node3D) -> void:
 			if _trail.is_empty():
 				_turn_to(Beat.WAITING)
 				_tick_cd = 0.7
-				hide.leave_marks(hide.spot, 9.0, _first)
+				if not silent:
+					hide.leave_marks(hide.spot, 9.0, _first)
+				if _first:
+					_say(MOANS.pick_random(), 7.0, 0.95)
 				_first = false
-				boss.thump(&"groan", mouth, 2.0)
-				if not false_find:
-					hide.want = 0.8
+				hide.sly = silent or randf() < 0.6
+				_shy_cd = randf_range(2.5, 5.0) if silent else 0.4
 		Beat.WAITING:
 			_clues(delta, boss, gap)
 			if not hide.covered(hide.spot, hide.eye()) and _in_the_open(hide, player):
@@ -867,7 +869,6 @@ func _hunt(delta: float, boss: Node3D, player: Node3D) -> void:
 					var s: Dictionary = _somewhere(hide, 11.0, 27.0)
 					false_find = false
 					if s.is_empty():
-						hide.want = 0.8
 						return
 					hide.leave_marks(hide.spot, 9.0, false)
 					_go_along(mouth, hide.edge(s) - s.across * 5.0 + Vector3.UP * 3.0, 1.9)
@@ -876,7 +877,18 @@ func _hunt(delta: float, boss: Node3D, player: Node3D) -> void:
 					_still_t = 0.0
 					_turn_to(Beat.GOING)
 				return
-			if hide.show > 0.6 and boss.lamp_on_face() or _seen > 5.0:
+			# Its eyes, over the edge, for as long as it takes to see where you are. Then not.
+			_shy_cd -= delta
+			if _shy_cd <= 0.0:
+				if hide.want > 0.0:
+					hide.want = 0.0
+					hide.quick = 1.1
+					_shy_cd = randf_range(1.8, 4.0)
+				else:
+					hide.want = EYES if hide.sly else 1.0
+					hide.quick = 0.45
+					_shy_cd = randf_range(4.5, 7.0)
+			if hide.show > 0.55 and boss.lamp_on_face() or _seen > 5.0:
 				_seen += delta
 				if _seen > 0.12:
 					found += 1
@@ -917,7 +929,7 @@ func _hunt(delta: float, boss: Node3D, player: Node3D) -> void:
 				_turn_to(Beat.IN)
 		Beat.IN:
 			if _bt > 1.35 or _seen > 5.0:
-				_dur = randf_range(0.5, 2.4)
+				_dur = randf_range(1.5, 5.0) if silent else randf_range(0.5, 2.4)
 				_turn_to(Beat.QUIET)
 				if _dur > 1.2:
 					# It is going up the back of it.
@@ -953,6 +965,12 @@ func _in_the_open(hide: Hide, player: Node3D) -> bool:
 func _clues(delta: float, boss: Node3D, gap: float) -> void:
 	_tick_cd -= delta
 	if _tick_cd > 0.0:
+		return
+	if silent and mode == Mode.HUNT:
+		# One breath, when you are nearly on top of it, and then nothing again.
+		_tick_cd = randf_range(6.0, 9.0)
+		if gap < 13.0:
+			_say(preload("res://audio/sfx/warden_breath.wav"), 0.0, 0.8)
 		return
 	var near: float = 1.0 - smoothstep(9.0, 34.0, gap)
 	_tick_cd = randf_range(0.9, 1.5) + 0.6 * (1.0 - near)
@@ -1002,9 +1020,11 @@ func _peeking(delta: float, boss: Node3D, player: Node3D) -> void:
 				_seen = 0.0
 				_dur = randf_range(5.0, 7.5) * Difficulty.rest()
 				_tick_cd = 1.4
-				hide.want = 1.0
+				hide.sly = randf() < 0.65
+				hide.want = EYES if hide.sly else 1.0
 				hide.quick = 0.6
-				_say(preload("res://audio/sfx/warden_scrape.wav"), 0.0, 0.8)
+				if not hide.sly:
+					_say(preload("res://audio/sfx/warden_scrape.wav"), 0.0, 0.8)
 		Beat.WATCHING:
 			_clues(delta, boss, 20.0)
 			if (player.global_position - hide.spot.c).dot(hide.spot.across) < Hide.HALF + 0.5 or hide.edge(hide.spot).distance_to(player.global_position * Vector3(1, 0, 1)) < 7.0:
@@ -1047,8 +1067,7 @@ func _leap_out() -> void:
 	_enter(Mode.NONE)
 	_cd = 1.6
 	leap = true
-	_cry_cd = 0.0
-	_cry(GROWLS, 5.0, 1.0)
+	_shock(5.0)
 
 
 func _flashes() -> void:
@@ -1241,6 +1260,16 @@ func _cry(set_: Array, db: float, pitch: float = 1.0) -> void:
 		return
 	_cry_cd = 1.4
 	_say(set_.pick_random(), db, pitch)
+
+
+## The scream, all of it on the frame you see it, and in your ears, not over there.
+func _shock(db: float) -> void:
+	_hit.stream = SHRIEKS.pick_random()
+	_hit.volume_db = db
+	_hit.pitch_scale = randf_range(0.92, 1.05)
+	_hit.play()
+	_play(preload("res://audio/sfx/scare_hit.wav"), db - 1.0)
+	_cry_cd = 1.6
 
 
 func pain() -> void:

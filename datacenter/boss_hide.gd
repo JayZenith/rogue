@@ -17,6 +17,7 @@ const REACH: float = 10.2 ## how far the neck goes
 const OFF: float = 8.2 ## the middle of it, from the middle of the wall
 const OFF_TOP: float = 7.6
 
+var sly: bool = false ## only its eyes: no hand on the edge
 var b: Node3D ## the Warden
 var on: bool = false
 var spot: Dictionary = {}
@@ -169,6 +170,7 @@ func covered(s: Dictionary, from: Vector3) -> bool:
 ## `snap`: it is there now, and was never seen going.
 func take(s: Dictionary, snap: bool) -> void:
 	spot = s
+	sly = false
 	on = true
 	show = 0.0
 	want = 0.0
@@ -272,7 +274,7 @@ func tick(delta: float) -> void:
 	var ease_: float = 1.0 - exp(-3.2 * delta)
 	show = move_toward(show, want, delta * quick)
 	# The hand is there before the face is, and after it.
-	grips = move_toward(grips, 1.0 if want > 0.05 or show > 0.12 else 0.0, delta * (1.6 if want > 0.05 else 1.1 * maxf(quick, 0.6)))
+	grips = move_toward(grips, 0.0 if sly else 1.0 if want > 0.05 or show > 0.12 else 0.0, delta * (1.6 if want > 0.05 else 1.1 * maxf(quick, 0.6)))
 	if spot.how == How.TOP:
 		# It goes along with you, behind there. Not fast.
 		var at: float = (b.player.global_position - spot.c).dot(spot.along)

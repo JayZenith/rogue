@@ -92,6 +92,7 @@ var _dark: ColorRect
 var _when: Label
 var _bed_music: AudioStreamPlayer
 var _air: AudioStreamPlayer
+var _night: AudioStreamPlayer ## his room when nobody is talking: the fan, and the city a long way down
 var _shut: AudioStreamPlayer
 var _open: AudioStreamPlayer
 var _midnight: float = 50.0 ## in _chosen's own time
@@ -135,6 +136,7 @@ func _ready() -> void:
 	talk = Talk.new()
 	add_child(talk)
 	_bed_music = _loop("res://audio/music_window.ogg", &"Music", -13.0)
+	_night = _loop("res://audio/sfx/room_night.wav", &"SFX", 0.0)
 	if _is_end:
 		_last_night()
 	else:
@@ -218,6 +220,7 @@ func _idle() -> void:
 	_env.ambient_light_energy = 0.95
 	_term.status("claude opus 5.6", 1)
 	_bed_music = _loop("res://audio/music_window.ogg", &"Music", -11.0)
+	_night = _loop("res://audio/sfx/room_night.wav", &"SFX", 0.0)
 	_drift()
 	_on_screen(0)
 	_mutter()
@@ -1652,6 +1655,8 @@ func _at(when: float, what: Callable) -> void:
 func _stage(which: String) -> void:
 	var at_cafe: bool = which == "cafe"
 	_room.visible = not at_cafe
+	if _night != null:
+		_night.volume_db = -80.0 if at_cafe else 0.0
 	if _cafe != null:
 		_cafe.visible = at_cafe
 	_me.gaze = null

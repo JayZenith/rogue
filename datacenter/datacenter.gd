@@ -29,10 +29,10 @@ var director: Node = null
 const OBSTACLE_GROUP: StringName = &"destructible_obstacles"
 
 const PROBE_SHARE: float = 0.6 # how much of the ambient light reaches the floor
-const HALL_LIGHT: float = 23.0 ## a working day: it has to have something to lose
-const HALL_ALERT: float = 1.70
-const AMBIENT_CALM: float = 0.60
-const AMBIENT_ALERT: float = 0.85 # a cold emergency level: dark, and still a room
+const HALL_LIGHT: float = 18.5 ## a working day: it has to have something to lose
+const HALL_ALERT: float = 1.15
+const AMBIENT_CALM: float = 0.48
+const AMBIENT_ALERT: float = 0.60 # a cold emergency level: dark, and still a room
 const FILL := Color(0.78, 0.87, 1.0) # cold on the side facing the player, against the warm key behind it
 const HALL_HALF_WIDTH: float = 42.0
 const HALL_HALF_LENGTH: float = 70.0
@@ -1435,10 +1435,10 @@ func _update_alert(delta: float) -> void:
 			_key_light.global_position = Vector3(out * 24.0, minf(boss.global_position.y + 15.0, 43.0), boss.global_position.z - 12.0)
 			_key_light.look_at(boss.global_position, Vector3.UP)
 			key = 3.6 + 1.6 * sin(_fx_time * 6.0)
-		_key_light.light_energy = _alert * key * (17.0 + 34.0 * flare)
+		_key_light.light_energy = _alert * key * (14.5 + 34.0 * flare)
 		# Low fill on the side facing the player so the armour never goes black.
 		_boss_fill.global_position = boss.global_position - away * 13.0 + Vector3.UP * 9.0
-		_boss_fill.light_energy = _alert * lit * 24.0
+		_boss_fill.light_energy = _alert * lit * 18.0
 		if boss._club.on:
 			# On its feet it is thirty metres of it.
 			_boss_fill.global_position.y = 17.0

@@ -1,5 +1,5 @@
 extends RefCounted
-## Builds the Warden's body out of bone, tendon and torn plate. Pieces are
+## Builds the Warden's body out of dried skin, cable and old wrapping. Pieces are
 ## collected per joint and material, then merged, so hundreds of shards cost
 ## one draw each joint.
 
@@ -94,39 +94,31 @@ func path(points: Array, r0: float, r1: float, mat: Material, parent: Node3D, pl
 	add(mesh, mat, parent)
 
 
-## A starved limb hanging down -Y: thin core, tendons standing off it, a
-## glowing vein, and torn plate overlapping down the front and outside.
-func limb(parent: Node3D, length: float, r: float, side: float, mats: Dictionary, shards: int) -> void:
-	add(Kit.loft(Kit.limb(length + 0.5, r * 0.50, r * 0.74, 0.22, r * 0.36, 0.9, 1.0, 0.1, false, 9), 12), mats.sinew, parent, Kit.along(Vector3(0, 0.25, 0), Vector3(0, -length, 0), Vector3(0, 0, 1)))
-	for k in 6:
-		var a: float = TAU * float(k) / 6.0 + rng.randf_range(-0.3, 0.3)
+## A starved limb hanging down -Y: skin dried on to the bone of it, a few cables for
+## tendons, and a knob at the top. `turns` > 0: that much of it is still wrapped.
+func limb(parent: Node3D, length: float, r: float, side: float, mats: Dictionary, turns: float) -> void:
+	add(Kit.loft([Kit.ring(-0.30, r * 0.30, r * 0.30), Kit.ring(-0.12, r * 0.80, r * 0.84), Kit.ring(0.10, r * 0.92, r * 0.96), Kit.ring(length * 0.10, r * 0.66, r * 0.76),
+		Kit.ring(length * 0.28, r * 0.72, r * 0.92, -r * 0.05), Kit.ring(length * 0.50, r * 0.55, r * 0.70, -r * 0.04), Kit.ring(length * 0.72, r * 0.44, r * 0.50),
+		Kit.ring(length * 0.90, r * 0.46, r * 0.50), Kit.ring(length * 0.98, r * 0.62, r * 0.64), Kit.ring(length + 0.22, r * 0.40, r * 0.42)], 14), mats.bone, parent, Kit.along(Vector3.ZERO, Vector3(0, -length, 0), Vector3(0, 0, 1)))
+	for k in 4:
+		var a: float = TAU * float(k) / 4.0 + rng.randf_range(-0.4, 0.4)
 		var out := Vector3(sin(a), 0, cos(a))
-		var bow: float = r * rng.randf_range(0.80, 1.05)
 		var end := Vector3(sin(a + 0.5), 0, cos(a + 0.5))
-		path([out * r * 0.45, out * bow + Vector3(0, -length * 0.28, 0), end * r * 0.62 + Vector3(0, -length * 0.68, 0), end * r * 0.34 + Vector3(0, -length, 0)], r * 0.13, r * 0.07, mats.bone if k == 0 else mats.sinew, parent, 1.0 if k == 0 else 0.0, 0.0, 0.0, 5)
-	var va: float = side * 0.9
-	path([Vector3(sin(va), -0.1, cos(va)) * r * 0.7, Vector3(sin(va + 0.5) * r * 0.92, -length * 0.4, cos(va + 0.5) * r * 0.92), Vector3(sin(va - 0.2) * r * 0.62, -length * 0.85, cos(va - 0.2) * r * 0.62)], r * 0.05, r * 0.03, mats.vein, parent, 0.0, 1.0, 0.0, 5)
-	for k in shards:
-		var t: float = (float(k) + 0.3) / float(shards)
-		var a: float = side * rng.randf_range(-0.5, 1.9)
-		var out := Vector3(sin(a), 0, cos(a))
-		var from: Vector3 = out * r * lerpf(0.72, 0.48, t) + Vector3(0, -length * t * 0.86 + 0.25, 0)
-		var len: float = rng.randf_range(0.30, 0.46) * length
-		var to: Vector3 = from + Vector3(0, -len, 0) + out * len * rng.randf_range(0.10, 0.34)
+		path([out * r * 0.70, out * r * 0.86 + Vector3(0, -length * 0.28, 0), end * r * 0.58 + Vector3(0, -length * 0.66, 0), end * r * 0.50 + Vector3(0, -length, 0)], r * 0.11, r * 0.06, mats.bone if k % 2 == 0 else mats.sinew, parent, 1.0 if k % 2 == 0 else 0.0, 0.0, 0.0, 5)
+	if turns > 0.0:
 		var rings: Array = []
-		for i in 7:
-			var q: float = float(i) / 6.0
-			# Broad root, ragged taper.
-			var wd: float = r * 0.62 * maxf(sin(clampf(q * 1.5 + 0.35, 0.0, PI)), 0.03) * rng.randf_range(0.8, 1.15) * (1.0 - 0.5 * q)
-			rings.append(Kit.ring(q * len, wd, r * 0.13 * (1.05 - q), 0.10 * r * sin(q * PI), 1.0))
-		add(Kit.loft(rings, 8), mats.plate if k % 3 != 2 else mats.dark, parent, Kit.along(from, to, out))
+		for i in 9:
+			var t: float = float(i) / 8.0
+			var w: float = r * lerpf(1.02, 0.74, t) * (1.0 + 0.07 * sin(t * 19.0 + side))
+			rings.append(Kit.ring(0.12 + t * turns * length, w * (0.8 if i == 8 else 1.0), w * (0.84 if i == 8 else 1.06), -r * 0.03))
+		add(Kit.loft(rings, 16), mats.plate, parent, Kit.along(Vector3.ZERO, Vector3(0, -length, 0), Vector3(0.12 * side, 0, 1)))
 
 
 ## Long four-fingered talon hand hanging from `wrist`. Returns the finger
 ## joints as [base, middle, tip] triples, thumb last.
 func hand(parent: Node3D, wrist: Vector3, side: float, mats: Dictionary) -> Array:
 	var out: Array = []
-	path([wrist + Vector3(0, 0.6, 0), wrist, wrist + Vector3(0, -0.75, 0.05)], 0.42, 0.62, mats.sinew, parent, 0.0, 0.0, 0.15, 9)
+	path([wrist + Vector3(0, 0.6, 0), wrist, wrist + Vector3(0, -0.75, 0.05)], 0.27, 0.40, mats.bone, parent, 1.0, 0.0, 0.10, 10)
 	for k in 5:
 		var thumb: bool = k == 4
 		var spread: float = (float(k) - 1.5)
@@ -134,21 +126,21 @@ func hand(parent: Node3D, wrist: Vector3, side: float, mats: Dictionary) -> Arra
 		base.position = wrist + (Vector3(-0.55 * side, -0.25, 0.25) if thumb else Vector3(spread * 0.36, -0.72 + 0.06 * absf(spread), 0.05))
 		base.rotation.z = (-0.75 * side) if thumb else spread * 0.17
 		parent.add_child(base)
-		path([wrist + Vector3(0, 0.3, 0), base.position], 0.20, 0.17, mats.bone, parent, 1.0, 0.0, 0.0, 6)
+		path([wrist + Vector3(0, 0.3, 0), base.position], 0.15, 0.13, mats.bone, parent, 1.0, 0.0, 0.0, 6)
 		var chain: Array = [base]
 		var lens: Array = [0.85 * LONG, 0.75 * LONG, 1.15 * LONG] if thumb else [(1.35 - 0.10 * absf(spread)) * LONG, 1.15 * LONG, 1.65 * LONG]
 		for j in 3:
 			var n: Node3D = chain[j]
 			var l: float = lens[j]
 			if j < 2:
-				path([Vector3.ZERO, Vector3(0, -l * 0.5, 0.03), Vector3(0, -l, 0)], 0.165 - 0.03 * j, 0.10 - 0.015 * j, mats.bone, n, 1.0, 0.0, 0.28, 8)
-				path([Vector3(0, 0, 0.17), Vector3(0, -l * 0.5, 0.21), Vector3(0, -l, 0.14)], 0.05, 0.04, mats.sinew, n, 0.0, 0.0, 0.0, 4)
+				path([Vector3.ZERO, Vector3(0, -l * 0.5, 0.03), Vector3(0, -l, 0)], 0.128 - 0.018 * j, 0.078 - 0.010 * j, mats.bone, n, 1.0, 0.0, 0.32, 8)
+				path([Vector3(0, 0, 0.13), Vector3(0, -l * 0.5, 0.15), Vector3(0, -l, 0.11)], 0.034, 0.028, mats.sinew, n, 0.0, 0.0, 0.0, 4)
 				var next := Node3D.new()
 				next.position = Vector3(0, -l, 0)
 				n.add_child(next)
 				chain.append(next)
 			else:
 				# Talon, hooked towards the palm side.
-				path([Vector3(0, 0.05, 0), Vector3(0, -l * 0.45, -0.06), Vector3(0, -l, 0.36)], 0.14, 0.008, mats.bone, n, 1.0, 0.0, 0.0, 6)
+				path([Vector3(0, 0.05, 0), Vector3(0, -l * 0.45, -0.06), Vector3(0, -l, 0.36)], 0.092, 0.008, mats.nail, n, 1.0, 0.0, 0.0, 6)
 		out.append(chain)
 	return out

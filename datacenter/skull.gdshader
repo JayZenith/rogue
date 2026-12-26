@@ -1,6 +1,11 @@
 shader_type spatial;
 // Its face: old bone under a skin that dried on, split, and wept.
 uniform float hit_flash = 0.0;
+uniform float grain = 1.0; // finer on the face than on the rest of it
+uniform float tone = 1.0;
+uniform float rim_energy = 0.0;
+uniform float rim_gain = 0.0;
+uniform float wet = 1.0;
 varying vec3 op;
 float h13(vec3 p) { p = fract(p * 0.1031); p += dot(p, p.zyx + 31.32); return fract((p.x + p.y) * p.z); }
 float vn(vec3 p) {
@@ -15,7 +20,7 @@ float skin(vec3 p) {
 	float crack = smoothstep(0.0, 0.055, abs(vn(q * vec3(9.0, 3.4, 9.0) + 3.0) - 0.5));
 	return fold * 0.34 + vn(p * 38.0) * 0.16 - (1.0 - crack) * 0.30;
 }
-void vertex() { op = VERTEX + vec3(20.0); }
+void vertex() { op = VERTEX * grain + vec3(20.0); }
 void fragment() {
 	float h = skin(op);
 	float e = 0.012;
@@ -27,8 +32,8 @@ void fragment() {
 	vec3 c = mix(vec3(0.050, 0.042, 0.038), vec3(0.215, 0.195, 0.165), smoothstep(-0.25, 0.55, h));
 	c *= 0.45 + 0.75 * vn(op * 2.7);
 	c = mix(c, vec3(0.018, 0.010, 0.008), wept * 0.75);
-	ALBEDO = c;
-	ROUGHNESS = mix(0.66, 0.30, wept);
-	SPECULAR = 0.38;
-	EMISSION = vec3(1.0, 0.3, 0.2) * hit_flash * 0.5;
+	ALBEDO = c * tone;
+	ROUGHNESS = mix(mix(0.85, 0.66, wet), 0.30, wept * wet);
+	SPECULAR = mix(0.18, 0.38, wet);
+	EMISSION = vec3(1.0, 0.3, 0.2) * hit_flash * 0.5 + vec3(0.4, 0.55, 0.8) * rim_energy * rim_gain * pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 3.0);
 }
