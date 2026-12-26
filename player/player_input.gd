@@ -17,9 +17,12 @@ const LOCK_MAX_RANGE: float = 70.0
 const LOCK_BREAK_RANGE: float = 92.0
 const LOCK_LOS_GRACE: float = 0.75
 const LOCK_CAMERA_SMOOTH_TIME: float = 0.16
-const LOCK_MANUAL_YAW_LIMIT: float = 1.15 ## pushed past this to the side, it lets go of the mark
+const LOCK_MANUAL_YAW_LIMIT: float = 0.95
+const LOCK_STICK: float = 0.34 ## of what the stick does when nothing is held
+const LOCK_MOUSE: float = 0.65
+const LOCK_SOFT: float = 0.10 ## the mark throws itself about; the aim does not
 const LOCK_MANUAL_PITCH_LIMIT: float = 0.85
-const LOCK_MANUAL_DECAY: float = 1.6
+const LOCK_MANUAL_DECAY: float = 1.1
 const LOCK_MANUAL_HOLD: float = 2.0 ## seconds with no hand on it and no shot fired before it eases back
 const LOCK_OWN_AIM: float = 0.022 ## past this the shots go where he points, and not at the mark
 const SPRINT_FOV_KICK: float = 3.0 ## wider when he runs
@@ -67,6 +70,7 @@ var nova_pull: float = 0.0 ## room for the globe over his head
 var lock_target: Node3D = null
 var locked_on: bool = false
 var lock_point: Vector3 = Vector3.ZERO
+var _lock_soft := Vector3.ZERO ## the mark with the jerks taken out: what the view and the aim follow
 var _lock_yaw_vel: float = 0.0
 var _lock_pitch_vel: float = 0.0
 var _lock_los_lost_t: float = 0.0
@@ -169,15 +173,18 @@ func _process(delta: float) -> void:
 	if locked_now:
 		# Lock-on: critically-damped tracking keeps target centered; manual
 		# scroll/arrow/mouse look adds a small bounded offset that eases back.
-		var manual_look: Vector2 = _asked(_pending_scroll) + camera_move * camera_speed_this_frame
+		# Small pushes are fine ones. It gets stiffer the further off the mark he is, and never lets go by itself.
+		var push: float = minf(camera_move.length(), 1.0)
+		var manual_look: Vector2 = _asked(_pending_scroll) * LOCK_MOUSE + camera_move * push * camera_speed_this_frame * LOCK_STICK + _mouse_look * LOCK_MOUSE
+		if manual_look.x * _lock_manual_offset.x > 0.0:
+			manual_look.x *= 1.0 - 0.75 * smoothstep(0.45, 1.0, absf(_lock_manual_offset.x) / LOCK_MANUAL_YAW_LIMIT)
+		if manual_look.y * _lock_manual_offset.y > 0.0:
+			manual_look.y *= 1.0 - 0.75 * smoothstep(0.45, 1.0, absf(_lock_manual_offset.y) / LOCK_MANUAL_PITCH_LIMIT)
 		_pending_scroll = Vector2.ZERO
-		_glance(manual_look + _mouse_look, delta)
+		_lock_soft = _lock_soft.lerp(lock_point, 1.0 - exp(-delta / LOCK_SOFT))
+		_glance(manual_look, delta)
 		_lock_follow_hand(delta)
-		if absf(_lock_manual_offset.x) >= LOCK_MANUAL_YAW_LIMIT - 0.001 and _hand_still <= 0.0:
-			clear_lock_on() # he is looking at something else
-			locked_now = false
-		else:
-			_track_lock_camera(delta)
+		_track_lock_camera(delta)
 	else:
 		_lock_manual_offset = Vector2.ZERO
 		_lock_hand_t = 0.0
@@ -269,7 +276,7 @@ func _glance(by: Vector2, delta: float) -> void:
 ## Which way he is pointing while locked on: at the mark, and then as far off it as
 ## he has pushed. The view is not always centred on the mark, so this is not the middle of the screen.
 func aim_way() -> Vector3:
-	var d: Vector3 = (lock_point - camera_camera.global_position).normalized()
+	var d: Vector3 = (_lock_soft - camera_camera.global_position).normalized()
 	d = d.rotated(Vector3.UP, -_lock_manual_offset.x)
 	var right: Vector3 = d.cross(Vector3.UP)
 	if right.length() < 0.05:
@@ -334,6 +341,7 @@ func _is_player_dead() -> bool:
 func _assign_lock_target(node: Node3D, point: Vector3) -> void:
 	lock_target = node
 	lock_point = point
+	_lock_soft = point
 	locked_on = true
 	_lock_yaw_vel = 0.0
 	_lock_pitch_vel = 0.0
@@ -499,6 +507,8 @@ func _is_valid_lock_target(node: Object) -> bool:
 		return false
 	if not n3.is_visible_in_tree():
 		return false
+	if n3.has_method(&"unseen") and n3.call(&"unseen"):
+		return false
 	return true
 
 
@@ -563,13 +573,21 @@ func _has_lock_line_of_sight(target: Node3D, point: Vector3) -> bool:
 			return true
 	return false
 
-func _track_lock_camera(delta: float) -> void:
+## At once, on that. Only for when he could not see it happen.
+func turn_to(who: Node3D, at: Vector3) -> void:
+	_assign_lock_target(who, at)
+	_track_lock_camera(0.05, 0.001)
+	_lock_yaw_vel = 0.0
+	_lock_pitch_vel = 0.0
+
+
+func _track_lock_camera(delta: float, late: float = LOCK_CAMERA_SMOOTH_TIME) -> void:
 	if camera_camera == null or camera_base == null or camera_rot == null:
 		return
 	if not scripted and (lock_target == null or not is_instance_valid(lock_target)):
 		return
 	var cam_pos: Vector3 = camera_camera.global_position
-	var to_target: Vector3 = lock_point + Vector3.UP * 2.0 * _grand - cam_pos
+	var to_target: Vector3 = (lock_point if scripted else _lock_soft) + Vector3.UP * 2.0 * _grand - cam_pos
 	if to_target.length_squared() < 0.0001:
 		return
 	to_target = to_target.normalized()
@@ -603,11 +621,11 @@ func _track_lock_camera(delta: float) -> void:
 	yaw_des = wrapf(yaw_des - _lock_manual_offset.x, -PI, PI)
 	pitch_des = clampf(pitch_des + _lock_manual_offset.y, CAMERA_X_ROT_MIN, CAMERA_X_ROT_MAX)
 
-	var yaw_res: Vector2 = _damp_angle(camera_base.rotation.y, yaw_des, _lock_yaw_vel, LOCK_CAMERA_SMOOTH_TIME, delta)
+	var yaw_res: Vector2 = _damp_angle(camera_base.rotation.y, yaw_des, _lock_yaw_vel, late, delta)
 	camera_base.rotation.y = yaw_res.x
 	_lock_yaw_vel = yaw_res.y
 	camera_base.orthonormalize()
-	var pitch_res: Vector2 = _damp(camera_rot.rotation.x, pitch_des, _lock_pitch_vel, LOCK_CAMERA_SMOOTH_TIME, delta)
+	var pitch_res: Vector2 = _damp(camera_rot.rotation.x, pitch_des, _lock_pitch_vel, late, delta)
 	camera_rot.rotation.x = clampf(pitch_res.x, CAMERA_X_ROT_MIN, CAMERA_X_ROT_MAX)
 	_lock_pitch_vel = pitch_res.y
 

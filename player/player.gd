@@ -1747,7 +1747,7 @@ func _apply_damage(amount: float, flash: float, trauma: float, knockback: Vector
 	_flinch(knockback, amount)
 	# You hear it land, whoever else is talking.
 	var hard: float = clampf(amount / 30.0, 0.0, 1.0)
-	_play_sfx(&"hit", lerpf(3.0, 9.0, hard), lerpf(1.25, 0.85, hard) + randf_range(-0.04, 0.04))
+	_struck(hard)
 	if _hurt_hud != null and Vector2(knockback.x, knockback.z).length_squared() > 0.01:
 		_hurt_hud.call(&"from", global_position - Vector3(knockback.x, 0.0, knockback.z).normalized() * 6.0, clampf(amount / 28.0, 0.25, 1.0))
 		_edge_all = 0.4 # the side it came from is lit instead
@@ -1769,6 +1769,23 @@ func _apply_damage(amount: float, flash: float, trauma: float, knockback: Vector
 		if not _low_health_spoken and health <= max_health * LOW_HEALTH_FRACTION:
 			_low_health_spoken = true
 	_update_health_hud()
+
+
+const STRUCK: Array = [preload("res://audio/sfx/struck1.wav"), preload("res://audio/sfx/struck2.wav"), preload("res://audio/sfx/struck3.wav")]
+var _struck_voice: AudioStreamPlayer
+var _struck_i: int = 0
+
+## The sound of him being hit. Nothing else in the game makes it, so it only ever means one thing.
+func _struck(hard: float) -> void:
+	if _struck_voice == null:
+		_struck_voice = AudioStreamPlayer.new()
+		_struck_voice.bus = &"Weight"
+		add_child(_struck_voice)
+	_struck_i = (_struck_i + randi_range(1, 2)) % 3
+	_struck_voice.stream = STRUCK[_struck_i]
+	_struck_voice.volume_db = lerpf(-9.0, 1.0, hard)
+	_struck_voice.pitch_scale = lerpf(1.18, 0.94, hard) * randf_range(0.97, 1.03)
+	_struck_voice.play()
 
 
 ## The blow turns him, away from where it came from.

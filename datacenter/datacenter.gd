@@ -1351,13 +1351,15 @@ func _update_alert(delta: float) -> void:
 	# Blackout while the Warden climbs out; `flare` is the roar.
 	var lit: float = 1.0 - _scares.dark
 	var flare: float = 0.0
+	var black: float = 0.0 # 1: the power is out, and there is his lamp and nothing else
 	if _intro != null and is_instance_valid(_intro):
 		lit = 1.0 - _intro.dark
 		flare = _intro.flare * lit
 	if boss != null and is_instance_valid(boss) and boss._dread != null:
 		# Dark, never blind: you are fighting. Only the hunt with the lamp gets all of it.
 		var d: Node = boss._dread
-		lit *= (1.0 - (0.70 if d.mode in d.ALONE else 0.55) * d.dark) * (1.0 - 0.18 * d.gloom)
+		black = d.dark if d.mode in d.ALONE else 0.0
+		lit *= (1.0 - (1.0 if d.mode in d.ALONE else 0.55) * d.dark) * (1.0 - 0.18 * d.gloom)
 	if ending:
 		lit *= 1.0 - _end.dark
 	if _end != null:
@@ -1369,19 +1371,20 @@ func _update_alert(delta: float) -> void:
 		m.set_shader_parameter(&"cut", _scares.cut)
 	_shaft_mat.set_shader_parameter(&"power", lit * (1.0 - 0.8 * _alert))
 	_wall_mat.set_shader_parameter(&"wet", smoothstep(0.0, 1.0, _alert))
-	_rack_mat.set_shader_parameter(&"led_energy", 2.6 * lerpf(0.18, 1.0, lit))
+	_rack_mat.set_shader_parameter(&"led_energy", 2.6 * lerpf(0.18, 1.0, lit) * (1.0 - black))
 	_cyan_soft.emission_energy_multiplier = 1.2 * lit * lerpf(1.0, 0.35, _alert)
 	_cyan_glow.emission_energy_multiplier = 2.4 * lit * lerpf(1.0, 0.45, _alert)
-	_amber_glow.emission_energy_multiplier = 2.6 * lerpf(0.03, 1.0, lit) * lerpf(1.0, 0.5, _alert)
+	_amber_glow.emission_energy_multiplier = 2.6 * lerpf(0.03, 1.0, lit) * (1.0 - black) * lerpf(1.0, 0.5, _alert)
 	for l in _signs:
-		l.transparency = 1.0 - lerpf(0.05, 1.0, lit)
+		l.transparency = 1.0 - lerpf(0.05, 1.0, lit) * (1.0 - black)
 	_cables.visible = core_was_activated
 	_lamp_mat.set_shader_parameter(&"alert", _alert)
 	_lamp_mat.set_shader_parameter(&"power", lit)
 	_floor_mat.set_shader_parameter(&"wet", smoothstep(0.0, 1.0, _alert))
 	var waking: bool = _intro != null and is_instance_valid(_intro) and _intro.active
 	_mist.density = (0.045 if waking else 0.11) * _alert
-	_torch.light_volumetric_fog_energy = 0.22 if waking else 0.7 # it has to land on the thing, not in front of it
+	var face: bool = boss != null and is_instance_valid(boss) and boss._dread != null and boss._dread.showing
+	_torch.light_volumetric_fog_energy = 0.05 if face else 0.22 if waking else 0.7 # it has to land on the thing, not in front of it
 	_mist_box.visible = _alert > 0.0
 	if (was == 0.0) != (_alert == 0.0):
 		var on: bool = target > 0.5
@@ -1397,21 +1400,21 @@ func _update_alert(delta: float) -> void:
 			(a[0] as Label3D).modulate = Color(1.0, 0.16, 0.08) if on else a[3]
 	for i in _hall_lights.size():
 		var gone: float = smoothstep(0.0, 0.14, _alert * 1.3 - float(i) / 7.0)
-		_hall_lights[i].light_energy = lerpf(HALL_LIGHT, HALL_ALERT, gone) * lerpf(0.05, 1.0, lit) * (1.0 - smoothstep(_scares.cut - 2.0, _scares.cut + 2.0, _hall_lights[i].position.z))
+		_hall_lights[i].light_energy = lerpf(HALL_LIGHT, HALL_ALERT, gone) * lerpf(0.05, 1.0, lit) * (1.0 - black) * (1.0 - smoothstep(_scares.cut - 2.0, _scares.cut + 2.0, _hall_lights[i].position.z))
 		_hall_lights[i].light_color = Color(0.93, 0.96, 1.0).lerp(Color(0.62, 0.76, 1.0), gone)
 	for i in _beacons.size():
 		# Sweeping-beacon rhythm, staggered along the hall.
 		var s: float = maxf(sin(_fx_time * 4.4 - float(i) * 1.05), 0.0)
 		_beacons[i].light_energy = _alert * lit * (0.5 + 14.0 * s * s * s + 26.0 * flare)
 	for p in _probes:
-		p.intensity = lerpf(1.0, 0.20, _alert) * lerpf(0.12, 1.0, lit) * room
-	environment.ambient_light_energy = lerpf(AMBIENT_CALM, AMBIENT_ALERT, _alert) * lerpf(0.07 if ending else 0.22, 1.0, lit) * room
+		p.intensity = lerpf(1.0, 0.20, _alert) * lerpf(0.12, 1.0, lit) * room * (1.0 - black)
+	environment.ambient_light_energy = lerpf(AMBIENT_CALM, AMBIENT_ALERT, _alert) * lerpf(0.07 if ending else 0.22, 1.0, lit) * room * (1.0 - 0.97 * black)
 	for p in _probes:
 		p.ambient_color = Color(0.86, 0.91, 1.0).lerp(Color(0.56, 0.64, 0.82), _alert)
 		p.ambient_color_energy = environment.ambient_light_energy * PROBE_SHARE
 	# Smoke thickens until the far end of the hall is gone.
 	environment.fog_density = lerpf(0.0022, 0.0125, _alert)
-	environment.fog_light_color = Color(0.16, 0.18, 0.21).lerp(Color(0.115, 0.046, 0.050) * lerpf(0.35, 1.0, lit), _alert)
+	environment.fog_light_color = Color(0.16, 0.18, 0.21).lerp(Color(0.115, 0.046, 0.050) * lerpf(0.35, 1.0, lit), _alert) * (1.0 - black)
 	environment.ambient_light_color = Color(0.86, 0.91, 1.0).lerp(Color(0.56, 0.64, 0.82), _alert)
 	if _key_light.visible and boss != null and is_instance_valid(boss):
 		var pl: Node3D = _find_player()
@@ -1440,11 +1443,15 @@ func _update_alert(delta: float) -> void:
 			# On its feet it is thirty metres of it.
 			_boss_fill.global_position.y = 17.0
 			_boss_fill.light_energy *= 1.8
-		if boss._dread.mode == 14 and boss._dread._lit:
+		if boss._dread.mode == 14 and boss._dread._lit or boss._dread.showing:
 			# The strobe has to show all of it, once, from below.
 			_boss_fill.global_position = boss.global_position - away * 11.0 + Vector3.UP * 5.0
 			_boss_fill.light_color = Color(0.80, 0.90, 1.0)
 			_boss_fill.light_energy = 26.0
+			if boss._dread.showing:
+				# Its face, and the rest of it only just.
+				_boss_fill.global_position = boss._head.global_position - away * 4.5 + Vector3.DOWN * 1.5
+				_boss_fill.light_energy = 34.0
 		else:
 			_boss_fill.light_color = FILL
 		if boss._walled and not boss._airborne and boss.state == 2:
@@ -1461,6 +1468,9 @@ func _update_torch(delta: float) -> void:
 		return
 	var cam: Camera3D = pl.player_input.camera_camera
 	var fwd: Vector3 = -cam.global_basis.z
+	if boss != null and is_instance_valid(boss) and boss._dread != null and boss._dread.showing:
+		# It is right there, and he has seen it.
+		fwd = (boss._head.global_position - pl.global_position - Vector3.UP * 1.75).normalized()
 	_torch.global_position = pl.global_position + Vector3.UP * 1.75 + cam.global_basis.x * 0.45 + fwd * 0.7
 	var want := Basis.looking_at(fwd, Vector3.UP if absf(fwd.y) < 0.98 else Vector3.FORWARD)
 	# Lags the head a touch, like something strapped on, and rides the walk.

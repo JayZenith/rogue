@@ -124,7 +124,7 @@ const LASER_REACH: float = 5.5
 const WALL_X: float = 40.4
 const WALL_SPEED: float = 26.0
 const LEAP_TIME: float = 0.62
-const LAND_DAMAGE: float = 26.0
+const LAND_DAMAGE: float = 32.0
 
 ## How long a line keeps its mouth busy, so that lines never talk over each other.
 static func _long(line: StringName) -> float:
@@ -407,6 +407,7 @@ func _ready() -> void:
 	add_child(_club)
 	_melee = Melee.new()
 	_melee.name = "Melee"
+	add_to_group(&"fights")
 	_melee.b = self
 	_melee.top_level = true
 	add_child(_melee)
@@ -1515,13 +1516,19 @@ func _begin_leap(to := Vector3.INF) -> void:
 		land = _in_view(7.5)
 	var yaw_to: float = _yaw
 	if is_instance_valid(player):
-		var d: Vector3 = player.global_position - land
+		var d: Vector3 = (player.global_position - land) * Vector3(1, 0, 1)
+		var aimed: Vector3 = (_melee.aim if to != Vector3.INF else player.global_position) * Vector3(1, 0, 1)
+		# A pillar may have moved where it stands. Not what it is reaching for.
+		land = _room.landing(land)
+		d = (aimed - land) * Vector3(1, 0, 1)
 		yaw_to = atan2(d.x, d.z)
+		_smash = land * Vector3(1, 0, 1) + d.normalized() * clampf(d.length(), 4.0, 10.0)
 	_leap_from = Transform3D(_frame.basis * Basis(Vector3.UP, _yaw) * Basis(Vector3.UP, yaw_to).inverse(), _frame.origin)
 	_yaw = yaw_to
 	_frame.basis = _leap_from.basis
 	rotation.y = _yaw
 	_flat = _room.landing(land)
+	_leap_secs = leap_secs(_flat)
 	_bend = Vector3.ZERO
 	if not open:
 		# Whichever side of the pillars there is room on, decided before it lets go.
@@ -1540,7 +1547,7 @@ func _begin_leap(to := Vector3.INF) -> void:
 			if room > 6.2:
 				break
 	if to == Vector3.INF and not _knocked and is_instance_valid(player) and _is_player_alive():
-		shade(_flat, 6.5, LEAP_TIME)
+		shade((fist(0) + fist(1)) * 0.5, 4.2, _leap_secs)
 	_arch = 0.0 if open else _room.arch(_leap_from.origin, _flat, _bend)
 	_lift = 0.0
 	_wall_phase = 3
@@ -1552,11 +1559,62 @@ func _begin_leap(to := Vector3.INF) -> void:
 	_dread.leaping()
 
 
+## A long one takes longer, and you can watch it come.
+func leap_secs(to: Vector3) -> float:
+	return clampf(((to - global_position) * Vector3(1, 0, 1)).length() / 30.0, LEAP_TIME, 0.95)
+
+
+var _smash := Vector3.ZERO
+
+## Where both hands come down: together, in front of it.
+func fist(i: int) -> Vector3:
+	return _smash + Basis(Vector3.UP, _yaw).x * (-1.7 if i == 0 else 1.7)
+
+
+## Elbow and knuckles, as they are drawn.
+func forearm(i: int) -> Array:
+	var e: Node3D = _elbow_l if i == 0 else _elbow_r
+	return [e.global_position, e.global_transform * Vector3(0.0, -FOREARM, 0.0)]
+
+
+## No captions over it, not even while the view is held on its face.
+func in_fight() -> bool:
+	return state == State.ACTIVE and not _dead and is_instance_valid(player) and _is_player_alive()
+
+
+## Out there in the black: nothing for him to hold his aim on.
+func unseen() -> bool:
+	return _dread != null and (_dread.mode == DreadScript.Mode.HUSH or _dread.mode == DreadScript.Mode.HUNT and not _dread.placed)
+
+
+var _relock: bool = false
+
+## He had it held when the lights went. When it shows itself he has it again.
+func _keep_lock() -> void:
+	var eyes: Node = player.player_input
+	if unseen():
+		_relock = _relock or eyes.is_locked_on() and eyes.lock_target == self
+	elif _dread.placed and not _dread.showing:
+		# While he can see nothing at all he is turned to face it. Then the lamp comes back.
+		_crouch = 0.9
+		_lean = 1.0
+		_crawl = 1.0
+		if not eyes.scripted:
+			eyes.turn_to(self, _head.global_position)
+			if not _relock:
+				eyes.clear_lock_on()
+	elif _relock:
+		_relock = false
+		if not eyes.is_locked_on() and not eyes.scripted:
+			eyes._assign_lock_target(self, get_lock_point())
+
+
+var _leap_secs: float = LEAP_TIME
 var _bend := Vector3.ZERO ## how far out the pounce swings
 
 ## One frame of the pounce. True once it is down.
 func _fly() -> bool:
-	var k: float = clampf(_wall_t / LEAP_TIME, 0.0, 1.0)
+	var k: float = clampf(_wall_t / _leap_secs, 0.0, 1.0)
 	_frame.basis = _leap_from.basis.slerp(Basis.IDENTITY, smoothstep(0.0, 0.8, k)).orthonormalized()
 	_frame.origin = _leap_from.origin.lerp(_flat, k) + Vector3.UP * (13.0 if open else 5.0) * sin(PI * k) * (1.0 - k) + _bend * sin(PI * k) + Vector3.UP * _arch * 4.0 * k * (1.0 - k)
 	if not open:
@@ -1626,9 +1684,17 @@ func _land() -> void:
 	if _knocked:
 		_dread.fell()
 		return
+	for i in 2:
+		_hands[i].pos = fist(i)
+		_hands[i].h = 0.0
 	if _is_player_alive() and player.has_method(&"apply_blast_damage"):
 		var out: Vector3 = (player.global_position - _flat) * Vector3(1, 0, 1)
-		strike_him(LAND_DAMAGE, _flat + Vector3.UP, 9.5, (out.normalized() if out.length() > 0.2 else Basis(Vector3.UP, _yaw).z) * 14.0, 6.5)
+		var near: float = ((player.global_position - _flat) * Vector3(1, 0, 1)).length() - 1.0
+		for i in 2:
+			near = minf(near, ((player.global_position - fist(i)) * Vector3(1, 0, 1)).length())
+		if near < 2.7 and player.global_position.y < 3.0:
+			# Under its hands, or under it. Anywhere else it missed.
+			strike_him(LAND_DAMAGE, _flat + Vector3.UP, 60.0, (out.normalized() if out.length() > 0.2 else Basis(Vector3.UP, _yaw).z) * 14.0, 6.5)
 	_dread.landed()
 
 
@@ -2035,12 +2101,14 @@ func _process_active(delta: float) -> void:
 	# ---- Dread: how it carries itself right now ----
 	var attacking: bool = _melee.on()
 	_keep_ward(delta, player_alive)
+	if player_alive:
+		_keep_lock()
 	_dread.mouth = _head.global_position
 	var host: Node = _get_effect_parent()
 	_dread.in_beam = host != null and host.has_method(&"lamp_sees") and (bool(host.call(&"lamp_sees", _head.global_position, 5.0)) or host.has_method(&"lamp_faces") and bool(host.call(&"lamp_faces", _head.global_position + Vector3.UP * 1.5)) or bool(host.call(&"lamp_sees", _chest.global_position + Vector3.UP * 4.0, 7.0)) or bool(host.call(&"lamp_sees", global_position + Vector3.UP * 3.0, 8.0)) or bool(host.call(&"lamp_sees", _hands[0].pos + Vector3.UP, 3.0)) or bool(host.call(&"lamp_sees", _hands[1].pos + Vector3.UP, 3.0)))
 	if player_alive:
 		var gap: float = ((player.global_position - global_position) * Vector3(1, 0, 1)).length()
-		player.player_input.looming = 0.0 if _club.on else 1.0 - smoothstep(13.0, 20.0, gap)
+		player.player_input.looming = 0.0 if _club.on or _dread.placed else 1.0 - smoothstep(13.0, 20.0, gap)
 	if _club.on:
 		_dread.let_sound_back(delta)
 		_club.tick(delta, player_alive)
@@ -2054,7 +2122,7 @@ func _process_active(delta: float) -> void:
 		_laser_cd = maxf(_laser_cd, 0.6)
 	# Stay behind one too long and it stops trying to get round it.
 	_hid = clampf(_hid + (delta if player_alive and Vaults.post_between(global_position, player.global_position) else -0.4 * delta), 0.0, 6.0)
-	if (_phase2 or _hid > 3.5) and not open and player_alive and not attacking and not _walled and _swipe_t < 0.0 and _grab_t <= 0.0 and _dread.mode not in DreadScript.ALONE and _dread.mode not in [DreadScript.Mode.LOOM, DreadScript.Mode.BLACKOUT, DreadScript.Mode.WALL]:
+	if (_phase2 or _hid > 3.5) and not open and player_alive and not attacking and not _walled and _swipe_t < 0.0 and _grab_t <= 0.0 and _dread.mode not in DreadScript.ALONE and _dread.mode not in [DreadScript.Mode.LOOM, DreadScript.Mode.BLACKOUT, DreadScript.Mode.WALL, DreadScript.Mode.WITHDRAW]:
 		_owed += delta
 		if _club.want(delta):
 			return
@@ -2188,7 +2256,7 @@ func _process_active(delta: float) -> void:
 					var go: Vector3 = to_goal.limit_length(1.0) * _dread.speed
 					want_vx = go.x
 					want_vz = go.z
-				if _room.hidden and _dread.mode not in DreadScript.ALONE and _dread.mode != DreadScript.Mode.BLACKOUT:
+				if _room.hidden and _dread.mode not in DreadScript.ALONE and _dread.mode != DreadScript.Mode.BLACKOUT and _dread.mode != DreadScript.Mode.WITHDRAW:
 					# Something is in the way, and it deals with it.
 					var past: Vector3 = _room.steer(_dread.speed if _dread.speed > 0.0 else CHASE_SPEED)
 					want_vx = past.x
@@ -2459,6 +2527,15 @@ func _pick_goal() -> Vector3:
 			p = player.global_position + away.rotated(Vector3.UP, side * randf_range(0.15, 0.5)) * maxf(gap - randf_range(5.0, 8.0), DreadScript.CLOSE)
 		DreadScript.Mode.CIRCLE:
 			p = player.global_position + away.rotated(Vector3.UP, _dread.side * 0.7) * 15.0
+		DreadScript.Mode.WITHDRAW:
+			# Well off, and in the open: this is when you shoot it.
+			var most: float = -99.0
+			for i in 14:
+				var q: Vector3 = _inside(player.global_position + away.rotated(Vector3.UP, randf_range(-1.5, 1.5)) * randf_range(24.0, 32.0), 29.0, -58.0, 58.0)
+				var worth: float = minf(((q - player.global_position) * Vector3(1, 0, 1)).length(), 28.0) - 0.25 * q.distance_to(global_position) - (30.0 if Vaults.blocked(player.global_position + Vector3.UP * 1.5, q + Vector3.UP * 4.0) else 0.0)
+				if worth > most:
+					most = worth
+					p = q
 		DreadScript.Mode.HUNT:
 			# Never where he is already looking: he has to turn round for it.
 			var look: Vector3 = (_in_view(1.0) - player.global_position).normalized()
@@ -2573,9 +2650,9 @@ func _update_feet(delta: float) -> void:
 		_feet[next].from_yaw = _feet[next].yaw
 
 
-const SWIPE_UP: float = 0.34
-const SWIPE_AT: float = 0.72 ## when it lands
-const SWIPE_REACH: float = 4.8
+const SWIPE_UP: float = 0.50
+const SWIPE_AT: float = 0.88 ## when it lands
+const SWIPE_REACH: float = 2.9 ## its hand, and you
 var _swipe_t: float = -1.0
 var _swipe_up: float = SWIPE_UP
 var _swipe_at: float = SWIPE_AT
@@ -2589,6 +2666,7 @@ func _swipe(delta: float, player_alive: bool) -> void:
 		if not player_alive or _walled or _airborne:
 			return
 		_swipe_t = 0.0
+		_dread.spent += 1
 		# The hand may wait up there. The floor still says when, and always for as long.
 		var late: float = Difficulty.pick(0.0, 0.0, [0.0, 0.0, 0.28, 0.50].pick_random())
 		_swipe_up = SWIPE_UP * Difficulty.warn() + late
@@ -2623,9 +2701,9 @@ func _swipe(delta: float, player_alive: bool) -> void:
 		var host: Node = _get_effect_parent()
 		if host != null and host.has_method(&"destroy_obstacles_in_radius"):
 			host.call(&"destroy_obstacles_in_radius", _swipe_mark, 3.4, _swipe_mark, 9.0)
-		if player_alive and player.global_position.y < 3.0 and not Vaults.blocked(_swipe_mark + Vector3.UP * 1.2, player.global_position + Vector3.UP * 1.2):
+		if player_alive and player.global_position.y < 3.0 and ((player.global_position - _swipe_mark) * Vector3(1, 0, 1)).length() < SWIPE_REACH and not Vaults.blocked(_swipe_mark + Vector3.UP * 1.2, player.global_position + Vector3.UP * 1.2):
 			var out: Vector3 = (player.global_position - _swipe_mark) * Vector3(1, 0, 1)
-			strike_him(32.0, _swipe_mark, SWIPE_REACH, (out.normalized() if out.length() > 0.2 else Basis(Vector3.UP, _yaw).z) * 13.0, 7.5)
+			strike_him(32.0, _swipe_mark, 40.0, (out.normalized() if out.length() > 0.2 else Basis(Vector3.UP, _yaw).z) * 13.0, 7.5)
 		_touch_cd = 0.9
 		if _stuck:
 			_dread._say(preload("res://audio/sfx/warden_scrape.wav"), 3.0, 0.8)
@@ -2635,7 +2713,6 @@ func _swipe(delta: float, player_alive: bool) -> void:
 
 const TOUCH: float = 2.4 ## how near a hand has to come to be touching you
 var _touch_cd: float = 0.0
-var _hand_was: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO]
 var _stuck: bool = false
 
 ## Its hand is in the floor and it cannot use it.
@@ -2643,26 +2720,19 @@ func is_stuck() -> bool:
 	return _stuck and _swipe_t >= _swipe_at
 
 
-## Its hands are as heavy as they look. One that is moving and meets you knocks you
-## out of the way; one that is planted is a thing you walk round, not through.
+## Its hands are things you walk round, not through. Walking, they only push you
+## aside: what hurts is a blow it wound up for, and nothing else.
 func _touch(delta: float, player_alive: bool) -> void:
 	_touch_cd = maxf(_touch_cd - delta, 0.0)
 	for i in 2:
 		var h: Foot = _hands[i]
-		var fast: float = h.pos.distance_to(_hand_was[i]) / maxf(delta, 0.001)
-		_hand_was[i] = h.pos
 		var striking: bool = _swipe_t >= 0.0 and i == _swipe_hand
 		if not player_alive or _walled or _airborne or _crawl < 0.5 and not striking or striking and _swipe_t < _swipe_at:
 			continue
 		var off: Vector3 = (player.global_position - h.pos) * Vector3(1, 0, 1)
 		if off.length() > TOUCH or absf(player.global_position.y - h.pos.y) > 2.6:
 			continue
-		# Not in the pitch dark: you could not have seen that one.
-		if fast > 5.0 and fast < 80.0 and _touch_cd <= 0.0 and _dread.mode not in DreadScript.ALONE and _dread.mode != DreadScript.Mode.BLACKOUT:
-			_touch_cd = 0.9
-			player.rpc(&"apply_blast_damage", 15.0, h.pos, TOUCH + 1.5, 15.0)
-			thump(&"hit", h.pos, -4.0, 1.25)
-		elif player is CharacterBody3D:
+		if player is CharacterBody3D:
 			var out: Vector3 = off.normalized() if off.length() > 0.05 else Basis(Vector3.UP, _yaw).z
 			(player as CharacterBody3D).move_and_collide(out * minf(TOUCH - off.length(), 14.0 * delta))
 
@@ -2778,6 +2848,10 @@ func _update_hands(delta: float) -> void:
 		# Hands first, claws open.
 		for i in 2:
 			_hands[i].pos = _hand_home(i, base) + Basis(Vector3.UP, _yaw) * Vector3(0.0, 6.0, 4.5)
+			if _wall_phase == 3 and not _knocked:
+				# And then both of them, down, on you.
+				var k: float = clampf(_wall_t / _leap_secs, 0.0, 1.0)
+				_hands[i].pos = _hands[i].pos.lerp(fist(i), smoothstep(0.55, 1.0, k))
 			_hands[i].t = 1.0
 		return
 	if state == State.EMERGING and _emerge_t < RISE_TIME - 0.9:
@@ -3866,6 +3940,8 @@ func is_alive() -> bool:
 ## camera sweeps smoothly up to the chest as it tilts; once the chest is in
 ## view this returns the exact torso core transform again.
 func get_lock_point() -> Vector3:
+	if _dread != null and _dread.placed and not _airborne:
+		return _head.global_position # out of the dark, its face
 	var p: Vector3 = _lock_spot()
 	if is_instance_valid(player):
 		# Close to, its chest is straight up, and looking there he would lose his own feet.

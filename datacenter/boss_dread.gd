@@ -20,6 +20,8 @@ extends Node
 ##  HUNT      no light but the player's own lamp. It hides and clicks. Catch it in
 ##            the beam and it bolts. Catch it again and it does not: its eyes open
 ##            and it comes straight out of the dark at you. Dodge that.
+##  WITHDRAW  it has had its turn: it goes off a long way and walks up and down out
+##            there, watching. Shoot it. Then it comes back all at once, over the top.
 ##  FLASHES   the lamp strobes, and every time it is lit the thing is nearer
 ##
 ## The laser and the blast wait while any of the fast or still modes play out, so
@@ -27,17 +29,17 @@ extends Node
 
 const Difficulty = preload("res://player/difficulty.gd")
 
-enum Mode { NONE, STARE, LUNGE, STALK, SPASM, BLACKOUT, LOOM, DASH, CIRCLE, SLUMP, WALL, LURK, HUSH, HUNT, FLASHES, SWIPE }
+enum Mode { NONE, STARE, LUNGE, STALK, SPASM, BLACKOUT, LOOM, DASH, CIRCLE, SLUMP, WALL, LURK, HUSH, HUNT, FLASHES, SWIPE, WITHDRAW }
 
 const LUNGE_SPEED: float = 13.0
 const DARK_SPEED: float = 26.0
-const DASH_SPEED: float = 27.0
+const DASH_SPEED: float = 22.0
 const CIRCLE_SPEED: float = 15.0
 const CLOSE: float = 9.0
 ## How far the hall lights drop in each mode; the fast crawls happen in near dark.
 const DIM: Dictionary = {
 	Mode.NONE: 0.10, Mode.STARE: 0.30, Mode.LUNGE: 0.42, Mode.STALK: 0.36, Mode.SPASM: 0.2,
-	Mode.LOOM: 0.0, Mode.DASH: 0.46, Mode.CIRCLE: 0.42, Mode.SLUMP: 0.3, Mode.WALL: 0.48, Mode.LURK: 0.40, Mode.HUSH: 1.0, Mode.HUNT: 1.0, Mode.FLASHES: 1.0, Mode.SWIPE: 0.30,
+	Mode.LOOM: 0.0, Mode.DASH: 0.46, Mode.CIRCLE: 0.42, Mode.SLUMP: 0.3, Mode.WALL: 0.48, Mode.LURK: 0.40, Mode.HUSH: 1.0, Mode.HUNT: 1.0, Mode.FLASHES: 1.0, Mode.SWIPE: 0.30, Mode.WITHDRAW: 0.0,
 }
 
 const CROAKS: Array = [preload("res://audio/sfx/warden_croak1.wav"), preload("res://audio/sfx/warden_croak2.wav"), preload("res://audio/sfx/warden_croak3.wav")]
@@ -83,6 +85,12 @@ var jump: bool = false # the same: at the player, off the floor
 var ambush: bool = false # the same, out of the dark
 var coming: bool = false # HUNT: it has been found, and here it is
 var hunts: int = 0
+var _sprung: bool = false
+var placed: bool = false # HUNT: in front of you, and you cannot see it yet
+var showing: bool = false # HUNT: its eyes are open and it is in front of you
+var spent: int = 0 # blows since it last backed off
+var _enough: int = 3
+var _off: bool = false # WITHDRAW: it has got there
 var _claw_cd: float = 0.0
 var _turns: int = 0
 var _again: int = 0
@@ -206,6 +214,7 @@ func begin_again() -> void:
 	jump = false
 	ambush = false
 	hunts = 0
+	spent = 0
 	scare = false
 	blink = 0.0
 	gloom = 0.0
@@ -246,6 +255,9 @@ func tick(delta: float, boss: Node3D, player: Node3D, busy: bool, seen: bool, en
 			# Mostly it stays down on all fours. Badly hurt, always.
 			crawl = (_prowl or enraged) and not busy
 			min_dist = 10.0 if crawl else 0.0
+			if spent >= _enough and not busy and not open:
+				_enter(Mode.WITHDRAW)
+				return
 			_stop_start(delta, busy)
 			_in_reach(delta, dist, busy)
 			if busy:
@@ -332,6 +344,8 @@ func tick(delta: float, boss: Node3D, player: Node3D, busy: bool, seen: bool, en
 					_enter([Mode.STALK, Mode.CIRCLE].pick_random())
 				else:
 					_enter(Mode.LURK if behind else Mode.LOOM)
+		Mode.WITHDRAW:
+			_withdraw(boss, dist)
 		Mode.HUSH:
 			_hush(delta, boss)
 		Mode.HUNT:
@@ -373,7 +387,7 @@ func _in_reach(delta: float, dist: float, busy: bool) -> void:
 		_reach_t = 0.0 if busy else maxf(0.0, _reach_t - delta)
 		return
 	_reach_t += delta
-	if _reach_t > float(Difficulty.pick(1.2, 0.6, 0.55)):
+	if _reach_t > float(Difficulty.pick(1.6, 1.1, 0.8)):
 		_reach_t = 0.0
 		_enter(Mode.NONE)
 		_cd = maxf(_cd, 0.5)
@@ -389,13 +403,13 @@ func _strike(dist: float) -> void:
 	_turns += 1 if randf() < 0.75 else 2
 	if _turns % 2 == 1:
 		_enter(Mode.NONE)
-		_cd = float(Difficulty.pick(1.6, 0.5, 0.3))
+		_cd = float(Difficulty.pick(2.2, 1.3, 0.7))
 		arm = true
 		return
 	_enter(Mode.SWIPE)
 	# One blow, or two, or a string of them.
-	var more: int = int(randf() < 0.5) + int(gloom > 0.5)
-	_again = Difficulty.pick(1, 1 + more, 3 + more)
+	var more: int = int(randf() < 0.35) + int(gloom > 0.5 and randf() < 0.5)
+	_again = Difficulty.pick(1, 1 + more, 2 + more)
 
 
 ## Shooting it while it stares sets it off.
@@ -456,13 +470,26 @@ func _enter(m: Mode) -> void:
 	wall = false
 	lean = false
 	coming = false
+	showing = false
+	placed = false
+	_sprung = false
 	ambush = false
 	match m:
+		Mode.WITHDRAW:
+			_dur = randf_range(4.5, 6.5) * Difficulty.rest()
+			_off = false
+			spent = 0
+			_enough = int(Difficulty.pick(2, 3, 4)) + randi_range(0, 1)
+			crawl = true
+			holds_fire = true
+			speed = 17.0
+			wants_goal = true
+			_cry(GROWLS, 2.0, 0.85)
 		Mode.NONE:
-			_cd = randf_range(0.2, 0.7) * Difficulty.rest()
+			_cd = randf_range(1.0, 1.9) * Difficulty.rest()
 			if _last == Mode.SWIPE and Difficulty.level != Difficulty.MEDIUM:
 				# It has to get its hands back. That is when.
-				_cd = Difficulty.pick(2.4, 0.0, 1.5)
+				_cd = Difficulty.pick(2.8, 0.0, 1.7)
 			_prowl = randf() < 0.85
 			twist = randf() < 0.3
 		Mode.STARE:
@@ -555,8 +582,8 @@ func _enter(m: Mode) -> void:
 			_dark_cd = randf_range(28.0, 40.0)
 			_play(preload("res://audio/sfx/dread_dark.wav"), 0.0)
 		Mode.HUNT:
-			_dur = randf_range(15.0, 18.0)
-			_need = 3
+			_dur = randf_range(11.0, 14.0)
+			_need = 2
 			hunts += 1
 			coming = false
 			_found = 0
@@ -608,6 +635,23 @@ func _enter(m: Mode) -> void:
 			_say(preload("res://audio/sfx/warden_scrape.wav"), 4.0)
 
 
+## It has made its room. It walks up and down in it, and you get your shots in.
+func _withdraw(boss: Node3D, dist: float) -> void:
+	if not _off:
+		if goal != Vector3.INF and boss.global_position.distance_to(goal) < 3.0 or _t > 3.0:
+			_off = true
+			_t = 0.0
+			speed = 4.5
+			wants_goal = true
+		return
+	if _t > 1.0 and goal != Vector3.INF and boss.global_position.distance_to(goal) < 1.5:
+		wants_goal = true
+	# Go in after it and it does not wait to be reached.
+	if _t >= _dur or _t > 1.0 and dist < 13.0:
+		_enter(Mode.NONE)
+		jump = true
+
+
 const FAR: float = 26.0 # past this it stops prowling and comes
 const ALONE: Array = [Mode.HUSH, Mode.HUNT, Mode.FLASHES]
 
@@ -629,23 +673,42 @@ func _quiet_now() -> float:
 ## Found, or tired of waiting. Its eyes first, so there is something to dodge.
 func _come() -> void:
 	coming = true
-	ambush = true
-	frozen = false
+	frozen = true
 	hold = true
 	goal = Vector3.INF
 	wants_goal = false
 	speed = 0.0
 	_t = 0.0
-	_cry_cd = 0.0
-	_cry(SHRIEKS, 9.0, 0.8)
+	# The lamp goes. No claws, no clicking, nothing.
+	_play(preload("res://audio/sfx/lamp_buzz.wav"), 2.0)
 
 
 func _hunt(delta: float, boss: Node3D) -> void:
 	if coming:
 		dark = 1.0
-		eye = 3.2
-		lamp = 1.3
-		if _t > 4.0:
+		eye = 3.2 if showing else 0.0
+		lamp = 1.5 if showing else 0.0
+		if not placed and _t > 0.7:
+			placed = true
+			blink = 15.0
+			frozen = false
+			lean = true
+			crouch = 0.9
+		if not showing and _t > 1.2:
+			# And it is there.
+			showing = true
+			frozen = false
+			scare = true
+			_hit.volume_db = 6.0
+			_hit.pitch_scale = randf_range(0.92, 1.04)
+			_hit.play()
+			_cry_cd = 0.0
+			_cry(SHRIEKS, 9.0, 0.8)
+		# One look at it. Then it is on its way.
+		if showing and not _sprung and _t > 1.75:
+			_sprung = true
+			ambush = true
+		if _t > 6.0:
 			_enter(Mode.NONE) # something stopped it
 		return
 	dark = 1.0 if _t > 0.5 or _t < 0.16 else 0.1
@@ -662,15 +725,15 @@ func _hunt(delta: float, boss: Node3D) -> void:
 	if not _there:
 		_leg += delta
 		frozen = false
-		speed = 30.0
-		# Claws on the floor, going past you.
+		speed = 15.0
+		# Claws on the floor, going past you. That is all you have to go on.
 		_claw_cd -= delta
 		if _claw_cd <= 0.0 and _t > 1.0:
-			_claw_cd = randf_range(0.16, 0.30)
-			_say([preload("res://audio/sfx/warden_claw1.wav"), preload("res://audio/sfx/warden_claw2.wav"), preload("res://audio/sfx/warden_claw3.wav")].pick_random(), 0.0, 0.95)
+			_claw_cd = randf_range(0.20, 0.34)
+			_say([preload("res://audio/sfx/warden_claw1.wav"), preload("res://audio/sfx/warden_claw2.wav"), preload("res://audio/sfx/warden_claw3.wav")].pick_random(), 6.0, 0.8)
 		if goal == Vector3.INF:
 			wants_goal = true
-		elif boss.global_position.distance_to(goal) < 2.5 or _leg > 1.9:
+		elif boss.global_position.distance_to(goal) < 2.5 or _leg > 2.8:
 			_there = true
 			_seen = 0.0
 			_wait = 0.0
@@ -680,7 +743,7 @@ func _hunt(delta: float, boss: Node3D) -> void:
 	_tick_cd -= delta
 	if _tick_cd <= 0.0:
 		_tick_cd = randf_range(0.7, 1.7)
-		_say([preload("res://audio/sfx/dread_click.wav"), preload("res://audio/sfx/dread_click.wav"), preload("res://audio/sfx/warden_breath.wav")].pick_random(), -2.0, 0.85)
+		_say([preload("res://audio/sfx/dread_click.wav"), preload("res://audio/sfx/dread_click.wav"), preload("res://audio/sfx/warden_breath.wav")].pick_random(), 5.0, 0.85)
 	if in_beam and lamp > 0.5:
 		# The light comes back out of its eyes.
 		eye = 0.7 if _seen < 0.3 else 2.6
@@ -699,28 +762,19 @@ func _hunt(delta: float, boss: Node3D) -> void:
 		return
 	if _seen > (0.55 if _found + 1 < _need else 0.28):
 		_found += 1
-		if _found >= _need and (hunts == 1 or randf() < 0.7):
+		if _found >= _need:
 			_come()
 			return
 		_cry_cd = 0.0
 		_cry(SHRIEKS, 5.0, 1.15)
 		_play(preload("res://audio/sfx/lamp_buzz.wav"), 2.0)
-		if _found >= _need:
-			_enter(Mode.FLASHES)
-			return
 		_cut = randf_range(0.5, 0.9)
 		_there = false
 		_leg = 0.0
 		goal = Vector3.INF
 		wants_goal = true
 	elif _t > _dur:
-		if _found > 0 or hunts == 1:
-			_come()
-		else:
-			# You never looked in the right place.
-			_enter(Mode.BLACKOUT)
-			behind = true
-			_scare_cd = 0.0
+		_come()
 
 
 func _flashes() -> void:
@@ -818,11 +872,16 @@ func landed() -> void:
 		# The lights come back on it, on top of where you were.
 		coming = false
 		dark = 0.0
-		_hit.volume_db = 5.0
-		_hit.pitch_scale = randf_range(0.92, 1.04)
-		_hit.play()
 		_play(preload("res://audio/sfx/breaker.wav"), 2.0)
-	_strike(12.0)
+		_enter(Mode.NONE)
+		_cd = 1.8 * Difficulty.rest()
+		return
+	# Sometimes there is more behind it. Mostly it has to gather itself, and that is yours.
+	if randf() < float(Difficulty.pick(0.15, 0.35, 0.6)):
+		_strike(12.0)
+	else:
+		_enter(Mode.NONE)
+		_cd = 1.5 * Difficulty.rest()
 
 
 ## Shot off the wall.
