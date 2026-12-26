@@ -25,6 +25,7 @@ const ITEMS: Array = [
 	["E", "HOLD = FIRE, RIGHT ARM", false],
 	["F", "HOLD = FIRE, LEFT ARM", false],
 	["C", "HOLD = CHARGE A BIG SHOT", false],
+	["X", "RELOAD", false],
 	["SHIFT", "HOLD = GLIDE", true],
 	["CTRL", "+ DIRECTION = QUICK STEP", true],
 	["R", "HOLD = POWER SHOT", true],
@@ -38,6 +39,7 @@ const ITEMS: Array = [
 	["PAD right", "HOLD = FIRE, RIGHT ARM", false],
 	["PAD left", "HOLD = FIRE, LEFT ARM", false],
 	["PAD charge", "HOLD = CHARGE A BIG SHOT", false],
+	["PAD reload", "RELOAD", false],
 	["PAD glide", "HOLD = GLIDE", true],
 	["PAD step", "+ STICK = QUICK STEP", true],
 	["PAD power", "HOLD = POWER SHOT", true],
@@ -51,7 +53,7 @@ const OUTLINE_COLOR := Color(0, 0, 0, 0.6)
 const ACCENT_KEY_COLOR := Color(0.96, 0.62, 0.44, 1.0)
 const ACCENT_LABEL_COLOR := Color(0.86, 0.66, 0.55, 0.85)
 
-const PAD_FROM: int = 12 ## where the pad's begin in ITEMS
+const PAD_FROM: int = 13 ## where the pad's begin in ITEMS
 
 var _pad: bool = false
 var _make: int = -1

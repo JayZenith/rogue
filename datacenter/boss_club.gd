@@ -234,7 +234,7 @@ func _follow(delta: float) -> void:
 	var go: float = clampf(gap - 23.0, 0.0, 1.0) * 9.0 - clampf(15.0 - gap, 0.0, 1.0) * 8.0
 	var step: Vector3 = to.normalized() * go
 	if Vaults.nearest(b.global_position.x + step.x * 0.6, b.global_position.z + step.z * 0.6) > 4.5:
-		b.velocity = step
+		b.velocity = Vaults.round_posts(b.global_position, step, 6.2)
 
 
 func _tear(delta: float) -> void:
@@ -338,7 +338,10 @@ func _land(you_live: bool) -> void:
 	_from = _stop
 	_deg = _stop
 	if host != null and host.has_method(&"destroy_obstacles_along_segment"):
+		var Post: Script = preload("res://datacenter/destructible_obstacle.gd")
+		Post.pillars_give = true
 		host.call(&"destroy_obstacles_along_segment", root + f * 7.0 + Vector3.UP * 1.0, tip * Vector3(1, 0, 1) + Vector3.UP * 1.0, 2.6, f)
+		Post.pillars_give = false
 	if you_live and not _on_wall and is_instance_valid(b.player):
 		var off: Vector3 = (b.player.global_position - root) * Vector3(1, 0, 1)
 		var along: float = off.dot(f)

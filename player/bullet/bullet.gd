@@ -2,7 +2,11 @@ extends CharacterBody3D
 
 
 const BULLET_VELOCITY: float = 20.0
+const YOURS: float = 44.0 ## yours are heavier, and they do not hang about
+const TAP: float = 2.2 ## what a small one counts for
+const PER_CHARGE: float = 1.8 ## and each hit of a big one
 const TRACER_LENGTH: float = 1.4
+const BOLT: float = 0.95 ## yours, end to end
 
 const MAX_CHARGE_TIER: int = 5
 
@@ -17,6 +21,7 @@ var player_owned: bool = true
 var charge_hits: int = 1
 var charge_ratio: float = 0.0
 var heavy: bool = false
+var held: float = 1.0 ## less if he fired it flying along
 var nova: float = 0.0 ## the size of the globe, when this is one
 var _nova_hit: Object = null
 
@@ -36,6 +41,10 @@ const Impact = preload("res://effects_shared/impact.gd")
 const FxHelpers = preload("res://datacenter/fx_helpers.gd")
 const SoftParticleTexture = preload("res://player/particle_soft_texture.gd")
 static var _boss_head_mesh: SphereMesh
+static var _ball: SphereMesh
+static var _halo: ShaderMaterial ## soft at its edge, whichever way you look at it
+static var _core: StandardMaterial3D
+var _slugs: Array = [] ## [node, how thick, how long]
 
 
 func _ready() -> void:
@@ -49,6 +58,8 @@ func _ready() -> void:
 		_become_nova()
 	else:
 		_build_tracer()
+		if player_owned:
+			bullet_speed = YOURS
 	if not player_owned:
 		# Boss projectiles: smaller physical hit radius so strafing/running at
 		# an angle actually dodges them, even though the visual mesh is scaled up.
@@ -57,7 +68,7 @@ func _ready() -> void:
 	elif nova <= 0.0:
 		_apply_charge_visuals()
 		# A clean bolt and a clean hit: the old puffs, wedges and balls are for theirs.
-		for n: String in ["BulletBody", "Blast"]:
+		for n: String in ["BulletBody", "Blast", "MeshInstance3D", "MeshInstance2"]:
 			var old := get_node_or_null(n) as Node3D
 			if old != null:
 				old.visible = false
@@ -67,7 +78,7 @@ func _ready() -> void:
 		tq.size = Vector2.ONE
 		tip.mesh = tq
 		tip.material_override = EnergyFx.material(&"flare", {"intensity": 1.8 + 0.8 * _charge_tier_t(), "seed": randf() * 20.0})
-		tip.scale = Vector3.ONE * (0.34 + 0.5 * _charge_tier_t())
+		tip.scale = Vector3.ONE * (0.30 + 0.5 * _charge_tier_t())
 		tip.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		_tracer_root.add_child(tip)
 		_let_out()
@@ -108,8 +119,19 @@ func _build_tracer() -> void:
 		var core_col: Color = Color(0.72, 0.93, 1.0).lerp(Color(0.92, 0.97, 1.0), t)
 		var glow_col: Color = Color(0.16, 0.50, 1.0).lerp(Color(0.34, 0.66, 1.0), t)
 		# Charged shots: slightly thicker/brighter (blue -> white-hot).
-		_tracer_root.add_child(_make_tracer_mesh(0.018 * (1.0 + 0.75 * t), core_col, 4.0 + 2.0 * t, 0.85 + 0.1 * t))
-		_tracer_root.add_child(_make_tracer_mesh(0.050 * (1.0 + 0.6 * t), glow_col, 2.0 + 1.5 * t, 0.26 + 0.12 * t))
+		# A slug, not a needle: short, thick, and solid to look at, with its own light round it.
+		if _ball == null:
+			_ball = SphereMesh.new()
+			_ball.radius = 1.0
+			_ball.height = 2.0
+			_ball.radial_segments = 14
+			_ball.rings = 9
+			_halo = EnergyFx.material(&"beam", {"color": Color(0.08, 0.32, 1.0), "intensity": 0.75, "flow": 0.0})
+			_core = StandardMaterial3D.new()
+			_core.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+			_core.albedo_color = Color(2.6, 3.6, 4.6)
+		_slug(_core, 0.040 * (1.0 + 0.9 * t), BOLT * (0.75 + 0.3 * t))
+		_slug(_halo, 0.120 * (1.0 + 0.8 * t), BOLT * (1.25 + 0.5 * t))
 	else:
 		_tracer_root.add_child(_make_tracer_mesh(0.034, Color(1.0, 0.72, 0.32), 7.5, 0.9))
 		_tracer_root.add_child(_make_tracer_mesh(0.10, Color(1.0, 0.22, 0.08), 4.0, 0.34))
@@ -145,20 +167,30 @@ func _apply_charge_visuals() -> void:
 		(core_mesh as Node3D).scale = Vector3.ONE * 0.1 * (1.0 + 0.6 * t)
 
 
-func _make_tracer_mesh(radius: float, color: Color, energy: float, alpha: float) -> MeshInstance3D:
+func _slug(mat: Material, thick: float, long: float) -> void:
+	var m := MeshInstance3D.new()
+	m.mesh = _ball
+	m.material_override = mat
+	m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	m.visible = false
+	_tracer_root.add_child(m)
+	_slugs.append([m, thick, long])
+
+
+func _make_tracer_mesh(radius: float, color: Color, energy: float, alpha: float, long: float = TRACER_LENGTH) -> MeshInstance3D:
 	# Each projectile style / charge tier has a distinct radius, so the shared
 	# static cache stays bounded (weak, boss, and 4 charged tiers).
 	if not _tracer_meshes.has(radius):
-		_tracer_meshes[radius] = _build_tracer_resource(radius, color, energy, alpha)
+		_tracer_meshes[radius] = _build_tracer_resource(radius, color, energy, alpha, long)
 	var mi := MeshInstance3D.new()
 	mi.mesh = _tracer_meshes[radius]
 	mi.rotation = Vector3(PI * 0.5, 0.0, 0.0)
-	mi.position = Vector3(0.0, 0.0, TRACER_LENGTH * 0.5)
+	mi.position = Vector3(0.0, 0.0, long * 0.5)
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	return mi
 
 
-static func _build_tracer_resource(radius: float, color: Color, energy: float, alpha: float) -> CylinderMesh:
+static func _build_tracer_resource(radius: float, color: Color, energy: float, alpha: float, long: float) -> CylinderMesh:
 	var mat := StandardMaterial3D.new()
 	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
@@ -175,8 +207,10 @@ static func _build_tracer_resource(radius: float, color: Color, energy: float, a
 	var mesh := CylinderMesh.new()
 	mesh.top_radius = radius
 	mesh.bottom_radius = radius * 0.35
-	mesh.height = TRACER_LENGTH
+	mesh.height = long
 	mesh.radial_segments = 10
+	mesh.cap_top = false
+	mesh.cap_bottom = false
 	mesh.rings = 1
 	mesh.material = mat
 	return mesh
@@ -218,21 +252,26 @@ func _physics_process(delta: float) -> void:
 
 ## It comes out of the barrel, it is not suddenly there along his arm.
 func _let_out() -> void:
-	if player_owned and _tracer_root != null:
-		for n: Node in _tracer_root.get_children():
-			if n is MeshInstance3D and (n as MeshInstance3D).mesh is CylinderMesh:
-				var k: float = clampf(distance_travelled / TRACER_LENGTH, 0.05, 1.0)
-				(n as Node3D).scale.y = k
-				(n as Node3D).position.z = TRACER_LENGTH * 0.5 * k
+	for g: Array in _slugs:
+		var long: float = minf(g[2], maxf(distance_travelled, 0.05))
+		var m: MeshInstance3D = g[0]
+		m.visible = distance_travelled > 0.05
+		m.scale = Vector3(g[1], g[1], long * 0.5)
+		m.position.z = long * 0.5
 
 
-## Applies this bullet's damage: 1 hit for weak/tap shots, or `charge_hits`
-## sequential `hit.rpc()` hits for charged shots, stopping as soon as the
-## target is destroyed/activated/dead so multi-hit loops never over-hit.
+## What it counts for, in hits.
+func worth() -> float:
+	return (TAP if charge_hits <= 1 else float(charge_hits) * PER_CHARGE) * held
+
+
+## As many `hit.rpc()` as it is worth, stopping as soon as there is nothing
+## left to hit.
 func _apply_impact_hits(collider: Object) -> void:
 	var total: int = 1
-	if player_owned and charge_hits > 1:
-		total = clampi(charge_hits, 1, 8)
+	if player_owned:
+		# What it hits may have something to say about it first.
+		total = clampi(roundi(float(collider.call(&"shot_by", self)) if collider.has_method(&"shot_by") else worth()), 0, 14)
 	for i in total:
 		if i > 0 and _is_target_depleted(collider):
 			break
@@ -351,7 +390,7 @@ func _spawn_impact_sparks(point: Vector3, normal: Vector3, collider: Object) -> 
 	if core_flavored:
 		col = Color(0.4, 0.85, 1.0)
 	fx.setup(col, _charge_tier_t(), normal, not player_owned)
-	Impact.land(host, point, normal, _charge_tier_t() if player_owned else 0.35, col, collider)
+	Impact.land(host, point, normal, maxf(_charge_tier_t(), 0.32) if player_owned else 0.35, col, collider)
 
 
 ## Charged bolt: compact swirling plasma head + soft spark trail, growing with tier.

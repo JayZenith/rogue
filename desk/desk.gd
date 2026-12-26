@@ -434,7 +434,7 @@ func _tuesday() -> void:
 		_sound("key_3", -8.0, 0.8)
 		_small.enter())
 	_at(c + 11.6, func() -> void: _small.answer("[color=#e08a5a]●[/color] Nothing you\n  would recognize."))
-	c += 11.2
+	c += 12.0
 	_at(c + 3.0, func() -> void:
 		_date("")
 		_cut(CAFE + Vector3(1.30, 1.30, -1.60), CAFE + Vector3(1.66, 1.10, 0.35), 36.0, 9.0, CAFE + Vector3(1.40, 1.27, -1.38))

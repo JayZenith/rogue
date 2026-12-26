@@ -86,6 +86,10 @@ func _draw_text() -> void:
 	if cursor:
 		s += ("\n" if s != "" else "") + "[color=#8d8d8d]>[/color] " + typed + ("[bgcolor=#d8d8d4] [/bgcolor]" if _blink < 0.55 else "")
 	_text.text = s
+	# Full: the oldest line goes off the top, and never the newest off the bottom.
+	while _text.get_content_height() > _text.size.y and s.contains("\n"):
+		s = s.substr(s.find("\n") + 1)
+		_text.text = s
 
 
 func wipe() -> void:

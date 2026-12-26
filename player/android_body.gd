@@ -95,7 +95,7 @@ static func add_bones(skel: Skeleton3D) -> void:
 ## runs out and locks. Nobody has to ask it to.
 class Guns extends SkeletonModifier3D:
 	var kick: Array[float] = [0.0, 0.0] ## left, right: driven back by a shot, 0..1
-	var fill: Array[float] = [1.0, 1.0] ## under 1 it is reloading: drawn half in, turning
+	var fill: Array[float] = [1.0, 1.0] ## under 1 it is open: drawn back
 	var out: Array[float] = [0.0, 0.0]
 	var _v: Array[float] = [0.0, 0.0]
 	var _b: Array = []
@@ -109,22 +109,13 @@ class Guns extends SkeletonModifier3D:
 			var h: Transform3D = s.get_bone_global_pose(_b[i][1])
 			var along: float = h.basis.y.normalized().dot((h.origin - s.get_bone_global_pose(_b[i][2]).origin).normalized())
 			var want: float = 1.0 if along > 0.2 else 0.0
-			var turn: float = 0.0
 			if fill[i] < 1.0:
-				# Back at once, round while it fills, home with a knock at the end.
-				want = minf(want, 0.42 if fill[i] < 0.86 else 1.0)
-				turn = TAU * smoothstep(0.08, 0.80, fill[i])
+				want = minf(want, 0.30) # thrown open, and it stays there until it is driven home
 			var d: float = minf(delta, 0.033)
 			_v[i] += ((want - out[i]) * 900.0 - _v[i] * 42.0) * d
 			out[i] = clampf(out[i] + _v[i] * d, 0.0, 1.06)
 			s.set_bone_pose_position(_b[i][0], Vector3.UP * (-STOWED * (1.0 - out[i]) - 0.075 * kick[i]))
 			s.set_bone_pose_rotation(_b[i][0], Quaternion.IDENTITY)
-			if turn > 0.0:
-				# About its own bore, which lies beside the bone.
-				var ax: Vector3 = s.get_meta(&"bore_" + str(i), Vector3.ZERO)
-				var q := Quaternion(Vector3.UP, turn)
-				s.set_bone_pose_rotation(_b[i][0], q)
-				s.set_bone_pose_position(_b[i][0], s.get_bone_pose_position(_b[i][0]) + ax - q * ax)
 
 
 ## Everything round: [height, half width, front, back] and how square it is.

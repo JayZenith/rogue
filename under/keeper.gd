@@ -8,6 +8,7 @@ signal moved()
 
 const Gen = preload("res://origin/gen_body.gd")
 const Rival = preload("res://origin/rival.gd")
+const Ward = preload("res://effects_shared/ward.gd")
 const Difficulty = preload("res://player/difficulty.gd")
 const Burst = preload("res://city/city_combat_fx.gd")
 const GOLD := Color(1.0, 0.56, 0.17)
@@ -16,7 +17,17 @@ const SIZE: float = 1.3
 const PERCH: Array = [
 	[Vector3(4.6, 6.6, 1.0), Vector3.DOWN], [Vector3(8.75, 4.2, -3.5), Vector3.LEFT], [Vector3(1.75, 4.3, -4.0), Vector3.RIGHT],
 	[Vector3(-4.1, 4.35, -2.0), Vector3.UP], [Vector3(5.6, 6.5, -7.5), Vector3.DOWN], [Vector3(8.75, 3.9, 5.0), Vector3.LEFT],
-	[Vector3(-0.6, 6.7, -6.0), Vector3.DOWN], [Vector3(-4.1, 4.35, -9.0), Vector3.UP], [Vector3(1.75, 4.6, -10.0), Vector3.RIGHT]]
+	[Vector3(-0.6, 6.7, -6.0), Vector3.DOWN], [Vector3(-4.1, 4.35, -9.0), Vector3.UP], [Vector3(1.75, 4.6, -10.0), Vector3.RIGHT],
+	# Wherever he goes, there is something over him for it to be on: the near end,
+	[Vector3(4.8, 6.6, 11.0), Vector3.DOWN], [Vector3(-3.6, 6.6, 8.0), Vector3.DOWN], [Vector3(0.85, 4.3, 2.0), Vector3.LEFT],
+	# the far end, down to the door,
+	[Vector3(5.2, 6.6, -14.0), Vector3.DOWN], [Vector3(0.85, 4.4, -16.0), Vector3.LEFT], [Vector3(8.75, 5.5, -18.0), Vector3.LEFT], [Vector3(-4.1, 4.35, -17.0), Vector3.UP],
+	[Vector3(4.4, 6.6, -22.0), Vector3.DOWN], [Vector3(1.75, 4.5, -22.0), Vector3.RIGHT], [Vector3(-0.6, 6.7, -25.0), Vector3.DOWN], [Vector3(8.75, 5.5, -28.0), Vector3.LEFT],
+	[Vector3(-4.1, 4.35, -27.0), Vector3.UP], [Vector3(5.0, 6.6, -32.0), Vector3.DOWN], [Vector3(0.85, 4.4, -28.0), Vector3.LEFT],
+	# and back up the tunnel he came down.
+	[Vector3(-5.0, 4.4, 17.0), Vector3.DOWN], [Vector3(-5.0, 4.4, 24.0), Vector3.DOWN], [Vector3(-5.0, 4.4, 32.0), Vector3.DOWN], [Vector3(-5.0, 4.4, 40.0), Vector3.DOWN],
+	[Vector3(-5.0, 4.4, 48.0), Vector3.DOWN], [Vector3(-5.0, 4.4, 57.0), Vector3.DOWN], [Vector3(-5.0, 4.4, 66.0), Vector3.DOWN], [Vector3(-5.0, 4.4, 75.0), Vector3.DOWN],
+	[Vector3(-5.0, 4.4, 84.0), Vector3.DOWN], [Vector3(-5.0, 4.4, 93.0), Vector3.DOWN], [Vector3(-5.0, 4.4, 102.0), Vector3.DOWN], [Vector3(-5.0, 4.4, 110.0), Vector3.DOWN]]
 
 ## Bent light, with the edges of a body in it.
 const CLOAK: String = """
@@ -66,7 +77,10 @@ var _mid := Vector3.ZERO
 var _secs: float = 0.4
 var _goal := Vector3.ZERO
 var _hit: bool = false
-var _hold: int = 0 ## how many it has taken on this wall
+var _blocked: int = 0 ## times running it has had something in the way
+var _hold: float = 0.0 ## how much it has taken on this wall
+var ward: Ward
+var _stung: bool = false ## shot off that wall: it comes back for you from the next one
 var _cloak: ShaderMaterial
 var _seen: ShaderMaterial
 var _real: Array[Material] = []
@@ -104,6 +118,13 @@ func setup(p_player: Node3D) -> void:
 	_eyes.omni_range = 5.0
 	_eyes.light_energy = 0.0
 	add_child(_eyes)
+	ward = Ward.new()
+	add_child(ward)
+	ward.setup(1.35)
+	ward.spent.connect(func() -> void: _wait = minf(_wait, 0.1))
+	ward.broke.connect(func() -> void:
+		if _busy == "":
+			_wait = maxf(_wait, 1.8)) # it hangs on, and that is all it can do
 	bare(false)
 	visible = false
 	get_tree().node_added.connect(func(n: Node) -> void:
@@ -154,7 +175,8 @@ func fresh() -> void:
 	boss.health = boss.max_health
 	marked = 0.0
 	_busy = ""
-	_hold = 0
+	_hold = 0.0
+	ward.clear()
 	_chip = 0.0
 	_again = false
 	_twice = false
@@ -189,12 +211,20 @@ func leap(to: int = -1, secs: float = 0.42) -> void:
 				continue
 			var d: float = (PERCH[k][0] as Vector3).distance_to(me)
 			var s: float = randf() * 7.0 - absf(d - 9.0) + minf((PERCH[k][0] as Vector3).distance_to(at), 7.0) * 0.6
+			if d > 19.0:
+				continue
 			s -= 6.0 * maxf(0.0, 1.0 - _behind(PERCH[k][0]) / 4.0)
+			if not _open((PERCH[k][0] as Vector3) + (PERCH[k][1] as Vector3) * 0.4):
+				s -= 14.0
 			if s > best:
 				best = s
 				to = k
+		if to < 0: # he is a long way off: the nearest there is
+			for k in PERCH.size():
+				if k != perch and (to < 0 or (PERCH[k][0] as Vector3).distance_to(me) < (PERCH[to][0] as Vector3).distance_to(me)):
+					to = k
 	perch = to
-	_hold = 0
+	_hold = 0.0
 	_begin("leap", secs)
 	_to = _on_wall(PERCH[to][0], PERCH[to][1])
 	_mid = (at + (PERCH[to][0] as Vector3)) * 0.5 + Vector3(0, 0.8, 0)
@@ -210,6 +240,12 @@ func _behind(p: Vector3) -> float:
 	var q := PhysicsRayQueryParameters3D.create(to_global(me), to_global(me + back), 1, [(player as CollisionObject3D).get_rid()])
 	var hit: Dictionary = get_world_3d().direct_space_state.intersect_ray(q)
 	return 4.0 if hit.is_empty() else player.global_position.distance_to(hit.position)
+
+
+## Nothing solid between there and him.
+func _open(p: Vector3) -> bool:
+	var q := PhysicsRayQueryParameters3D.create(to_global(p), player.global_position + Vector3.UP * 1.1, 1, [(player as CollisionObject3D).get_rid()])
+	return get_world_3d().direct_space_state.intersect_ray(q).is_empty()
 
 
 ## How long it gathers itself. The hard one does not always keep the same time.
@@ -252,20 +288,25 @@ func _process(delta: float) -> void:
 		_last = _last.lerp(at, 1.0 - exp(-delta * 10.0)) if _last != Vector3.ZERO else at
 	boss.at = to_global(_last)
 	if boss.health > 0 and hunting:
-		boss.state = 2 if marked > 0.4 or lit or not alone else 1
+		boss.state = 2
+		boss.through = not alone # somebody else's eyes: no wall is in the way of those
 	if _busy != "":
 		_step(delta)
 	elif hunting:
+		if not alone and (player.get(&"reload") as RefCounted).call(&"seen_by", self):
+			_wait = minf(_wait, 0.15) # both his hands are busy
 		_put(_put_still(delta))
 		_crawl(0.0)
 		_wait -= delta
 		if _wait <= 0.0:
-			if to_local(player.global_position).distance_to(at) < 15.0 and player.get(&"_dead") != true:
+			if to_local(player.global_position).distance_to(at) < 15.0 and player.get(&"_dead") != true and (_open(at) or _blocked > 1):
+				_blocked = 0
 				_begin("wind", 0.70 if alone else _tell())
 				_sound("warden_inhale", -1.0, 1.35)
 			else:
+				_blocked += 1
 				leap()
-				_wait = 1.0
+				_wait = 0.5
 	# Knocked off its hold for a moment, all of it.
 	_jolt = _jolt.lerp(Vector3.ZERO, 1.0 - exp(-9.0 * delta))
 	_flail = move_toward(_flail, 0.0, delta * 3.2)
@@ -274,6 +315,7 @@ func _process(delta: float) -> void:
 		for b: StringName in [&"upper_arm.L", &"upper_arm.R", &"thigh.L", &"thigh.R"]:
 			body.bend.turn[b] = (body.bend.turn.get(b, Vector3.ZERO) as Vector3) + Vector3(1.1, 0, 0.7 if String(b).ends_with("L") else -0.7) * _flail
 		body.bend.turn[&"neck"] = (body.bend.turn.get(&"neck", Vector3.ZERO) as Vector3) + Vector3(0.9, 0.4, 0) * _flail
+	ward.tick(delta, to_global(at))
 	if hunting:
 		_shots()
 
@@ -295,6 +337,9 @@ func _step(delta: float) -> void:
 			if f >= 1.0:
 				_busy = ""
 				_wait = maxf(_wait, randf_range(1.3, 2.2) * Difficulty.rest())
+				if _stung and not alone and not Difficulty.easy:
+					_wait = 0.45
+				_stung = false
 				if _again:
 					_again = false
 					_wait = 0.15 # straight off that wall as well
@@ -369,8 +414,10 @@ func _shots() -> void:
 		player.call(&"on_bullet_hit", null, b.global_position, false)
 		var power: int = maxi(b.get(&"charge_hits"), 1)
 		_bare = 1.0
-		_hold += power
-		_chip += float(power) * Difficulty.bite()
+		# On the wall it takes it in its stride. On the floor, after it has come at you, it does not.
+		var worth: float = ward.take(b.call(&"worth"), power, to_global(at)) * ((1.1 if power <= 1 else 1.7) if _busy == "rest" else 0.5)
+		_hold += worth
+		_chip += worth * Difficulty.bite()
 		boss.health = maxi(boss.health - int(_chip), 0)
 		_chip -= floorf(_chip)
 		_flail = 1.0
@@ -382,7 +429,8 @@ func _shots() -> void:
 		hurt.emit(power)
 		if boss.health <= 0:
 			return
-		if _hold >= 6 and _busy != "lunge":
+		if _hold >= 3.0 and _busy not in ["lunge", "wind", "rest"] and not ward.on() and ward.open <= 0.0:
+			_stung = power <= 1
 			leap()
 			return
 

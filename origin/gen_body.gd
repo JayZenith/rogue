@@ -12,6 +12,9 @@ class Bend extends SkeletonModifier3D:
 	var k: float = 1.0
 	var limp: float = 0.0 ## 1: whatever the clip was holding, it has let go of
 	var limbs: Dictionary = {} ## bone -> [next bone, which way it lies]
+	var aim: Array = [] ## [bone, the next one down], from the shoulder out
+	var aim_at := Vector3.ZERO ## in the world
+	var aim_k: float = 0.0
 	var floor_of: Node3D ## lay this on the ground, by its lowest bone
 	var floor_y: float = 0.0
 
@@ -27,6 +30,15 @@ class Bend extends SkeletonModifier3D:
 				continue
 			x.basis = Basis(r.normalized(), r.length()) * x.basis
 			s.set_bone_global_pose(i, x)
+		if aim_k > 0.001:
+			# An arm out straight at a place: the upper half of it, then the lower.
+			for b: Array in aim:
+				var i: int = s.find_bone(b[0])
+				var x: Transform3D = s.get_bone_global_pose(i)
+				var now: Vector3 = (s.get_bone_global_pose(s.find_bone(b[1])).origin - x.origin).normalized()
+				var to: Vector3 = (s.global_transform.affine_inverse() * aim_at - x.origin).normalized()
+				x.basis = Basis(Quaternion.IDENTITY.slerp(Quaternion(now, to), aim_k)) * x.basis
+				s.set_bone_global_pose(i, x)
 		if limp > 0.0:
 			for b: String in limbs:
 				var i: int = s.find_bone(b)
@@ -34,7 +46,21 @@ class Bend extends SkeletonModifier3D:
 				var now: Vector3 = (s.get_bone_global_pose(s.find_bone(limbs[b][0])).origin - x.origin).normalized()
 				x.basis = Basis(Quaternion.IDENTITY.slerp(Quaternion(now, (limbs[b][1] as Vector3).normalized()), limp)) * x.basis
 				s.set_bone_global_pose(i, x)
+		if breathe > 0.0:
+			# Sat still is not stopped: the chest fills, and the head is never quite in one place.
+			_lung += _delta
+			var t: float = _lung
+			var full: float = sin(t * 1.45) * breathe
+			for b: Array in [[&"spine1", Vector3(-0.028 * full, 0, 0)], [&"chest", Vector3(-0.040 * full, 0, 0)], [&"neck", Vector3(0.045 * full, 0.060 * sin(t * 0.43) * breathe, 0.025 * sin(t * 0.61 + 1.0) * breathe)]]:
+				var i: int = s.find_bone(b[0])
+				if i < 0:
+					continue
+				var x: Transform3D = s.get_bone_global_pose(i)
+				x.basis = Basis.from_euler(b[1]) * x.basis
+				s.set_bone_global_pose(i, x)
 		if stand > 0.0:
+			if root != null:
+				floor_y = root.global_position.y # it may be on its way down from somewhere
 			# However low it gets, its feet are on the floor.
 			var h: int = s.find_bone(&"hips")
 			var at: Transform3D = s.get_bone_global_pose(h)
@@ -62,6 +88,9 @@ class Bend extends SkeletonModifier3D:
 	var _laid: Dictionary = {} ## joint -> how far it had to turn to lie on the floor
 	const CORE: Array[StringName] = [&"hips", &"spine1"]
 	const FEET: Array[StringName] = [&"foot.L", &"foot.R", &"toe.L", &"toe.R"]
+	var root: Node3D ## whose feet they are
+	var breathe: float = 0.0
+	var _lung: float = randf() * 40.0
 	var stand: float = 0.0 ## 1: bent however it is bent, standing at `floor_y`
 	var body: MeshInstance3D
 	var dip: float = 0.0 ## how far its hips stay down once it has gone over from sitting
@@ -202,6 +231,7 @@ func build(look: Dictionary) -> void:
 	_seams = Vector2.ONE * float(look.get("seam_energy", 3.0))
 	bend = Bend.new()
 	bend.body = mesh
+	bend.root = self
 	skel.add_child(bend)
 	for part: String in look.get("thick", {}):
 		thicken(part, look["thick"][part])
@@ -279,18 +309,19 @@ static func sprawl(k: float) -> Dictionary:
 ## stays where it lands.
 func drop(dir: float, secs: float = 0.9, sitting: bool = false) -> void:
 	secs = maxf(secs, 0.45)
+	_let_go()
 	bend.stand = 0.0
+	bend.breathe = 0.0
 	anim.play(&"Idle", 0.2, 0.3)
 	bend.limbs = sprawl(randf() * 9.0)
 	bend.lies = true
 	bend.floor_y = global_position.y
 	var tw := create_tween().set_parallel()
+	_drop = tw
 	tw.tween_property(eye, ^"emission_energy_multiplier", 0.0, 0.15)
 	tw.tween_method(func(f: float) -> void:
 		plate.set_shader_parameter(&"seam_energy", 2.2 * f)
 		joint.set_shader_parameter(&"seam_energy", 3.0 * f), 1.0, 0.0, 0.25)
-	if _hold != null:
-		_hold.kill()
 	_held = &""
 	var was: Dictionary = bend.turn.duplicate()
 	var buckle: Dictionary = {&"thigh.L": Vector3(-0.85, 0, 0.1), &"thigh.R": Vector3(-0.6, 0, -0.1), &"knee.L": Vector3(1.5, 0, 0), &"knee.R": Vector3(1.2, 0, 0), &"spine1": Vector3(0.3, 0, 0.1), &"neck": Vector3(0.5, 0.2, 0)}
@@ -315,7 +346,7 @@ func drop(dir: float, secs: float = 0.9, sitting: bool = false) -> void:
 		bend.seat = minf(sat * (1.0 - down), 0.999)
 		rotation = Vector3(dir * PI * 0.5 * over, yaw + 0.25 * over, 0.0), 0.0, 1.0, secs)
 	get_tree().create_timer(secs + 0.6).timeout.connect(func() -> void:
-		if is_instance_valid(self):
+		if is_instance_valid(self) and _drop == tw: # it may have been needed again since
 			bend.floor_of = null
 			anim.pause())
 
@@ -333,12 +364,15 @@ func sit(turn: Dictionary) -> void:
 	bend.floor_y = global_position.y
 	bend.dip = 0.0
 	bend.seat = 1.0
+	bend.breathe = 1.0
 
 
 ## On its feet again, as it was before anything happened to it.
 func wake() -> void:
-	if _hold != null:
-		_hold.kill()
+	_let_go()
+	_drop = null
+	bend.breathe = 0.0
+	anim.speed_scale = 1.0
 	_held = &""
 	bend.turn = {}
 	bend.limp = 0.0
@@ -373,9 +407,29 @@ var _held: StringName = &""
 var _hold: Tween
 
 
+var _drop: Tween
+var bends: Array[Tween] = [] ## whatever else is moving it
+
+
+func _let_go() -> void:
+	for tw: Tween in bends + ([_hold, _drop] as Array[Tween]):
+		if tw != null and tw.is_valid():
+			tw.kill()
+	bends.clear()
+
+
+## Out of whatever it was in the middle of, and stood up straight.
+func settle(secs: float) -> void:
+	if bend.lies or bend.seat > 0.0:
+		return
+	_let_go()
+	_held = &"?"
+	hold(&"", secs)
+
+
 ## Into it in `secs`, and it stays there until it is told something else.
 func hold(pose: StringName, secs: float) -> void:
-	if pose == _held:
+	if pose == _held or bend.lies: # what is lying there stays lying there
 		return
 	_held = pose
 	if _hold != null:

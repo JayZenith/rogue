@@ -60,8 +60,11 @@ const CityFx = preload("res://city/city_swarm_fx.gd")
 const Club = preload("res://datacenter/boss_club.gd")
 const Fall = preload("res://datacenter/boss_fall.gd")
 const DreadScript = preload("res://datacenter/boss_dread.gd")
+const Ward = preload("res://effects_shared/ward.gd")
+const Melee = preload("res://datacenter/boss_melee.gd")
 const HITS_TO_KILL: int = 34
 const HEALTH_BAR_SEGMENTS: int = 10
+const HIDE: float = 0.34 ## what a shot is worth in the hall. Any more and it was dead before it had got to you
 
 # Entrance: blackout, three heaves up out of the core, eyes, roar, walk out.
 # The entrance, in seconds from the core opening.
@@ -79,12 +82,13 @@ const CRAWL_OUT: float = 5.0
 const STEP_OUT_DISTANCE: float = 16.0
 const RIG_SCALE: float = 1.75
 const BODY_RADIUS: float = 4.3
+const POST_ROOM: float = 6.2 ## how much it leaves between the middle of itself and a pillar
 const RISE_DEPTH: float = 20.5 * RIG_SCALE
 
 const CHASE_SPEED: float = 5.5
-const CHASE_MIN_DISTANCE: float = 14.5
+const CHASE_MIN_DISTANCE: float = 10.5
 const BACKSTEP_SPEED: float = 7.0
-const BACKSTEP_TRIGGER_DIST: float = 14.6
+const BACKSTEP_TRIGGER_DIST: float = 8.5
 const BACKSTEP_CLOSING_MIN: float = 0.8
 const STEP_OUT_CLEAR_RADIUS: float = BODY_RADIUS + 1.0
 # Walking through things: legs take racks and crates, shoulders take pillars.
@@ -94,6 +98,7 @@ const SHOULDER_Y: float = 19.0
 
 # Huge periodic AOE blast.
 const BLAST_RADIUS: float = 17.0
+const SWEEP_COOLDOWN: float = 3.4
 const BLAST_COOLDOWN: float = 5.4
 const BLAST_FIRST_DELAY: float = 2.6
 const BLAST_TELEGRAPH_TIME: float = 0.85
@@ -102,8 +107,8 @@ const BLAST_OBSTACLE_DAMAGE: float = 8.0
 const BLAST_KNOCKBACK: float = 22.0
 
 # Sweeping low laser attack (independent timer from the blast).
-const LASER_COOLDOWN_MIN: float = 5.5
-const LASER_COOLDOWN_MAX: float = 8.0
+const LASER_COOLDOWN_MIN: float = 3.5
+const LASER_COOLDOWN_MAX: float = 5.5
 const LASER_FIRST_DELAY: float = 3.5
 const LASER_DAMAGE: float = 30.0
 const LASER_FLOOR_Y: float = 0.0
@@ -158,6 +163,7 @@ const JOINT_SMOOTH_TIMES: Array[float] = [
 var state: State = State.DORMANT
 var health: int = HITS_TO_KILL
 var _chip: float = 0.0 # the part of a hit that is less than one
+var ward: Ward ## shut, when all you do is hold the triggers
 var player: Node3D = null
 var projectile_parent: Node = null
 
@@ -174,6 +180,8 @@ var _find_player_cd: float = 0.0
 
 # Blast state (also readable for tests/debugging).
 var blast_count: int = 0
+var _hunted: bool = false
+var _melee: Melee ## the arm along the floor, and the jump
 var smashed: int = 0
 var _blast_cd: float = 0.0
 var _blast_charging: bool = false
@@ -236,6 +244,7 @@ var _tilt_cd: float = 4.0
 var _gaze: SpotLight3D
 var _dread: DreadScript
 var _club: Club
+var _hid: float = 0.0 ## how long there has been a pillar between you
 var _owed: float = 0.0 ## how long it has been waiting to get at a pillar
 var _plates_off: int = 0
 var _bare: Array[MeshInstance3D] = [] ## what came off, to go back on
@@ -382,6 +391,11 @@ func _ready() -> void:
 	_club.b = self
 	_club.top_level = true
 	add_child(_club)
+	_melee = Melee.new()
+	_melee.name = "Melee"
+	_melee.b = self
+	_melee.top_level = true
+	add_child(_melee)
 	_reset_joint_state(true, false)
 	_build()
 	_after_build_pose()
@@ -1133,6 +1147,7 @@ func begin_emergence(core_origin: Vector3, target_player: Node3D) -> void:
 	health = HITS_TO_KILL
 	_plates_off = 0
 	_owed = 0.0
+	_hid = 0.0
 	_chip = 0.0
 	_dead = false
 	state = State.EMERGING
@@ -1406,7 +1421,8 @@ func _process_wall(delta: float, player_alive: bool) -> void:
 			_turn_flat(atan2(to.x, to.z), delta * 6.5)
 			var facing: float = clampf(cos(angle_difference(_yaw, atan2(to.x, to.z))), 0.15, 1.0)
 			var speed: float = WALL_SPEED * (1.25 if _phase2 else 1.0) * facing
-			_flat += to.limit_length(speed * delta)
+			var step: Vector3 = to.limit_length(speed * delta)
+			_flat += step if absf(_flat.x) > 20.0 else Vaults.round_posts(_flat, step, POST_ROOM)
 			if absf(_flat.x) < WALL_X:
 				velocity = to.normalized() * speed
 				_smash_through()
@@ -1458,7 +1474,7 @@ func _begin_leap(to := Vector3.INF) -> void:
 	elif open and _knocked:
 		land = _flat
 	elif not _knocked and is_instance_valid(player) and _is_player_alive():
-		land = _in_view(12.5)
+		land = _in_view(7.5)
 	var yaw_to: float = _yaw
 	if is_instance_valid(player):
 		var d: Vector3 = player.global_position - land
@@ -1466,7 +1482,21 @@ func _begin_leap(to := Vector3.INF) -> void:
 	_leap_from = Transform3D(_frame.basis * Basis(Vector3.UP, _yaw) * Basis(Vector3.UP, yaw_to).inverse(), _frame.origin)
 	_yaw = yaw_to
 	rotation.y = _yaw
-	_flat = land
+	_flat = land if open else Vaults.off_posts(land, POST_ROOM - 0.5)
+	_bend = Vector3.ZERO
+	if not open:
+		# Whichever side of the pillars there is room on, decided before it lets go.
+		var aside: Vector3 = ((_flat - _leap_from.origin) * Vector3(1, 0, 1)).normalized().cross(Vector3.UP)
+		for much: float in [0.0, 4.0, -4.0, 7.0, -7.0, 10.0, -10.0]:
+			var clear: bool = true
+			for i in range(1, 12):
+				var p: Vector3 = _leap_from.origin.lerp(_flat, float(i) / 12.0) + aside * much * sin(PI * float(i) / 12.0)
+				clear = clear and Vaults.off_posts(p, 4.6) == p
+			if clear:
+				_bend = aside * much
+				break
+	if to == Vector3.INF and not _knocked and is_instance_valid(player) and _is_player_alive():
+		CityFx.spawn_timed(_get_effect_parent(), _flat + Vector3.UP * 0.05, Melee.RED, 9.5, LEAP_TIME)
 	_lift = 0.0
 	_wall_phase = 3
 	_wall_t = 0.0
@@ -1474,11 +1504,13 @@ func _begin_leap(to := Vector3.INF) -> void:
 	_dread.leaping()
 
 
+var _bend := Vector3.ZERO ## how far out the pounce swings
+
 ## One frame of the pounce. True once it is down.
 func _fly() -> bool:
 	var k: float = clampf(_wall_t / LEAP_TIME, 0.0, 1.0)
 	_frame.basis = _leap_from.basis.slerp(Basis.IDENTITY, smoothstep(0.0, 0.8, k)).orthonormalized()
-	_frame.origin = _leap_from.origin.lerp(_flat, k) + Vector3.UP * (13.0 if open else 5.0) * sin(PI * k) * (1.0 - k)
+	_frame.origin = _leap_from.origin.lerp(_flat, k) + Vector3.UP * (13.0 if open else 5.0) * sin(PI * k) * (1.0 - k) + _bend * sin(PI * k)
 	global_position = _frame.origin
 	return k >= 1.0
 
@@ -1550,14 +1582,17 @@ func _in_view(gap: float) -> Vector3:
 	var best := Vector3.ZERO
 	for a: float in [0.0, 0.5, -0.5, 1.0, -1.0, 1.6, -1.6, PI]:
 		best = player.global_position + fwd.rotated(Vector3.UP, a) * gap
-		if best.distance_to(_inside(best, 34.0, -60.0, 60.0)) < 0.01 and not Vaults.blocked(player.global_position + Vector3.UP * 2.0, best + Vector3.UP * 7.0):
+		if best.distance_to(_inside(best, 34.0, -60.0, 60.0)) < 0.01 and not Vaults.covered(player.global_position + Vector3.UP * 2.0, best + Vector3.UP * 7.0) and Vaults.off_posts(best, POST_ROOM) == best:
 			break
-	return _inside(best, 34.0, -60.0, 60.0) * Vector3(1, 0, 1)
+	return Vaults.off_posts(_inside(best, 34.0, -60.0, 60.0), POST_ROOM) * Vector3(1, 0, 1)
 
 
 ## The player is down and getting up again: whatever was in the air is gone.
 func stand_down() -> void:
+	if is_instance_valid(player):
+		player.player_input.looming = 0.0
 	_club.let_go()
+	_melee.let_go()
 	if is_instance_valid(_active_laser):
 		_active_laser.queue_free()
 	_active_laser = null
@@ -1579,6 +1614,7 @@ func begin_again(at: Vector3, who: Node3D) -> void:
 		return
 	stand_down()
 	_club.forget()
+	_hunted = false
 	var said: Array[bool] = [_vo_hurt_done, _vo_rage_done]
 	begin_emergence(at, who)
 	_vo_spawn_done = true
@@ -1629,6 +1665,16 @@ func _scare() -> void:
 		var d := _dir()
 		if d != null:
 			d.scare()
+
+
+## Close, in front of the camera, and nothing between.
+func _in_your_face() -> bool:
+	var cam: Camera3D = get_viewport().get_camera_3d()
+	if cam == null:
+		return true
+	var off: Vector3 = (global_position - player.global_position) * Vector3(1, 0, 1)
+	var fwd: Vector3 = (-cam.global_basis.z * Vector3(1, 0, 1)).normalized()
+	return off.length() < 16.0 and off.normalized().dot(fwd) > 0.5 and not Vaults.covered(player.global_position + Vector3.UP * 2.0, global_position + Vector3.UP * 7.0)
 
 
 ## For a moment the player cannot look away from its face.
@@ -1775,16 +1821,28 @@ func _process_active(delta: float) -> void:
 		_clear_pending_voice()
 
 	# ---- Dread: how it carries itself right now ----
-	var attacking: bool = _blast_charging or is_instance_valid(_active_laser)
+	var attacking: bool = _melee.on()
+	_keep_ward(delta, player_alive)
 	_dread.mouth = _head.global_position
 	var host: Node = _get_effect_parent()
-	_dread.in_beam = host != null and host.has_method(&"lamp_sees") and (bool(host.call(&"lamp_sees", _head.global_position, 5.0)) or bool(host.call(&"lamp_sees", _chest.global_position + Vector3.UP * 4.0, 7.0)))
+	_dread.in_beam = host != null and host.has_method(&"lamp_sees") and (bool(host.call(&"lamp_sees", _head.global_position, 5.0)) or host.has_method(&"lamp_faces") and bool(host.call(&"lamp_faces", _head.global_position + Vector3.UP * 1.5)) or bool(host.call(&"lamp_sees", _chest.global_position + Vector3.UP * 4.0, 7.0)) or bool(host.call(&"lamp_sees", global_position + Vector3.UP * 3.0, 8.0)) or bool(host.call(&"lamp_sees", _hands[0].pos + Vector3.UP, 3.0)) or bool(host.call(&"lamp_sees", _hands[1].pos + Vector3.UP, 3.0)))
+	if player_alive:
+		var gap: float = ((player.global_position - global_position) * Vector3(1, 0, 1)).length()
+		player.player_input.looming = 0.0 if _club.on else 1.0 - smoothstep(13.0, 20.0, gap)
 	if _club.on:
+		_dread.let_sound_back(delta)
 		_club.tick(delta, player_alive)
 		_hold_view(delta)
 		_dread.gloom = 1.0 - clampf(float(health) / float(HITS_TO_KILL), 0.0, 1.0)
 		return
-	if _phase2 and not open and player_alive and not attacking and not _walled and _swipe_t < 0.0 and _grab_t <= 0.0 and _dread.mode not in DreadScript.ALONE and _dread.mode not in [DreadScript.Mode.LOOM, DreadScript.Mode.BLACKOUT, DreadScript.Mode.WALL]:
+	if _phase2 and health <= 6 and _club.done == 0 and not open:
+		# All it has left is the pillar: nothing else gets in the way of that, and you do not wait long for it.
+		_owed += delta * 2.0
+		_blast_cd = maxf(_blast_cd, 0.6)
+		_laser_cd = maxf(_laser_cd, 0.6)
+	# Stay behind one too long and it stops trying to get round it.
+	_hid = clampf(_hid + (delta if player_alive and Vaults.post_between(global_position, player.global_position) else -0.4 * delta), 0.0, 6.0)
+	if (_phase2 or _hid > 3.5) and not open and player_alive and not attacking and not _walled and _swipe_t < 0.0 and _grab_t <= 0.0 and _dread.mode not in DreadScript.ALONE and _dread.mode not in [DreadScript.Mode.LOOM, DreadScript.Mode.BLACKOUT, DreadScript.Mode.WALL]:
 		_owed += delta
 		if _club.want(delta):
 			return
@@ -1798,8 +1856,12 @@ func _process_active(delta: float) -> void:
 		_dread.blink = 0.0
 	if _dread.scare:
 		_dread.scare = false
+		# It is still dark: if a rack or a corner kept it away, it is there now. The face is never a face you cannot see.
+		if player_alive and not open and not _in_your_face():
+			_blink(12.0)
 		_scare()
 	_swipe(delta, player_alive)
+	_touch(delta, player_alive)
 	_hold_view(delta)
 	_dread.gloom = 1.0 - clampf(float(health) / float(HITS_TO_KILL), 0.0, 1.0)
 	if _dread.wall or _wall_phase != 0:
@@ -1808,26 +1870,17 @@ func _process_active(delta: float) -> void:
 	_twist = move_toward(_twist, PI if _dread.twist and not attacking else 0.0, delta * 7.0)
 	if _dread.holds_fire and not attacking:
 		# Attack timers wait, and it owes the player a beat afterwards.
-		_laser_cd = maxf(_laser_cd, 1.2)
-		_blast_cd = maxf(_blast_cd, 1.0)
+		var beat: float = Difficulty.pick(1.0, 0.18, 0.12)
+		_laser_cd = maxf(_laser_cd, beat)
+		_blast_cd = maxf(_blast_cd, beat)
 
-	# ---- Laser sweep timer (never overlaps blast charge/telegraph) ----
-	var laser_busy: bool = _active_laser != null and is_instance_valid(_active_laser) and not _active_laser.is_queued_for_deletion()
+	# ---- What it does to you: near, the arm; far, the jump. ----
+	_melee.tick(delta, player_alive)
+	if _wall_phase != 0:
+		return # it has just left the floor
+	var laser_busy: bool = _melee.set_in()
 	_laser_cd = maxf(_laser_cd - delta, 0.0)
-	if _laser_cd <= 0.0 and not laser_busy and not _blast_charging and not _dead and player_alive:
-		_start_laser_sweep()
-		laser_busy = _active_laser != null and is_instance_valid(_active_laser) and not _active_laser.is_queued_for_deletion()
-
-	# ---- Blast cooldown / telegraph countdown ----
-	if _blast_charging and not player_alive:
-		_blast_charging = false
-		_blast_charge_t = 0.0
-		_blast_charge_audio.stop()
-	if _blast_charging:
-		_blast_charge_t += delta
-		if _blast_charge_t >= _blast_telegraph():
-			_release_blast()
-	else:
+	if not _melee.on():
 		_blast_cd = maxf(_blast_cd - delta, 0.0)
 
 	# ---- Player-relative info ----
@@ -1840,12 +1893,29 @@ func _process_active(delta: float) -> void:
 		dist_player = to_player.length()
 		dir_player = to_player / maxf(dist_player, 0.001)
 
-	# Start the blast once off cooldown, when the player is in reach. Waits for
-	# any live laser so the two big attacks never stack their telegraphs.
-	if not _blast_charging and _blast_cd <= 0.0 and not laser_busy and player_alive:
-		var player_in_reach: bool = dist_player <= _blast_radius() * 1.15
-		if player_in_reach:
-			_start_blast_charge()
+	if player_alive and not _dead and not _melee.on() and _swipe_t < 0.0 and not _dread.holds_fire:
+		if dist_player < Melee.REACH + 1.0 and (_blast_cd <= 0.0 or _dread.arm):
+			_melee.sweep()
+			_blast_cd = SWEEP_COOLDOWN * (0.75 if _phase2 else 1.0) * Difficulty.rest()
+			_laser_cd = maxf(_laser_cd, 1.8)
+			blast_count += 1
+			_voice_on_blast()
+		elif dist_player > 13.0 and (_laser_cd <= 0.0 or _dread.jump):
+			_melee.pounce()
+			_laser_cd = randf_range(LASER_COOLDOWN_MIN, LASER_COOLDOWN_MAX) * (0.7 if _phase2 else 1.0) * Difficulty.rest()
+			_blast_cd = maxf(_blast_cd, 1.8)
+			laser_count += 1
+			_voice_on_laser()
+
+	if _dread.ambush:
+		_dread.ambush = false
+		if player_alive and not _dead and not _melee.on() and _swipe_t < 0.0:
+			_melee.pounce(true)
+			_laser_cd = maxf(_laser_cd, 3.0)
+			_blast_cd = maxf(_blast_cd, 2.0)
+			_warn_player(&"boss_laser")
+	_dread.arm = false
+	_dread.jump = false
 
 	# ---- Decide facing, movement and look target ----
 	var want_vx: float = 0.0
@@ -1926,6 +1996,11 @@ func _process_active(delta: float) -> void:
 		_vx_vel = 0.0
 		_vz_vel = 0.0
 
+	if not open:
+		# Racks it goes through. The pillars it goes round.
+		var way: Vector3 = Vaults.round_posts(global_position, Vector3(velocity.x, 0.0, velocity.z), POST_ROOM)
+		velocity.x = way.x
+		velocity.z = way.z
 	_walk_safe_reset_pose_layers()
 	if open:
 		global_position = _inside(global_position + velocity * delta, 0.0, 0.0, 0.0)
@@ -2043,12 +2118,12 @@ func _update_animation(delta: float) -> void:
 	_tilt = r.x
 	_tilt_vel = r.y
 
-	var crawling: bool = _emerge_t < DROP_TIME if state == State.EMERGING else state == State.ACTIVE and (_dread.crawl or laser_alive or _swipe_t >= 0.0 or Vaults.nearest(global_position.x, global_position.z) < 6.5 and not _club.on) and (not _blast_charging or Vaults.nearest(global_position.x, global_position.z) < 6.5)
+	var crawling: bool = _emerge_t < DROP_TIME if state == State.EMERGING else state == State.ACTIVE and (_dread.crawl or _melee.on() or _swipe_t >= 0.0 or Vaults.nearest(global_position.x, global_position.z) < 6.5 and not _club.on) and (not _blast_charging or Vaults.nearest(global_position.x, global_position.z) < 6.5)
 	_crawl = move_toward(lerpf(_crawl, 1.0 if crawling else 0.0, 1.0 - exp(-4.5 * delta)), 1.0 if crawling else 0.0, delta * 0.15)
 	_lean = lerpf(_lean, 1.0 if _dread.lean and state == State.ACTIVE else 0.0, 1.0 - exp(-12.0 * delta))
 	_limp = lerpf(_limp, 1.0 if _dread.limp and state == State.ACTIVE else 0.0, 1.0 - exp(-9.0 * delta))
 	_update_hands(delta)
-	_crouch = lerpf(_crouch, _dread.crouch if state == State.ACTIVE else 0.0, 1.0 - exp(-5.0 * delta))
+	_crouch = lerpf(_crouch, maxf(_dread.crouch, Melee.CROUCH if _melee.fold >= 0.0 else 0.0) if state == State.ACTIVE else 0.0, 1.0 - exp(-5.0 * delta))
 	_compute_pose_targets(speed_ratio)
 	for j in J.COUNT:
 		var res: Vector2 = _damp(_j_cur[j], _j_target[j], _j_vel[j], JOINT_SMOOTH_TIMES[j], delta)
@@ -2150,7 +2225,12 @@ func _pick_goal() -> Vector3:
 		DreadScript.Mode.CIRCLE:
 			p = player.global_position + away.rotated(Vector3.UP, _dread.side * 0.7) * 15.0
 		DreadScript.Mode.HUNT:
-			p = Vaults.hiding_place(player.global_position, 12.0, 27.0)
+			# Never where he is already looking: he has to turn round for it.
+			var look: Vector3 = (_in_view(1.0) - player.global_position).normalized()
+			for i in 12:
+				p = Vaults.hiding_place(player.global_position, 12.0, 27.0)
+				if p == Vector3.INF or ((p - player.global_position) * Vector3(1, 0, 1)).normalized().dot(look) < 0.25:
+					break
 			if p == Vector3.INF:
 				p = player.global_position + (_in_view(1.0) - player.global_position).normalized().rotated(Vector3.UP, side * randf_range(1.1, 2.7)) * randf_range(17.0, 24.0)
 		DreadScript.Mode.HUSH when not _dread.closing:
@@ -2161,7 +2241,7 @@ func _pick_goal() -> Vector3:
 			# In the dark: right in front of your eyes, or right behind your back.
 			p = _in_view(-14.0 if _dread.behind else 13.0)
 	p.y = global_position.y
-	return _inside(p, 34.0, -60.0, 62.0)
+	return Vaults.off_posts(_inside(p, 34.0, -60.0, 62.0), POST_ROOM)
 
 
 ## Where a foot wants to stand for a body at `base` facing `yaw`.
@@ -2173,7 +2253,7 @@ func _foot_home(i: int, base: Vector3, yaw: float) -> Vector3:
 func _on_top(p: Vector3) -> Vector3:
 	if not _on_its_feet() or _walled or _crawl < 0.3:
 		return p
-	return Vaults.grip(p, 2.6)
+	return Vaults.off_posts(Vaults.grip(p, 2.6), 1.8)
 
 
 ## Plants, lifts and places the feet. Steps are chosen from where the body is
@@ -2268,7 +2348,9 @@ func _swipe(delta: float, player_alive: bool) -> void:
 		var late: float = Difficulty.pick(0.0, 0.0, [0.0, 0.0, 0.28, 0.50].pick_random())
 		_swipe_up = SWIPE_UP * Difficulty.warn() + late
 		_swipe_at = _swipe_up + (SWIPE_AT - SWIPE_UP) * maxf(Difficulty.warn(), 0.95)
-		_dread._dur = _swipe_at + (0.48 if not Difficulty.hard else 0.34)
+		_stuck = _dread._again <= 1
+		# The last of them goes in to the wrist. While it is getting that hand back out, it is yours.
+		_dread._dur = _swipe_at + (float(Difficulty.pick(1.25, 1.0, 0.75)) if _stuck else (0.48 if not Difficulty.hard else 0.34))
 		var right: Vector3 = Basis(Vector3.UP, _yaw).x
 		_swipe_hand = 1 if (player.global_position - global_position).dot(right) > 0.0 else 0
 		_hands[_swipe_hand].from = _hands[_swipe_hand].pos
@@ -2285,6 +2367,7 @@ func _swipe(delta: float, player_alive: bool) -> void:
 		var off: Vector3 = (to - global_position) * Vector3(1, 0, 1)
 		_swipe_mark = global_position + off.normalized() * clampf(off.length(), 6.0, 15.5)
 		_swipe_mark.y = 0.0
+		_swipe_mark = Vaults.off_posts(_swipe_mark, 1.9)
 	if was < _swipe_up and _swipe_t >= _swipe_up:
 		CityFx.spawn_timed(_get_effect_parent(), _swipe_mark + Vector3.UP * 0.05, Color(1.0, 0.12, 0.05), SWIPE_REACH, _swipe_at - _swipe_up)
 	if was < _swipe_at and _swipe_t >= _swipe_at:
@@ -2296,8 +2379,45 @@ func _swipe(delta: float, player_alive: bool) -> void:
 			host.call(&"destroy_obstacles_in_radius", _swipe_mark, 3.4, _swipe_mark, 9.0)
 		if player_alive and player.global_position.y < 3.0 and not Vaults.blocked(_swipe_mark + Vector3.UP * 1.2, player.global_position + Vector3.UP * 1.2):
 			player.rpc(&"apply_blast_damage", 32.0, _swipe_mark, SWIPE_REACH, 17.0)
+		_touch_cd = 0.9
+		if _stuck:
+			_dread._say(preload("res://audio/sfx/warden_scrape.wav"), 3.0, 0.8)
 	if _swipe_t > _dread._dur - 0.05:
 		_swipe_t = -1.0
+
+
+const TOUCH: float = 2.4 ## how near a hand has to come to be touching you
+var _touch_cd: float = 0.0
+var _hand_was: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO]
+var _stuck: bool = false
+
+## Its hand is in the floor and it cannot use it.
+func is_stuck() -> bool:
+	return _stuck and _swipe_t >= _swipe_at
+
+
+## Its hands are as heavy as they look. One that is moving and meets you knocks you
+## out of the way; one that is planted is a thing you walk round, not through.
+func _touch(delta: float, player_alive: bool) -> void:
+	_touch_cd = maxf(_touch_cd - delta, 0.0)
+	for i in 2:
+		var h: Foot = _hands[i]
+		var fast: float = h.pos.distance_to(_hand_was[i]) / maxf(delta, 0.001)
+		_hand_was[i] = h.pos
+		var striking: bool = _swipe_t >= 0.0 and i == _swipe_hand
+		if not player_alive or _walled or _airborne or _crawl < 0.5 and not striking or striking and _swipe_t < _swipe_at:
+			continue
+		var off: Vector3 = (player.global_position - h.pos) * Vector3(1, 0, 1)
+		if off.length() > TOUCH or absf(player.global_position.y - h.pos.y) > 2.6:
+			continue
+		# Not in the pitch dark: you could not have seen that one.
+		if fast > 5.0 and fast < 80.0 and _touch_cd <= 0.0 and _dread.mode not in DreadScript.ALONE and _dread.mode != DreadScript.Mode.BLACKOUT:
+			_touch_cd = 0.9
+			player.rpc(&"apply_blast_damage", 15.0, h.pos, TOUCH + 1.5, 15.0)
+			_play_sfx(&"swarm_slam", -5.0, 1.35)
+		elif player is CharacterBody3D:
+			var out: Vector3 = off.normalized() if off.length() > 0.05 else Basis(Vector3.UP, _yaw).z
+			(player as CharacterBody3D).move_and_collide(out * minf(TOUCH - off.length(), 14.0 * delta))
 
 
 ## Two-bone solve from each hip to its foot, in rig space.
@@ -2370,7 +2490,7 @@ func _update_hands(delta: float) -> void:
 					near.call(&"destroy_obstacles_in_radius", rim, 6.5, _emerge_origin, 9.0)
 			_hands[i].t = 1.0 if up >= 1.0 or up <= 0.0 else 0.999
 		return
-	if _crawl < 0.25 and _swipe_t < 0.0:
+	if _crawl < 0.25 and _swipe_t < 0.0 and _melee.t < 0.0:
 		for i in 2:
 			_hands[i].pos = _hand_home(i, base)
 			_hands[i].t = 1.0
@@ -2389,6 +2509,10 @@ func _update_hands(delta: float) -> void:
 			h.pos = h.from.lerp(up, k).lerp(_swipe_mark, hit * hit)
 			h.t = 1.0
 			continue
+		if _melee.t >= 0.0 and i == _melee.hand:
+			h.pos = _melee.hand_at()
+			h.t = 1.0
+			continue
 		h.pos.y = base.y
 		if h.t >= 1.0:
 			continue
@@ -2403,7 +2527,7 @@ func _update_hands(delta: float) -> void:
 	var worst: float = 1.6
 	var next: int = -1
 	for i in 2:
-		if laser_on and i == LASER_HAND or _swipe_t >= 0.0 and i == _swipe_hand:
+		if laser_on and i == LASER_HAND or _swipe_t >= 0.0 and i == _swipe_hand or _melee.t >= 0.0 and i == _melee.hand:
 			continue
 		var off: float = _hands[i].pos.distance_to(_hand_home(i, base))
 		if off > worst:
@@ -2695,7 +2819,7 @@ func _update_glow() -> void:
 		_core_mat.emission = base_core_col
 	eye_energy *= _dread.eye
 	light_energy *= _dread.eye
-	core_energy *= 1.0 - _dread.still
+	core_energy *= (0.12 if ward != null and ward.on() else 1.0) * (1.0 - _dread.still) * (2.6 if is_stuck() else 1.0) # it opens up: now
 	_eye_mat.emission_energy_multiplier = eye_energy
 	_core_mat.emission_energy_multiplier = core_energy
 	_eye_light.light_energy = light_energy
@@ -2751,6 +2875,42 @@ func _update_charge_fx(charge: float) -> void:
 			_blast_ring.visible = false
 
 
+func _keep_ward(delta: float, player_alive: bool) -> void:
+	if ward == null:
+		ward = Ward.new()
+		add_child(ward)
+		ward.setup(5.2)
+		ward.spent.connect(_come_for_you)
+		ward.broke.connect(func() -> void:
+			# It was behind that with all of its weight.
+			_flinch_vel = -20.0
+			_blast_cd = maxf(_blast_cd, 2.2)
+			_laser_cd = maxf(_laser_cd, 2.2)
+			_play_sfx(&"dread_groan", 2.0, 0.9))
+	if _torso != null:
+		ward.tick(delta, _torso.global_transform * Vector3(0.0, 2.25, 0.4))
+	if player_alive and not _club.on and _swipe_t < 0.0 and (player.get(&"reload") as RefCounted) != null and _blast_cd < 2.6 and (player.get(&"reload") as RefCounted).call(&"seen_by", self):
+		_come_for_you()
+
+
+## You stood there, one way or the other: the next big one is now. It still winds up for as long as it ever did.
+func _come_for_you() -> void:
+	if _melee.on() or _club.on or _dread.holds_fire or not is_instance_valid(player):
+		return
+	if player.global_position.distance_to(global_position) <= Melee.REACH + 1.0:
+		_blast_cd = minf(_blast_cd, 0.15)
+	else:
+		_laser_cd = minf(_laser_cd, 0.15)
+
+
+## What gets through of one of his, before it is a hit.
+func shot_by(b: Node) -> float:
+	var worth: float = b.call(&"worth")
+	if ward == null or _dead or state != State.ACTIVE:
+		return worth
+	return ward.take(worth, int(b.get(&"charge_hits")), (b as Node3D).global_position)
+
+
 ## Called by player bullets (`collider.hit.rpc()` in bullet.gd).
 @rpc("call_local")
 func hit() -> void:
@@ -2759,7 +2919,7 @@ func hit() -> void:
 	if _dead or state != State.ACTIVE:
 		return
 	var d: Node = _dir()
-	_chip += float(d.boss_damage_mult() if d != null else 1) * Difficulty.bite() * (0.6 if _club.on and _club.ph != Club.Ph.DOWN else 1.0)
+	_chip += float(d.boss_damage_mult() if d != null else 1) * Difficulty.bite() * (0.6 if _club.on and _club.ph != Club.Ph.DOWN else 1.0) * (1.6 if is_stuck() else 1.0) * (1.0 if open else HIDE)
 	health -= int(_chip)
 	_chip -= floorf(_chip)
 	if not open and _club.done == 0 and _club.ph != Club.Ph.DOWN and _owed < 14.0:
@@ -2767,6 +2927,10 @@ func hit() -> void:
 		health = maxi(health, 6)
 	if d != null:
 		d.register_boss_hit()
+	if not open and not _hunted and health <= HITS_TO_KILL * 3 / 4:
+		# Once, whatever else happens, the lights go and you have to find it.
+		_hunted = true
+		_dread._hunt_cd = 0.0
 	if _walled:
 		# It cannot die up there, but it can be shot down.
 		health = maxi(health, 1)
@@ -3042,7 +3206,9 @@ func _die() -> void:
 	collision_mask = 0
 	velocity = Vector3.ZERO
 	_health_bar.visible = false
-	# Cancel any pending blast telegraph / charge visuals and active laser.
+	_melee.let_go()
+	if is_instance_valid(player):
+		player.player_input.looming = 0.0
 	_blast_charging = false
 	if _active_laser != null and is_instance_valid(_active_laser):
 		_active_laser.queue_free()
@@ -3154,110 +3320,6 @@ func _burst() -> void:
 # Blast + destructible obstacle handling
 # ---------------------------------------------------------------------------
 
-func _start_blast_charge() -> void:
-	if _blast_charging or _dead or is_instance_valid(_active_laser):
-		return
-	_blast_charging = true
-	_blast_charge_t = 0.0
-	if open:
-		CityFx.spawn_timed(_get_effect_parent(), global_position + Vector3.UP * 0.05, Color(1.0, 0.16, 0.05), _blast_radius(), _blast_telegraph())
-	# Plant a heavy foot as the chassis anchors for the blast.
-	if state == State.ACTIVE and _is_player_alive():
-		_on_footstep(_feet[1 - _last_foot].pos, 0.8)
-	if _blast_charge_audio.stream != null:
-		_blast_charge_audio.play()
-	_voice_on_blast()
-
-
-func _release_blast() -> void:
-	if not _blast_charging:
-		return
-	_blast_charging = false
-	_blast_charge_t = 0.0
-	_blast_cd = BLAST_COOLDOWN * Difficulty.rest()
-	_blast_kick = 1.0
-	blast_count += 1
-
-	# Ground-level center is used for fair distance checks against the player
-	# and obstacles; the visual effect is centered on the robot's chest.
-	var ground_center: Vector3 = global_position + Vector3(0.0, 1.5, 0.0)
-	var radius: float = _blast_radius()
-	if _dir() != null:
-		_director.pulse(ground_center, Color(1.0, 0.25, 0.05), 1.5)
-	var fx_center: Vector3 = _charge_orb.global_position
-
-	var host: Node = _get_effect_parent()
-	if host != null:
-		var fx: Node3D = BlastEffectScript.new()
-		fx.set("radius", radius)
-		fx.set("ground_y", global_position.y + 0.2)
-		host.add_child(fx)
-		fx.global_position = fx_center
-
-	# Heavy AOE damage to the player (player.gd computes falloff/knockback).
-	if _is_player_alive() and player.has_method(&"apply_blast_damage") and not Vaults.blocked(ground_center + Vector3.UP * (_lift + 1.0), player.global_position + Vector3.UP):
-		player.rpc(&"apply_blast_damage", BLAST_DAMAGE, ground_center, radius, BLAST_KNOCKBACK)
-		var pd: Vector3 = player.global_position - ground_center
-		pd.y = 0.0
-		var d: Node = _dir()
-		if d != null and pd.length() <= radius * 1.4:
-			if pd.length() > radius and pd.length() <= radius + 4.0:
-				d.perfect_dodge("blast")
-
-	# Destroy every destructible structure inside the blast radius with a
-	# radial impulse away from the blast center. Prefer the datacenter helper;
-	# fall back to the legacy damage helper (lethal damage, no partial results).
-	var blast_host: Node = _get_effect_parent()
-	if blast_host != null and blast_host.has_method(&"destroy_obstacles_in_radius"):
-		blast_host.call(&"destroy_obstacles_in_radius", ground_center, radius, ground_center, BLAST_KNOCKBACK)
-	else:
-		_damage_obstacles_in_blast(ground_center, radius, 100000.0)
-
-	if _blast_fire_audio.stream != null:
-		_blast_fire_audio.play()
-
-
-## Fires the huge anchored jump-rope laser from the boss's own emitter mount:
-## starts out to its left, then sweeps through the front to its right. The
-## effect node follows the boss transform, telegraphs, applies geometry-aware
-## damage and destroys destructibles along the sweeping beam.
-func _start_laser_sweep() -> void:
-	if _dead or state != State.ACTIVE or not is_inside_tree() or _blast_charging or is_instance_valid(_active_laser):
-		return
-	var host: Node = _get_effect_parent()
-	if host == null:
-		return
-
-	var laser: Node3D = LaserEffectScript.new()
-	laser.set("boss_node", self)
-	laser.set("host_node", get_parent())
-	laser.set("floor_y", LASER_FLOOR_Y)
-	laser.set("damage", LASER_DAMAGE)
-	laser.set("target_player", player)
-	var d: Node = _dir()
-	if d != null:
-		laser.set("return_sweep", _phase2)
-		laser.set("return_speed", 1.0)
-		laser.set("sweep_speed", 1.15 if _phase2 else 1.0)
-		laser.connect(&"laser_jumped", d.perfect_dodge.bind("laser"))
-	host.add_child(laser)
-	laser.global_position = Vector3.ZERO
-
-	_active_laser = laser
-	if d != null:
-		d.pulse(global_position, Color(1.0, 0.45, 0.1), 0.8)
-	laser.tree_exiting.connect(_on_laser_exiting.bind(laser), CONNECT_ONE_SHOT)
-	laser_count += 1
-	_voice_on_laser()
-	_laser_dir_z = -_laser_dir_z
-	_laser_cd = randf_range(LASER_COOLDOWN_MIN, LASER_COOLDOWN_MAX) * (0.7 if _phase2 else 1.0) * Difficulty.rest()
-
-
-func _on_laser_exiting(laser: Node3D) -> void:
-	if laser == _active_laser:
-		_active_laser = null
-
-
 func _damage_obstacles_in_blast(center: Vector3, radius: float, damage: float) -> void:
 	var host: Node = _get_effect_parent()
 	# Prefer the datacenter's helper when present; otherwise walk the group.
@@ -3316,7 +3378,7 @@ func _smash_band(reach: float, height: float, y: float, dir: Vector3) -> void:
 	_smash_query.transform = Transform3D(Basis.IDENTITY, global_position + dir * 0.3 + Vector3.UP * (y + 0.1))
 	for hit_info in get_world_3d().direct_space_state.intersect_shape(_smash_query, 12):
 		var obs: Node3D = _resolve_destructible(hit_info.get("collider"))
-		if obs == null or _is_destructible_destroyed(obs):
+		if obs == null or _is_destructible_destroyed(obs) or obs.get(&"kind") == &"pillar":
 			continue
 		var off: Vector3 = (obs.global_position - global_position) * Vector3(1, 0, 1)
 		# Ignore what it is already leaving behind.

@@ -251,6 +251,7 @@ var _red_glow: StandardMaterial3D
 
 
 func _ready() -> void:
+	preload("res://audio/room_air.gd").add(self, "res://audio/sfx/hall_air.ogg", -5.0)
 	environment = _create_environment()
 	_make_materials()
 	_build_debris_field()
@@ -1506,6 +1507,15 @@ func lamp_sees(at: Vector3, size: float) -> bool:
 	if Vaults.blocked(_torch.global_position, at):
 		return false
 	return d < _torch.spot_range * 0.8 and (-_torch.global_basis.z).angle_to(to) < deg_to_rad(_torch.spot_angle) * 0.75 + atan(size * 0.5 / maxf(d, 1.0))
+
+
+## Turned towards it, and nothing in between: however high the lamp is held, that is found.
+func lamp_faces(at: Vector3) -> bool:
+	if not _torch.visible or _torch.light_energy < 20.0 or Vaults.blocked(_torch.global_position, at):
+		return false
+	var to: Vector3 = (at - _torch.global_position) * Vector3(1, 0, 1)
+	var f: Vector3 = -_torch.global_basis.z * Vector3(1, 0, 1)
+	return to.length() < 42.0 and f.length() > 0.2 and f.angle_to(to) < 0.24
 
 
 ## With only the lamp left there are no readouts, and nothing at all over its face.

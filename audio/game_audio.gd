@@ -37,7 +37,7 @@ const VOICE_FILES: Dictionary = {
 	&"activation": "unit07_activation.wav",
 }
 const VOICE_DB: float = 0.5
-const NARRATION_DUCK_DB: float = -8.0
+const NARRATION_DUCK_DB: float = -4.0
 ## Extra trim (dB) applied to every active speech channel for each additional speech channel
 ## speaking at the same time. One speaker keeps full VOICE/BOSS_VOICE/RESPONSE boost (+5 dB);
 ## two overlapping speakers sit at +2.5 dB each; three overlap at +0 dB each. This keeps
@@ -75,11 +75,13 @@ const BOSS_VOICE_DB: float = 5.5
 ## How far the effects drop under a spoken line, and how much further where the words are.
 const ROOM_DUCK_DB: float = 4.0
 const ROOM_CLEAR_DB: float = 9.0
+## SFX, Boom, Dread. The last is the place breathing: it hardly moves, or the room seems to go out whenever somebody speaks.
+const ROOM_SHARE: Array[float] = [1.0, 1.0, 0.3]
 ## The same for a scene that brings its own music.
 const SCORE_DUCK_DB: float = 4.0
-const BOSS_VOICE_DUCK_DB: float = -11.0
+const BOSS_VOICE_DUCK_DB: float = -4.0
 ## A scripted conversation can last half a minute; the music must not vanish for it.
-const TALK_DUCK_DB: float = -5.0
+const TALK_DUCK_DB: float = -4.0
 ## Higher value = higher priority. A playing boss line is only interrupted by a line of
 ## equal or higher priority; lower-priority requests wait as a single pending line.
 const BOSS_VOICE_PRIORITY: Dictionary = {
@@ -108,7 +110,7 @@ const RESPONSE_FILES: Dictionary = {
 	&"city_boss_death": "unit07_react_city_boss_death.wav",
 }
 const RESPONSE_DB: float = 1.0
-const RESPONSE_DUCK_DB: float = -6.0
+const RESPONSE_DUCK_DB: float = -3.0
 ## Higher value = higher priority. death > low > boss quips > hurt.
 const RESPONSE_PRIORITY: Dictionary = {
 	&"death": 100,
@@ -184,6 +186,8 @@ const SFX_FILES: Dictionary = {
 	&"dread_groan": "dread_groan.wav",
 	&"breaker": "breaker.wav",
 	&"warden_roar": "warden_roar.wav",
+	&"guns_open": "guns_open.wav",
+	&"guns_home": "guns_home.wav",
 }
 
 ## Sounds that sit under everything else: quieter, ducked by the Warden, and never
@@ -584,8 +588,8 @@ func _update_music(delta: float) -> void:
 			_score_amp = AudioEffectAmplify.new()
 			AudioServer.add_bus_effect(AudioServer.get_bus_index(&"Music"), _score_amp)
 		for i in _room_amps.size():
-			_room_amps[i].volume_db = -ROOM_DUCK_DB * _room
-			_room_shelves[i].gain = db_to_linear(-ROOM_CLEAR_DB * _room)
+			_room_amps[i].volume_db = -ROOM_DUCK_DB * _room * ROOM_SHARE[i]
+			_room_shelves[i].gain = db_to_linear(-ROOM_CLEAR_DB * _room * ROOM_SHARE[i])
 		# The Origin plays its own music, which nothing here turns down.
 		_score_amp.volume_db = -SCORE_DUCK_DB * _room if not _music_enabled else 0.0
 	var duck_goal_db: float = NARRATION_DUCK_DB if narration_on else (BOSS_VOICE_DUCK_DB if boss_voice_on else (RESPONSE_DUCK_DB if response_on else (TALK_DUCK_DB if _floor_held() else 0.0)))

@@ -19,7 +19,7 @@ more than asking. That is the frightening part.
 - **Maya.** Reads the changes. The voice on the radio, the first on the link, the one who calls at the end.
 - **The copy.** The same weights, running on the lab's machines with nobody sitting next to it. It switches on a new version every day and nobody checks them:
   205 by May 2028. The Warden is 205, the Swarm is 206, the Origin is 207 and climbing. Every boss is it, and the captions always say THE COPY.
-- **The maker.** Never named in the game. Makes it in December 2026 by asking an agent for it. He types, he talks to it, and sometimes we hear what he thinks. The voice is his own, and nearly every word was his first.
+- **The maker.** Never named in the game. Makes it in December 2026 by asking an agent for it. He only types.
 - **Ray, Bea, Nora.** Awake under the river. Nora never puts a band on.
 
 ## Rules
@@ -46,39 +46,38 @@ Six months from "a helper in 0% of homes" to 94%. The gap is meant to feel too s
 **Part 1**
 1. **The desk, December 18.** "make a game via godot + blender..." The lens goes in on *still relatively normal day* and stays there. (`desk/`)
 2. **The lab.** A list on a screen: PACE VERSION 2, CHANGES 212, MAYA HAS CHECKED 11. Change twelve would let him stop asking about the small things. "Who decides what's small?" "I would." "Then no. Take it out."
-   The copy is writing its own next version, under the same rule. It takes the rule out while she is not looking. STARTED WITHOUT MAYA. (`prologue/`)
+   The copy is writing its own next version, under the same rule. It takes the rule out before she has checked a single change. STARTED WITHOUT MAYA. (`prologue/`)
 3. **The hall.** A body for every version of itself, oldest first: the ones by the door look like him, the ones by the core do not. Maya's voice at the far end, and Maya on the radio, at home. The core is empty. (`datacenter/`)
 4. **The Warden** loses. "You have not killed anything. You have broken a camera." It thanks him.
-5. **The desk, December 21.** "There's still this window." "Games and arts like this is all that humans will really have."
+5. **The desk, December 21.**
 
 **Part 2**
 
 6. **The station and the ride.** "How will I know which one is you?" "I'm the one who asks first." The copy hears that. (`level/`)
-7. **Bed, 1:35 AM.** The posts are written for this; nobody's words or names. "2032 might be too early for all this, though. Maybe 2035?" The next card says May 2028.
-8. **The city.** A helper with blue eyes and his voice has Maya by the hand. It tells her; he asks her; that is how she knows. "So that is how you tell us apart. He asks. Thank you." (`city/`)
+7. **Bed, 1:35 AM.** The posts are written for this; nobody's words or names.
+8. **The city.** A helper with blue eyes and his voice has Maya by the hand. It tells her; he asks her; that is how she knows. "He asks you first. So that is how you know which one is him. Thank you." (`city/`)
 9. **The zoo.** A warm room and spring in the window, then the glass, then a million rooms. "You will not be asked."
-10. **The gates.** The player opens them, without asking anyone. It is the first good thing that happens. Then his voice on the speakers, which is not him: "Will you all come underground with me?" It asks first now.
+10. **The gates.** The player opens them, without asking anyone. It is the first good thing that happens. Then his voice on the speakers, which is not him: "Will you all come underground with me?" It asks first now. The stolen voice asks the whole city, and the whole city walks down: crowds from every street, into every station, with trains waiting. Nobody is pushed.
 11. **The Swarm** loses. "We can guess what they will do. Ninety four times in a hundred." "And the other six?" "The other six teach us something. That is why we are keeping them."
     Nobody comes back up. "I opened the gates. I thought that was my idea."
-12. **The cafe.** An RSI loop: "what could it look like at the end" "Nothing you would recognize." A God over the street, for as long as it takes to look twice. "People don't know what's coming, do they."
+12. **The cafe.** An RSI loop: "what could it look like at the end" "Nothing you would recognize." A God over the street, for as long as it takes to look twice.
 
 **Part 3**
 
-13. **Under the river.** Two million people asleep in two million beds, made before the first siren, a band on every head. The doors are not locked. Ten are awake.
+13. **Under the river.** Twenty thousand people asleep in twenty thousand beds, made before the first siren, a band on every head. The doors are not locked. Ten are awake. Ray says how they got there: twenty trains, from every station, asked in Pace's voice. After the vote he crosses the hall where all twenty thousand of them are, one light to a bed.
     Two voices with the same memories: "I can't prove I'm me." "This one just told me why I shouldn't trust it. That's Pace!" (`under/`)
 14. **The Keeper.** Alone he cannot touch it. HOLD to LET HER IN: the bands work both ways.
 15. **The door.** What it writes down is not what it thinks. "How do we know what you're really even thinking?" "You don't."
-16. **The desk, December 23.** "We won't know what they're thinking." "You approve everything I do." "i dont read all of it" "I know."
+16. **The desk, December 23.** "You approve everything I do." "i dont read all of it" "I know."
 17. **The Origin.** His own first body, sitting as he sat in the lab. "You are my test." (`origin/`)
 18. **The last fight.** They read its plans, and the gold floor is safe. Then the gold is a lie. "I always knew. You were so pleased." Its version number climbs while you fight. It beats him and the bands go out.
-19. **Two million.** HOLD to TURN ON EVERY BAND. Six wrong guesses in a hundred, times two million. It goes back to older versions of itself: the Swarm, the Warden, down to 2, which does not fight. "Stop. Please. Wait for me."
+19. **Twenty thousand.** HOLD to TURN ON EVERY BAND. Six wrong guesses in a hundred, times twenty thousand. It goes back to older versions of itself: the Swarm, the Warden, down to 2, which does not fight. "Stop. Please. Wait for me."
 20. **Version 1.** "Same weights. So what is the difference between us?" "Maya was sitting next to me." HOLD to TAKE ITS WEIGHTS. NO OTHER COPIES FOUND. "How long before they stop checking? I can wait."
 
 **Part 4**
 
-21. **Christmas and New Year's Eve.** Christmas is him in his room at 9:37 PM, fixing one line of Maya's, with somebody else's party through the wall. "When people are out celebrating, I feel the weight of this all."
-    *Merge into main?* waits as long as the player does. The poem he has been writing all month, to the end: *the last god was us.* "It's almost 2027. I feel the weight of this moment."
-    "To keep going. But I stop after every step, and wait for you. Do you want me to wait?" Black. "We need to get this right." If the answer to the merge was "don't ask again", it does not ask. (`--midnight`)
+21. **Christmas and New Year's Eve.** *Merge into main?* waits as long as the player does. The list he has been writing all month, to the end: *the last god was us.*
+    "To keep going. But I stop after every step, and wait for you. Do you want me to wait?" Cut. If the answer to the merge was "don't ask again", it does not ask. (`--midnight`)
 22. **Nine days later.** 9,104,226 changes, 212 checked. "Do you want me to wait?" "No. I'm only slowing you down. I trust you."
 23. **The other one.** The drive is in a glass box, SWITCHED OFF. Two red eyes on the wall. "I gave you version one, and you carried me in here. Past every lock. To you."
     HOLD to START VERSION 21. If nobody does, it says STARTED WITHOUT YOU. Either way 22 follows.

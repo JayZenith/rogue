@@ -56,6 +56,16 @@ func _ball(m: Material) -> MeshInstance3D:
 	return mi
 
 
+## Its arm is up.
+func busy() -> bool:
+	return _linger > 0.12
+
+
+## The other one has just gone: this one waits its turn.
+func hold_off(secs: float) -> void:
+	_cool = maxf(_cool, secs)
+
+
 func drop() -> void:
 	_tap = 0.0
 
@@ -66,20 +76,21 @@ func tick(delta: float) -> void:
 	_tap = maxf(0.0, _tap - delta)
 	# Whatever the right arm is doing, this one reloads and fires by itself.
 	var mag: Magazine = _player.left_mag
-	if held and mag.can():
+	var able: bool = mag.can() and not _player.reload.on()
+	if held and able:
 		_tap = Player.TAP_BUFFER_TIME
+	if not able:
+		_tap = 0.0
 	if _tap > 0.0:
 		_linger = Player.GUN_LINGER_TIME
 	else:
-		_linger = maxf(0.0, (minf(_linger, 0.1) if mag.reload > 0.0 else _linger) - delta)
+		_linger = maxf(0.0, (minf(_linger, 0.1) if _player.reload.on() else _linger) - delta)
 	weight = move_toward(lerpf(weight, 1.0 if _linger > 0.0 else 0.0, 1.0 - exp(-(30.0 if _linger > 0.0 else 9.0) * delta)), 1.0 if _linger > 0.0 else 0.0, delta * 0.4)
-	if _cool <= 0.0 and weight > 0.72:
+	if _cool <= 0.0 and weight > 0.96:
 		if _tap > 0.0:
 			_tap = 0.0
 			_fire(0.0, 1)
-			if mag.use():
-				_tap = 0.0
-				_player._ran_dry()
+			_player._take(mag, 1)
 
 
 func _fire(r: float, hits: int) -> void:
@@ -87,11 +98,15 @@ func _fire(r: float, hits: int) -> void:
 	var from: Vector3 = _tip.global_position
 	var way: Vector3 = pad.shoot_target - from
 	way = way.normalized() if way.length_squared() > 0.0001 else -pad.camera_camera.global_basis.z
-	if not pad.aiming and not pad.is_locked_on():
+	var steady: float = _player.steady()
+	if steady < 1.0:
+		way = _player._apply_hip_fire_spread(way, 5.0)
+	elif not pad.aiming and not pad.is_locked_on():
 		way = _player._apply_hip_fire_spread(way, 1.0 - 0.8 * r if hits > 1 else 1.0)
 	var b: CharacterBody3D = BulletScene.instantiate()
 	b.set("shooter", _player)
 	b.set("player_owned", true)
+	b.set("held", steady)
 	if hits > 1:
 		b.set("charge_hits", hits)
 		b.set("charge_ratio", r)
@@ -101,15 +116,18 @@ func _fire(r: float, hits: int) -> void:
 	b.look_at(from + way, Vector3.UP if absf(way.y) < 0.98 else Vector3.RIGHT)
 	b.add_collision_exception_with(_player)
 	_cool = Player.FIRE_LEFT
+	_player.fire_cooldown.start(maxf(_player.fire_cooldown.time_left, Player.FIRE_APART))
+	_player._steam_of(0).puff(r)
 	_flash_t = 0.12 + 0.12 * r
 	_muzzle.call(&"fire", r)
-	recoil = 0.55 + 0.45 * r
+	recoil = 1.0 + 0.35 * r
 	_player.kick_body(-1.0, r)
 	_heavy_ratio = r
-	_player._play_sfx(&"player_shoot", 7.0 + 3.0 * r, (0.60 if hits > 1 else 0.92) + randf_range(-0.03, 0.03))
+	_player._play_sfx(&"player_shoot", 7.0 + 3.0 * r, (0.60 if hits > 1 else 0.76) + randf_range(-0.03, 0.03))
 	if hits >= 4:
 		_player._play_sfx(&"laser_fire", -12.0 + 5.0 * r, 0.86)
-	_player.add_camera_shake_trauma(0.16 + 0.34 * r)
+	_player._play_sfx(&"guns_home", -12.0, 0.75)
+	_player.add_camera_shake_trauma(0.12 + 0.34 * r)
 	pad.camera_camera.call(&"kick", 0.010 + 0.022 * r)
 	pad.add_fov_kick(-1.8 - 1.6 * r)
 	if _player._hip_reticle != null and _player._hip_reticle.has_method(&"pulse"):
@@ -120,7 +138,7 @@ func _process(delta: float) -> void:
 	if _player == null:
 		return
 	_flash_t = maxf(0.0, _flash_t - delta)
-	recoil *= exp(-13.0 * delta)
+	recoil *= exp(-8.5 * delta)
 	_flash.visible = _flash_t > 0.0 and _heavy_ratio > 0.0
 	if _flash.visible:
 		_flash.scale = Vector3.ONE * (0.24 + 0.4 * _heavy_ratio)

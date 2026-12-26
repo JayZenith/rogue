@@ -11,7 +11,7 @@ const ECHOES: Array[StringName] = [&"Player", &"Dread", &"Boom"]
 
 ## The air has its own bus. In the fight somebody is always talking, and what makes
 ## room for words on the others would leave him standing in a silent street.
-const ROOM_DB: float = 3.0
+const ROOM_DB: float = 0.8
 
 var storm: float = 0.0 ## 0 an ordinary day, 1 it is over the city
 var indoors: float = 0.0 ## 1 behind glass: none of it gets in

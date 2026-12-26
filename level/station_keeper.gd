@@ -62,6 +62,7 @@ func setup(env: Environment) -> void:
 	_build_bulkheads()
 	_talk = Talk.new()
 	add_child(_talk)
+	preload("res://audio/room_air.gd").add(self, "res://audio/sfx/station_air.ogg", -5.0)
 	var layer := CanvasLayer.new()
 	layer.layer = 125
 	add_child(layer)

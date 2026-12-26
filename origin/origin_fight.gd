@@ -3,7 +3,7 @@ extends Node3D
 ## you like to stand. Beaten, it gets up again knowing it. The people above can
 ## read what it is thinking, and tell you, and it works; and then it turns out
 ## that it has known that the whole time. So nobody reads it and nobody plans:
-## two million people, each shooting where they like. It falls apart.
+## twenty thousand people, each shooting where they like. It falls apart.
 ## It could have won. It would rather be believed to have lost.
 ##
 ## (Real: a Go program nobody could beat had only ever played itself. A second
@@ -23,6 +23,7 @@ const ViewQuality = preload("res://effects_shared/view_quality.gd")
 const Kit = preload("res://city/city_combat_fx.gd")
 const Drive = preload("res://level/drive.gd")
 const Beds = preload("res://under/beds.gd")
+const Ward = preload("res://effects_shared/ward.gd")
 
 enum P { OFF, FIGHT, DOWN, LAST, ASK, TOGETHER, SMALL, END }
 
@@ -175,6 +176,9 @@ var _palm: MeshInstance3D ## the light in its hand
 var _palm_mat: ShaderMaterial
 var _knelt: float = 0.0
 var _guard: float = 0.0 ## its pieces are in front of it
+var ward: Ward ## and this is when it has had enough of the small ones
+var _bare: float = 0.0 ## the storm has just been thrown at you, and has not closed round the bright one again
+var _next: StringName = &"" ## what it does next, whatever it was going to do
 var _yaw: float = 0.0 ## the blade: which way it falls ...
 var _lay: float = 0.0 ## ... and how far down it is, 0 up, 1 on the floor
 var _cut_n: int = 0 ## blows left in this one
@@ -1009,6 +1013,7 @@ func _nearly() -> void:
 	_mt = 0.0
 	_knelt = 0.0
 	_arc.visible = false
+	_drop_it()
 	create_tween().tween_property(_music, ^"volume_db", -30.0, 0.35)
 	_shake(0.45)
 	var pad: Node = player.get(&"player_input")
@@ -1117,7 +1122,7 @@ func _learn() -> void:
 		_bias = clampf((_went.y - _went.x) / (_went.x + _went.y) * 2.2, -1.0, 1.0)
 		if absf(_bias) < 0.35:
 			_bias = 0.35 if _bias >= 0.0 else -0.35
-	_knows_charge = _charged * 5 > _taps # you can fire about five of the small ones in the time
+	_knows_charge = _charged * 3 > _taps # you can fire about three of the small ones in the time
 	_went *= 0.3
 	_taps = 0
 	_charged = 0
@@ -1332,8 +1337,36 @@ func _here() -> Vector3:
 	return to_local(player.global_position)
 
 
+func _keep_ward(delta: float) -> void:
+	if ward == null:
+		ward = Ward.new()
+		add_child(ward)
+		ward.setup(1.7)
+		ward.spent.connect(_come_for_you)
+		ward.broke.connect(func() -> void:
+			if phase == P.FIGHT and _move in [&"", &"volley"] and not _dying:
+				_give(1.5))
+	var up: bool = boss.state == 2 and not _dying and (phase == P.FIGHT or phase == P.TOGETHER and _shape == S.SWARM)
+	if not up:
+		ward.clear()
+	ward.tick(delta, boss.at)
+	_bare = maxf(0.0, _bare - delta) if _shape == S.SWARM else 0.0
+	if up and _move == &"" and _open <= 0.0 and _wait < 1.3 and (player.get(&"reload") as RefCounted).call(&"seen_by", self):
+		_come_for_you() # both your hands are busy
+
+
+func _come_for_you() -> void:
+	if phase != P.FIGHT and not (phase == P.TOGETHER and _shape == S.SWARM) or _dying or _open > 0.0:
+		return
+	if _bare > 0.0:
+		return
+	_wait = minf(_wait, 0.12)
+	_next = &"pass" if phase == P.FIGHT else [&"spear", &"dash"].pick_random()
+
+
 func _fight(delta: float) -> void:
 	var me: Vector3 = _here()
+	_keep_ward(delta)
 	if _shape == S.WARDEN:
 		_as_warden(delta, me)
 		return
@@ -1424,7 +1457,7 @@ func _fight(delta: float) -> void:
 		boss.at = to_global(pos + Vector3.UP * 1.25 * _body.scale.y)
 	world.call(&"light_on", Vector3(pos.x, 0, pos.z), fwd)
 	(enc.get(&"_mine") as OmniLight3D).position = me + Vector3(0, 2.4, 0) + fwd * 1.3
-	_found.light_energy = move_toward(_found.light_energy, 15.0 if phase == P.TOGETHER else 0.0, delta * 4.0)
+	_found.light_energy = move_toward(_found.light_energy, 34.0 if _bare > 0.0 else 15.0 if phase == P.TOGETHER else 0.0, delta * (40.0 if _bare > 0.0 else 12.0))
 	_found.position = pos + Vector3(0, 2.6, 0) + fwd * 2.2
 
 
@@ -1494,6 +1527,9 @@ func _choose(dist: float) -> void:
 	if dist > Mass.BLADE - 3.0:
 		list.erase(&"blade")
 	_move = list[randi() % list.size()] if not list.is_empty() else &"volley"
+	if _next != &"":
+		_move = _next
+		_next = &""
 	if only != &"":
 		_move = only
 	_last_move = _move
@@ -1738,7 +1774,7 @@ func _break_it() -> void:
 
 ## Yours, and one of its own, and they meet. It had it on the way before you had finished pulling the trigger.
 func _answer(b: Node3D, from: Vector3) -> void:
-	_answered = 0.62 if round_ == 0 else 0.9
+	_answered = 1.2 if round_ == 0 else 1.6
 	var g: Gen = _body
 	if g.held() == &"":
 		g.hold(&"aim", 0.05)
@@ -2069,6 +2105,7 @@ func _spear_on(delta: float, me: Vector3) -> void:
 
 
 var _plough: float = 0.0
+var _thin: float = 0.0 ## how far back they are standing from it
 var _dive_way := Vector3.ZERO
 
 ## Straight up, all of them, out of the top of the picture. And then the same thing, down.
@@ -2231,7 +2268,7 @@ func _all_in() -> void:
 	_wait = maxf(_wait, 2.4)
 	_sound("warden_scrape", -4.0, 1.4)
 	_knelt = 2.4
-	_body.hold(&"spent", 0.14)
+	_body.hold(&"spent", 0.24)
 	for k in 5:
 		get_tree().create_timer(0.12 + 0.10 * float(k)).timeout.connect(func() -> void:
 			if phase == P.FIGHT and boss.state == 2 and not _dying and not _lamps.is_empty():
@@ -2247,6 +2284,9 @@ func _found_out() -> void:
 
 
 func _done(wait: float) -> void:
+	if _shape == S.SWARM and _move in [&"spear", &"dive", &"dash"]:
+		_bare = Difficulty.pick(2.6, 2.0, 1.8)
+		_sound("swarm_wings", 0.0, 0.7)
 	_move = &""
 	if _body.held() == &"aim":
 		_body.hold(&"", 0.3)
@@ -2586,7 +2626,7 @@ func _your_shots() -> void:
 			else:
 				_taps += 1
 			_on_fired(power, at)
-			if phase == P.FIGHT and power < 3 and _answered <= 0.0 and _open <= 0.0 and _guard <= 0.0 and _move == &"" and at.distance_to(_body.position) > 4.0 and randf() < (0.62 if round_ == 0 else 0.35) * Difficulty.pick(0.6, 1.0, 1.2):
+			if phase == P.FIGHT and power < 3 and _answered <= 0.0 and _open <= 0.0 and _guard <= 0.0 and not ward.on() and _move == &"" and at.distance_to(_body.position) > 4.0 and randf() < (0.62 if round_ == 0 else 0.35) * Difficulty.pick(0.6, 1.0, 1.2):
 				_answer(b, at)
 			was = at
 		if was == Vector3.INF:
@@ -2617,6 +2657,7 @@ func _your_shots() -> void:
 			_glance(goal, at - was)
 			continue
 		_burst(b)
+		_worth = b.call(&"worth")
 		_wound(power, goal)
 
 
@@ -2643,7 +2684,7 @@ func _on_fired(power: int, from: Vector3) -> void:
 		_slip(from, 1.0)
 		return
 	# While it is hitting you with them, they are not in front of it.
-	if phase != P.FIGHT or _step_wait > 0.0 or _open > 0.0 or _move != &"" and _move != &"volley":
+	if phase != P.FIGHT or _step_wait > 0.0 or _open > 0.0 or ward.on() or _move != &"" and _move != &"volley":
 		return
 	var charged: bool = power > 1
 	var p: float = 0.12
@@ -2671,22 +2712,37 @@ func _slip(from: Vector3, p: float) -> void:
 	_sound_at_most("whoosh", -9.0, 1.6, 120)
 
 
+var _worth: float = 1.0 ## what the one that has just landed counts for
+
 func _wound(power: int, at: Vector3) -> void:
 	if _dying:
 		return
+	var by: Ward = ward
+	if phase == P.TOGETHER and _shape == S.WARDEN:
+		by = (enc.get(&"_warden") as Node).get(&"ward")
+	if phase == P.TOGETHER and _shape == S.SWARM:
+		# Closed, there are too many of them in front of it for the small ones.
+		if _bare > 0.0:
+			_worth *= 1.0 if power <= 1 else 1.7 # this is what the big one is for
+		elif power <= 1:
+			_worth *= float(Difficulty.pick(0.6, 0.3, 0.3))
+	if by != null:
+		_worth = by.take(_worth, power, to_global(at) if at != Vector3.INF else boss.at)
 	if phase == P.TOGETHER:
 		if at != Vector3.INF:
 			_sound_at_most("hit", -10.0, randf_range(0.9, 1.2), 60)
 			if _shape == S.WARDEN:
 				enc.call(&"_spark", at, Color(1.0, 0.62, 0.28), 12 + 6 * mini(power, 4))
-				(enc.get(&"_warden") as Node).call(&"sting", float(power))
+				(enc.get(&"_warden") as Node).call(&"sting", _worth)
 			else:
 				_struck(at, power)
-		_landed(power if power < 2 else 1 + power)
+		_chip += _worth
+		_landed(int(_chip))
+		_chip -= floorf(_chip)
 		return
 	if phase != P.FIGHT or boss.state != 2:
 		return
-	var bite: float = float(power) * Difficulty.bite() * (2.0 if _open > 0.0 else 1.0)
+	var bite: float = _worth * Difficulty.bite() * (2.0 if _open > 0.0 else 1.0)
 	# It does not go down before you have been told the truth twice, and lied to once. It only gets harder to hurt.
 	var least: int = 0
 	if round_ > 0 and (_call_n < 2 or _move == &"call"):
@@ -2730,7 +2786,7 @@ func _struck(at: Vector3, power: int) -> void:
 	var k: float = 0.16 + 0.07 * float(mini(power, 4))
 	enc.call(&"_bend", g, {&"spine1": Vector3(-k, 0.0, 0.0), &"neck": Vector3(-k * 0.6, 0.0, 0.0)}, 0.06)
 	get_tree().create_timer(0.08).timeout.connect(func() -> void:
-		if is_instance_valid(g) and _open <= 0.0:
+		if is_instance_valid(g) and _open <= 0.0 and not g.bend.lies and g.bend.seat <= 0.0:
 			enc.call(&"_bend", g, {&"spine1": Vector3.ZERO, &"neck": Vector3.ZERO}, 0.16))
 
 
@@ -2753,6 +2809,12 @@ func _edge(g: Gen) -> void:
 # ---------------------------------------------------------------- nothing left
 func _last_stand() -> void:
 	_go(P.LAST)
+	_knelt = 0.0
+	_open = 0.0
+	_step_t = 0.0
+	_arc.visible = false
+	_drop_it()
+	_body.settle(0.35) # it gets up for this
 	if not mass.on or mass.many < Mass.MOST:
 		mass.gather(Mass.MOST, _body.position)
 	mass.colour(RED)
@@ -2790,7 +2852,9 @@ func _overrun(delta: float) -> void:
 			_strike(me, true, 0.8, 2.6, 70.0, 0.0)
 	# It does not come to you. It stands at its own feet, and it lets you look.
 	var there: Vector3 = _keep_out(_over + (me - _over).normalized() * 4.5)
+	var low: float = maxf(0.0, _body.position.y - delta * 26.0)
 	_body.position = _body.position.lerp(Vector3(there.x, 0, there.z), 1.0 - exp(-delta * 3.0))
+	_body.position.y = low
 	_body.rotation.y = lerp_angle(_body.rotation.y, atan2(me.x - _body.position.x, me.z - _body.position.z), 1.0 - exp(-delta * 8.0))
 	# And all of it stands over you, and in the end it puts a hand down.
 	if _t < 5.6:
@@ -2838,8 +2902,10 @@ func _beaten() -> void:
 	mass.rate = 4.0
 	mass.heat = 0.0
 	mass.frame = Transform3D(Basis.IDENTITY, Vector3(0, 0, -6.5))
-	_body.anim.speed_scale = 0.6
+	_body.settle(0.0)
+	_clip = &"Idle"
 	_body.play(&"Idle", 0.3)
+	_body.anim.speed_scale = 0.6
 	_vel = Vector3.ZERO
 	world.call(&"mood", Color(0.070, 0.082, 0.115), 0.6)
 	world.call(&"light_on", _body.position, Vector3(0, 0, 1))
@@ -2957,7 +3023,7 @@ const BEDS := Vector3(0, -160, 0) ## nowhere near here
 const FAR_DOWN: float = 230.0
 var _woken: bool = false
 
-## Two million of them, in the dark, and one light on each.
+## Twenty thousand of them, in the dark, and one light on each.
 func _down_there() -> void:
 	if _beds == null:
 		_beds = Beds.new()
@@ -3088,7 +3154,7 @@ func _everybody() -> void:
 	tw.tween_interval(0.5)
 	tw.tween_callback(func() -> void: _title.modulate.a = 1.0)
 	tw.tween_method(func(f: float) -> void:
-		_title.text = enc.call(&"_commas", int(5.0 * pow(400000.0, f))), 0.0, 1.0, 4.9)
+		_title.text = enc.call(&"_commas", int(5.0 * pow(4000.0, f))), 0.0, 1.0, 4.9)
 	tw.tween_interval(1.3)
 	tw.tween_property(_title, ^"modulate:a", 0.0, 0.35)
 
@@ -3114,10 +3180,12 @@ func _together() -> void:
 		mass.gather(Mass.MOST, _body.position)
 	_wake(_many_life())
 	_edge(_body)
+	_still()
+	_body.settle(0.3)
 	_wait = 2.0
 	_clip = &""
 	_note.add_theme_color_override(&"font_color", Color(1.0, 0.82, 0.5))
-	_say_note("PACE   +   2,000,000 PEOPLE", 3.6)
+	_say_note("PACE   +   20,000 PEOPLE", 3.6)
 	_at(1.2, func() -> void: talk.call(&"say", [&"maya_show"]))
 	_learn_t = 0.0
 	_hop_t = 2.6
@@ -3132,7 +3200,7 @@ func _together() -> void:
 
 ## Shots. Every one it falls back on is learned faster than the last.
 func _many_life() -> int:
-	return ([16, 34, 62, 8, 6, 4] if Difficulty.easy else [16, 50, 70, 8, 6, 4])[mini(_back, 5)]
+	return ([16, 34, 62, 8, 6, 4] if Difficulty.easy else [16, 62, 70, 8, 6, 4])[mini(_back, 5)]
 
 
 ## What it was before.
@@ -3259,6 +3327,7 @@ func _keep_flock(delta: float) -> void:
 			_hurt(12.0, (_here() - _flock_at).normalized())
 	_spear = move_toward(_spear, 1.0 if _move in [&"spear", &"dive", &"clash"] and _shape == S.SWARM else 0.0, delta * 1.8)
 	var lie: float = smoothstep(0.0, 1.0, _spear)
+	_thin = move_toward(_thin, 1.0 if _bare > 0.0 else 0.0, delta * (3.0 if _bare > 0.0 else 1.6))
 	var across: Vector3 = Vector3.UP.cross(_spear_way) if absf(_spear_way.y) < 0.9 else Vector3.RIGHT
 	var over: Vector3 = _spear_way.cross(across)
 	var point := Basis(across, _spear_way, across.cross(_spear_way)) # their heads the way it is going
@@ -3268,7 +3337,7 @@ func _keep_flock(delta: float) -> void:
 		var f: float = float(i) / float(FLOCK)
 		var own: float = fposmod(float(i) * 0.754878, 1.0)
 		var a: float = float(i) * 2.399963 + _flock_t * lerpf(3.4, 1.5, f)
-		var wide: float = lerpf(2.5, 8.5, f * f) + own * 1.3 + 12.0 * (1.0 - come)
+		var wide: float = (lerpf(2.5, 8.5, f * f) + own * 1.3) * (1.0 + 1.1 * _thin) + 12.0 * (1.0 - come)
 		var at: Vector3 = _flock_at + Vector3(sin(a) * wide, 0.7 + 12.0 * f + 0.5 * sin(_flock_t * 2.0 + float(i)), cos(a) * wide)
 		var turn := Basis(Vector3.UP, a + PI * 0.5) * Basis(Vector3.RIGHT, 0.9)
 		if lie > 0.0:
@@ -3549,8 +3618,9 @@ func _take_it() -> void:
 	_at(said + 0.4, func() -> void: _say_it(at, f, s))
 	# And there is nobody in that body any more.
 	_at(said + 0.7 + _len(&"gen_check"), func() -> void:
-		enc.call(&"_bend", first, {&"neck": Vector3(0.75, 0, 0.12), &"spine1": Vector3(0.38, 0, 0.06)}, 2.0)
+		enc.call(&"_bend", first, {&"neck": Vector3(0.40, 0, 0.12), &"spine1": Vector3(0.20, 0, 0.06)}, 2.0)
 		first.create_tween().tween_property(first.eye, ^"emission_energy_multiplier", 0.0, 1.2)
+		first.create_tween().tween_property(first.bend, ^"breathe", 0.0, 1.6)
 		_drive.light(0.0))
 	_lie(said + 2.4 + _len(&"gen_check"), at, f, s)
 
@@ -3696,13 +3766,14 @@ func _fallen() -> void:
 	_dying = true
 	_clear_air()
 	_still()
-	_body.hold(&"", 0.3)
+	_body.settle(0.3)
 	_music.create_tween().tween_property(_music, ^"volume_db", -6.0, 1.5)
 	_body.eye.emission_energy_multiplier = _body.eye_energy
 	var label: Label = player.get(&"_death_label")
 	if label != null:
 		label.text = "PACE OFFLINE\nREBOOTING"
 	talk.call(&"cut_to", [&"rsi_again"])
+	_drop_it()
 	var tw := create_tween()
 	tw.tween_interval(1.0)
 	tw.tween_property(_dark, ^"color:a", 1.0, 0.4)
@@ -3712,6 +3783,16 @@ func _fallen() -> void:
 	tw.tween_callback(func() -> void:
 		_dying = false
 		_wait = 1.5)
+
+
+## Down off wherever it was, and its legs stop.
+func _drop_it() -> void:
+	_height = 0.0
+	if _shape != S.ONE:
+		return
+	_walk_as(Vector3.ZERO)
+	if _body.position.y > 0.02:
+		_body.create_tween().tween_property(_body, ^"position:y", 0.0, clampf(_body.position.y / 26.0, 0.05, 0.2))
 
 
 ## Nothing it was in the middle of.
@@ -3744,7 +3825,7 @@ func _from_the_top() -> void:
 	player.reset_physics_interpolation()
 	player.call(&"revive", 3.0)
 	_body.position = Vector3(0, 0, 2.0)
-	_body.hold(&"", 0.0)
+	_body.settle(0.0)
 	_learn_t = 0.0
 	if phase == P.FIGHT:
 		_passes = 0

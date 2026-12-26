@@ -42,8 +42,11 @@ const STEP_INTERVAL: float = 0.25
 const STROLL_CYCLE: float = 1.25 ## seconds
 const STROLL_GROUND: float = 0.804 ## the size the skeleton is drawn at
 const STROLL_PER_MOTION: float = 2.84 ## how fast to play it to cover the ground asked for
-const FIRE_INTERVAL: float = 0.26 ## the right arm, held down
-const FIRE_LEFT: float = 0.29 ## the left has its own clock, so the two never march in step
+const FIRE_INTERVAL: float = 0.58 ## the right arm, held down
+const FIRE_LEFT: float = 0.58
+const FIRE_APART: float = 0.29 ## both held, they take turns
+const CHARGE_COSTS: int = 2 ## out of the right gun
+const TOO_FAST: float = 8.6 ## quicker than he can run: nothing fired from there is held steady
 const LAND_RING_TIME: float = 0.38
 const GUN_RAISE_RATE: float = 42.0
 const GUN_LOWER_RATE: float = 6.0
@@ -73,6 +76,9 @@ const LockOnReticle = preload("res://player/lock_on_reticle.gd")
 const ChargeHud = preload("res://player/charge_hud.gd")
 const Magazine = preload("res://player/magazine.gd")
 const MagazineHud = preload("res://player/magazine_hud.gd")
+const Reload = preload("res://player/reload.gd")
+const Ward = preload("res://effects_shared/ward.gd")
+const GunSteam = preload("res://player/gun_steam.gd")
 const BossHealthHud = preload("res://player/boss_health_hud.gd")
 const HullHud = preload("res://player/hull_hud.gd")
 const JumpChargeHud = preload("res://player/jump_charge_hud.gd")
@@ -120,6 +126,7 @@ var _health_fill: ColorRect
 var _health_label: Label
 var _hull_hud: Control
 var _hurt_hud: Control
+var _edge_all: float = 1.0 ## how much of the last hit goes all round the screen
 var _death_root: Control
 var _death_label: Label
 
@@ -212,8 +219,11 @@ var gait: SkeletonModifier3D
 var glide: Node3D
 var left_gun: Node3D
 var hit_from := Vector3.INF ## where the next plain hit comes from, if whoever fires it says
-var left_mag := Magazine.new() ## each arm runs dry and reloads by itself
+var left_mag := Magazine.new()
 var right_mag := Magazine.new()
+var reload := Reload.new() ## both guns at once, and it takes both arms
+var _unfired: float = 9.0 ## since the last shot
+var _steam: Array[GunSteam] = []
 var _glide_vel := Vector3.ZERO
 var _coasts: bool = false ## just off a glide, its speed still running out
 var _knock_was := Vector3.ZERO ## the part of his speed that is a blow and not his own
@@ -355,6 +365,7 @@ func _ready() -> void:
 		player_input.clear_lock_on()
 	if fire_cooldown != null:
 		fire_cooldown.wait_time = FIRE_INTERVAL
+	reload.setup(self)
 	_build_health_hud()
 	_build_combat_hud()
 	_build_hip_reticle()
@@ -395,14 +406,14 @@ func _physics_process(delta: float) -> void:
 	# Damage timers / HUD feedback run on every peer (server + clients).
 	_update_damage_overlays(delta)
 	_jump_flight_t = maxf(0.0, _jump_flight_t - delta)
-	arm_recoil *= exp(-13.0 * delta)
+	arm_recoil *= exp(-8.5 * delta)
 	if _land_squash > 0.0:
 		_land_squash = maxf(0.0, _land_squash - delta * 8.0)
 	elif _land_squash < 0.0:
 		_land_squash = minf(0.0, _land_squash + delta * 9.0)
 	# Smooth hip-fire arm raise: quick ~0.15 s rise on firing/trigger, lingers
 	# ~0.5 s after release, then eases back down.
-	var shooting_now: bool = (player_input.shooting and right_mag.reload <= 0.0) or player_input.charging
+	var shooting_now: bool = (player_input.shooting or player_input.charging) and right_mag.can() and not reload.on()
 	if shooting_now:
 		_gun_linger_t = GUN_LINGER_TIME
 		_hip_fire_buffer_t = 0.16
@@ -488,16 +499,16 @@ func _show_state(delta: float) -> void:
 	for m: ShaderMaterial in _body_mats:
 		m.set_shader_parameter(&"load_l", left_mag.part())
 		m.set_shader_parameter(&"load_r", right_mag.part())
-		m.set_shader_parameter(&"strip_l", DRY if left_mag.reload > 0.0 else SHOT_BLUE.lerp(Color(1.6, 1.8, 2.0), left_mag.flash))
-		m.set_shader_parameter(&"strip_r", DRY if right_mag.reload > 0.0 else SHOT_BLUE.lerp(Color(1.6, 1.8, 2.0), right_mag.flash))
+		m.set_shader_parameter(&"strip_l", DRY if reload.on() and not reload.home[0] else SHOT_BLUE.lerp(Color(1.6, 1.8, 2.0), left_mag.flash))
+		m.set_shader_parameter(&"strip_r", DRY if reload.on() and not reload.home[1] else SHOT_BLUE.lerp(Color(1.6, 1.8, 2.0), right_mag.flash))
 		m.set_shader_parameter(&"hull", part)
 		m.set_shader_parameter(&"strip_hull", back)
 		m.set_shader_parameter(&"hit_flash", 0.12 * _sting * _sting)
 	if _guns != null:
 		_guns.kick[0] = float(left_gun.recoil)
 		_guns.kick[1] = arm_recoil
-		_guns.fill[0] = left_mag.part() if left_mag.reload > 0.0 else 1.0
-		_guns.fill[1] = right_mag.part() if right_mag.reload > 0.0 else 1.0
+		_guns.fill[0] = 1.0 if reload.home[0] and left_mag.can() else 0.05
+		_guns.fill[1] = 1.0 if reload.home[1] and right_mag.can() else 0.05
 	# Badly hurt, something in him keeps shorting.
 	if bad and not player_input.scripted:
 		_sputter -= delta
@@ -619,11 +630,7 @@ func apply_input(delta: float) -> void:
 	# Server-authoritative tap-vs-charge shooting runs every tick (walk/strafe/
 	# jump/idle, aiming or hip fire, mantling included so charge timing stays
 	# consistent).
-	for m: Magazine in [left_mag, right_mag]:
-		if m.tick(delta):
-			_play_sfx(&"hitmarker", -9.0, 0.6)
-	if right_mag.reload > 0.0 and charge_state == ChargeState.IDLE and _pending_charge_t <= 0.0:
-		_gun_linger_t = minf(_gun_linger_t, 0.1) # the arm comes down while it fills
+	_see_to_guns(delta)
 	if nova.tick(delta):
 		if charge_state != ChargeState.IDLE:
 			_cancel_charge(false)
@@ -638,7 +645,7 @@ func apply_input(delta: float) -> void:
 		return
 	# Frame-rate independent ground intent smoothing with snappier braking and
 	# direction reversal for agile strafing while preserving a little weight.
-	var target_input: Vector2 = player_input.motion * (0.55 if nova.busy() else 1.0)
+	var target_input: Vector2 = player_input.motion * (0.55 if nova.busy() else gun_pace())
 	var motion_response: float = MOTION_INTERPOLATE_SPEED
 	if target_input.length_squared() < 0.01:
 		motion_response = MOTION_BRAKE_RESPONSE
@@ -831,7 +838,7 @@ func apply_input(delta: float) -> void:
 		if air_target.length_squared() > 0.0001:
 			if air_target.length() > 1.0:
 				air_target = air_target.normalized()
-			var air_speed: float = AIR_CONTROL_SPEED
+			var air_speed: float = AIR_CONTROL_SPEED * gun_pace()
 			var air_resp: float = AIR_CONTROL_RESPONSE
 			if _jump_flight_t > 0.0:
 				# Rocket flight keeps most of its launch momentum while still
@@ -1017,7 +1024,7 @@ func _try_shoot(delta: float = 1.0 / 60.0) -> void:
 		charge_latched = false
 	match charge_state:
 		ChargeState.IDLE:
-			if held and not charge_latched and not _dead and not _menu_return_requested:
+			if held and not charge_latched and not _dead and not _menu_return_requested and right_mag.can() and not reload.on():
 				charge_state = ChargeState.PRESSED
 				_charge_hold_t = 0.0
 				charge_ratio = 0.0
@@ -1060,8 +1067,7 @@ func _try_shoot(delta: float = 1.0 / 60.0) -> void:
 		if charge_state == ChargeState.IDLE and fire_cooldown.time_left <= 0.0 and _can_fire_now():
 			_pending_tap_t = 0.0
 			_fire_shot(false, 0.0)
-			if right_mag.use():
-				_ran_dry()
+			_take(right_mag, 1)
 	if _pending_charge_t > 0.0:
 		_pending_charge_t = maxf(0.0, _pending_charge_t - delta)
 		if charge_state == ChargeState.IDLE and not charge_latched and fire_cooldown.time_left <= 0.0 and _can_fire_now():
@@ -1069,6 +1075,7 @@ func _try_shoot(delta: float = 1.0 / 60.0) -> void:
 			_pending_charge_t = 0.0
 			_pending_charge_ratio = 0.0
 			_fire_shot(true, queued_ratio)
+			_take(right_mag, CHARGE_COSTS)
 
 
 ## Public charge-state helpers (HUD / tests / debugging).
@@ -1100,7 +1107,7 @@ func _can_fire_now() -> bool:
 
 
 func _queue_tap_shot() -> void:
-	if not right_mag.can():
+	if not right_mag.can() or reload.on():
 		return
 	# Keep the shooting arm raised/lingering while the buffered tap resolves.
 	_gun_linger_t = maxf(_gun_linger_t, GUN_LINGER_TIME)
@@ -1108,8 +1115,87 @@ func _queue_tap_shot() -> void:
 	_pending_tap_t = TAP_BUFFER_TIME
 
 
-func _ran_dry() -> void:
-	_play_sfx(&"whoosh", -9.0, 1.5)
+func _take(m: Magazine, n: int) -> void:
+	_unfired = 0.0
+	if m.use(n):
+		_play_sfx(&"guns_open", -9.0, 1.5) # the slide stays back
+
+
+## Who loads, and when. Dry, it starts by itself. If the other gun still has
+## something in it and is being fired, that one is let finish first.
+func _see_to_guns(delta: float) -> void:
+	left_mag.tick(delta)
+	right_mag.tick(delta)
+	_unfired += delta
+	var pad: PlayerInputSynchronizer = player_input
+	if pad.scripted:
+		reload.stop()
+		left_mag.fill()
+		right_mag.fill()
+		return
+	if nova.busy() or glide.stepping():
+		reload.stop()
+	elif not reload.on() and charge_state == ChargeState.IDLE and _pending_charge_t <= 0.0:
+		var other: bool = (pad.left_shooting and left_mag.can()) or (pad.shooting and right_mag.can()) or _unfired < 0.45 and (left_mag.can() or right_mag.can())
+		var dry: bool = not left_mag.can() or not right_mag.can()
+		# With nobody about he tops them up himself.
+		var idle: bool = _unfired > 3.0 and (Difficulty.easy or not pad.is_locked_on())
+		if pad.reload_asked > 0.0 or dry and not other or idle:
+			pad.reload_asked = 0.0
+			reload.begin()
+	reload.tick(delta)
+	if reload.on():
+		_gun_linger_t = 0.0
+		_pending_tap_t = 0.0
+
+
+## Guns up, he fights at a jog. Loading, not even that.
+func gun_pace() -> float:
+	if reload.on():
+		return Difficulty.pick(0.72, 0.58, 0.58)
+	return Difficulty.pick(0.80, 0.62, 0.60) if guns_up() else 1.0
+
+
+func guns_up() -> bool:
+	return _gun_linger_t > 0.12 or charge_state != ChargeState.IDLE or left_gun.busy()
+
+
+## 1 as he should, less when he is still flying along off a glide: it goes wide and it does not bite.
+func steady() -> float:
+	return 1.0 if Vector2(velocity.x - _knockback_velocity.x, velocity.z - _knockback_velocity.z).length() < TOO_FAST else 0.45
+
+
+func _steam_of(i: int) -> GunSteam:
+	if _steam.is_empty():
+		for b: String in ["hand.L", "hand.R"]:
+			var g := GunSteam.new()
+			g.bone_name = b
+			(right_arm_skeleton()).add_child(g)
+			_steam.append(g)
+	return _steam[i]
+
+
+func right_arm_skeleton() -> Skeleton3D:
+	return gait.get_skeleton()
+
+
+## Both thrown open: what was in them comes out, and the heat with it.
+func guns_open() -> void:
+	for i in 2:
+		_steam_of(i).throw_open(self)
+	gait.jolt_v += Vector3(0.9, 0.0, 0.0)
+
+
+func guns_unlatch() -> void:
+	_play_sfx(&"guns_open", 0.0, randf_range(0.97, 1.03))
+
+
+## One of them driven home. `i` 0 left, 1 right.
+func gun_home(i: int) -> void:
+	_play_sfx(&"guns_home", 1.0, 1.0 if i == 1 else 0.93)
+	gait.jolt_v += Vector3(-0.9, 1.6 * (1.0 if i == 1 else -1.0), 0.0)
+	gait.give(0.35)
+	_steam_of(i).knock()
 
 
 func _begin_charge_feedback() -> void:
@@ -1151,7 +1237,10 @@ func _fire_shot(charged: bool, ratio: float) -> void:
 	shoot_dir = shoot_dir.normalized()
 	# Lock-on shots converge on the locked point (no hip-fire cone offset).
 	var locked_precision: bool = player_input.has_method(&"is_locked_on") and bool(player_input.call(&"is_locked_on"))
-	if hip_fire and not locked_precision:
+	var hold: float = steady()
+	if hold < 1.0:
+		shoot_dir = _apply_hip_fire_spread(shoot_dir, 5.0)
+	elif hip_fire and not locked_precision:
 		# Charged shots tighten the hip cone toward the reticle.
 		shoot_dir = _apply_hip_fire_spread(shoot_dir, 1.0 - 0.8 * clampf(ratio, 0.0, 1.0) if charged else 1.0)
 	var hits: int = get_charged_hits(ratio) if charged else 1
@@ -1159,6 +1248,7 @@ func _fire_shot(charged: bool, ratio: float) -> void:
 	var bullet: CharacterBody3D = BulletScene.instantiate()
 	bullet.set("shooter", self)
 	bullet.set("player_owned", true)
+	bullet.set("held", hold)
 	if charged:
 		bullet.set("charge_hits", hits)
 		bullet.set("charge_ratio", rel_ratio)
@@ -1195,7 +1285,7 @@ func _cancel_charge(feedback: bool = false) -> void:
 
 
 func _is_hip_arm_ready() -> bool:
-	return _gun_raise >= 0.82 and _hip_aim_weight >= 0.72
+	return _gun_raise >= 0.985 and _hip_aim_weight >= 0.97 # all the way up, or it does not come out of the barrel
 
 
 func get_hip_aim_weight() -> float:
@@ -1223,7 +1313,7 @@ func get_hip_aim_target() -> Vector3:
 
 
 func _apply_hip_fire_spread(dir: Vector3, spread_scale: float = 1.0) -> Vector3:
-	var cone: float = HIP_FIRE_SPREAD * clampf(spread_scale, 0.0, 1.0)
+	var cone: float = HIP_FIRE_SPREAD * clampf(spread_scale, 0.0, 6.0)
 	if cone <= 0.0:
 		return dir
 	var up_axis := Vector3.UP
@@ -1311,9 +1401,11 @@ func shoot(hip_fire: bool = false, charge_ratio: float = 0.0, charged: bool = fa
 	_stop_charge_fx()
 	if _muzzle != null:
 		_muzzle.call(&"fire", ratio)
-	arm_recoil = 0.55 + 0.45 * ratio
+	arm_recoil = 1.0 + 0.35 * ratio
 	kick_body(1.0, ratio)
-	fire_cooldown.start()
+	fire_cooldown.start(FIRE_INTERVAL)
+	left_gun.hold_off(FIRE_APART)
+	_steam_of(1).puff(ratio)
 	_muzzle_light_t = 0.85 + 0.65 * ratio
 	if _muzzle_light != null:
 		_muzzle_light.light_color = Color(0.42, 0.76, 1.0).lerp(Color(0.70, 0.88, 1.0), ratio)
@@ -1328,7 +1420,7 @@ func shoot(hip_fire: bool = false, charge_ratio: float = 0.0, charged: bool = fa
 			sound_effect_shoot.pitch_scale = lerpf(0.86, 0.62, ratio)
 			sound_effect_shoot.volume_db = 2.0 * ratio
 		else:
-			sound_effect_shoot.pitch_scale = randf_range(0.96, 1.05)
+			sound_effect_shoot.pitch_scale = randf_range(0.80, 0.85)
 			sound_effect_shoot.volume_db = 0.0
 		sound_effect_shoot.play()
 	if charged:
@@ -1337,8 +1429,9 @@ func shoot(hip_fire: bool = false, charge_ratio: float = 0.0, charged: bool = fa
 			_play_sfx(&"laser_fire", -12.0 + 5.0 * ratio, lerpf(0.95, 0.8, ratio))
 		add_camera_shake_trauma(0.22 + 0.34 * ratio)
 	else:
-		_play_sfx(&"player_shoot", -4.0, randf_range(0.97, 1.04))
-		add_camera_shake_trauma(0.16)
+		_play_sfx(&"player_shoot", -1.0, randf_range(0.78, 0.83))
+		_play_sfx(&"guns_home", -12.0, 0.8) # the action, under it
+		add_camera_shake_trauma(0.12)
 	if _hip_reticle != null and _hip_reticle.has_method(&"pulse"):
 		var pulse_amt: float = (1.0 if hip_fire else 0.5) + (0.45 * ratio if charged else 0.0)
 		_hip_reticle.call(&"pulse", pulse_amt)
@@ -1348,7 +1441,7 @@ func shoot(hip_fire: bool = false, charge_ratio: float = 0.0, charged: bool = fa
 
 ## A shot goes through the shoulder it was fired from. `side` 1 right, -1 left.
 func kick_body(side: float, ratio: float) -> void:
-	gait.jolt_v += Vector3(-1.1, -1.5 * side, 0.0) * (0.7 + 1.5 * ratio)
+	gait.jolt_v += Vector3(-1.1, -1.5 * side, 0.0) * (1.5 + 1.2 * ratio)
 	if ratio > 0.3:
 		gait.give(0.55 * ratio)
 
@@ -1357,7 +1450,8 @@ func kick_body(side: float, ratio: float) -> void:
 func on_bullet_hit(collider: Object, _world_point: Vector3, lethal: bool) -> void:
 	if _hitmarker_root == null:
 		return
-	_hitmarker_t = 0.30 if lethal else 0.22
+	var rang: bool = is_instance_valid(Ward.now) and Ward.now.on() # it did not get in
+	_hitmarker_t = 0.30 if lethal else (0.10 if rang else 0.22)
 	# It lands: heavier the more there was behind it.
 	var weight: float = _last_shot_ratio if collider == null or collider.has_method(&"hit") else 0.0
 	if lethal and collider != null:
@@ -1367,6 +1461,8 @@ func on_bullet_hit(collider: Object, _world_point: Vector3, lethal: bool) -> voi
 	if weight > 0.3:
 		add_camera_shake_trauma(0.22 * weight)
 	var col: Color = Color(1.0, 0.42, 0.22, 1.0) if lethal else Color(1.0, 1.0, 1.0, 1.0)
+	if rang:
+		col = Color(0.55, 0.60, 0.68, 0.7)
 	var is_core_hit: bool = collider != null and (collider.has_method(&"is_activated") or collider.has_method(&"get_damage_ratio") or String(collider.get_class()) == "StaticBody3D" and String(collider.name).to_lower().contains("core"))
 	if is_core_hit:
 		# Core hits get a cool cyan tick unless that hit activated/opened it.
@@ -1525,8 +1621,11 @@ func _apply_damage(amount: float, flash: float, trauma: float, knockback: Vector
 	# You hear it land, whoever else is talking.
 	var hard: float = clampf(amount / 30.0, 0.0, 1.0)
 	_play_sfx(&"hit", lerpf(3.0, 9.0, hard), lerpf(1.25, 0.85, hard) + randf_range(-0.04, 0.04))
-	if _hurt_hud != null and knockback.length_squared() > 0.01:
-		_hurt_hud.call(&"from", global_position - knockback.normalized() * 6.0)
+	if _hurt_hud != null and Vector2(knockback.x, knockback.z).length_squared() > 0.01:
+		_hurt_hud.call(&"from", global_position - Vector3(knockback.x, 0.0, knockback.z).normalized() * 6.0, clampf(amount / 28.0, 0.25, 1.0))
+		_edge_all = 0.4 # the side it came from is lit instead
+	else:
+		_edge_all = 1.0
 	if vertical_kick > 0.0 and is_on_floor():
 		velocity.y = maxf(velocity.y, vertical_kick)
 	if trauma > 0.0:
@@ -1559,7 +1658,14 @@ func _flinch(push: Vector3, amount: float) -> void:
 	_sting = 1.0
 	# Where it went in.
 	var from: Vector3 = -(orientation.basis * way)
-	Impact.land(get_parent(), global_position + Vector3.UP * 1.15 + from * 0.30, from, 0.15 + 0.35 * hard, Color(1.0, 0.45, 0.18), self)
+	var spot: Vector3 = global_position + Vector3.UP * 1.15 + from * 0.30
+	var cam: Camera3D = get_viewport().get_camera_3d()
+	if cam != null and from.dot(-cam.global_basis.z) > 0.3:
+		# On the far side of him: out at the shoulder, where he does not hide it.
+		var side: Vector3 = cam.global_basis.x
+		side.y = 0.0
+		spot += side.normalized() * (0.34 if from.dot(side) >= 0.0 else -0.34) + Vector3.UP * 0.25
+	Impact.land(get_parent(), spot, from, 0.2 + 0.45 * hard, Color(1.0, 0.45, 0.18), self)
 	if amount >= 18.0:
 		Impact.stop(self, 0.05)
 
@@ -1736,7 +1842,7 @@ func _update_damage_overlays(delta: float) -> void:
 		_damage_overlay.color.a = 0.0
 	if _damage_vignette != null:
 		# Only the edge, and it comes and goes slowly: nothing on this screen flashes.
-		var edge: float = maxf(_damage_flash * 0.5, 0.24 if health < max_health * LOW_HEALTH_FRACTION and not _dead else 0.0)
+		var edge: float = maxf(_damage_flash * 0.5 * _edge_all, 0.24 if health < max_health * LOW_HEALTH_FRACTION and not _dead else 0.0)
 		_damage_vignette.modulate.a = lerpf(_damage_vignette.modulate.a, edge, 1.0 - exp(-(16.0 if edge > _damage_vignette.modulate.a else 5.0) * delta))
 	if _dead and not _menu_return_requested:
 		_death_timer = maxf(0.0, _death_timer - delta)

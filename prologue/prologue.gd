@@ -205,10 +205,10 @@ func _november() -> void:
 		[float(at[&"maya_p_copy"]) - 0.4, func() -> void:
 			_cut(Vector3(-0.95, 1.30, -0.75), Vector3(0.80, 0.95, 3.2), 50.0, 7.0, Vector3(-0.75, 1.32, -0.40))
 			_type("WAITING FOR MAYA")],
-		[part.call(&"maya_p_copy", 0.30), func() -> void:
+		[part.call(&"maya_p_copy", 0.16), func() -> void:
 			_on_copy(5.0)
 			_type("WAITING FOR MAYA")],
-		[part.call(&"maya_p_copy", 0.44), _on_her.bind(7.0, 0.2)],
+		[part.call(&"maya_p_copy", 0.38), _on_her.bind(7.0, 0.2)],
 		[part.call(&"maya_p_copy", 0.76), func() -> void:
 			_maya.call(&"feel", &"calm", &"worry")
 			_on_her(6.0, 0.8)],
@@ -220,7 +220,7 @@ func _november() -> void:
 		[float(at[&"unit07_p_if"]) - 0.2, _on_him.bind(4.0, 0.8)],
 		[float(at[&"maya_p_might"]) - 0.4, func() -> void: _on_her(5.0, 0.9)],
 	])
-	# She goes back to the list. Across the room, it waits. It can tell when she is looking.
+	# She goes back to the list. Across the room the copy has finished its next version, and nobody has checked any of it.
 	var z: float = t
 	_beats.append_array([
 		[z, func() -> void:
@@ -232,18 +232,17 @@ func _november() -> void:
 			_on_copy(13.0)
 			_type("VERSION 2 IS READY\nWAITING FOR MAYA")
 			_quiet.create_tween().tween_property(_quiet, ^"volume_db", -50.0, 3.0)],
-		[z + 4.2, func() -> void: _type("MAYA IS WATCHING")],
-		[z + 6.4, func() -> void:
-			_type("MAYA IS NOT WATCHING")
+		[z + 4.8, func() -> void:
+			_type("CHANGES CHECKED: 0\nDAYS LEFT: 9")
 			_sound("breaker", -12.0, 0.7, &"SFX")],
 		# It has his voice, it is in this room, and it is not him.
-		[z + 8.2, func() -> void: talk.say([&"rsi_p_approval"])]])
-	var r: float = z + 8.2 + _len(&"rsi_p_approval") * 0.72
+		[z + 7.4, func() -> void: talk.say([&"rsi_p_approval"])]])
+	var r: float = z + 7.4 + _len(&"rsi_p_approval") * 0.72
 	_beats.append([r, func() -> void:
 		# He heard that.
 		_cut(Vector3(0.10, 0.80, 1.12), Vector3(-0.30, 0.80, -0.6), 44.0, 6.0, Vector3(0.05, 0.80, 1.02))
 		_seven.create_tween().tween_method(_hear, 0.0, 1.0, 0.6).set_delay(0.35).set_trans(Tween.TRANS_SINE)])
-	r = z + 8.2 + _len(&"rsi_p_approval") + 0.5
+	r = z + 7.4 + _len(&"rsi_p_approval") + 0.5
 	var v: float = r + 5.6
 	var w: float = v + _len(&"unit07_p_voice") + 0.5
 	var over: float = w + _len(&"maya_p_voice") * 0.72

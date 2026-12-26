@@ -24,6 +24,14 @@ sidechain = &"Dread"
 resource_name = "Limiter"
 ceiling_db = -1.0
 
+[sub_resource type="AudioEffectHardLimiter" id="5"]
+resource_name = "BlowsStopHere"
+ceiling_db = -7.0
+
+[sub_resource type="AudioEffectHardLimiter" id="6"]
+resource_name = "ShotsStopHere"
+ceiling_db = -5.0
+
 [resource]
 bus/0/volume_db = -7.0
 bus/0/effect/0/effect = SubResource("4")
@@ -56,6 +64,8 @@ bus/4/mute = false
 bus/4/bypass_fx = false
 bus/4/volume_db = 0.0
 bus/4/send = &"Master"
+bus/4/effect/0/effect = SubResource("6")
+bus/4/effect/0/enabled = true
 bus/5/name = &"Boom"
 bus/5/solo = false
 bus/5/mute = false
@@ -64,6 +74,8 @@ bus/5/volume_db = 5.0
 bus/5/send = &"Master"
 bus/5/effect/0/effect = SubResource("3")
 bus/5/effect/0/enabled = true
+bus/5/effect/1/effect = SubResource("5")
+bus/5/effect/1/enabled = true
 bus/6/name = &"Dread"
 bus/6/solo = false
 bus/6/mute = false

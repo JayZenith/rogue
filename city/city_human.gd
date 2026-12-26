@@ -197,6 +197,35 @@ func hold(turn: Dictionary, secs: float = 0.4) -> void:
 		_pose(), 0.0, 1.0, secs).set_trans(Tween.TRANS_SINE)
 
 
+const ARM: Array = [[&"Bip01 R UpperArm", &"Bip01 R Forearm"], [&"Bip01 R Forearm", &"Bip01 R Hand"]]
+var _at: Callable ## where, in the world, for as long as they are pointing
+var _arm: float = 0.0
+
+## Point at a thing, wherever it goes. They turn to it first. Callable() lets the arm down.
+func point(at: Callable) -> void:
+	_at = at
+	_bend.aim = ARM
+	if at.is_valid():
+		hold({"R Hand": Vector3.ZERO}, 0.25)
+	else:
+		hold({}, 0.5)
+		gaze = null
+
+
+func _pointing(delta: float) -> void:
+	var on: float = 0.0
+	if _at.is_valid():
+		var w: Vector3 = _at.call()
+		_bend.aim_at = _bend.aim_at.lerp(w, 1.0 - exp(-9.0 * delta)) if _arm > 0.02 else w
+		gaze = w
+		var d: Vector3 = (get_parent() as Node3D).to_local(w) - position
+		face_at = Vector2(position.x + d.x, position.z + d.z)
+		# Not across themselves, and not behind their own back.
+		on = 1.0 if absf(wrapf(atan2(d.x, d.z) - _yaw, -PI, PI)) < 1.25 else 0.0
+	_arm = move_toward(_arm, on, delta * 3.6)
+	_bend.aim_k = smoothstep(0.0, 1.0, _arm)
+
+
 ## Chin up (positive) or down, radians.
 func look_up(k: float, secs: float = 0.5) -> void:
 	create_tween().tween_method(func(f: float) -> void:
@@ -227,6 +256,8 @@ func _pose() -> void:
 
 ## Eyes first, then the head, then as much of the shoulders as it takes.
 func _look(delta: float) -> void:
+	if _arm > 0.0 or _at.is_valid():
+		_pointing(delta)
 	var want := Vector2.ZERO
 	var at := Vector3.INF
 	if gaze is Vector3:

@@ -47,6 +47,7 @@ var _sat := Vector3.INF
 var typing: float = 0.0 ## 0 resting on the keys, 1 going
 var keys: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO] ## where each hand lives
 var _k: float = 0.0
+var _going: float = 0.0 ## typing, but hands do not start or stop in no time
 
 
 var _eyes: Array[BoneAttachment3D] = []
@@ -450,11 +451,12 @@ func sit_at(at: Vector3, yaw: float, left: Vector3, right: Vector3) -> void:
 func live(delta: float) -> void:
 	_look(delta)
 	_k += delta
+	_going = move_toward(_going, typing, delta * 3.5)
 	for k in 2:
 		var f: float = float(k) * 2.4
 		var go := Vector3(sin(_k * 2.3 + f) * 0.016 + sin(_k * 1.1 + f) * 0.012, absf(sin(_k * 5.0 + f)) * 0.005, sin(_k * 1.9 + f * 2.0) * 0.012)
-		(hands[k] as Arm).target = keys[k] + global_basis * go * typing
-		(fingers[k] as Fingers).typing = typing
+		(hands[k] as Arm).target = keys[k] + global_basis * go * _going
+		(fingers[k] as Fingers).typing = _going
 
 
 ## On his back, that way up, with something held over his face.

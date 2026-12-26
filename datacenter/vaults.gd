@@ -32,6 +32,49 @@ static func nearest(x: float, z: float) -> float:
 	return best
 
 
+## The pillars still standing: x, z. Each one keeps itself in here (destructible_obstacle.gd). Only the Warden's own hands bring one down.
+static var posts: Array[Vector2] = []
+const POST: float = 1.0 # half of one, about
+
+
+## Is one of them in the way.
+static func post_between(a: Vector3, b: Vector3, wide: float = POST) -> bool:
+	for q in posts:
+		if Geometry2D.get_closest_point_to_segment(q, Vector2(a.x, a.z), Vector2(b.x, b.z)).distance_to(q) < wide:
+			return true
+	return false
+
+
+## Walls and pillars both.
+static func covered(a: Vector3, b: Vector3) -> bool:
+	return blocked(a, b) or post_between(a, b)
+
+
+## The same place, moved so it is at least `r` from every one of them.
+static func off_posts(p: Vector3, r: float) -> Vector3:
+	for q in posts:
+		var d := Vector2(p.x - q.x, p.z - q.y)
+		if d.length() < r:
+			d = (d.normalized() if d.length() > 0.01 else Vector2(-signf(q.x), 0.0)) * r
+			p = Vector3(q.x + d.x, p.y, q.y + d.y)
+	return p
+
+
+## Going this way from here, round them instead of into them.
+static func round_posts(p: Vector3, v: Vector3, r: float) -> Vector3:
+	for q in posts:
+		var to := Vector3(q.x - p.x, 0.0, q.y - p.z)
+		var d: float = to.length()
+		if d > r + 2.5 or d < 0.01 or v.dot(to) <= 0.0:
+			continue
+		var n: Vector3 = to / d
+		var into: float = v.dot(n)
+		var along := Vector3(-n.z, 0.0, n.x)
+		var k: float = smoothstep(r + 2.5, r, d)
+		v += (along * (1.0 if v.dot(along) >= 0.0 else -1.0) * 0.9 - n) * into * k
+	return v
+
+
 ## The nearest place on top of a wall, if this is hard up against one.
 static func grip(p: Vector3, near: float) -> Vector3:
 	for r in WALLS:
@@ -67,6 +110,12 @@ static func reach(from: Vector3, dir: Vector3, far: float) -> float:
 		var hit: Variant = box.intersects_segment(from, from + dir * far)
 		if hit != null:
 			far = minf(far, from.distance_to(hit))
+	for q in posts:
+		var to := Vector2(q.x - from.x, q.y - from.z)
+		var along: float = to.dot(Vector2(dir.x, dir.z))
+		var aside: float = absf(to.cross(Vector2(dir.x, dir.z)))
+		if along > POST and aside < POST:
+			far = minf(far, along - sqrt(POST * POST - aside * aside))
 	return far
 
 

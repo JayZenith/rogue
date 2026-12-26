@@ -11,6 +11,9 @@ signal destroyed(obstacle: Node3D)
 const GROUP: StringName = &"destructible_obstacles"
 const KIND_RACK: StringName = &"rack"
 const KIND_PILLAR: StringName = &"pillar"
+const Vaults = preload("res://datacenter/vaults.gd")
+## Pillars hold the roof up. Nothing brings one down but the Warden pulling it out, or swinging one into another.
+static var pillars_give: bool = false
 const KIND_CRATE: StringName = &"crate"
 const HIT_DAMAGE: float = 1.0
 const COLLISION_LAYER: int = 1
@@ -100,6 +103,7 @@ func _ready() -> void:
 		add_to_group(GROUP)
 	collision_layer = COLLISION_LAYER
 	collision_mask = 0
+	_post(true)
 
 
 ## Keep cached inverse transform / world AABB correct if the body is ever moved.
@@ -147,6 +151,7 @@ func stand_up() -> void:
 	if not _destroyed:
 		return
 	_destroyed = false
+	_post(true)
 	hp = max_hp
 	hits_taken = 0
 	_cut = INF
@@ -267,7 +272,7 @@ func hit() -> void:
 ## Any positive damage destroys the structure as well (boss blast fallback,
 ## tests, etc.). Returns nothing; `is_destroyed()` reports the result.
 func take_damage(amount: float, hit_pos: Vector3 = Vector3.ZERO) -> void:
-	if _destroyed or amount <= 0.0:
+	if _destroyed or amount <= 0.0 or _holds():
 		return
 	hits_taken += 1
 	hp = maxf(0.0, hp - amount)
@@ -288,13 +293,32 @@ func tear(cut: float, push: Vector3) -> void:
 	destroy(global_position + Vector3.UP * cut * 0.7, push, 2.0)
 
 
+func _holds() -> bool:
+	return kind == KIND_PILLAR and _cut == INF and not pillars_give
+
+
+func _exit_tree() -> void:
+	_post(false)
+
+
+## Everything that has to walk round it, or can hide behind it, asks Vaults.
+func _post(up: bool) -> void:
+	if kind != KIND_PILLAR:
+		return
+	var at := Vector2(global_position.x, global_position.z)
+	Vaults.posts.erase(at)
+	if up:
+		Vaults.posts.append(at)
+
+
 ## Fully destroys this structure. `impact_point` is the bullet hit / blast
 ## origin / beam cut point, `impulse_dir` the directional push (world-space,
 ## horizontal part used), `force` the blast strength (0 = plain bullet hit).
 func destroy(impact_point: Vector3 = Vector3.ZERO, impulse_dir: Vector3 = Vector3.ZERO, force: float = 0.0) -> void:
-	if _destroyed:
+	if _destroyed or _holds():
 		return
 	_destroyed = true
+	_post(false)
 	hp = 0.0
 	var center: Vector3 = get_center_world()
 	var impact: Vector3 = impact_point if impact_point != Vector3.ZERO else _surface_point()

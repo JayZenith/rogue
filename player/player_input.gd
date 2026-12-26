@@ -17,9 +17,11 @@ const LOCK_MAX_RANGE: float = 70.0
 const LOCK_BREAK_RANGE: float = 92.0
 const LOCK_LOS_GRACE: float = 0.75
 const LOCK_CAMERA_SMOOTH_TIME: float = 0.16
-const LOCK_MANUAL_YAW_LIMIT: float = 0.22
-const LOCK_MANUAL_PITCH_LIMIT: float = 0.16
-const LOCK_MANUAL_DECAY: float = 2.4
+const LOCK_MANUAL_YAW_LIMIT: float = 0.62
+const LOCK_MANUAL_PITCH_LIMIT: float = 0.42
+const LOCK_MANUAL_DECAY: float = 3.2
+const LOCK_MANUAL_HOLD: float = 0.7 ## seconds his own aim stays put before it eases back
+const LOCK_OWN_AIM: float = 0.022 ## past this the shots go where he points, and not at the mark
 const SPRINT_FOV_KICK: float = 3.0 ## wider when he runs
 const SPRINT_FOV_MIN_SPEED: float = 3.2
 const SPRINT_FOV_REF_SPEED: float = 6.6
@@ -31,6 +33,7 @@ var _aim_ray := PhysicsRayQueryParameters3D.new()
 var _lock_los_ray := PhysicsRayQueryParameters3D.new()
 var _lock_los_exclude: Array[RID] = []
 var _pending_scroll := Vector2.ZERO
+var _mouse_look := Vector2.ZERO ## the mouse, while locked on
 var _wheel_pressed_mask: int = 0
 
 # Lightweight camera game-feel offsets layered on top of the animation player.
@@ -53,7 +56,10 @@ var glide_held: bool = false ## the left stick, pressed in
 var glide_pull: float = 0.0
 var grand: float = 0.0 ## 1: what is in front of you is as high as a building, so see more of it
 var _grand: float = 0.0
+var looming: float = 0.0 ## 1: it is right over you. Keep him and the floor in the picture, and let its head go out of the top
+var _loom: float = 0.0
 var step_asked: float = 0.0 ## seconds left of having pressed for a quick step
+var reload_asked: float = 0.0 ## the same, for loading
 var nova_pull: float = 0.0 ## room for the globe over his head
 
 # Lock-on state (readable by player.gd and lock_on_reticle.gd).
@@ -64,6 +70,8 @@ var _lock_yaw_vel: float = 0.0
 var _lock_pitch_vel: float = 0.0
 var _lock_los_lost_t: float = 0.0
 var _lock_manual_offset: Vector2 = Vector2.ZERO
+var _lock_hand_t: float = 0.0 ## since he last moved it himself
+var _lock_next_t: float = 0.0
 var _cam_zero_forward: Vector3 = Vector3(0.0, 0.0, -1.0)
 
 # Synchronized controls
@@ -129,6 +137,7 @@ func _process(delta: float) -> void:
 		charging = false
 		glide_held = false
 		step_asked = 0.0
+		reload_asked = 0.0
 		if free_look:
 			_glance(_asked(_pending_scroll) + _asked(Input.get_vector(&"view_left", &"view_right", &"view_up", &"view_down")) * delta * CAMERA_CONTROLLER_ROTATION_SPEED, delta)
 		_pending_scroll = Vector2.ZERO
@@ -159,14 +168,17 @@ func _process(delta: float) -> void:
 		# scroll/arrow/mouse look adds a small bounded offset that eases back.
 		var manual_look: Vector2 = _asked(_pending_scroll) + camera_move * camera_speed_this_frame
 		_pending_scroll = Vector2.ZERO
-		_glance(manual_look, delta)
+		_glance(manual_look + _mouse_look, delta)
+		_lock_follow_hand(delta)
 		_track_lock_camera(delta)
 	else:
 		_lock_manual_offset = Vector2.ZERO
+		_lock_hand_t = 0.0
 		if _pending_scroll != Vector2.ZERO:
 			rotate_camera(_asked(_pending_scroll))
 			_pending_scroll = Vector2.ZERO
 		rotate_camera(camera_move * camera_speed_this_frame)
+	_mouse_look = Vector2.ZERO
 
 	if aiming: # only a scene holds the gun up; locking on is how the player aims
 		aiming = false
@@ -177,13 +189,14 @@ func _process(delta: float) -> void:
 	charging = Input.is_action_pressed(&"charge")
 	glide_held = Input.is_action_pressed(&"glide")
 	step_asked = 0.14 if Input.is_action_just_pressed(&"sidestep") else maxf(0.0, step_asked - delta)
+	reload_asked = 0.3 if Input.is_action_just_pressed(&"reload") else maxf(0.0, reload_asked - delta)
 	jump_held = Input.is_action_pressed("jump")
 	if Input.is_action_just_pressed("jump"):
 		jump.rpc()
 
 	shooting = Input.is_action_pressed("shoot")
-	if locked_now and _is_lock_active():
-		# Aimed and hip shots under lock-on converge on the locked target point.
+	if locked_now and _is_lock_active() and not own_aim():
+		# Left alone, the shots go to the mark.
 		shoot_target = lock_point
 	else:
 		# Persistent center-reticle aim point: always tracked so omnidirectional
@@ -227,10 +240,36 @@ func _is_lock_active() -> bool:
 
 ## A small look away from what the view is held on. It eases back.
 func _glance(by: Vector2, delta: float) -> void:
-	_lock_manual_offset += by
-	_lock_manual_offset.x = clampf(_lock_manual_offset.x, -LOCK_MANUAL_YAW_LIMIT, LOCK_MANUAL_YAW_LIMIT)
-	_lock_manual_offset.y = clampf(_lock_manual_offset.y, -LOCK_MANUAL_PITCH_LIMIT, LOCK_MANUAL_PITCH_LIMIT)
-	_lock_manual_offset *= exp(-LOCK_MANUAL_DECAY * delta)
+	var was: Vector2 = _lock_manual_offset
+	var far := Vector2(LOCK_MANUAL_YAW_LIMIT, LOCK_MANUAL_PITCH_LIMIT) if not scripted else Vector2(0.22, 0.16)
+	_lock_manual_offset = (was + by).clamp(-far, far)
+	if not scripted: # at once, as if it were not held on anything
+		rotate_camera(_lock_manual_offset - was)
+	_lock_hand_t = 0.0 if by.length() > 0.0004 else _lock_hand_t + delta
+	if scripted or _lock_hand_t > LOCK_MANUAL_HOLD:
+		_lock_manual_offset *= exp(-LOCK_MANUAL_DECAY * delta)
+
+
+## He has pulled it off the mark himself.
+func own_aim() -> bool:
+	return is_locked_on() and not scripted and _lock_manual_offset.length() > LOCK_OWN_AIM
+
+
+## He has brought it round onto another one: that is the one he means.
+func _lock_follow_hand(delta: float) -> void:
+	_lock_next_t = maxf(0.0, _lock_next_t - delta)
+	if _lock_next_t > 0.0 or _lock_hand_t > 0.1 or _lock_manual_offset.length() < 0.12:
+		return
+	_lock_next_t = 0.12 # looking for them all is not free
+	var picked: Dictionary = _select_lock_candidate(lock_target)
+	if not (picked.get("node") is Node3D):
+		return
+	var mid: Vector2 = camera_camera.get_viewport().get_visible_rect().size * 0.5
+	var next: float = camera_camera.unproject_position(picked["point"]).distance_to(mid)
+	if next < mid.y * 0.16 and next < 0.5 * camera_camera.unproject_position(lock_point).distance_to(mid):
+		_assign_lock_target(picked["node"] as Node3D, picked["point"])
+		_lock_manual_offset = Vector2.ZERO
+		_lock_next_t = 0.35
 
 
 func clear_lock_on() -> void:
@@ -348,14 +387,16 @@ func _select_lock_candidate(exclude: Node3D) -> Dictionary:
 		var dist: float = (player_body as Node3D).global_position.distance_to(lp)
 		if dist > LOCK_MAX_RANGE:
 			continue
-		if cam.is_position_behind(lp):
-			continue
-		if not cam.is_position_in_frustum(lp):
-			continue
 		if not _has_lock_line_of_sight(n3, lp):
 			continue
-		var screen: Vector2 = cam.unproject_position(lp)
-		var score: float = screen.distance_to(center) / vp_diag + dist * 0.004
+		var score: float = 0.0
+		if cam.is_position_behind(lp) or not cam.is_position_in_frustum(lp):
+			if exclude != null:
+				continue
+			# Out of the picture: only if there is nobody in it.
+			score = 100.0 + cam.global_basis.z.angle_to(cam.global_position - lp) + dist * 0.02
+		else:
+			score = cam.unproject_position(lp).distance_to(center) / vp_diag + dist * 0.004
 		if score < best_score:
 			best_score = score
 			best_node = n3
@@ -458,6 +499,8 @@ func _lock_local_height(node: Node3D) -> float:
 
 func _has_lock_line_of_sight(target: Node3D, point: Vector3) -> bool:
 	var player_body: Node = get_parent()
+	if target.get(&"through") == true:
+		return true
 	if not (player_body is Node3D) or not player_body.is_inside_tree():
 		return false
 	var world: World3D = (player_body as Node3D).get_world_3d()
@@ -517,6 +560,7 @@ func _track_lock_camera(delta: float) -> void:
 	# picture. It rides high in the view instead, and he stays in it.
 	if not scripted:
 		pitch_des += 0.34 * smoothstep(0.62, 1.15, -pitch_des)
+		pitch_des = lerpf(pitch_des, maxf(pitch_des, -0.32), _loom)
 	pitch_des = clampf(pitch_des, CAMERA_X_ROT_MIN, CAMERA_X_ROT_MAX)
 
 	# Optional small manual offset while locked (scroll/arrow/mouse), decays
@@ -594,10 +638,11 @@ func _update_camera_feel(delta: float) -> void:
 		camera_rot.position.y += late.y
 		_keep_him_in(p as Node3D, delta)
 	_grand = lerpf(_grand, grand, 1.0 - exp(-2.5 * delta))
+	_loom = lerpf(_loom, looming, 1.0 - exp(-4.0 * delta))
 	_fov_kick = lerpf(_fov_kick, 0.0, 1.0 - exp(-13.0 * delta))
 	_sprint_fov = lerpf(_sprint_fov, sprint_target, 1.0 - exp(-5.5 * delta))
 	if camera_camera != null:
-		camera_camera.fov = _base_fov + _fov_kick + _sprint_fov + 9.0 * nova_pull + 7.0 * glide_pull + 17.0 * _grand
+		camera_camera.fov = _base_fov + _fov_kick + _sprint_fov + 9.0 * nova_pull + 7.0 * glide_pull + 17.0 * _grand + 17.0 * _loom * (1.0 - _grand)
 
 const ELBOW: float = 0.32 ## the view needs this much beside it, or the arm is in the wall from the start
 var _shoulder: float = -0.95
@@ -687,7 +732,7 @@ func _input(input_event: InputEvent) -> void:
 			camera_speed_this_frame *= 0.75
 		var mouse_look: Vector2 = _asked(input_event.screen_relative * camera_speed_this_frame)
 		if locked_on and _is_lock_active():
-			_lock_manual_offset += mouse_look
+			_mouse_look += mouse_look
 		else:
 			rotate_camera(mouse_look)
 	elif input_event is InputEventMouseButton:

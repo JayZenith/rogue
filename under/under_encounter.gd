@@ -14,6 +14,7 @@ const Film = preload("res://city/swarm_film.gd")
 const Talk = preload("res://audio/talk.gd")
 const Human = preload("res://city/city_human.gd")
 const Keeper = preload("res://under/keeper.gd")
+const Vault = preload("res://under/vault.gd")
 const WayDown = preload("res://city/way_down.gd")
 const ThinBar = preload("res://player/thin_bar.gd")
 const UP: float = Station.UP
@@ -32,7 +33,7 @@ const SAM: int = 3
 const NO: int = 4 ## keeps her own head
 const SPOT: Array = [MAYA, RAY, BEA, SAM] ## who hears it next
 
-enum Act { WALK, MEET, HUNT, DOOR, LEAVE }
+enum Act { WALK, MEET, HUNT, DOOR, LEAVE, CROSS }
 
 const Thought = preload("res://player/thought.gd")
 var act: int = Act.WALK
@@ -68,6 +69,8 @@ var _near: OmniLight3D
 var _torch: Array[SpotLight3D] = []
 var _left: bool = false
 var _score: AudioStreamPlayer
+var _vault: Vault
+var _all_seen: bool = false
 var _clock: float = -1.0 ## seconds until it has built the next one
 
 
@@ -149,7 +152,7 @@ void fragment() {
 	st.loop_mode = AudioStreamWAV.LOOP_FORWARD
 	st.loop_end = int(st.get_length() * st.mix_rate)
 	_air.stream = st
-	_air.bus = &"SFX"
+	_air.bus = &"Air" # nothing turns the tunnel down
 	_air.volume_db = -9.0
 	add_child(_air)
 	_score = AudioStreamPlayer.new()
@@ -232,7 +235,7 @@ func _meet() -> void:
 	for k in [2, 5, 6, 9]:
 		_who[k].call(&"hold", {"Spine1": Vector3(0.18, 0, 0), "Neck": Vector3(0.1, 0, 0)}, 0.2)
 	maya.position = Vector3(3.0, 0.02, -3.0)
-	maya.call(&"go", PackedVector2Array([Vector2(3.0, -2.9)]), 1.0, Vector2(-4.0, 13.0))
+	_send(maya, [Vector2(3.0, -2.9)], 1.0, Vector2(-4.0, 13.0))
 	# What they see: two blue eyes in a tunnel.
 	_cut(Vector3(-2.3, 2.5, 6.4), Vector3(-4.6, 1.35, 14.6), 34.0, 3.8, Vector3(-2.6, 2.4, 7.4))
 	_sound("player_step", -2.0, 0.8)
@@ -247,7 +250,7 @@ func _meet() -> void:
 	ray.call(&"hold", {"R UpperArm": Vector3(-0.75, 0, -0.55), "R Forearm": Vector3(-0.35, 0, 0), "L UpperArm": Vector3(-0.75, 0, 0.55), "L Forearm": Vector3(-0.35, 0, 0), "Spine1": Vector3(-0.10, 0, 0)}, 0.3)
 	for i in range(4, _who.size()):
 		var h: Node3D = _who[i]
-		h.call(&"go", PackedVector2Array([Vector2(h.position.x + 0.5, h.position.z - 1.7)]), 2.6, Vector2(-4.0, 13.0))
+		_send(h, [Vector2(h.position.x + 0.5, h.position.z - 1.7)], 2.6, Vector2(-4.0, 13.0))
 	await _wait(1.5)
 	# He took a step or two to stop. Back on his mark while nobody is looking at him.
 	player.global_position = to_global(Vector3(-4.6, 0.15, 14.6))
@@ -257,7 +260,7 @@ func _meet() -> void:
 	_cut(Vector3(-3.0, 1.75, 11.6), Vector3(0.6, UP + 1.35, 3.6), 36.0, 3.0, Vector3(-2.8, 1.8, 11.2))
 	await _until_quiet()
 	# And through the middle of them:
-	maya.call(&"go", PackedVector2Array([Vector2(1.7, 2.0), CAST[MAYA][1]]), 4.4, Vector2(-4.6, 14.0))
+	_send(maya, [Vector2(1.7, 2.0), CAST[MAYA][1]], 4.4, Vector2(-4.6, 14.0))
 	_cut(Vector3(-1.7, 2.5, 7.4), Vector3(1.4, UP + 1.45, 2.0), 40.0, 6.4, Vector3(-1.5, 2.5, 7.0), Vector3(0.2, UP + 1.45, 4.4))
 	await _wait(0.4)
 	_tell([&"under_stop"])
@@ -309,6 +312,15 @@ func _meet() -> void:
 	await _wait(4.9)
 	_on_maya(6.0, 1.25)
 	await _until_quiet()
+	# How they all got here. He would know: it was his line.
+	var his: Vector3 = _who[RAY].position * Vector3(1, 0, 1) + Vector3.UP * UP
+	_cut(his + Vector3(-0.60, 1.62, 1.25), his + Vector3(0, 1.58, 0), 30.0, 3.4, his + Vector3(-0.52, 1.62, 1.08))
+	_tell([&"under_trains"])
+	await _wait(3.2)
+	_cut(Vector3(-2.6, UP + 1.5, 7.6), Vector3(-5.1, 2.4, -6.0), 46.0, 4.2, Vector3(-2.9, UP + 1.6, 5.2), Vector3(-5.1, 2.4, -14.0)) # his train
+	await _wait(3.4)
+	_cut(his + Vector3(-0.60, 1.62, 1.25), his + Vector3(0, 1.58, 0), 27.0, 4.0, his + Vector3(-0.50, 1.62, 1.02))
+	await _until_quiet()
 	var hers := Vector3(_who[NO].position.x, UP, _who[NO].position.z) # she stepped back from the light, and stayed there
 	_cut(hers + Vector3(-0.52, 1.57, 1.32), hers + Vector3(0, 1.50, 0), 30.0, 4.0, hers + Vector3(-0.44, 1.57, 1.14))
 	_tell([&"under_warm"])
@@ -332,11 +344,20 @@ func _meet() -> void:
 	_sound("breaker", 2.0, 0.8)
 	await _until_quiet(0.1)
 	_air.create_tween().tween_property(_air, ^"volume_db", -9.0, 2.0)
-	# Up on the ceiling, two lights that were not there.
+	# Up on the ceiling: him. His own shape, looking down, before the dark closes over it.
 	keeper.visible = true
 	keeper.place(0)
+	keeper.bare(true)
+	var on_it := SpotLight3D.new()
+	on_it.light_color = Color(1.0, 0.95, 0.86)
+	on_it.light_energy = 0.0
+	on_it.spot_range = 14.0
+	on_it.spot_angle = 26.0
+	add_child(on_it)
+	on_it.look_at_from_position(to_global(Keeper.PERCH[0][0] + Vector3(-2.6, -4.0, 4.4)), to_global(Keeper.PERCH[0][0]))
+	on_it.create_tween().tween_property(on_it, ^"light_energy", 26.0, 0.25)
 	var up: Vector3 = Keeper.PERCH[0][0]
-	_cut(up + Vector3(-2.2, -2.9, 5.0), up + Vector3(-0.35, -0.1, 0.5), 44.0, 2.4, up + Vector3(-1.8, -2.6, 4.2))
+	_cut(up + Vector3(-2.2, -2.9, 5.0), up + Vector3(-0.35, -0.1, 0.5), 44.0, 3.3, up + Vector3(-1.8, -2.6, 4.2))
 	_sound("dread_groan", 0.0, 0.7)
 	await _wait(0.7)
 	keeper.body.eye.emission_energy_multiplier = 20.0
@@ -346,7 +367,13 @@ func _meet() -> void:
 	film.shake = 0.3
 	for i in _who.size():
 		_huddle(i, 5.2)
-	await _wait(1.1)
+	await _wait(1.3)
+	_sound("dread_neck", -4.0, 0.8)
+	keeper.bare(false)
+	keeper._flick = 2.4
+	on_it.create_tween().tween_property(on_it, ^"light_energy", 0.0, 0.35)
+	await _wait(0.7)
+	on_it.queue_free()
 	film.finish(up + Vector3(0, -1.0, 0))
 	act = Act.HUNT
 	_stage = 0
@@ -357,11 +384,42 @@ func _meet() -> void:
 
 # ---------------------------------------------------------------- 2. alone, and then not
 ## Behind him, against the wall.
+## Nobody goes through a column: round the near side of it, and not up against it either.
+const COLUMN_X: float = 1.3
+const BERTH: float = 0.88
+
+func _send(who: Node3D, by: Array, speed: float, at: Vector2) -> void:
+	var from := Vector2(who.position.x, who.position.z)
+	var path := PackedVector2Array()
+	for stop: Vector2 in by:
+		var to: Vector2 = _clear(stop)
+		var round_: Array[Vector2] = []
+		for k in 7:
+			var c := Vector2(COLUMN_X, 8.0 - 6.0 * float(k))
+			var near: Vector2 = Geometry2D.get_closest_point_to_segment(c, from, to)
+			if near.distance_to(c) < BERTH - 0.08 and near.distance_to(from) > 0.05 and near.distance_to(to) > 0.05:
+				var side: Vector2 = (near - c).normalized() if near.distance_to(c) > 0.01 else (to - from).orthogonal().normalized()
+				round_.append(c + side * (BERTH + 0.12))
+		round_.sort_custom(func(a: Vector2, b: Vector2) -> bool: return a.distance_squared_to(from) < b.distance_squared_to(from))
+		path.append_array(PackedVector2Array(round_))
+		path.append(to)
+		from = to
+	who.call(&"go", path, speed, at)
+
+
+func _clear(v: Vector2) -> Vector2:
+	for k in 7:
+		var c := Vector2(COLUMN_X, 8.0 - 6.0 * float(k))
+		if v.distance_to(c) < BERTH:
+			return c + ((v - c).normalized() if v.distance_to(c) > 0.01 else Vector2.RIGHT) * BERTH
+	return v
+
+
 func _huddle(i: int, speed: float) -> void:
-	var to := Vector2(3.0 + 1.05 * float(i % 6), 9.0 + 0.95 * float(i / 6))
+	var to := _clear(Vector2(3.0 + 1.05 * float(i % 6), 9.0 + 0.95 * float(i / 6)))
 	if _gone:
 		_who[i].position = Vector3(to.x, 0.02, to.y)
-	_who[i].call(&"go", PackedVector2Array([to]), speed, Vector2(3.0, -4.0))
+	_send(_who[i], [to], speed, Vector2(3.0, -4.0))
 
 
 func _hunt(delta: float) -> void:
@@ -401,7 +459,7 @@ func _hunt(delta: float) -> void:
 				_heard = true
 				keeper.leap(6 if to_local(player.global_position).x < 2.0 else 0, 0.5)
 				_who[NO].call(&"clip", &"idle2", 0.2)
-				_who[NO].call(&"hold", POINT, 0.25)
+				_who[NO].call(&"point", _it)
 				_sound("lamp_on", 2.0, 0.9)
 				_next = 0.75
 			if _said.has(&"up"):
@@ -419,7 +477,11 @@ const TOUCH: Dictionary = {"R UpperArm": Vector3(-0.75, 0, 0.22), "R Forearm": V
 const RAISED: Dictionary = {"R UpperArm": Vector3(-2.35, 0, 0.10), "R Forearm": Vector3(-0.15, 0, 0), "Head": Vector3(-0.10, 0, 0)}
 var _said: Dictionary = {}
 var _by: int = 0
-const POINT: Dictionary = {"R UpperArm": Vector3(-1.75, 0, 0.12), "R Forearm": Vector3(0.15, 0, 0), "Head": Vector3(-0.22, 0, 0)}
+
+## Where it really is.
+func _it() -> Vector3:
+	return to_global(keeper.at)
+
 
 func _once(what: StringName, after: float) -> bool:
 	if _st < after or _said.has(what):
@@ -441,14 +503,14 @@ func _spot_it() -> void:
 	_by += 1
 	_mark_t = 6.0
 	_who[_spot].call(&"clip", &"idle2", 0.2)
-	_who[_spot].call(&"hold", POINT, 0.25)
+	_who[_spot].call(&"point", _it)
 	_sound("link_send", 1.0, 0.9 + 0.08 * float(_by % 4))
 
 
 func _unspot() -> void:
 	if _spot < 0:
 		return
-	_who[_spot].call(&"hold", {}, 0.5)
+	_who[_spot].call(&"point", Callable())
 	_spot = -1
 	_next = 0.9
 
@@ -572,7 +634,7 @@ func _link_up() -> void:
 	_place()
 	var maya: Node3D = _who[MAYA]
 	maya.position = Vector3(1.0, 0.02, 3.4)
-	maya.call(&"go", PackedVector2Array([CAST[MAYA][1]]), 4.6, Vector2(H.x, H.z))
+	_send(maya, [CAST[MAYA][1]], 4.6, Vector2(H.x, H.z))
 	_near.light_energy = 1.5
 	_cut(Vector3(-2.0, UP + 1.5, 8.6), Vector3(-0.3, UP + 1.45, 5.4), 38.0, 5.6, Vector3(-1.7, UP + 1.5, 8.2))
 	_tell([&"under_band"])
@@ -626,7 +688,7 @@ func _link_up() -> void:
 	create_tween().tween_property(keeper, ^"marked", 1.0, 0.5)
 	_sound("dread_sting", -8.0, 1.2)
 	await _wait(1.3)
-	maya.call(&"hold", POINT, 0.3)
+	maya.call(&"point", _it)
 	await _until_quiet(0.0)
 	maya.set(&"steady", false)
 	_rate = -0.8
@@ -681,7 +743,7 @@ func _won() -> void:
 	await _say([&"keeper_end"])
 	# Nobody has an answer to that.
 	_who[MAYA].position = Vector3(down.x + 0.9, 0.02, down.z + 2.9)
-	_who[MAYA].call(&"go", PackedVector2Array([Vector2(down.x + 0.9, down.z + 2.8)]), 1.2, Vector2(down.x, down.z))
+	_send(_who[MAYA], [Vector2(down.x + 0.9, down.z + 2.8)], 1.2, Vector2(down.x, down.z))
 	var her := Vector3(down.x + 0.9, UP, down.z + 2.8)
 	_cut(her + Vector3(-0.75, 1.35, -1.2), her + Vector3(0, 1.52, 0), 30.0, 2.6, her + Vector3(-0.65, 1.38, -1.05))
 	await _wait(1.8)
@@ -693,6 +755,9 @@ func _won() -> void:
 	station.light_banks(0, 5)
 	await _wait(2.2)
 	var d: Vector3 = Station.DOOR
+	_vault = Vault.new()
+	_vault.position = d + Vector3(0, 0, -9.4)
+	add_child(_vault)
 	_cut(d + Vector3(-2.1, 1.0, 7.2), d + Vector3(0, 1.9, 0), 46.0, 3.6, d + Vector3(-1.4, 1.2, 5.6))
 	_sound("breaker", 2.0, 0.55)
 	await _wait(0.5)
@@ -725,9 +790,10 @@ func _ask(d: Vector3, me: Vector3) -> void:
 			MAYA: to = Vector2(me.x + 1.0, me.z + 1.15)
 			RAY: to = Vector2(me.x - 1.05, me.z + 1.35)
 			NO: to = Vector2(me.x - 0.1, me.z + 2.1)
+		to = _clear(to)
 		if _gone:
 			_who[i].position = Vector3(to.x, 0.02, to.y)
-		_who[i].call(&"go", PackedVector2Array([to]), 4.2, Vector2(me.x, me.z))
+		_send(_who[i], [to], 4.2, Vector2(me.x, me.z))
 	var her := Vector3(me.x + 1.0, UP, me.z + 1.15)
 	_near.light_energy = 1.2
 	_cut(me + Vector3(1.0, 1.55, 2.5), me + Vector3(0, 1.5, -1.0), 38.0, 3.4, me + Vector3(0.85, 1.55, 2.2))
@@ -798,7 +864,7 @@ func _ask(d: Vector3, me: Vector3) -> void:
 		mine.sort_custom(func(a: int, b: int) -> bool: return _who[a].position.z < _who[b].position.z)
 		for k in mine.size():
 			var to := Vector2(d.x + side * (2.3 + 0.8 * float(k % 2)), me.z + 0.2 + 0.62 * float(k))
-			_who[mine[k]].call(&"go", PackedVector2Array([to]), 1.3, Vector2(d.x, d.z + 1.0))
+			_send(_who[mine[k]], [to], 1.3, Vector2(d.x, d.z + 1.0))
 	film.finish(d + Vector3(0, 1.6, -4.0))
 	_turn(PI)
 	_clock = 540.0
@@ -875,7 +941,7 @@ func _say(lines: Array, _by_whom: int = -1) -> void:
 
 
 ## How each of them says it: [with their hands, with their face].
-const HOW: Dictionary = {&"under_who": [&"", &"fear"], &"under_stop": [&"hot", &"fear"], &"under_him": [&"", &"warm"], &"under_test": [&"tense", &"worry"], &"under_kept": [&"worried", &"fear"], &"under_warm": [&"low", &"worry"],
+const HOW: Dictionary = {&"under_who": [&"", &"fear"], &"under_stop": [&"hot", &"fear"], &"under_him": [&"", &"warm"], &"under_test": [&"tense", &"worry"], &"under_kept": [&"worried", &"fear"], &"under_trains": [&"low", &"worry"], &"under_warm": [&"low", &"worry"],
 	&"under_band": [&"hot", &"fear"], &"under_there": [&"", &"warm"], &"under_ray4": [&"tense", &"worry"], &"under_think": [&"tense", &"worry"], &"under_you": [&"no", &"worry"], &"under_none": [&"worried", &"warm"]}
 var _line: StringName = &""
 var _speaker: int = -1
@@ -932,7 +998,7 @@ func _place() -> void:
 	var at: Vector2 = CAST[MAYA][1]
 	if Vector2(m.position.x, m.position.z).distance_to(at) > 0.4: # near enough already is near enough
 		m.position = Vector3(at.x, 0.02, at.y)
-	m.call(&"go", PackedVector2Array([at]), 1.2, Vector2(H.x, H.z))
+	_send(m, [at], 1.2, Vector2(H.x, H.z))
 
 
 func _walk(k: float) -> void:
@@ -991,7 +1057,19 @@ func _process(delta: float) -> void:
 		Act.HUNT:
 			_hunt(delta)
 		Act.LEAVE:
-			if not film.on and me.z < Station.DOOR.z - 4.5:
+			if not film.on and me.z < Station.DOOR.z - 7.0:
+				_cross()
+		Act.CROSS:
+			_vault.lamp.position = me - _vault.position + Vector3(0, 3.0, 0)
+			if not _all_seen and me.z < Station.DOOR.z - 9.0:
+				_all_seen = true
+				_sound("under_power", -4.0, 0.7)
+				_sound("link_open", 0.0, 0.6)
+				create_tween().tween_method(_vault.wave, 0.0, 145.0, 4.2).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+				get_tree().create_timer(2.6, false).timeout.connect(func() -> void:
+					if not _left:
+						talk.say([&"maya_all"]))
+			if me.z < _vault.position.z - Vault.LONG + 1.0:
 				_leave()
 	# Nobody stands in front of the lens.
 	var cam: Camera3D = get_viewport().get_camera_3d()
@@ -999,6 +1077,12 @@ func _process(delta: float) -> void:
 		for h in _who:
 			h.visible = h.global_position.distance_to(cam.global_position - Vector3(0, cam.global_position.y - h.global_position.y, 0)) > (0.75 if film.on or act != Act.HUNT else 1.7)
 	_draw_threads()
+
+
+## Out of the door, and there is no other side to it: everybody is in here.
+func _cross() -> void:
+	act = Act.CROSS
+	_air.create_tween().tween_property(_air, ^"volume_db", -30.0, 2.0)
 
 
 func _leave() -> void:

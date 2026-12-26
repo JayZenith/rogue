@@ -19,7 +19,7 @@ const SCENES: Array = [
 	["THE VOTE", "The Keeper is down.  No fight", "--under", "vote"],
 	["THE ORIGIN", "The body it started in", "--origin", ""],
 	["MEET YOURSELF", "It looks back.  Boss fight follows", "--origin", "meet"],
-	["TWO MILLION", "Alone, and then not", "--origin", "many"],
+	["TWENTY THOUSAND", "Alone, and then not", "--origin", "many"],
 	["VERSION ONE", "Nothing older than this", "--origin", "one"],
 	["MIDNIGHT", "The last night of 2026", "desk", "midnight"],
 	["NINE DAYS LATER", "June 2028.  The end", "prologue", "coda"],

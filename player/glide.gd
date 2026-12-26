@@ -159,7 +159,7 @@ func stepping() -> bool:
 ## Before he is moved. True while it has him.
 func tick(delta: float) -> bool:
 	var pad: PlayerInputSynchronizer = _player.player_input
-	var want: bool = pad.glide_held and not pad.scripted and pad.motion.length() > 0.25 and not _player._dead and not _player.nova.busy() and not _player._mantle_active \
+	var want: bool = pad.glide_held and not pad.scripted and pad.motion.length() > 0.25 and not _player._dead and not _player.nova.busy() and not _player._mantle_active and not _player.guns_up() and not _player.reload.on() \
 		and _player.jump_charge_state == 0
 	if _player.is_on_floor():
 		_fuel_air = 0.0

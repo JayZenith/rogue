@@ -18,7 +18,8 @@ extends Node
 ##            moving about. Then it is in your face, or behind you, or the lights
 ##            come back on an empty hall and it is up on the wall.
 ##  HUNT      no light but the player's own lamp. It hides and clicks. Catch it in
-##            the beam and it bolts; never find it and it comes from behind.
+##            the beam and it bolts. Catch it again and it does not: its eyes open
+##            and it comes straight out of the dark at you. Dodge that.
 ##  FLASHES   the lamp strobes, and every time it is lit the thing is nearer
 ##
 ## The laser and the blast wait while any of the fast or still modes play out, so
@@ -32,7 +33,7 @@ const LUNGE_SPEED: float = 13.0
 const DARK_SPEED: float = 26.0
 const DASH_SPEED: float = 27.0
 const CIRCLE_SPEED: float = 15.0
-const CLOSE: float = 11.0
+const CLOSE: float = 9.0
 ## How far the hall lights drop in each mode; the fast crawls happen in near dark.
 const DIM: Dictionary = {
 	Mode.NONE: 0.10, Mode.STARE: 0.30, Mode.LUNGE: 0.42, Mode.STALK: 0.36, Mode.SPASM: 0.2,
@@ -77,6 +78,13 @@ var in_beam: bool = false # set by the boss: the player's lamp is on it
 var lamp: float = 1.0 # what the player's lamp may do, in HUNT and FLASHES
 var blink: float = 0.0 # one-frame request: be this far in front of the player
 var swipe: bool = false # one-frame request: bring a hand down on the player
+var arm: bool = false # the same: an arm all the way round, along the floor
+var jump: bool = false # the same: at the player, off the floor
+var ambush: bool = false # the same, out of the dark
+var coming: bool = false # HUNT: it has been found, and here it is
+var hunts: int = 0
+var _claw_cd: float = 0.0
+var _turns: int = 0
 var _again: int = 0
 var big: bool = false # this scare gets everything
 ## Its face in yours is rare, or it stops working: never twice inside SCARE_GAP.
@@ -151,7 +159,7 @@ func _ready() -> void:
 	_heart.stream = preload("res://audio/sfx/dread_heart.wav")
 	_heart.bus = &"Dread"
 	add_child(_heart)
-	for b: StringName in [&"Reactor", &"SFX", &"Boom", &"Outside", &"Voice"]:
+	for b: StringName in [&"Reactor", &"SFX", &"Boom", &"Outside", &"Voice", &"Air"]:
 		var at: int = AudioServer.get_bus_index(b)
 		if at >= 0:
 			_bus_db[b] = AudioServer.get_bus_volume_db(at)
@@ -162,10 +170,10 @@ func _exit_tree() -> void:
 	_quieten()
 
 
-## Everything that is not the creature sinks away with `still`.
+## Everything that is not the creature sinks away with `still`. The hum of the hall only steps back: with that gone too it sounds broken.
 func _quieten() -> void:
 	for b: StringName in _bus_db:
-		AudioServer.set_bus_volume_db(AudioServer.get_bus_index(b), _bus_db[b] - 34.0 * still)
+		AudioServer.set_bus_volume_db(AudioServer.get_bus_index(b), _bus_db[b] - (10.0 if b in [&"Reactor", &"Outside", &"Air"] else 34.0) * still)
 
 
 func reset() -> void:
@@ -181,12 +189,23 @@ func reset() -> void:
 	_quieten()
 
 
+## Something else has taken over: the sound comes back whatever this was in the middle of.
+func let_sound_back(delta: float) -> void:
+	if still > 0.0:
+		still = move_toward(still, 0.0, delta * 5.0)
+		_quieten()
+
+
 ## The fight starts over, with a moment before the first of it.
 func begin_again() -> void:
 	reset()
 	_last = Mode.NONE
 	_again = 0
 	swipe = false
+	arm = false
+	jump = false
+	ambush = false
+	hunts = 0
 	scare = false
 	blink = 0.0
 	gloom = 0.0
@@ -226,13 +245,13 @@ func tick(delta: float, boss: Node3D, player: Node3D, busy: bool, seen: bool, en
 			crouch = 0.3
 			# Mostly it stays down on all fours. Badly hurt, always.
 			crawl = (_prowl or enraged) and not busy
-			min_dist = 12.5 if crawl else 0.0
+			min_dist = 10.0 if crawl else 0.0
 			_stop_start(delta, busy)
 			if busy:
 				twist = false
 			# Unwatched, it closes in quicker.
 			# Far off, it comes for you, seen or not.
-			speed = (7.5 if crawl else 0.0) if seen and dist < FAR else 12.0
+			speed = (9.0 if crawl else 0.0) if seen and dist < FAR else 12.0
 			stutter = not seen
 			_cd -= delta * (1.6 if enraged or dist > FAR else 1.0)
 			_kick_cd -= delta
@@ -325,7 +344,9 @@ func tick(delta: float, boss: Node3D, player: Node3D, busy: bool, seen: bool, en
 				wall = false
 		Mode.LOOM:
 			if _t >= _dur:
-				_enter(Mode.NONE)
+				# It did not come all that way to look at you: the hand goes up from there. One, and you can see it coming.
+				_strike(dist)
+				_again = mini(_again, 1)
 	# The lamps go down whenever it is about to move, and stay down while it does.
 	var want: float = DIM.get(mode, 0.1)
 	_flick_cd -= delta
@@ -344,6 +365,13 @@ const REACH: float = 17.0
 func _strike(dist: float) -> void:
 	if dist > REACH:
 		_enter(Mode.NONE)
+		return
+	# Down, round, down, round: never the same one three times.
+	_turns += 1 if randf() < 0.75 else 2
+	if _turns % 2 == 1:
+		_enter(Mode.NONE)
+		_cd = float(Difficulty.pick(1.6, 0.5, 0.3))
+		arm = true
 		return
 	_enter(Mode.SWIPE)
 	# One blow, or two, or a string of them.
@@ -372,6 +400,11 @@ func _pick(dist: float) -> void:
 		return
 	if _dark_cd <= 0.0:
 		_enter(Mode.BLACKOUT)
+		return
+	if dist > 14.0 and _last != Mode.WALL and randf() < 0.45:
+		jump = true
+		_last = Mode.WALL
+		_cd = 0.6
 		return
 	if dist > FAR:
 		# Out there only what closes the distance is any use: over the walls, or straight at you.
@@ -403,6 +436,8 @@ func _enter(m: Mode) -> void:
 	twist = false
 	wall = false
 	lean = false
+	coming = false
+	ambush = false
 	match m:
 		Mode.NONE:
 			_cd = randf_range(0.2, 0.7) * Difficulty.rest()
@@ -428,7 +463,7 @@ func _enter(m: Mode) -> void:
 		Mode.STALK:
 			_dur = randf_range(4.0, 6.5)
 			crawl = true
-			speed = 7.5
+			speed = 9.0
 			min_dist = CLOSE
 			_cry(GROWLS, 4.0)
 			_say(preload("res://audio/sfx/warden_scrape.wav"), 2.0)
@@ -501,8 +536,10 @@ func _enter(m: Mode) -> void:
 			_dark_cd = randf_range(28.0, 40.0)
 			_play(preload("res://audio/sfx/dread_dark.wav"), 0.0)
 		Mode.HUNT:
-			_dur = randf_range(17.0, 21.0)
-			_need = randi_range(2, 3)
+			_dur = randf_range(15.0, 18.0)
+			_need = 3
+			hunts += 1
+			coming = false
 			_found = 0
 			_seen = 0.0
 			_leg = 0.0
@@ -512,7 +549,7 @@ func _enter(m: Mode) -> void:
 			holds_fire = true
 			crawl = true
 			wants_goal = true
-			_hunt_cd = randf_range(85.0, 115.0)
+			_hunt_cd = randf_range(55.0, 75.0)
 			_hush_cd = maxf(_hush_cd, 45.0)
 			_dark_cd = randf_range(28.0, 40.0)
 			_play(preload("res://audio/sfx/breaker.wav"), 3.0)
@@ -558,6 +595,10 @@ const ALONE: Array = [Mode.HUSH, Mode.HUNT, Mode.FLASHES]
 
 ## How far everything else sinks away.
 func _quiet_now() -> float:
+	# Nobody talks into a silence: it waits until they are done.
+	var ga: Node = get_node_or_null(^"/root/GameAudio")
+	if ga != null and (ga.call(&"is_boss_voice_playing") or ga.call(&"is_narration_playing") or ga.call(&"is_player_response_playing")):
+		return 0.0
 	match mode:
 		Mode.HUSH:
 			return 1.0 if _t > 0.5 else 0.0
@@ -566,7 +607,28 @@ func _quiet_now() -> float:
 	return 0.0
 
 
+## Found, or tired of waiting. Its eyes first, so there is something to dodge.
+func _come() -> void:
+	coming = true
+	ambush = true
+	frozen = false
+	hold = true
+	goal = Vector3.INF
+	wants_goal = false
+	speed = 0.0
+	_t = 0.0
+	_cry_cd = 0.0
+	_cry(SHRIEKS, 9.0, 0.8)
+
+
 func _hunt(delta: float, boss: Node3D) -> void:
+	if coming:
+		dark = 1.0
+		eye = 3.2
+		lamp = 1.3
+		if _t > 4.0:
+			_enter(Mode.NONE) # something stopped it
+		return
 	dark = 1.0 if _t > 0.5 or _t < 0.16 else 0.1
 	_cut = maxf(_cut - delta, 0.0)
 	eye = 0.0
@@ -582,6 +644,11 @@ func _hunt(delta: float, boss: Node3D) -> void:
 		_leg += delta
 		frozen = false
 		speed = 30.0
+		# Claws on the floor, going past you.
+		_claw_cd -= delta
+		if _claw_cd <= 0.0 and _t > 1.0:
+			_claw_cd = randf_range(0.16, 0.30)
+			_say([preload("res://audio/sfx/warden_claw1.wav"), preload("res://audio/sfx/warden_claw2.wav"), preload("res://audio/sfx/warden_claw3.wav")].pick_random(), 0.0, 0.95)
 		if goal == Vector3.INF:
 			wants_goal = true
 		elif boss.global_position.distance_to(goal) < 2.5 or _leg > 1.9:
@@ -611,8 +678,11 @@ func _hunt(delta: float, boss: Node3D) -> void:
 		goal = Vector3.INF
 		_say(preload("res://audio/sfx/warden_scrape.wav"), 0.0, 1.1)
 		return
-	if _seen > 0.55:
+	if _seen > (0.55 if _found + 1 < _need else 0.28):
 		_found += 1
+		if _found >= _need and (hunts == 1 or randf() < 0.7):
+			_come()
+			return
 		_cry_cd = 0.0
 		_cry(SHRIEKS, 5.0, 1.15)
 		_play(preload("res://audio/sfx/lamp_buzz.wav"), 2.0)
@@ -625,8 +695,8 @@ func _hunt(delta: float, boss: Node3D) -> void:
 		goal = Vector3.INF
 		wants_goal = true
 	elif _t > _dur:
-		if _found > 0:
-			_enter(Mode.FLASHES)
+		if _found > 0 or hunts == 1:
+			_come()
 		else:
 			# You never looked in the right place.
 			_enter(Mode.BLACKOUT)
@@ -725,6 +795,14 @@ func leaping() -> void:
 
 
 func landed() -> void:
+	if mode == Mode.HUNT:
+		# The lights come back on it, on top of where you were.
+		coming = false
+		dark = 0.0
+		_hit.volume_db = 5.0
+		_hit.pitch_scale = randf_range(0.92, 1.04)
+		_hit.play()
+		_play(preload("res://audio/sfx/breaker.wav"), 2.0)
 	_strike(12.0)
 
 
@@ -748,7 +826,7 @@ func _ambient(delta: float, dist: float, enraged: bool) -> void:
 	if mode in ALONE:
 		var quiet: Node = get_node_or_null(^"/root/GameAudio")
 		if quiet != null:
-			quiet.call(&"set_dread", 0.0, 1.0)
+			quiet.call(&"set_dread", 0.0, still)
 		# Your own heart, a long way down.
 		_heart_cd -= delta
 		if _heart_cd <= 0.0:
@@ -782,7 +860,7 @@ func _ambient(delta: float, dist: float, enraged: bool) -> void:
 	if ga != null:
 		# Music drops out for the stillness and the dark, and shrieks when it moves.
 		var rush: float = 1.0 if mode in [Mode.LUNGE, Mode.DASH, Mode.CIRCLE, Mode.LOOM, Mode.WALL] else 0.55
-		ga.call(&"set_dread", (0.25 + 0.75 * fear) * rush, 1.0 if mode in [Mode.STARE, Mode.BLACKOUT, Mode.SLUMP, Mode.LURK] else 0.0)
+		ga.call(&"set_dread", (0.25 + 0.75 * fear) * rush, 0.3 if mode in [Mode.STARE, Mode.BLACKOUT, Mode.SLUMP, Mode.LURK] else 0.0)
 	_heart_cd -= delta
 	if fear > 0.05 and _heart_cd <= 0.0:
 		_heart_cd = lerpf(1.25, 0.62 if enraged else 0.72, fear)

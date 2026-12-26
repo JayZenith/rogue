@@ -425,6 +425,8 @@ func _bend(g: Gen, to: Dictionary, secs: float) -> void:
 	tw.tween_method(func(f: float) -> void:
 		for b: StringName in to:
 			g.bend.turn[b] = (was.get(b, Vector3.ZERO) as Vector3).lerp(to[b], f), 0.0, 1.0, secs)
+	g.bends = g.bends.filter(func(t: Tween) -> bool: return t.is_valid())
+	g.bends.append(tw)
 
 
 ## Whichever moved last is the one that is ahead.

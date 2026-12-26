@@ -793,6 +793,8 @@ func _hurt(amount: float, push: Vector3) -> void:
 
 
 # ---------------------------------------------------------------- hurting them
+var worth: float = 1.0 ## what the one that has just landed counts for
+
 func _on_node_added(n: Node) -> void:
 	if n is CharacterBody3D and &"charge_hits" in n and n.get(&"player_owned") == true:
 		_bullets.append([n, Vector3.INF])
@@ -812,6 +814,7 @@ func _shots() -> void:
 			# Went off against something solid; whoever is near enough still feels it.
 			_bullets.remove_at(k)
 			if power > 1:
+				worth = b.call(&"worth")
 				struck.emit(-1, at, power)
 			continue
 		if was == Vector3.INF:
@@ -822,6 +825,7 @@ func _shots() -> void:
 			b.call(&"explode")
 			if is_instance_valid(player):
 				player.call(&"on_bullet_hit", null, b.global_position, true)
+			worth = b.call(&"worth")
 			struck.emit(-2, core_at, power)
 			continue
 		var hit: int = _first_on(was, at, HIT_R + 0.08 * float(power))
@@ -833,6 +837,7 @@ func _shots() -> void:
 			if is_instance_valid(player):
 				# Orange for the one that matters, white for the rest.
 				player.call(&"on_bullet_hit", null, b.global_position, hit == mind)
+			worth = b.call(&"worth")
 			struck.emit(hit, to_local(b.global_position), power)
 
 

@@ -672,6 +672,9 @@ func _check_laser_hit() -> void:
 		return
 	if head_y <= beam_bottom_y:
 		return
+	# Standing in behind a pillar, it goes by on both sides.
+	if Vaults.post_between(_last_emitter, ppos, Vaults.POST * 0.9):
+		return
 	# Closest point on the current horizontal beam segment to the player (XZ).
 	var cp: Vector2 = _closest_point_on_beam_xz(beam_origin - (beam_end - beam_origin).normalized() * ARM_LENGTH, beam_end, ppos)
 	if Vector2(ppos.x, ppos.z).distance_to(cp) > HIT_HALF_WIDTH + PLAYER_RADIUS:

@@ -3,6 +3,7 @@ extends SkeletonModifier3D
 ## (tools/sound/mouths.py): when each sound happens, and the shape that makes it.
 
 const VoiceLight = preload("res://player/voice_light.gd")
+const EARLY: float = 0.035 ## a mouth is on its way before the sound is
 const NEAR: float = 14.0 ## metres; further than this nobody can see a lip
 const BONES: Array[StringName] = [&"MJaw", &"MBottomLip", &"LMouthBottom", &"RMouthBottom", &"MTongue", &"MUpperLip", &"LUpperlip", &"RUpperlip", &"LMouthCorner", &"RMouthCorner", &"LEyeBlinkTop", &"REyeBlinkTop",
 	&"LInnerEyebrow", &"RInnerEyebrow", &"LOuterEyebrow", &"ROuterEyebrow", &"MMiddleEyebrow", &"LCheek", &"RCheek", &"LEye", &"REye"]
@@ -80,7 +81,7 @@ func _listen(delta: float) -> Vector4:
 	else:
 		_heard = lerpf(_heard + delta, at, 0.1)
 	var m: Array = l["m"]
-	var f: float = clampf(_heard * _fps, 0.0, float(m.size() / 4 - 1))
+	var f: float = clampf((_heard + EARLY) * _fps, 0.0, float(m.size() / 4 - 1))
 	var i: int = int(f) * 4
 	var j: int = mini(i + 4, m.size() - 4)
 	return Vector4(m[i], m[i + 1], m[i + 2], m[i + 3]).lerp(Vector4(m[j], m[j + 1], m[j + 2], m[j + 3]), f - floorf(f)) * 0.01
@@ -96,7 +97,10 @@ func _process_modification_with_delta(delta: float) -> void:
 	_t += delta
 	var said: Vector4 = _listen(delta)
 	said.z = maxf(said.z, press * (1.0 - clampf(said.x * 4.0, 0.0, 1.0)))
-	shape = shape.lerp(said, 1.0 - exp(-delta * 45.0))
+	# A jaw weighs something: it gets there fast, and never between one picture and the next.
+	var to_go: Vector4 = (said - shape) * (1.0 - exp(-delta * 30.0))
+	var most := Vector4(11.0, 13.0, 18.0, 16.0) * minf(delta, 0.04)
+	shape += to_go.clamp(-most, most)
 	var m: Array = MOODS.get(mood, MOODS[&""])
 	for k in 6:
 		_feel[k] = lerpf(_feel[k], m[k], 1.0 - exp(-delta * sets))

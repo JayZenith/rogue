@@ -4,7 +4,7 @@ extends Node3D
 ## The barrel points along +Y.
 
 const EnergyFx = preload("res://effects_shared/energy_fx.gd")
-const LIFE: float = 0.075
+const LIFE: float = 0.066
 
 var _star: MeshInstance3D
 var _star_fx: ShaderMaterial
@@ -21,9 +21,10 @@ func _ready() -> void:
 	var q := QuadMesh.new()
 	q.size = Vector2.ONE
 	_star = _mesh(q, _star_fx)
-	_star.position.y = 0.08
+	_star.position.y = -0.03
 	_jet_fx = EnergyFx.material(&"jet", {"color": Color(0.30, 0.62, 1.0), "intensity": 3.0})
 	_jet = _mesh(_blades(), _jet_fx)
+	_jet.position.y = -0.11
 
 
 func _mesh(m: Mesh, mat: Material) -> MeshInstance3D:
@@ -55,7 +56,7 @@ static func _blades() -> ArrayMesh:
 func fire(power: float) -> void:
 	_life = LIFE + 0.055 * power
 	_t = _life
-	_size = 1.0 + 0.9 * power
+	_size = 1.25 + 0.85 * power
 	var hot := Color(0.30, 0.62, 1.0).lerp(Color(0.62, 0.84, 1.0), power)
 	for m: ShaderMaterial in [_star_fx, _jet_fx]:
 		m.set_shader_parameter(&"color", hot)
@@ -80,6 +81,6 @@ func _process(delta: float) -> void:
 func _show(k: float) -> void:
 	# Biggest at once, then it is only going out.
 	_star.scale = Vector3.ONE * 0.66 * _size * (0.75 + 0.25 * k)
-	_jet.scale = Vector3(_size, (0.45 + 0.35 * (1.0 - k)) * _size, _size)
+	_jet.scale = Vector3(_size, (0.72 + 0.30 * (1.0 - k)) * _size, _size)
 	_star_fx.set_shader_parameter(&"fade", k * k)
 	_jet_fx.set_shader_parameter(&"fade", k)

@@ -6,6 +6,7 @@ var max_health: int = 30
 var state: int = 0 ## 0 nobody, 2 in the fight, 3 down
 var title: String = ""
 var at := Vector3.ZERO
+var through: bool = false ## he knows where it is whatever is in between
 
 
 func is_alive() -> bool:

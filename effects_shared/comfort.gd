@@ -15,13 +15,14 @@ const NAMES: Dictionary = {
 	"yes": ["CROSS", "A", "A"], "back": ["CIRCLE", "B", "B"],
 	"left": ["L1", "ZL", "LB"], "right": ["R1", "ZR", "RB"],
 	"power": ["R2", "L", "RT"], "charge": ["L2", "R", "LT"],
+	"reload": ["SQUARE", "B", "X"],
 	"glide": ["L3", "LEFT STICK IN", "LEFT STICK IN"],
 }
 ## Nintendo prints A where the others print B. The buttons stay where they are,
 ## with Y for jump, and only yes and no go by name. Its triggers shoot and its
 ## shoulders hold the big shots; the others have it the other way round.
 const NINTENDO: Dictionary = {
-	&"jump": [JOY_BUTTON_X], &"ui_accept": [JOY_BUTTON_B], &"ui_select": [JOY_BUTTON_B], &"ui_cancel": [JOY_BUTTON_A],
+	&"jump": [JOY_BUTTON_X], &"reload": [JOY_BUTTON_A], &"ui_accept": [JOY_BUTTON_B], &"ui_select": [JOY_BUTTON_B], &"ui_cancel": [JOY_BUTTON_A],
 	&"nova": [JOY_BUTTON_LEFT_SHOULDER], &"charge": [JOY_BUTTON_RIGHT_SHOULDER],
 }
 const NINTENDO_TRIGGERS: Dictionary = {&"shoot_left": JOY_AXIS_TRIGGER_LEFT, &"shoot": JOY_AXIS_TRIGGER_RIGHT}

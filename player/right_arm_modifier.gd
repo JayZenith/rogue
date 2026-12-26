@@ -109,9 +109,6 @@ func _process_modification() -> void:
 	_reload()
 
 
-var _up: Array[float] = [0.0, 0.0] ## left, right: how far that arm is up, reloading
-
-
 ## The clips fold his right hand back when he shoots, so the barrel is what is in
 ## front. The left never learned that: here it does. `i` 0 left, 1 right.
 func _fold(i: int, way: Vector3, w: float) -> void:
@@ -133,22 +130,50 @@ func _fold(i: int, way: Vector3, w: float) -> void:
 	_skeleton.set_bone_global_pose(hand, Transform3D(Basis(q).scaled_local(g.basis.get_scale()), g.origin))
 
 
-## An empty arm comes up, elbow in, barrel to the sky, and fills where you can see
-## it. The other one goes on shooting.
+const Reload = preload("res://player/reload.gd")
+# Which way the upper arm and the forearm lie. x is outwards, z is ahead of him.
+const THROWN: Array[Vector3] = [Vector3(0.66, -0.74, 0.02), Vector3(0.62, -0.38, 0.69)] ## open, away from him
+const REACH: Array[Vector3] = [Vector3(0.36, -0.62, 0.70), Vector3(0.10, -0.12, 0.98)] ## out in front, before it
+const PULLED: Array[Vector3] = [Vector3(0.42, -0.16, -0.89), Vector3(0.20, -0.10, 0.97)] ## the elbow driven back: home
+const LEVEL: Array[Vector3] = [Vector3(0.34, -0.84, -0.42), Vector3(0.10, 0.02, 0.99)] ## at the hip, ready
+var _in: float = 0.0 ## how much of him is loading
+
+
+## Both arms are thrown down and out, and the guns come open. Then one elbow is
+## driven back past his ribs and that gun goes home against it, then the other,
+## and his shoulders go round with each. From behind it is two elbows, one, two.
 func _reload() -> void:
 	var delta: float = get_process_delta_time()
+	var r: Reload = _player.get(&"reload")
+	var on: bool = r != null and r.on() and not bool(_player.get(&"_dead"))
+	_in = move_toward(_in, 1.0 if on and r.k < 0.93 else 0.0, delta * (9.0 if on else 7.0))
+	var w: float = smoothstep(0.0, 1.0, _in) * (1.0 - float((_player.get(&"nova") as Node).get(&"weight")))
+	if w < 0.003:
+		return
+	var k: float = r.k if on else 1.0
+	var turn: float = 0.0
+	var way: Array = []
 	for i in 2:
-		var mag: RefCounted = _player.get(&"left_mag" if i == 0 else &"right_mag") as RefCounted
-		var on: bool = mag != null and float(mag.get(&"reload")) > 0.16 and float(mag.get(&"reload")) < 1.22 and not (_player.get(&"player_input") as Node).get(&"scripted") and not bool(_player.get(&"_dead"))
-		_up[i] = move_toward(_up[i], 1.0 if on else 0.0, delta * (7.0 if on else 8.5))
-		var w: float = smoothstep(0.0, 1.0, _up[i]) * (1.0 - float((_player.get(&"nova") as Node).get(&"weight")))
-		if w < 0.003:
-			continue
+		var s: float = (k - (Reload.LEFT_IN if i == 0 else Reload.RIGHT_IN)) * Reload.secs() # seconds to it
+		var reach: float = smoothstep(-0.34, -0.12, s)
+		var pull: float = smoothstep(-0.075, 0.0, s)
+		var rest: float = smoothstep(0.13, 0.36, s)
+		var both: Array = []
+		for j in 2:
+			both.append(THROWN[j].lerp(REACH[j], reach).lerp(PULLED[j], pull).lerp(LEVEL[j], rest))
+		way.append(both)
+		turn += (0.20 * reach * (1.0 - pull) - 0.42 * pull * (1.0 - rest)) * (1.0 if i == 1 else -1.0)
+	for bi: int in _spine_bones:
+		var g: Transform3D = _skeleton.get_bone_global_pose(bi)
+		_skeleton.set_bone_global_pose(bi, Transform3D((Basis(Quaternion(Vector3.UP, turn * w / 3.0) * Quaternion(Vector3.RIGHT, 0.14 * w / 3.0)) * g.basis).orthonormalized(), g.origin))
+	for i in 2:
 		var x: float = 1.0 if i == 0 else -1.0
 		var a: Array = _left if i == 0 else [_upper_arm, _forearm, _hand]
-		_lay(a[0], a[1], Vector3(0.52 * x, -0.80, 0.34), w)
-		_lay(a[1], a[2], Vector3(0.20 * x, 0.92, 0.40), w)
-		_fold(i, Vector3(0.10 * x, 1.0, 0.22), w)
+		var round_ := Basis(Vector3.UP, turn)
+		var side := Vector3(x, 1.0, 1.0)
+		_lay(a[0], a[1], round_ * ((way[i][0] as Vector3) * side), w)
+		_lay(a[1], a[2], round_ * ((way[i][1] as Vector3) * side), w)
+		_fold(i, round_ * ((way[i][1] as Vector3) * side), w)
 
 
 func _lay(bone: int, next: int, way: Vector3, w: float) -> void:
@@ -182,8 +207,8 @@ func _point(upper: int, fore: int, hand: int, target_local: Vector3, weight: flo
 	var min_reach: float = absf(l1 - l2) + 0.01
 	var max_reach: float = (l1 + l2) * ARM_EXTENSION
 	# The shot drives the hand back and up, and the elbow takes it.
-	aim_dir = (aim_dir + Vector3.UP * 0.16 * recoil).normalized()
-	var reach: float = clampf(aim_dist, min_reach, max_reach) * (1.0 - 0.20 * recoil)
+	aim_dir = (aim_dir + Vector3.UP * 0.20 * recoil).normalized()
+	var reach: float = clampf(aim_dist, min_reach, max_reach) * (1.0 - 0.26 * recoil)
 	reach = maxf(reach, min_reach)
 	var end_target: Vector3 = s_pos + aim_dir * reach
 

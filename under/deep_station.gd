@@ -392,7 +392,7 @@ func build() -> void:
 	_solid(Vector3(11.6, 9.0, 1.0), Vector3(3.6, 4.5, 14.6))
 	_solid(Vector3(9.4, 9.0, 1.0), Vector3(-3.9, 4.5, -38.5))
 	_solid(Vector3(4.0, 9.0, 1.0), Vector3(7.4, 4.5, -38.5))
-	_solid(Vector3(3.0, 5.0, 37.0), Vector3(-5.15, 2.5, -14.5))
+	_solid(Vector3(3.0, 4.15, 37.0), Vector3(-5.15, 2.075, -14.5)) # as high as it looks: what is on the roof can be shot at
 	_solid(Vector3(20.0, 1.0, 60.0), Vector3(0, 8.0, -13.0))
 	_door_wall = _solid(Vector3(4.8, 6.0, 0.8), DOOR + Vector3(0, 3.0, -0.2))
 	_dust()
@@ -529,21 +529,13 @@ void fragment() {
 	_solid(Vector3(4.6, 1.0, 10.0), DOOR + Vector3(0, -0.5, -5.0))
 	for x: float in [-1.0, 1.0]:
 		_solid(Vector3(0.6, 5.0, 10.0), DOOR + Vector3(x * 2.4, 2.5, -5.0))
-	_solid(Vector3(5.0, 5.0, 0.6), DOOR + Vector3(0, 2.5, -9.6))
-	# A long way down it, and it is not dark.
-	for x: float in [-1.0, 1.0]:
-		_box(Vector3(0.4, 4.6, 60.0), DOOR + Vector3(x * 2.3, 2.0, -39.0), dark)
-	_box(Vector3(5.0, 0.4, 60.0), DOOR + Vector3(0, 4.2, -39.0), dark)
-	_box(Vector3(4.6, 0.4, 60.0), DOOR + Vector3(0, -0.2, -39.0), dark)
 	var hot := _glow(Color(1.0, 0.09, 0.03), 3.6)
-	for k in 14:
+	for k in 3:
 		var z: float = -2.6 - 3.2 * float(k)
 		for x: float in [-2.06, 2.06]:
 			_box(Vector3(0.05, 3.9, 0.07), DOOR + Vector3(x, 1.98, z), hot)
 		_box(Vector3(4.1, 0.05, 0.07), DOOR + Vector3(0, 3.95, z), hot)
-	for x: float in [-0.7, 0.7]:
-		_box(Vector3(0.05, 0.03, 56.0), DOOR + Vector3(x, 0.02, -30.0), hot)
-	_box(Vector3(4.2, 4.0, 0.1), DOOR + Vector3(0, 2.0, -58.0), _glow(Color(1.0, 0.86, 0.78), 6.0))
+	# And then there are no walls. under/vault.gd
 
 
 ## One bank after another, away from you, with a catch in each.

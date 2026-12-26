@@ -11,6 +11,7 @@ var _shown: float = 1.0
 var _ghost: float = 1.0
 var _ghost_wait: float = 0.0
 var _hurt: float = 0.0
+var _lost: float = 0.0 ## how big the last hit was
 var _seen: float = 0.0 # seconds it stays up
 
 
@@ -36,11 +37,13 @@ func _process(delta: float) -> void:
 	_ratio = clampf(float(_player.get(&"health")) / maxf(float(_player.get(&"max_health")), 1.0), 0.0, 1.0)
 	if _ratio < was:
 		_hurt = 1.0
-		_ghost_wait = 0.7
+		_ghost_wait = 0.9
+		_lost = clampf((was - _ratio) / 0.2, 0.3, 1.0)
+		modulate.a = 1.0
 	if _ratio != was:
 		_seen = LINGER
 	_seen = maxf(_seen - delta, 0.0)
-	_hurt = maxf(_hurt - delta * 2.5, 0.0)
+	_hurt = maxf(_hurt - delta * 1.6, 0.0)
 	_ghost_wait = maxf(_ghost_wait - delta, 0.0)
 	_shown = lerpf(_shown, _ratio, 1.0 - exp(-16.0 * delta))
 	if _ghost_wait <= 0.0:
@@ -60,4 +63,9 @@ func _process(delta: float) -> void:
 
 func _draw() -> void:
 	var color: Color = Color(1.0, 0.16, 0.10).lerp(Color(0.80, 0.92, 1.0), smoothstep(0.2, 0.8, _shown))
-	ThinBar.draw(self, Rect2(Vector2.ZERO, SIZE), _shown, _ghost, color, _hurt, false)
+	# It swells when he is hit, and what he has just lost burns there red.
+	var fat: float = 6.0 * _lost * _hurt
+	var r := Rect2(Vector2(0.0, -fat * 0.5), SIZE + Vector2(0.0, fat))
+	ThinBar.draw(self, r, _shown, _ghost, color, _hurt, false)
+	if _ghost > _shown + 0.002:
+		draw_rect(Rect2(r.position + Vector2(r.size.x * _shown, 0.0), Vector2(r.size.x * (_ghost - _shown), r.size.y)), Color(1.0, 0.22, 0.12, 0.9))
