@@ -14,8 +14,11 @@ varying float on;
 varying vec3 lp;
 varying float n;
 float h(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5); }
+// In whole numbers, or two squares side by side do not agree about the corner they share.
+float hi(ivec2 q) { uint k = uint(q.x) * 1597334677u ^ uint(q.y) * 3812015801u; k = (k ^ (k >> 16u)) * 2654435769u; k ^= k >> 15u; return float(k & 0xffffffu) / 16777215.0; }
 float n2(vec2 p) { vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f);
-	return mix(mix(h(i), h(i + vec2(1, 0)), f.x), mix(h(i + vec2(0, 1)), h(i + vec2(1, 1)), f.x), f.y); }
+	ivec2 q = ivec2(i);
+	return mix(mix(hi(q), hi(q + ivec2(1, 0)), f.x), mix(hi(q + ivec2(0, 1)), hi(q + ivec2(1, 1)), f.x), f.y); }
 void vertex() {
 	n = h(MODEL_MATRIX[3].xz + float(INSTANCE_ID));
 	// Asleep: it goes up and down, and no two of them together.

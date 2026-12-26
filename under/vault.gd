@@ -35,8 +35,11 @@ varying float on;
 varying float n;
 varying vec3 p;
 varying vec3 nrm;
+varying float skin;
 void vertex() {
 	n = INSTANCE_CUSTOM.y;
+	skin = UV.x;
+	VERTEX.y += UV.y * 0.03 * sin(TIME * (0.9 + 0.3 * n) + n * 40.0); // asleep, and no two of them together
 	on = smoothstep(0.0, 4.0, wave - INSTANCE_CUSTOM.x - 7.0 * n);
 	p = VERTEX; nrm = NORMAL;
 }
@@ -46,7 +49,10 @@ void fragment() {
 	float glow = exp(-(p.z + 1.0) * 1.7);
 	float away = exp(-length((INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz - CAMERA_POSITION_WORLD) * 0.010);
 	vec3 c = mix(vec3(0.010, 0.013, 0.016), vec3(0.050, 0.058, 0.062) * (0.7 + 0.5 * n), sheet) * (0.55 + 0.45 * nrm.y);
-	c += vec3(1.0, 0.52, 0.18) * glow * on * sheet * 0.34;
+	// A head on it: hair at the back, and a face, up.
+	vec3 face = mix(vec3(0.020, 0.013, 0.009), mix(vec3(0.030, 0.016, 0.010), vec3(0.105, 0.070, 0.052), fract(n * 7.3)), step(-0.80, p.z) * step(0.20, p.y));
+	c = mix(c, face * (0.45 + 0.55 * nrm.y), step(0.5, skin));
+	c += vec3(1.0, 0.52, 0.18) * glow * on * sheet * 0.34 * (0.55 + 0.45 * nrm.y);
 	ALBEDO = c * mix(0.35, 1.0, away);
 }"""
 
@@ -62,12 +68,11 @@ func _ready() -> void:
 	_light = _shader(LIGHTS)
 	_bunk = _shader(BUNK)
 	var at: Array[Transform3D] = []
-	var side := Basis(Vector3.UP, PI * 0.5)
-	# Both walls, all the way up them, feet out into the room.
+	# Both walls, all the way up them, heads out into the room.
 	for s: float in [-1.0, 1.0]:
 		for y in 52:
 			for z in 116:
-				at.append(Transform3D(Basis(Vector3.UP, -s * PI * 0.5), Vector3(s * (WIDE + 0.2), -DEEP + 0.6 + 1.24 * float(y), -1.6 - 1.08 * float(z))))
+				at.append(Transform3D(Basis(Vector3.UP, s * PI * 0.5), Vector3(s * (WIDE + 0.2), -DEEP + 0.6 + 1.24 * float(y), -1.6 - 1.08 * float(z))))
 	# The far end of it.
 	for y in 46:
 		for x in 74:
@@ -98,25 +103,69 @@ func _lay(at: Array[Transform3D], rng: RandomNumberGenerator) -> void:
 	var box := BoxMesh.new()
 	box.size = Vector3(0.86, 0.16, 2.0)
 	box.material = _bunk
+	var asleep := _sleeper()
 	var dot := QuadMesh.new()
 	dot.material = _light
 	var parts: Dictionary = {}
 	for x: Transform3D in at:
-		var key := Vector3i(floori(x.origin.x / 30.0), 0, floori(x.origin.z / 22.0))
+		# Near enough to the bridge to be somebody, or only a bed with a light on it.
+		var close: bool = x.origin.z > -LONG and (absf(x.origin.y) < 13.0 if absf(x.origin.x) > WIDE else absf(x.origin.x) < 21.0)
+		var key := Vector3i(floori(x.origin.x / 30.0), int(close), floori(x.origin.z / 22.0))
 		if not parts.has(key):
 			parts[key] = []
 		(parts[key] as Array).append(x)
 	for key: Vector3i in parts:
 		var some: Array = parts[key]
-		var a := _many(box, some.size())
+		var a := _many(asleep if key.y == 1 else box, some.size())
 		var b := _many(dot, some.size())
 		for k in some.size():
 			var x: Transform3D = some[k]
 			var c := Color(-x.origin.z, rng.randf(), 0, 0)
 			a.set_instance_transform(k, x)
 			a.set_instance_custom_data(k, c)
-			b.set_instance_transform(k, Transform3D(Basis.IDENTITY, x * Vector3(0, 0.26, -0.84 if absf(x.origin.x) < WIDE and x.origin.z > -LONG else 0.84)))
+			b.set_instance_transform(k, Transform3D(Basis.IDENTITY, x * Vector3(0, 0.30, -0.98)))
 			b.set_instance_custom_data(k, c)
+
+
+## A bed with somebody in it, for the price of four boxes: a cover with a body under it, and a head.
+func _sleeper() -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var four := func(a: Vector3, b: Vector3, c: Vector3, d: Vector3, kind: Vector2) -> void:
+		var out: Vector3 = (c - a).cross(b - a).normalized()
+		for v: Vector3 in [a, b, c, a, c, d]:
+			st.set_normal(out)
+			st.set_uv(kind)
+			st.add_vertex(v)
+	# The bed: a top and four sides. Nobody sees under it.
+	var x: float = 0.43
+	var y: float = 0.08
+	four.call(Vector3(-x, y, 1), Vector3(-x, y, -1), Vector3(x, y, -1), Vector3(x, y, 1), Vector2.ZERO)
+	var rim: Array[Vector3] = [Vector3(-x, y, -1), Vector3(-x, y, 1), Vector3(x, y, 1), Vector3(x, y, -1)]
+	for k in 4:
+		var a: Vector3 = rim[k]
+		var b: Vector3 = rim[(k + 1) % 4]
+		four.call(a - Vector3(0, 0.16, 0), a, b, b - Vector3(0, 0.16, 0), Vector2.ZERO)
+	# [along, half as wide, how high, how much of it breathes]
+	var rings: Array = [[-0.60, 0.25, 0.10, 0.2], [-0.42, 0.30, 0.22, 1.0], [0.05, 0.25, 0.19, 0.6], [0.72, 0.17, 0.12, 0.0], [0.86, 0.15, 0.20, 0.0], [0.94, 0.14, 0.0, 0.0]]
+	for k in rings.size() - 1:
+		var p: Array = rings[k]
+		var q: Array = rings[k + 1]
+		var at := func(r: Array, i: int) -> Vector3:
+			return Vector3([-1.0, -0.55, 0.55, 1.0][i] * float(r[1]), y + (float(r[2]) if i in [1, 2] else 0.0), r[0])
+		for i in 3:
+			four.call(at.call(q, i), at.call(p, i), at.call(p, i + 1), at.call(q, i + 1), Vector2(0, p[3]))
+	# The head: six sides, longer than it is wide.
+	var mid := Vector3(0, y + 0.13, -0.78)
+	for k in 6:
+		var a := Vector3(cos(TAU * float(k) / 6.0) * 0.095, 0.0, sin(TAU * float(k) / 6.0) * 0.135)
+		var b := Vector3(cos(TAU * float(k + 1) / 6.0) * 0.095, 0.0, sin(TAU * float(k + 1) / 6.0) * 0.135)
+		var top := Vector3(0, 0.125, 0.02)
+		four.call(mid + b, mid + a, mid + a * 0.55 + top, mid + b * 0.55 + top, Vector2(1, 0))
+		four.call(mid + b * 0.55 + top, mid + a * 0.55 + top, mid + top, mid + top, Vector2(1, 0))
+	var m := st.commit()
+	m.surface_set_material(0, _bunk)
+	return m
 
 
 func _many(mesh: Mesh, n: int) -> MultiMesh:

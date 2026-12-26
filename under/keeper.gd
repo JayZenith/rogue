@@ -24,6 +24,8 @@ const PERCH: Array = [
 	[Vector3(5.2, 6.6, -14.0), Vector3.DOWN], [Vector3(0.85, 4.4, -16.0), Vector3.LEFT], [Vector3(8.75, 5.5, -18.0), Vector3.LEFT], [Vector3(-4.1, 4.35, -17.0), Vector3.UP],
 	[Vector3(4.4, 6.6, -22.0), Vector3.DOWN], [Vector3(1.75, 4.5, -22.0), Vector3.RIGHT], [Vector3(-0.6, 6.7, -25.0), Vector3.DOWN], [Vector3(8.75, 5.5, -28.0), Vector3.LEFT],
 	[Vector3(-4.1, 4.35, -27.0), Vector3.UP], [Vector3(5.0, 6.6, -32.0), Vector3.DOWN], [Vector3(0.85, 4.4, -28.0), Vector3.LEFT],
+	# round the back of the train,
+	[Vector3(-8.35, 4.9, 0.5), Vector3.RIGHT], [Vector3(-8.35, 4.9, -8.0), Vector3.RIGHT], [Vector3(-8.35, 4.9, -17.0), Vector3.RIGHT], [Vector3(-8.35, 4.9, -26.0), Vector3.RIGHT],
 	# and back up the tunnel he came down.
 	[Vector3(-5.0, 4.4, 17.0), Vector3.DOWN], [Vector3(-5.0, 4.4, 24.0), Vector3.DOWN], [Vector3(-5.0, 4.4, 32.0), Vector3.DOWN], [Vector3(-5.0, 4.4, 40.0), Vector3.DOWN],
 	[Vector3(-5.0, 4.4, 48.0), Vector3.DOWN], [Vector3(-5.0, 4.4, 57.0), Vector3.DOWN], [Vector3(-5.0, 4.4, 66.0), Vector3.DOWN], [Vector3(-5.0, 4.4, 75.0), Vector3.DOWN],
@@ -101,8 +103,8 @@ func setup(p_player: Node3D) -> void:
 	boss = Rival.new()
 	boss.name = "CityBoss"
 	boss.title = "THE KEEPER"
-	boss.health = 30
-	boss.max_health = 30
+	boss.health = 45
+	boss.max_health = 45
 	add_child(boss)
 	body = Gen.new()
 	add_child(body)
@@ -338,8 +340,8 @@ func _step(delta: float) -> void:
 			if f >= 1.0:
 				_busy = ""
 				_wait = maxf(_wait, randf_range(1.3, 2.2) * Difficulty.rest())
-				if _stung and not alone and not Difficulty.easy:
-					_wait = 0.45
+				if _stung and not alone:
+					_wait = Difficulty.pick(1.0, 0.45, 0.45) # holding the triggers does not hold it off
 				_stung = false
 				if _again:
 					_again = false
@@ -348,14 +350,19 @@ func _step(delta: float) -> void:
 				_thump(0.5)
 		"wind":
 			_put(_put_still(delta))
-			_crawl(-0.5 * f)
-			body.position += Vector3(randf(), randf(), randf()) * 0.02 * f
+			# It lets go of the wall with its back and hangs out over you by its hands and feet. Then in flat, and it comes.
+			var out: float = smoothstep(0.0, 0.55, f) - smoothstep(0.80, 0.98, f)
+			_crawl(-0.75 * out - 0.25 * f)
+			body.position += (PERCH[perch][1] as Vector3) * 0.62 * out + Vector3(randf(), randf(), randf()) * 0.02 * f
 			if f >= 1.0:
-				# It goes where he is about to be.
+				# It goes where he is about to be, if he keeps on as he is. A step, or a turn, and he is not there.
 				var v: Vector3 = player.get(&"velocity")
-				_goal = to_local(player.global_position) + Vector3.UP * 0.9 + Vector3(v.x, 0, v.z).limit_length(9.0) * 0.22
+				_goal = to_local(player.global_position) + Vector3.UP * 0.9
+				var secs: float = clampf(at.distance_to(_goal) / 24.0, 0.28, 0.55)
+				_goal += Vector3(v.x, 0, v.z).limit_length(8.0) * secs * float(Difficulty.pick(0.5, 0.8, 0.95))
 				_hit = false
-				_begin("lunge", clampf(at.distance_to(_goal) / 24.0, 0.28, 0.55))
+				_begin("lunge", secs)
+				_was = at
 				var way: Vector3 = (_goal - at).normalized()
 				_to = _pose(_goal, way, Vector3.DOWN if absf(way.y) < 0.9 else Vector3.BACK)
 				_flick = 1.0
@@ -363,18 +370,20 @@ func _step(delta: float) -> void:
 		"lunge":
 			_put(_from.interpolate_with(_to, f * f))
 			_crawl(1.0)
-			var gap: Vector3 = to_local(player.global_position) + Vector3.UP * 0.9 - at
-			if not _hit and f > 0.4 and gap.length() < 1.75:
-				_hit = true
-				player.call(&"_apply_damage", 27.0, 0.6, 0.8, (gap * Vector3(1, 0, 1)).normalized() * 9.0)
-				_sound("hit", 0.0, 0.7)
+			_touch()
 			if f >= 1.0:
 				_sound("swarm_slam", 0.0, 1.0)
 				_thump(1.0)
 				# All that weight, and it has to stop. On the floor, where he can get at it.
 				_begin("rest", 0.6 if alone else Difficulty.pick(1.8, 1.25, 1.0))
+				_to = _skid()
 		"rest":
-			_crawl(0.4)
+			# Along the floor on its front, and there it lies until it has its hands under it.
+			var k: float = 1.0 - pow(1.0 - clampf(_t / 0.38, 0.0, 1.0), 3.0)
+			_put(_from.interpolate_with(_to, k))
+			_crawl(lerpf(1.0, 0.55, k) - 0.55 * smoothstep(_secs - 0.35, _secs, _t))
+			if _t < 0.12:
+				_touch()
 			if not alone and not lit:
 				marked = maxf(marked, 0.85)
 			if f >= 1.0:
@@ -383,6 +392,45 @@ func _step(delta: float) -> void:
 				_twice = Difficulty.hard and not alone and not _twice and randf() < 0.55
 				_again = _twice
 				leap()
+
+
+var _was := Vector3.ZERO ## the middle of it, last time it was looked at
+
+## Only what is really there hits him: from its hips to over its head, against him from his shins to his face.
+func _touch() -> void:
+	var from: Vector3 = _was
+	_was = at
+	if _hit:
+		return
+	var up: Vector3 = body.transform.basis.y.normalized()
+	var him: Vector3 = to_local(player.global_position)
+	for k in 4:
+		var c: Vector3 = from.lerp(at, float(k + 1) / 4.0)
+		var near: PackedVector3Array = Geometry3D.get_closest_points_between_segments(c - up * 0.6, c + up * 1.05, him + Vector3.UP * 0.3, him + Vector3.UP * 1.5)
+		if near[0].distance_to(near[1]) < 0.78:
+			_hit = true
+			player.call(&"_apply_damage", 27.0, 0.6, 0.8, ((him - from) * Vector3(1, 0, 1)).normalized() * 9.0)
+			_sound("hit", 0.0, 0.7)
+			return
+
+
+## Where it comes to a stop: flat, on whatever is under it, a little further on.
+func _skid() -> Transform3D:
+	var way: Vector3 = _from.basis.y * Vector3(1, 0, 1)
+	if way.length() < 0.15:
+		way = (to_local(player.global_position) - at) * Vector3(1, 0, 1)
+	way = way.normalized() if way.length() > 0.05 else Vector3.BACK
+	var space: PhysicsDirectSpaceState3D = get_world_3d().direct_space_state
+	var not_him: Array[RID] = [(player as CollisionObject3D).get_rid()]
+	var long: float = 1.3
+	var wall: Dictionary = space.intersect_ray(PhysicsRayQueryParameters3D.create(to_global(at), to_global(at + way * (long + 1.5)), 1, not_him))
+	if not wall.is_empty():
+		long = clampf(at.distance_to(to_local(wall.position)) - 1.5, -0.8, long)
+	var to: Vector3 = at + way * long
+	var under: Dictionary = space.intersect_ray(PhysicsRayQueryParameters3D.create(to_global(to + Vector3.UP * 0.3), to_global(to + Vector3.DOWN * 7.0), 1, not_him))
+	if not under.is_empty():
+		to.y = to_local(under.position).y + 0.36
+	return _pose(to, way, Vector3.DOWN)
 
 
 ## Where a line of sight meets it, if there is anything to see.

@@ -132,7 +132,7 @@ void fragment() {
 	_near.light_color = Color(0.55, 0.78, 1.0)
 	_near.omni_range = 5.5
 	_near.light_energy = 0.9
-	_near.light_specular = 0.6
+	_near.light_specular = 0.25
 	add_child(_near)
 	for k in 2:
 		var s := SpotLight3D.new()
@@ -297,7 +297,7 @@ func _meet() -> void:
 	_face_him()
 	_walk(-0.35)
 	_near.light_energy = 1.5
-	_cut(Vector3(2.5, UP + 1.45, 5.4), Vector3(-0.45, UP + 1.38, 6.7), 50.0, 5.0, Vector3(2.0, UP + 1.45, 5.3), Vector3(-0.42, UP + 1.38, 6.2)) # clear of the column
+	_cut(Vector3(2.5, UP + 1.45, 5.4), Vector3(-0.45, UP + 1.38, 6.35), 50.0, 5.0, Vector3(2.3, UP + 1.45, 5.4), Vector3(-0.42, UP + 1.38, 5.95)) # clear of the column
 	await _wait(1.0)
 	_walk(0.0)
 	_place()
@@ -317,7 +317,7 @@ func _meet() -> void:
 	_cut(his + Vector3(-0.60, 1.62, 1.25), his + Vector3(0, 1.58, 0), 30.0, 3.4, his + Vector3(-0.52, 1.62, 1.08))
 	_tell([&"under_trains"])
 	await _wait(3.2)
-	_cut(Vector3(-2.6, UP + 1.5, 7.6), Vector3(-5.1, 2.4, -6.0), 46.0, 4.2, Vector3(-2.9, UP + 1.6, 5.2), Vector3(-5.1, 2.4, -14.0)) # his train
+	_cut(Vector3(-2.6, UP + 1.5, 7.6), Vector3(-5.1, 2.4, -6.0), 46.0, 4.2, Vector3(-3.0, UP + 1.6, 6.5), Vector3(-5.1, 2.4, -14.0)) # his train
 	await _wait(3.4)
 	_cut(his + Vector3(-0.60, 1.62, 1.25), his + Vector3(0, 1.58, 0), 27.0, 4.0, his + Vector3(-0.50, 1.62, 1.02))
 	await _until_quiet()
@@ -528,9 +528,9 @@ func _on_moved() -> void:
 func _on_hurt(_power: int) -> void:
 	if act != Act.HUNT:
 		return
-	if _stage == 1 and keeper.boss.health <= 12:
+	if _stage == 1 and keeper.boss.health <= 18:
 		# It learns that, too.
-		keeper.boss.health = 12
+		keeper.boss.health = 18
 		_stage = 2
 		_st = 0.0
 		_unspot()
@@ -682,7 +682,7 @@ func _link_up() -> void:
 	_rate = -0.8
 	station.think(Vector3(-0.4, UP + 1.5, 4.8), 4.2)
 	_sound("link_open", 0.0, 0.7)
-	_cut(Vector3(-0.1, UP + 1.3, 9.9), Vector3(2.4, UP + 2.6, -5.0), 58.0, 5.0, Vector3(0.1, UP + 1.5, 9.4), Vector3(3.6, UP + 3.4, -7.0)) # him, her arm and where it points
+	_cut(Vector3(0.35, UP + 1.45, 9.4), Vector3(1.6, UP + 2.5, -5.0), 58.0, 5.0, Vector3(0.40, UP + 1.55, 9.0), Vector3(2.8, UP + 3.2, -7.0)) # him, her arm and where it points
 	_tell([&"under_hear"])
 	await _wait(1.5)
 	create_tween().tween_property(keeper, ^"marked", 1.0, 0.5)
@@ -728,7 +728,10 @@ func _won() -> void:
 	player.reset_physics_interpolation()
 	_turn(PI)
 	_cut(down + Vector3(2.7, 0.6, 2.7), down + Vector3(0, 2.2, 0), 54.0, 1.8, down + Vector3(2.4, 0.7, 2.3), down + Vector3(0, 0.6, 0.2))
+	keeper._put(keeper._pose(down + Vector3(-0.2, 4.4, -0.3), Vector3(0.25, 0, 1.0).normalized(), Vector3.DOWN)) # right over it, or it is not in the picture until it lands
 	keeper.fall(down)
+	for h in _who:
+		h.call(&"point", Callable()) # she was still showing him where it was, with her back to everybody
 	_sound("warden_die", -6.0, 1.3)
 	await _wait(0.75)
 	film.shake = 0.45
@@ -775,7 +778,6 @@ func _won() -> void:
 		if i != NO:
 			_put_on(i, i)
 		_who[i].call(&"hold", {}, 0.1)
-		_who[i].position = Vector3(here.x + (float(i % 5) - 2.0) * 1.2, 0.02, here.z + 2.6 + 1.1 * float(i / 5))
 	_bright = 0.5
 	await _ask(d, here)
 
@@ -791,12 +793,15 @@ func _ask(d: Vector3, me: Vector3) -> void:
 			RAY: to = Vector2(me.x - 1.05, me.z + 1.35)
 			NO: to = Vector2(me.x - 0.1, me.z + 2.1)
 		to = _clear(to)
-		if _gone:
-			_who[i].position = Vector3(to.x, 0.02, to.y)
-		_send(_who[i], [to], 4.2, Vector2(me.x, me.z))
+		# Up behind him, each to where they are going to stand: nobody has to cross anybody.
+		var from: Vector2 = to if _gone else _clear(to + Vector2(0.0, 1.5 + 0.5 * fposmod(float(i) * 0.618, 1.0)))
+		_who[i].position = Vector3(from.x, 0.02, from.y)
+		_who[i].set(&"_yaw", PI)
+		_who[i].rotation.y = PI
+		_send(_who[i], [to], 1.0 + 0.35 * fposmod(float(i) * 0.382, 1.0), Vector2(me.x, me.z))
 	var her := Vector3(me.x + 1.0, UP, me.z + 1.15)
 	_near.light_energy = 1.2
-	_cut(me + Vector3(1.0, 1.55, 2.5), me + Vector3(0, 1.5, -1.0), 38.0, 3.4, me + Vector3(0.85, 1.55, 2.2))
+	_cut(me + Vector3(2.0, 2.35, 6.8), me + Vector3(0, 1.15, -0.6), 40.0, 3.6, me + Vector3(1.85, 2.25, 6.2))
 	await _wait(1.0)
 	_music(-20.0, 1.0, 5.0)
 	_tell([&"unit07_under_ask2"])
@@ -814,12 +819,12 @@ func _ask(d: Vector3, me: Vector3) -> void:
 	_cut(me + Vector3(-0.80, 1.62, -0.65), me + Vector3(-1.05, 1.56, 1.35), 28.0, 3.0, me + Vector3(-0.86, 1.62, -0.45))
 	await _say([&"under_ray4"], RAY)
 	_his_face(me, 26.0, 12.0, 1.55, 1.34)
-	await _say([&"unit07_under_look"])
+	await _he_says(&"unit07_under_look", me, [BEA])
 	# The only question there is.
 	_cut(me + Vector3(0.70, 1.62, -0.45), her + Vector3(0, 1.54, 0), 27.0, 3.0, me + Vector3(0.74, 1.61, -0.35))
 	await _say([&"under_think"], MAYA)
 	_his_face(me, 28.0, 14.0, 1.50, 1.24)
-	await _say([&"unit07_under_think"])
+	await _he_says(&"unit07_under_think", me, [5, NO])
 	await _wait(0.4)
 	var hers := Vector3(me.x - 0.1, UP, me.z + 2.1)
 	_cut(hers + Vector3(0.75, 1.58, -1.35), hers + Vector3(0, 1.52, 0), 28.0, 5.0, hers + Vector3(0.6, 1.58, -1.15))
@@ -875,6 +880,24 @@ func _ask(d: Vector3, me: Vector3) -> void:
 ## All of his head, from so far off to so far off. It sits a little to one side of where he stands.
 func _his_face(me: Vector3, fov: float, secs: float, from: float, to: float) -> void:
 	_cut(me + Vector3(0.08, 1.63, from), me + Vector3(0.10, 1.61, 0), fov, secs, me + Vector3(0.10, 1.62, to))
+
+
+## Him, and in the middle of it whoever it is landing on.
+func _he_says(line: StringName, me: Vector3, them: Array) -> void:
+	_tell([line])
+	await _wait(3.4)
+	for i: int in them:
+		if not talk.busy():
+			break
+		var at: Vector3 = _who[i].position * Vector3(1, 0, 1) + Vector3.UP * UP
+		var way: Vector3 = ((me - at) * Vector3(1, 0, 1)).normalized()
+		var side: Vector3 = way.cross(Vector3.UP) * 0.42
+		_cut(at + way * 1.45 + side + Vector3(0, 1.58, 0), at + Vector3(0, 1.50, 0), 30.0, 3.0, at + way * 1.34 + side + Vector3(0, 1.58, 0))
+		await _wait(2.3)
+		if talk.busy():
+			_his_face(me, 26.0, 9.0, 1.46, 1.30)
+			await _wait(3.2)
+	await _until_quiet()
 
 
 ## Over his shoulder, on her.
@@ -1011,6 +1034,7 @@ func _turn(yaw: float) -> void:
 	var o: Transform3D = player.get(&"orientation")
 	o.basis = Basis(Vector3.UP, yaw)
 	player.set(&"orientation", o)
+	player.set(&"motion", Vector2.ZERO) # or the last of his own steps turns him away again
 	(player.get(&"player_model") as Node3D).global_transform.basis = o.basis
 
 
@@ -1042,7 +1066,12 @@ func _process(delta: float) -> void:
 	_pulse += delta * _rate
 	_attend()
 	var me: Vector3 = to_local(player.global_position)
-	_near.position = me + Vector3(0, 1.5, 0) + (player.get(&"orientation") as Transform3D).basis.z * 0.9
+	var ahead: Vector3 = (player.get(&"orientation") as Transform3D).basis.z * 0.9
+	var eye: Camera3D = get_viewport().get_camera_3d()
+	if act == Act.HUNT and eye != null:
+		# Over his shoulder, where there is always room: in front of him it was a white disc on whatever he ran along.
+		ahead = ((to_local(eye.global_position) - me) * Vector3(1, 0, 1)).limit_length(0.8) + Vector3(0, 0.5, 0)
+	_near.position = _near.position.lerp(me + Vector3(0, 1.5, 0) + ahead, 1.0 if act != Act.HUNT else 1.0 - exp(-10.0 * delta))
 	if act != Act.HUNT and player.get(&"_dead") == true:
 		player.call(&"revive", 2.0) # it went down as he did, and it is still down
 	match act:
