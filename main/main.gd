@@ -60,6 +60,8 @@ func _ready() -> void:
 		_create_finish_overlay()
 	randomize()
 	Settings.apply_display_mode(get_window(), int(Settings.config_file.get_value("video", "display_mode")))
+	# The menu does this too. Straight into a scene there is no menu, and it has to look the same.
+	Settings.apply_graphics_settings(get_window(), Environment.new(), self)
 	if OS.get_environment("ROGUE_BOSS_TEST") != "":
 		var harness: Node = load("res://tools/boss_test.gd").new()
 		add_child(harness)
