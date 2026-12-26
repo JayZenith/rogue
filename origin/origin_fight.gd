@@ -1417,7 +1417,7 @@ func _fight(delta: float) -> void:
 		_call_t -= delta
 		if _move == &"" and not _dying and phase == P.FIGHT and round_ > 0 and _call_t <= 0.0 and _open <= 0.0:
 			_begin_call(me)
-		elif _wait <= 0.0 and _move == &"" and not _dying and not _lets_you():
+		elif _wait <= 0.0 and _open <= 0.0 and _move == &"" and not _dying and not _lets_you():
 			_choose(dist)
 	pos = _keep_out(pos if not flying and _move != &"spear" else _body.position)
 	pos.y = _height
@@ -1903,13 +1903,15 @@ func _hand(delta: float, me: Vector3) -> void:
 		var off: Vector3 = (me - _m_to) * Vector3(1, 0, 1)
 		# As it is: wider than it is deep, and longer where the fingers are.
 		var to_: Vector3 = Basis(Vector3.UP, atan2(way.x, way.z)).inverse() * off
+		var hit_: bool = false
 		var in_: float = Vector2(to_.x / 3.5, (to_.z - 0.9) / 4.8).length()
 		if in_ < 1.0 and me.y < 4.0:
 			_hurt([24.0, 27.0, 30.0][mini(round_, 2)], off.normalized())
+			hit_ = true
 		else:
 			if in_ < 1.4:
 				Clutch.near(player)
-		if round_ > 0:
+		if round_ > 0 and not hit_: # not both, one on top of the other
 			# A breath to land in, and then you jump.
 			get_tree().create_timer(0.38, false).timeout.connect(_ring.bind(_m_to))
 	mass.heat = maxf(0.0, 1.0 - (_mt - falls) * 3.0) if down >= 1.0 else mass.heat

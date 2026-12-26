@@ -658,7 +658,7 @@ func _big() -> void:
 	_warden.scale = Vector3.ONE * 0.12
 	create_tween().tween_property(_warden, ^"scale", Vector3.ONE * 0.44, 1.1).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	var c: Vector3 = _warden.position
-	film.cut(c + Vector3(-4.6, 0.7, 20.5), c + Vector3(0, 4.6, 0), 60.0, (MANY - BIG) * 0.8, c + Vector3(-2.6, 0.7, 17.5), c + Vector3(0, 6.6, 0))
+	film.cut(c + Vector3(-4.6, 0.7, 23.5), c + Vector3(0, 5.2, 0), 64.0, (MANY - BIG) * 0.8, c + Vector3(-2.6, 0.7, 21.0), c + Vector3(0, 7.4, 0)) # its head too
 	_jolt(0.5)
 	_sound("warden_roar", 2.0, 0.85)
 
