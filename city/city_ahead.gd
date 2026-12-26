@@ -70,6 +70,9 @@ void vertex() {
 		v = r * v;
 		NORMAL = r * NORMAL;
 		base.y -= drop;
+		// Not in anybody's lens on its way down.
+		vec3 there = (MODEL_MATRIX * vec4(base, 1.0)).xyz;
+		if (up - drop > 0.6 && distance(there.xz, CAMERA_POSITION_WORLD.xz) < 6.0) { v *= 0.0; }
 	} else { v = mat3(vec3(cos(0.14), -sin(0.14), 0.0), vec3(sin(0.14), cos(0.14), 0.0), vec3(0.0, 0.0, 1.0)) * v; }
 	VERTEX = v + base;
 }
