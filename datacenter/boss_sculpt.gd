@@ -5,6 +5,8 @@ extends RefCounted
 
 const Kit = preload("res://effects_shared/android_kit.gd")
 
+const LONG: float = 1.24 ## its fingers
+
 var rng := RandomNumberGenerator.new()
 var _tools: Dictionary = {}
 var _parents: Dictionary = {}
@@ -134,12 +136,12 @@ func hand(parent: Node3D, wrist: Vector3, side: float, mats: Dictionary) -> Arra
 		parent.add_child(base)
 		path([wrist + Vector3(0, 0.3, 0), base.position], 0.20, 0.17, mats.bone, parent, 1.0, 0.0, 0.0, 6)
 		var chain: Array = [base]
-		var lens: Array = [0.85, 0.75, 1.15] if thumb else [1.35 - 0.10 * absf(spread), 1.15, 1.65]
+		var lens: Array = [0.85 * LONG, 0.75 * LONG, 1.15 * LONG] if thumb else [(1.35 - 0.10 * absf(spread)) * LONG, 1.15 * LONG, 1.65 * LONG]
 		for j in 3:
 			var n: Node3D = chain[j]
 			var l: float = lens[j]
 			if j < 2:
-				path([Vector3.ZERO, Vector3(0, -l * 0.5, 0.03), Vector3(0, -l, 0)], 0.19 - 0.03 * j, 0.13 - 0.02 * j, mats.bone, n, 1.0, 0.0, 0.35, 6)
+				path([Vector3.ZERO, Vector3(0, -l * 0.5, 0.03), Vector3(0, -l, 0)], 0.165 - 0.03 * j, 0.10 - 0.015 * j, mats.bone, n, 1.0, 0.0, 0.28, 8)
 				path([Vector3(0, 0, 0.17), Vector3(0, -l * 0.5, 0.21), Vector3(0, -l, 0.14)], 0.05, 0.04, mats.sinew, n, 0.0, 0.0, 0.0, 4)
 				var next := Node3D.new()
 				next.position = Vector3(0, -l, 0)
@@ -147,6 +149,6 @@ func hand(parent: Node3D, wrist: Vector3, side: float, mats: Dictionary) -> Arra
 				chain.append(next)
 			else:
 				# Talon, hooked towards the palm side.
-				path([Vector3(0, 0.05, 0), Vector3(0, -l * 0.45, -0.06), Vector3(0, -l, 0.36)], 0.17, 0.012, mats.bone, n, 1.0, 0.0, 0.0, 6)
+				path([Vector3(0, 0.05, 0), Vector3(0, -l * 0.45, -0.06), Vector3(0, -l, 0.36)], 0.14, 0.008, mats.bone, n, 1.0, 0.0, 0.0, 6)
 		out.append(chain)
 	return out

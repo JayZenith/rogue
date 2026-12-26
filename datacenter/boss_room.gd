@@ -5,15 +5,16 @@ extends RefCounted
 
 const Vaults = preload("res://datacenter/vaults.gd")
 
-const TOP: float = 10.12 ## of a rack wall, with what is bolted along it
+const TOP: float = Vaults.HEIGHT + 0.22 ## of a rack wall, with what is bolted along it
 const SIDE: float = 40.2 ## the hall's own walls
 const POST: float = 0.72
 const MOUTH: float = 8.6 ## of the shaft
-const RIDE: float = 11.4 ## how high the middle of it goes over a rack wall
+const RIDE: float = TOP + 1.28 ## how high the middle of it goes over a rack wall
 const LIMB: float = 1.35
 const WIDE: float = 5.8 ## from the middle of it to the outside of a tucked shoulder, and a pillar's half
 const PALM: float = 2.3 ## it stands on its fingertips
 const CELL: float = 2.0
+const LONG: float = preload("res://datacenter/boss_sculpt.gd").LONG
 
 enum Way { STRAIGHT, OVER, ROUND }
 
@@ -426,9 +427,9 @@ func fingers(chains: Array, out: Vector3, inside: Vector3, o: Vector3, n: Vector
 		if sure <= 0.0:
 			continue
 		var thumb: bool = f == 4
-		var lens: Array[float] = [0.85, 0.75, 1.2]
+		var lens: Array[float] = [0.85 * LONG, 0.75 * LONG, 1.2 * LONG]
 		if not thumb:
-			lens = [1.35 - 0.10 * absf(float(f) - 1.5), 1.15, 1.70]
+			lens = [(1.35 - 0.10 * absf(float(f) - 1.5)) * LONG, 1.15 * LONG, 1.70 * LONG]
 		var claw: float = smoothstep(1.2, 2.1, high)
 		var ends: Array[float] = [high + lerpf(0.05, 0.30, claw) * lens[0] * big, lerpf(0.55, 0.80 * lens[2] * big, claw), 0.10]
 		ends[1] = maxf(ends[1], ends[0] - lens[1] * big * 0.97)

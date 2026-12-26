@@ -1451,7 +1451,7 @@ func _update_alert(delta: float) -> void:
 			if boss._dread.showing:
 				# Its face, and the rest of it only just.
 				_boss_fill.global_position = boss._head.global_position - away * 4.5 + Vector3.DOWN * 1.5
-				_boss_fill.light_energy = 34.0
+				_boss_fill.light_energy = 9.0 # it is pale, and it is close
 		else:
 			_boss_fill.light_color = FILL
 		if boss._walled and not boss._airborne and boss.state == 2:

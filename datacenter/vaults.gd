@@ -1,9 +1,10 @@
 extends RefCounted
-## The hardened rack walls: two cabinets thick, three high, framed in steel.
+## The hardened rack walls: two cabinets thick, four high, framed in steel.
 ## Nothing in the fight breaks them. They stop bullets, the laser and the blast,
 ## cut the hall into lanes with blind corners, and the Warden goes over the top.
 
-const HEIGHT: float = 9.9
+const TIERS: int = 4 ## a lamp held up at the top of his highest jump still does not see over
+const HEIGHT: float = 3.17 * TIERS + 0.39
 const HALF: float = 1.55 # half the thickness
 ## Footprints on the floor: x, z, size along x, size along z.
 const WALLS: Array[Rect2] = [
@@ -173,12 +174,12 @@ static func build(hall: Node3D, rack: Material, steel: Material, trim: Material,
 		var n: int = int(run / 1.14)
 		for i in n:
 			var s: float = (float(i) + 0.5) * run / float(n) - run * 0.5
-			for tier in 3:
+			for tier in TIERS:
 				for side in [-0.76, 0.76]:
 					bays.append(Transform3D(turn, base + turn * Vector3(side, 0.2 + 1.55 + 3.17 * float(tier), s)))
 		var put := func(sz: Vector3, at: Vector3, m: Material) -> void:
 			hall.call(&"_queue_static_box", sz if long else Vector3(sz.z, sz.y, sz.x), base + turn * at, m)
-		# Frame: uprights, three belts, a plate over the top, a kick plate.
+		# Frame: uprights, belts, a plate over the top, a kick plate.
 		var posts: int = maxi(2, int(round(run / 4.6)))
 		for i in posts + 1:
 			var s: float = clampf(run * float(i) / float(posts) - run * 0.5, -run * 0.5 + 0.14, run * 0.5 - 0.14)
@@ -186,12 +187,12 @@ static func build(hall: Node3D, rack: Material, steel: Material, trim: Material,
 				put.call(Vector3(0.16, HEIGHT, 0.28), Vector3(side * (HALF + 0.02), HEIGHT * 0.5, s), steel)
 				put.call(Vector3(0.20, 1.1, 0.30), Vector3(side * (HALF + 0.03), 0.75, s), hazard)
 		for side in [-1.0, 1.0]:
-			for y in [3.33, 6.50]:
-				put.call(Vector3(0.12, 0.17, run), Vector3(side * (HALF + 0.01), y, 0.0), steel)
+			for tier in range(1, TIERS):
+				put.call(Vector3(0.12, 0.17, run), Vector3(side * (HALF + 0.01), 0.16 + 3.17 * float(tier), 0.0), steel)
 			put.call(Vector3(0.14, 0.2, run), Vector3(side * (HALF + 0.01), 0.10, 0.0), trim)
 			# End plates close the cabinets off.
 			put.call(Vector3(3.1, HEIGHT - 0.1, 0.10), Vector3(0.0, HEIGHT * 0.5, side * (run * 0.5 + 0.02)), steel)
-			put.call(Vector3(0.10, 5.2, 0.05), Vector3(0.0, 4.6, side * (run * 0.5 + 0.09)), lamp)
+			put.call(Vector3(0.10, HEIGHT - 4.7, 0.05), Vector3(0.0, HEIGHT * 0.5 - 0.35, side * (run * 0.5 + 0.09)), lamp)
 			put.call(Vector3(3.14, 0.35, 0.05), Vector3(0.0, 1.35, side * (run * 0.5 + 0.08)), hazard)
 		put.call(Vector3(3.3, 0.14, run + 0.2), Vector3(0.0, HEIGHT - 0.07, 0.0), trim)
 		for k in 3:

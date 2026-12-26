@@ -17,9 +17,15 @@ extends Node
 ##  HUSH      every light and every sound goes, its eyes last. You hear it, barely,
 ##            moving about. Then it is in your face, or behind you, or the lights
 ##            come back on an empty hall and it is up on the wall.
-##  HUNT      no light but the player's own lamp. It hides and clicks. Catch it in
-##            the beam and it bolts. Catch it again and it does not: its eyes open
-##            and it comes straight out of the dark at you. Dodge that.
+##  HUNT      no light but the player's own lamp. It is behind one of the rack walls and
+##            all there is to go on is what it leaves: marks still hot in the steel, a door
+##            swinging, its breath. The first place, it has just gone from. In the second
+##            there is an eye at the edge that was already on you. Hold the light on it and
+##            it goes back in, slowly. Then it comes: over the top, or round the other end.
+##            Stand about and it comes and gets you.
+##  PEEK      the lights on, and it gets behind a rack and watches you round the end of
+##            it, or over the top. Shoot its face and it pulls it in. Leave it, and it
+##            comes from there.
 ##  WITHDRAW  it has had its turn: it goes off a long way and walks up and down out
 ##            there, watching. Shoot it. Then it comes back all at once, over the top.
 ##  FLASHES   the lamp strobes, and every time it is lit the thing is nearer
@@ -29,7 +35,7 @@ extends Node
 
 const Difficulty = preload("res://player/difficulty.gd")
 
-enum Mode { NONE, STARE, LUNGE, STALK, SPASM, BLACKOUT, LOOM, DASH, CIRCLE, SLUMP, WALL, LURK, HUSH, HUNT, FLASHES, SWIPE, WITHDRAW }
+enum Mode { NONE, STARE, LUNGE, STALK, SPASM, BLACKOUT, LOOM, DASH, CIRCLE, SLUMP, WALL, LURK, HUSH, HUNT, FLASHES, SWIPE, WITHDRAW, PEEK }
 
 const LUNGE_SPEED: float = 13.0
 const DARK_SPEED: float = 26.0
@@ -39,7 +45,7 @@ const CLOSE: float = 9.0
 ## How far the hall lights drop in each mode; the fast crawls happen in near dark.
 const DIM: Dictionary = {
 	Mode.NONE: 0.10, Mode.STARE: 0.30, Mode.LUNGE: 0.42, Mode.STALK: 0.36, Mode.SPASM: 0.2,
-	Mode.LOOM: 0.0, Mode.DASH: 0.46, Mode.CIRCLE: 0.42, Mode.SLUMP: 0.3, Mode.WALL: 0.48, Mode.LURK: 0.40, Mode.HUSH: 1.0, Mode.HUNT: 1.0, Mode.FLASHES: 1.0, Mode.SWIPE: 0.30, Mode.WITHDRAW: 0.0,
+	Mode.LOOM: 0.0, Mode.DASH: 0.46, Mode.CIRCLE: 0.42, Mode.SLUMP: 0.3, Mode.WALL: 0.48, Mode.LURK: 0.40, Mode.HUSH: 1.0, Mode.HUNT: 1.0, Mode.FLASHES: 1.0, Mode.SWIPE: 0.30, Mode.WITHDRAW: 0.0, Mode.PEEK: 0.26,
 }
 
 const CROAKS: Array = [preload("res://audio/sfx/warden_croak1.wav"), preload("res://audio/sfx/warden_croak2.wav"), preload("res://audio/sfx/warden_croak3.wav")]
@@ -85,6 +91,28 @@ var jump: bool = false # the same: at the player, off the floor
 var ambush: bool = false # the same, out of the dark
 var coming: bool = false # HUNT: it has been found, and here it is
 var hunts: int = 0
+var from_there: bool = false # it comes from the wall it was behind
+var over: bool = false # and over the top of it
+var hop: bool = false # one-frame request: PEEK, over to `goal`
+var leap: bool = false # one-frame request: PEEK, at him, from there
+enum Beat { GOING, STANDS, WAITING, SEEN, IN, QUIET, STALKS, WATCHING }
+var beat: Beat = Beat.GOING
+var false_find: bool = false # it will not be there
+var _first: bool = true # HUNT: the first place it gets behind
+var far_look: bool = false # HUNT: first it lets you see it, a long way off
+var found: int = 0 # HUNTs that ended with its face in the lamp
+var peeks: int = 0
+var _bt: float = 0.0 # in this beat
+var _limit: float = 14.0
+var _still_t: float = 0.0
+var _stood := Vector3.ZERO
+var _trail: Array = [] # from, to: something going along there, by the sound of it
+var _trail_t: float = 0.0
+var _trail_s: float = 1.0
+var _moves: int = 0
+var _lead: float = 0.7 # HUNT: how long the lamp is out before it is in front of you
+var _peek_last: bool = true
+var _there: bool = false # it has come down behind it
 var _sprung: bool = false
 var placed: bool = false # HUNT: in front of you, and you cannot see it yet
 var showing: bool = false # HUNT: its eyes are open and it is in front of you
@@ -100,13 +128,7 @@ const SCARE_GAP: float = 65.0
 var _scare_cd: float = 25.0
 var _hush_cd: float = 75.0
 var _hunt_cd: float = 32.0
-var _cut: float = 0.0
-var _there: bool = false
-var _leg: float = 0.0
 var _seen: float = 0.0
-var _wait: float = 0.0
-var _found: int = 0
-var _need: int = 2
 var _step: int = 0
 var _lit: bool = false
 var _hit: AudioStreamPlayer
@@ -197,6 +219,11 @@ func reset() -> void:
 	_quieten()
 
 
+## Everything loose on it goes still: it is about to.
+func taut() -> bool:
+	return frozen or coming or mode in [Mode.SWIPE, Mode.LOOM] or mode == Mode.HUNT and beat in [Beat.SEEN, Beat.IN, Beat.QUIET] or mode == Mode.PEEK and beat == Beat.WATCHING and _bt > _dur - 0.9
+
+
 ## Something else has taken over: the sound comes back whatever this was in the middle of.
 func let_sound_back(delta: float) -> void:
 	if still > 0.0:
@@ -244,10 +271,11 @@ func tick(delta: float, boss: Node3D, player: Node3D, busy: bool, seen: bool, en
 		_quieten()
 	_crack_cd -= delta
 	_spin_cd -= delta
-	if _spin_cd <= 0.0 and not busy and mode not in [Mode.SLUMP, Mode.LOOM, Mode.LURK, Mode.HUSH, Mode.HUNT, Mode.FLASHES]:
+	if _spin_cd <= 0.0 and not busy and mode not in [Mode.SLUMP, Mode.LOOM, Mode.LURK, Mode.HUSH, Mode.HUNT, Mode.FLASHES, Mode.PEEK]:
 		_spin_cd = randf_range(3.0, 8.0)
 		spin = true
 		_say(preload("res://audio/sfx/dread_neck.wav"), 4.0, 1.5)
+	_run_trail(delta, boss)
 	_ambient(delta, dist, enraged)
 	match mode:
 		Mode.NONE:
@@ -255,8 +283,10 @@ func tick(delta: float, boss: Node3D, player: Node3D, busy: bool, seen: bool, en
 			# Mostly it stays down on all fours. Badly hurt, always.
 			crawl = (_prowl or enraged) and not busy
 			min_dist = 10.0 if crawl else 0.0
-			if spent >= _enough and not busy and not open:
-				_enter(Mode.WITHDRAW)
+			if spent >= _enough and not busy and not open and not boss._walled:
+				# Out there where you can shoot it, or behind something where you nearly can.
+				_peek_last = not _peek_last
+				_enter(Mode.PEEK if _peek_last else Mode.WITHDRAW)
 				return
 			_stop_start(delta, busy)
 			_in_reach(delta, dist, busy)
@@ -346,10 +376,12 @@ func tick(delta: float, boss: Node3D, player: Node3D, busy: bool, seen: bool, en
 					_enter(Mode.LURK if behind else Mode.LOOM)
 		Mode.WITHDRAW:
 			_withdraw(boss, dist)
+		Mode.PEEK:
+			_peeking(delta, boss, player)
 		Mode.HUSH:
 			_hush(delta, boss)
 		Mode.HUNT:
-			_hunt(delta, boss)
+			_hunt(delta, boss, player)
 		Mode.FLASHES:
 			_flashes()
 		Mode.LURK:
@@ -419,8 +451,10 @@ func on_hit() -> void:
 	# Shooting into the dark tells it where you are.
 	elif mode == Mode.HUSH and not closing and _t > 2.0:
 		_t = _dur
-	elif mode == Mode.HUNT and _there:
-		_seen = 1.0
+	elif mode == Mode.HUNT and beat in [Beat.WAITING, Beat.SEEN] and not coming:
+		_seen = 9.0
+	elif mode == Mode.PEEK and beat == Beat.WATCHING:
+		_seen = 9.0
 
 
 func _pick(dist: float) -> void:
@@ -474,7 +508,24 @@ func _enter(m: Mode) -> void:
 	placed = false
 	_sprung = false
 	ambush = false
+	leap = false
+	hop = false
+	from_there = false
+	_trail.clear()
+	_bt = 0.0
+	_seen = 0.0
+	beat = Beat.GOING
 	match m:
+		Mode.PEEK:
+			_dur = randf_range(5.0, 7.5) * Difficulty.rest()
+			spent = 0
+			peeks += 1
+			_enough = int(Difficulty.pick(2, 3, 4)) + randi_range(0, 1)
+			_moves = randi_range(0, 2)
+			crawl = true
+			holds_fire = true
+			speed = 19.0
+			_cry(GROWLS, 1.0, 0.8)
 		Mode.WITHDRAW:
 			_dur = randf_range(4.5, 6.5) * Difficulty.rest()
 			_off = false
@@ -582,19 +633,17 @@ func _enter(m: Mode) -> void:
 			_dark_cd = randf_range(28.0, 40.0)
 			_play(preload("res://audio/sfx/dread_dark.wav"), 0.0)
 		Mode.HUNT:
-			_dur = randf_range(11.0, 14.0)
-			_need = 2
 			hunts += 1
 			coming = false
-			_found = 0
-			_seen = 0.0
-			_leg = 0.0
-			_there = false
-			_cut = 0.0
-			_tick_cd = 2.4
+			false_find = randf() < 0.7
+			far_look = randf() < 0.65
+			_dur = 1.0
+			_first = true
+			_limit = 14.0
+			_still_t = 0.0
+			_tick_cd = 1.0
 			holds_fire = true
 			crawl = true
-			wants_goal = true
 			_hunt_cd = randf_range(55.0, 75.0)
 			_hush_cd = maxf(_hush_cd, 45.0)
 			_dark_cd = randf_range(28.0, 40.0)
@@ -670,34 +719,73 @@ func _quiet_now() -> float:
 	return 0.0
 
 
-## Found, or tired of waiting. Its eyes first, so there is something to dodge.
-func _come() -> void:
+const Hide = preload("res://datacenter/boss_hide.gd")
+const CLAWS: Array = [preload("res://audio/sfx/warden_claw1.wav"), preload("res://audio/sfx/warden_claw2.wav"), preload("res://audio/sfx/warden_claw3.wav")]
+
+
+## It is there: the lamp goes, and when it is back so is that face. `there`: from the
+## wall it was behind. Its eyes first, so there is something to dodge.
+func _come(there: bool, lead: float = 0.7) -> void:
 	coming = true
-	frozen = true
+	from_there = there
+	over = randf() < 0.6
 	hold = true
 	goal = Vector3.INF
 	wants_goal = false
 	speed = 0.0
+	_lead = lead
+	_trail.clear()
 	_t = 0.0
-	# The lamp goes. No claws, no clicking, nothing.
+	# No claws, no clicking, nothing.
 	_play(preload("res://audio/sfx/lamp_buzz.wav"), 2.0)
 
 
-func _hunt(delta: float, boss: Node3D) -> void:
+func _turn_to(what: Beat) -> void:
+	beat = what
+	_bt = 0.0
+
+
+## Claws, going from here to there. Nothing to see. The marks are where it went.
+func _go_along(from: Vector3, to: Vector3, secs: float) -> void:
+	_trail = [from, to]
+	_trail_t = 0.0
+	_trail_s = secs
+	_claw_cd = 0.0
+
+
+func _run_trail(delta: float, boss: Node3D) -> void:
+	if _trail.is_empty():
+		return
+	_trail_t += delta
+	var k: float = clampf(_trail_t / _trail_s, 0.0, 1.0)
+	mouth = (_trail[0] as Vector3).lerp(_trail[1], k)
+	_claw_cd -= delta
+	if _claw_cd <= 0.0 and k < 1.0:
+		_claw_cd = randf_range(0.15, 0.27)
+		_say(CLAWS.pick_random(), 6.0, 0.8)
+		boss.thump(&"claw", mouth, 2.0)
+		if mode == Mode.HUNT and k > 0.3 and k < 0.92 and boss._room.surf(mouth) <= 0.0:
+			boss.gouge_on(Transform3D(Basis(Vector3.UP, randf() * TAU), Vector3(mouth.x, 0.0, mouth.z)), 5.0)
+	if k >= 1.0:
+		_trail.clear()
+
+
+func _hunt(delta: float, boss: Node3D, player: Node3D) -> void:
+	var hide: Hide = boss._hide
+	dark = 1.0
+	_bt += delta
 	if coming:
-		dark = 1.0
 		eye = 3.2 if showing else 0.0
-		lamp = 1.5 if showing else 0.0
-		if not placed and _t > 0.7:
+		lamp = 0.5 if showing else 0.0
+		if not placed and _t > _lead:
 			placed = true
 			blink = 15.0
 			frozen = false
 			lean = true
 			crouch = 0.9
-		if not showing and _t > 1.2:
+		if not showing and _t > _lead + 0.5:
 			# And it is there.
 			showing = true
-			frozen = false
 			scare = true
 			_hit.volume_db = 6.0
 			_hit.pitch_scale = randf_range(0.92, 1.04)
@@ -705,76 +793,262 @@ func _hunt(delta: float, boss: Node3D) -> void:
 			_cry_cd = 0.0
 			_cry(SHRIEKS, 9.0, 0.8)
 		# One look at it. Then it is on its way.
-		if showing and not _sprung and _t > 1.75:
+		if showing and not _sprung and _t > _lead + 1.05:
 			_sprung = true
 			ambush = true
-		if _t > 6.0:
+		if _t > _lead + 5.3:
 			_enter(Mode.NONE) # something stopped it
 		return
-	dark = 1.0 if _t > 0.5 or _t < 0.16 else 0.1
-	_cut = maxf(_cut - delta, 0.0)
+	if _t < 0.5:
+		dark = 1.0 if _t < 0.16 else 0.1
 	eye = 0.0
 	if _t < 1.6:
 		# Eyes in the black, going. Then the lamp catches.
 		lamp = 1.0 if _t < 0.5 else 0.0
-		eye = 1.7 if _t < 1.1 else 0.0
-	elif _t - delta < 1.6:
-		_play(preload("res://audio/sfx/lamp_on.wav"), 0.0)
+		eye = 1.7 if _t < 1.0 else 0.0
 	else:
-		lamp = 1.0 if _cut <= 0.0 else 0.0
-	if not _there:
-		_leg += delta
-		frozen = false
-		speed = 15.0
-		# Claws on the floor, going past you. That is all you have to go on.
-		_claw_cd -= delta
-		if _claw_cd <= 0.0 and _t > 1.0:
-			_claw_cd = randf_range(0.20, 0.34)
-			_say([preload("res://audio/sfx/warden_claw1.wav"), preload("res://audio/sfx/warden_claw2.wav"), preload("res://audio/sfx/warden_claw3.wav")].pick_random(), 6.0, 0.8)
-		if goal == Vector3.INF:
-			wants_goal = true
-		elif boss.global_position.distance_to(goal) < 2.5 or _leg > 2.8:
-			_there = true
-			_seen = 0.0
-			_wait = 0.0
+		if _t - delta < 1.6:
+			_play(preload("res://audio/sfx/lamp_on.wav"), 0.0)
+		lamp = 1.0
+	hold = true
+	# Standing about in the dark is a choice too.
+	var at: Vector3 = player.global_position * Vector3(1, 0, 1)
+	if at.distance_to(_stood) > 2.5:
+		_stood = at
+		_still_t = 0.0
+	_still_t += delta
+	var gap: float = at.distance_to(hide.edge(hide.spot)) if hide.on else 99.0
+	if beat in [Beat.GOING, Beat.WAITING] and (_t > _limit or _t > 4.0 and _still_t > 6.5):
+		# Then it comes looking for you. You hear it get there.
+		_turn_to(Beat.STALKS)
+		hide.want = 0.0
+		var from: Vector3 = mouth
+		_go_along(from, player.global_position + (from - player.global_position).normalized() * 5.0 + Vector3.UP * 2.0, 1.7)
 		return
-	# Folded up and still, except that it cannot help clicking.
-	frozen = true
+	match beat:
+		Beat.GOING:
+			if not hide.on:
+				if _t < 1.15 or boss._walled:
+					return
+				if far_look:
+					far_look = false
+					var end: Dictionary = hide.far_off()
+					if not end.is_empty():
+						hide.take(end, true)
+						mouth = boss.global_position + Vector3.UP * 15.0
+						_turn_to(Beat.STANDS)
+						return
+				var s: Dictionary = _somewhere(hide, 13.0, 30.0)
+				if s.is_empty():
+					_come(false)
+					return
+				_go_along(boss.global_position + Vector3.UP * 3.0, hide.edge(s) - s.across * 5.0 + Vector3.UP * 3.0, 2.2)
+				hide.take(s, true)
+				return
+			if _trail.is_empty():
+				_turn_to(Beat.WAITING)
+				_tick_cd = 0.7
+				hide.leave_marks(hide.spot, 9.0, _first)
+				_first = false
+				boss.thump(&"groan", mouth, 2.0)
+				if not false_find:
+					hide.want = 0.8
+		Beat.WAITING:
+			_clues(delta, boss, gap)
+			if not hide.covered(hide.spot, hide.eye()) and _in_the_open(hide, player):
+				# You walked round and there is all of it.
+				_cry_cd = 0.0
+				_say(preload("res://audio/sfx/dread_neck.wav"), 6.0, 1.0)
+				_come(false, 0.35)
+				return
+			if false_find:
+				# It hears you come. When you get there it has gone, and only just.
+				if gap < 14.0 or _bt > 6.0:
+					var s: Dictionary = _somewhere(hide, 11.0, 27.0)
+					false_find = false
+					if s.is_empty():
+						hide.want = 0.8
+						return
+					hide.leave_marks(hide.spot, 9.0, false)
+					_go_along(mouth, hide.edge(s) - s.across * 5.0 + Vector3.UP * 3.0, 1.9)
+					hide.take(s, true)
+					_limit = maxf(_limit, _t + 11.0)
+					_still_t = 0.0
+					_turn_to(Beat.GOING)
+				return
+			if hide.show > 0.6 and boss.lamp_on_face() or _seen > 5.0:
+				_seen += delta
+				if _seen > 0.12:
+					found += 1
+					_turn_to(Beat.SEEN)
+					_dur = randf_range(0.7, 1.3)
+					_say(preload("res://audio/sfx/dread_neck.wav"), 6.0, 0.9)
+		Beat.STANDS:
+			# Away down there, turned to you, and that is all. Then the lamp dips, and it is not.
+			_limit += delta
+			if boss.lamp_on_face() or _seen > 5.0:
+				_seen += delta
+			if _dur > 0.0 and (_seen > 2.1 or _bt > 5.0 or at.distance_to(boss.global_position) < 19.0):
+				_dur = -0.55
+				_play(preload("res://audio/sfx/lamp_buzz.wav"), 0.0)
+			if _dur < 0.0:
+				_dur += delta
+				lamp = 0.0
+				if _dur >= -0.15:
+					hide.let_go()
+					_dur = 1.0
+					_seen = 0.0
+					_still_t = 0.0
+					_turn_to(Beat.GOING)
+		Beat.SEEN:
+			# It was looking at you before you were looking at it.
+			if _seen > 5.0:
+				_cry_cd = 0.0
+				pain()
+				hide.want = 0.0
+				hide.quick = 4.0
+				_dur = randf_range(0.4, 0.9)
+				_turn_to(Beat.QUIET)
+			elif _bt > _dur:
+				# And back in, slowly, the hand last.
+				hide.want = 0.0
+				hide.quick = 0.62
+				_say(preload("res://audio/sfx/warden_scrape.wav"), 0.0, 0.75)
+				_turn_to(Beat.IN)
+		Beat.IN:
+			if _bt > 1.35 or _seen > 5.0:
+				_dur = randf_range(0.5, 2.4)
+				_turn_to(Beat.QUIET)
+				if _dur > 1.2:
+					# It is going up the back of it.
+					boss.thump(&"groan", mouth + Vector3.UP * 5.0, 3.0, 0.9)
+		Beat.QUIET:
+			if _bt > _dur:
+				_come(true, 0.4)
+		Beat.STALKS:
+			_tick_cd -= delta
+			if _tick_cd <= 0.0:
+				_tick_cd = 0.6
+				_say(preload("res://audio/sfx/warden_breath.wav"), 2.0 + 5.0 * _bt, 0.85)
+			if _bt > 1.9:
+				_come(false, 0.5)
+
+
+## Round a corner mostly. Another wall than the last one, if there is one.
+func _somewhere(hide: Hide, near: float, far: float) -> Dictionary:
+	var last: Rect2 = hide.spot.wall if not hide.spot.is_empty() else Rect2()
+	for kinds: Array in [[Hide.How.CORNER] if randf() < 0.7 else [Hide.How.TOP], [Hide.How.CORNER, Hide.How.TOP]]:
+		for reach: float in [0.0, 10.0]:
+			var s: Dictionary = hide.find(near - 0.3 * reach, far + reach, false, kinds, last)
+			if not s.is_empty():
+				return s
+	return {}
+
+
+func _in_the_open(hide: Hide, player: Node3D) -> bool:
+	return (player.global_position - hide.spot.c).dot(hide.spot.across) < Hide.HALF + 0.5 and lamp > 0.5
+
+
+## What there is to go on: its breath, more of it the nearer you are, and nails on steel.
+func _clues(delta: float, boss: Node3D, gap: float) -> void:
 	_tick_cd -= delta
-	if _tick_cd <= 0.0:
-		_tick_cd = randf_range(0.7, 1.7)
-		_say([preload("res://audio/sfx/dread_click.wav"), preload("res://audio/sfx/dread_click.wav"), preload("res://audio/sfx/warden_breath.wav")].pick_random(), 5.0, 0.85)
-	if in_beam and lamp > 0.5:
-		# The light comes back out of its eyes.
-		eye = 0.7 if _seen < 0.3 else 2.6
-		if _seen == 0.0:
-			_say(preload("res://audio/sfx/dread_neck.wav"), 5.0, 1.1)
-		_seen += delta
-	# Unfound, it lets its eyes show over the racks for a moment, then moves in.
-	_wait += delta
-	if _seen == 0.0 and _wait > 2.6 and _wait < 3.1:
-		eye = 1.5
-	if _wait > 5.2 and _seen == 0.0:
-		_there = false
-		_leg = 0.0
-		goal = Vector3.INF
-		_say(preload("res://audio/sfx/warden_scrape.wav"), 0.0, 1.1)
+	if _tick_cd > 0.0:
 		return
-	if _seen > (0.55 if _found + 1 < _need else 0.28):
-		_found += 1
-		if _found >= _need:
-			_come()
-			return
-		_cry_cd = 0.0
-		_cry(SHRIEKS, 5.0, 1.15)
-		_play(preload("res://audio/sfx/lamp_buzz.wav"), 2.0)
-		_cut = randf_range(0.5, 0.9)
-		_there = false
-		_leg = 0.0
-		goal = Vector3.INF
-		wants_goal = true
-	elif _t > _dur:
-		_come()
+	var near: float = 1.0 - smoothstep(9.0, 34.0, gap)
+	_tick_cd = randf_range(0.9, 1.5) + 0.6 * (1.0 - near)
+	var which: float = randf()
+	if which < 0.6:
+		_say(preload("res://audio/sfx/warden_breath.wav"), lerpf(-3.0, 9.0, near), 0.85)
+	elif which < 0.85:
+		_say(preload("res://audio/sfx/dread_click.wav"), lerpf(-1.0, 7.0, near), 0.8)
+	else:
+		_say(preload("res://audio/sfx/warden_scrape.wav"), lerpf(-8.0, 2.0, near), 0.8)
+
+
+## With the lights on. It gets itself behind something, and then there is a face.
+func _peeking(delta: float, boss: Node3D, player: Node3D) -> void:
+	var hide: Hide = boss._hide
+	_bt += delta
+	match beat:
+		Beat.GOING:
+			if goal == Vector3.INF:
+				var s: Dictionary = {}
+				if _bt < 0.3:
+					s = hide.find(12.0, 34.0, true, [Hide.How.CORNER, Hide.How.TOP] if _moves != 1 else [Hide.How.TOP if randf() < 0.5 else Hide.How.CORNER])
+				if s.is_empty():
+					if _bt > 0.1:
+						_enter(Mode.WITHDRAW)
+					return
+				hide.spot = s
+				goal = hide.stand(s)
+				_there = false
+			if boss._walled:
+				_bt = 0.4
+				return
+			var left: float = (boss.global_position * Vector3(1, 0, 1)).distance_to(goal)
+			if left > 9.0 and _bt < 0.4 or left >= 5.0 and _bt > 1.2 and not _there:
+				# Over everything between here and there, and down out of sight.
+				hop = true
+			elif left < 5.0 or _there:
+				hide.take(hide.spot, false)
+				_dur = randf_range(0.5, 1.1)
+				_turn_to(Beat.QUIET)
+			elif _bt > 6.0:
+				_enter(Mode.NONE)
+		Beat.QUIET:
+			hold = true
+			if _bt > _dur:
+				_turn_to(Beat.WATCHING)
+				_seen = 0.0
+				_dur = randf_range(5.0, 7.5) * Difficulty.rest()
+				_tick_cd = 1.4
+				hide.want = 1.0
+				hide.quick = 0.6
+				_say(preload("res://audio/sfx/warden_scrape.wav"), 0.0, 0.8)
+		Beat.WATCHING:
+			_clues(delta, boss, 20.0)
+			if (player.global_position - hide.spot.c).dot(hide.spot.across) < Hide.HALF + 0.5 or hide.edge(hide.spot).distance_to(player.global_position * Vector3(1, 0, 1)) < 7.0:
+				# You came round to where it is.
+				_enter(Mode.NONE)
+				_cd = 0.4
+				return
+			if _seen > 5.0:
+				# That hurt.
+				hide.want = 0.0
+				hide.quick = 5.0
+				_cry_cd = 0.0
+				pain()
+				_dur = randf_range(0.7, 1.1)
+				_turn_to(Beat.IN)
+			elif _bt > _dur:
+				_leap_out()
+		Beat.IN:
+			if _bt > _dur:
+				_moves -= 1
+				var s: Dictionary = {}
+				if _moves >= 0:
+					# Somewhere else along there, or the one next to it.
+					var was: Vector3 = hide.edge(hide.spot)
+					for i in 6:
+						s = hide.find(12.0, 34.0, true, [Hide.How.CORNER, Hide.How.TOP])
+						if not s.is_empty() and hide.edge(s).distance_to(was) > 7.0:
+							break
+						s = {}
+				if s.is_empty() or not hide.covered(hide.spot, hide.eye()):
+					_leap_out()
+					return
+				_go_along(mouth, hide.stand(s) + Vector3.UP * 3.0, 0.9)
+				hide.take(s, true)
+				_dur = randf_range(0.9, 1.6)
+				_turn_to(Beat.QUIET)
+
+
+func _leap_out() -> void:
+	_enter(Mode.NONE)
+	_cd = 1.6
+	leap = true
+	_cry_cd = 0.0
+	_cry(GROWLS, 5.0, 1.0)
 
 
 func _flashes() -> void:
@@ -868,6 +1142,11 @@ func leaping() -> void:
 
 
 func landed() -> void:
+	if mode == Mode.PEEK:
+		_there = true
+		return
+	if mode == Mode.HUNT and not coming:
+		return # it was still in the air when the lights went
 	if mode == Mode.HUNT:
 		# The lights come back on it, on top of where you were.
 		coming = false

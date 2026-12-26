@@ -11,9 +11,9 @@ float vn(vec3 p) {
 // Height: folds hanging downwards, with cracks cut into them.
 float skin(vec3 p) {
 	vec3 q = p + 0.12 * vec3(vn(p * 5.0), vn(p * 5.0 + 7.0), vn(p * 5.0 + 13.0));
-	float fold = 1.0 - abs(2.0 * vn(q * vec3(11.0, 3.2, 11.0)) - 1.0);
-	float crack = smoothstep(0.0, 0.10, abs(vn(q * 6.5 + 3.0) - 0.5));
-	return fold * 0.55 + vn(p * 34.0) * 0.18 - (1.0 - crack) * 0.75;
+	float fold = 1.0 - abs(2.0 * vn(q * vec3(21.0, 3.6, 21.0)) - 1.0);
+	float crack = smoothstep(0.0, 0.055, abs(vn(q * vec3(9.0, 3.4, 9.0) + 3.0) - 0.5));
+	return fold * 0.34 + vn(p * 38.0) * 0.16 - (1.0 - crack) * 0.30;
 }
 void vertex() { op = VERTEX + vec3(20.0); }
 void fragment() {
@@ -23,12 +23,12 @@ void fragment() {
 	float fade = 1.0 - smoothstep(0.01, 0.05, fwidth(op.x) + fwidth(op.y));
 	vec3 n = normalize(mat3(VIEW_MATRIX) * mat3(MODEL_MATRIX) * g);
 	NORMAL = normalize(NORMAL - (n - NORMAL * dot(n, NORMAL)) * min(length(g) * 0.10, 0.85) * fade);
-	float wept = smoothstep(0.52, 0.66, vn(vec3(op.x * 9.0, op.y * 0.9, op.z * 9.0)));
-	vec3 c = mix(vec3(0.06, 0.045, 0.040), vec3(0.34, 0.29, 0.235), smoothstep(-0.25, 0.65, h));
-	c *= 0.55 + 0.6 * vn(op * 2.7);
-	c = mix(c, vec3(0.030, 0.004, 0.003), wept * 0.88);
+	float wept = smoothstep(0.56, 0.74, vn(vec3(op.x * 12.0, op.y * 0.7, op.z * 12.0)));
+	vec3 c = mix(vec3(0.050, 0.042, 0.038), vec3(0.215, 0.195, 0.165), smoothstep(-0.25, 0.55, h));
+	c *= 0.45 + 0.75 * vn(op * 2.7);
+	c = mix(c, vec3(0.018, 0.010, 0.008), wept * 0.75);
 	ALBEDO = c;
-	ROUGHNESS = mix(0.62, 0.16, wept);
-	SPECULAR = 0.55;
+	ROUGHNESS = mix(0.66, 0.30, wept);
+	SPECULAR = 0.38;
 	EMISSION = vec3(1.0, 0.3, 0.2) * hit_flash * 0.5;
 }

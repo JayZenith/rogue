@@ -56,6 +56,7 @@ const BossVisuals = preload("res://datacenter/boss_visuals.gd")
 const Kit = preload("res://effects_shared/android_kit.gd")
 const Sculpt = preload("res://datacenter/boss_sculpt.gd")
 const Vaults = preload("res://datacenter/vaults.gd")
+const Hide = preload("res://datacenter/boss_hide.gd")
 const CityFx = preload("res://city/city_swarm_fx.gd")
 const Club = preload("res://datacenter/boss_club.gd")
 const Fall = preload("res://datacenter/boss_fall.gd")
@@ -254,6 +255,12 @@ var _tilt_cd: float = 4.0
 var _gaze: SpotLight3D
 var _dread: DreadScript
 var _club: Club
+const HEAD_REST := Vector3(0.0, 5.45, 1.15) ## on its chest
+const NECK: int = 9
+var _hide := Hide.new() ## behind a rack wall, looking
+var _crane := Vector3.ZERO ## how far its head is from where it belongs
+var _neck: Array[Node3D] = []
+var _shine: float = 0.0 ## his lamp in its eyes
 var _room := Room.new() ## what is in the way, and how to get past it
 var _arch: float = 0.0 ## extra height in a jump, for what is under it
 var _hid: float = 0.0 ## how long there has been a pillar between you
@@ -397,6 +404,7 @@ var _blast_fire_audio: AudioStreamPlayer3D
 
 func _ready() -> void:
 	_room.b = self
+	_hide.b = self
 	_dread = DreadScript.new()
 	_dread.name = "Dread"
 	add_child(_dread)
@@ -528,62 +536,97 @@ func _build() -> void:
 	# ---- Head (own pivot so it can track the player smoothly) ----
 	_head = Node3D.new()
 	_head.name = "Head"
-	_head.position = Vector3(0.0, 5.05, 0.75)
+	_head.position = HEAD_REST
 	_head.scale = Vector3.ONE * 1.3
 	_chest_off.add_child(_head)
-	_sculpt.path([Vector3(0, -1.2, -0.3), Vector3(0, -0.4, -0.15), Vector3(0, 0.3, 0)], 0.30, 0.24, _bone_mat, _head, 1.0, 0.0, 0.3)
-	for k in 6:
-		var na: float = TAU * float(k) / 6.0
-		var no := Vector3(sin(na), 0, cos(na))
-		_sculpt.path([no * 0.62 + Vector3(0, -1.2, -0.2), no * 0.30 + Vector3(0, -0.4, -0.1), no * 0.42 + Vector3(0, 0.3, 0)], 0.10, 0.07, _joint_mat, _head, 0.0)
-	var hs: float = 7.4
+	_build_neck()
 	_skull_mat = ShaderMaterial.new()
 	_skull_mat.shader = preload("res://datacenter/skull.gdshader")
 	_armor_mats.append(_skull_mat)
-	var skull := _loft(Kit.head_rings(hs), _skull_mat, _head, Vector3(0, -0.2, 0), Vector3(0, 0.8, 0))
-	skull.scale = Vector3(0.86, 1.0, 1.12)
-	# Skull: slanted eyes sunk in black sockets, a second pair above, no nose,
-	# and a jaw that comes apart in three.
+	# A long bare skull with hardly any face at the bottom of it.
+	var rings: Array = [
+		Kit.ring(0.10, 0.20, 0.30, 0.34), Kit.ring(0.26, 0.31, 0.40, 0.34), Kit.ring(0.46, 0.38, 0.50, 0.27), Kit.ring(0.68, 0.46, 0.60, 0.17),
+		Kit.ring(0.88, 0.47, 0.64, 0.12), Kit.ring(1.06, 0.55, 0.74, 0.07), Kit.ring(1.35, 0.63, 0.83, -0.02), Kit.ring(1.70, 0.67, 0.86, -0.10),
+		Kit.ring(2.05, 0.62, 0.79, -0.18), Kit.ring(2.34, 0.48, 0.61, -0.24), Kit.ring(2.53, 0.29, 0.37, -0.28), Kit.ring(2.61, 0.08, 0.10, -0.30)]
+	_loft(rings, _skull_mat, _head, Vector3.ZERO, Vector3.UP)
+	var pitch := StandardMaterial3D.new()
+	pitch.albedo_color = Color(0.004, 0.003, 0.003)
+	pitch.roughness = 1.0
+	pitch.metallic_specular = 0.05
 	for side in [-1.0, 1.0]:
-		var socket := _add_sphere(0.34, Vector3(0.33 * side, 0.74, 0.62), _joint_plain, _head)
-		socket.scale = Vector3(1.05, 0.72, 0.85)
-		socket.rotation.z = 0.45 * side
-		_blade(0.50, 0.055, 0.05, 0.0, _eye_mat, _head, Vector3(0.13 * side, 0.63, 0.94), Vector3(0.54 * side, 0.86, 0.72))
-		_blade(0.20, 0.035, 0.035, 0.0, _eye_mat, _head, Vector3(0.20 * side, 1.12, 0.84), Vector3(0.38 * side, 1.26, 0.70))
-		_blade(1.15, 0.17, 0.12, 0.10, _skull_mat, _head, Vector3(0.02 * side, 0.78, 0.98), Vector3(0.75 * side, 1.24, 0.45))
-		_sculpt.path([Vector3(0.42 * side, 1.25, 0.1), Vector3(1.0 * side, 1.9, -0.5), Vector3(1.35 * side, 2.9, -0.5), Vector3(1.05 * side, 3.7, 0.35)], 0.24, 0.015, _bone_mat, _head, 1.0, 0.0, 0.18)
-		_sculpt.path([Vector3(0.55 * side, 0.9, -0.1), Vector3(1.15 * side, 1.1, -0.7), Vector3(1.7 * side, 1.75, -0.8)], 0.16, 0.012, _bone_mat, _head, 1.0, 0.0, 0.18)
-		_sculpt.path([Vector3(0.09 * side, 0.52, 0.92), Vector3(0.05 * side, 0.36, 0.94)], 0.05, 0.02, _joint_plain, _head)
-		# Side mandible.
+		# Eyes much too small for the holes they are in, and lids it cannot be bothered to lift.
+		var at := Vector3(0.235 * side, 0.82 + 0.025 * side, 0.63)
+		var socket := _add_sphere(0.215, at + Vector3(0, 0, -0.01), pitch, _head)
+		socket.scale = Vector3(1.0, 1.05, 0.72)
+		socket.rotation.z = 0.25 * side
+		var pupil := _add_sphere(0.085 if side < 0.0 else 0.072, at + Vector3(0, -0.035, 0.105), _eye_mat, _head)
+		pupil.scale.z = 0.7
+		_add_sphere(0.020, at + Vector3(0.008 * side, -0.050, 0.168), pitch, _head)
+		var lid := MeshInstance3D.new()
+		var cap := SphereMesh.new()
+		cap.radius = 0.150
+		cap.height = 0.150
+		cap.is_hemisphere = true
+		cap.radial_segments = 24
+		cap.rings = 8
+		lid.mesh = cap
+		lid.material_override = _skull_mat
+		lid.position = at + Vector3(0, -0.012 if side < 0.0 else -0.040, 0.045)
+		lid.rotation = Vector3(0.30, 0.0, -0.30 * side)
+		_head.add_child(lid)
+		# Heavy brow, sagging outwards, and the bag under the eye.
+		_sculpt.path([Vector3(0.05 * side, 1.03, 0.80), Vector3(0.22 * side, 1.10, 0.82), Vector3(0.42 * side, 0.96, 0.66), Vector3(0.50 * side, 0.74, 0.46)], 0.075, 0.035, _skull_mat, _head, 1.0, 0.0, 0.15)
+		_sculpt.path([Vector3(0.10 * side, 0.66, 0.79), Vector3(0.25 * side, 0.60, 0.80), Vector3(0.41 * side, 0.70, 0.66)], 0.040, 0.02, _skull_mat, _head, 1.0, 0.0, 0.2)
+		# The second pair, shut a long time.
+		_sculpt.path([Vector3(0.14 * side, 1.40, 0.79), Vector3(0.25 * side, 1.37, 0.77), Vector3(0.35 * side, 1.42, 0.69)], 0.022, 0.012, _joint_plain, _head)
+		# Skin over the cheekbone, and nothing under it.
+		var hollow := _add_sphere(0.20, Vector3(0.40 * side, 0.36, 0.38), pitch, _head)
+		hollow.scale = Vector3(0.45, 1.25, 0.95)
+		_sculpt.path([Vector3(0.52 * side, 0.74, 0.18), Vector3(0.47 * side, 0.60, 0.50), Vector3(0.20 * side, 0.50, 0.80)], 0.075, 0.035, _skull_mat, _head, 1.0, 0.0, 0.2)
+		_sculpt.path([Vector3(0.055 * side, 0.66, 0.81), Vector3(0.035 * side, 0.48, 0.83)], 0.040, 0.018, _joint_plain, _head)
+		# What it wore there once, laid back along the bone. One of them is most of the way gone.
+		if side > 0.0:
+			_sculpt.path([Vector3(0.50, 1.30, -0.55), Vector3(0.80, 1.55, -1.15), Vector3(0.95, 2.05, -1.80), Vector3(0.80, 2.60, -2.25)], 0.13, 0.010, _bone_mat, _head, 1.0, 0.0, 0.18)
+		else:
+			_sculpt.path([Vector3(-0.50, 1.30, -0.55), Vector3(-0.74, 1.46, -0.98), Vector3(-0.82, 1.62, -1.25)], 0.13, 0.085, _bone_mat, _head, 1.0, 0.0, 0.18)
+		# Side mandible, folded in against the jaw.
 		var hinge := Node3D.new()
-		hinge.position = Vector3(0.52 * side, 0.34, 0.30)
+		hinge.position = Vector3(0.40 * side, 0.38, 0.28)
 		_head.add_child(hinge)
 		_mandibles.append(hinge)
-		_sculpt.path([Vector3.ZERO, Vector3(0.22 * side, -0.35, 0.45), Vector3(-0.05 * side, -0.62, 0.95), Vector3(-0.38 * side, -0.55, 1.10)], 0.17, 0.02, _skull_mat, hinge, 1.0, 0.0, 0.15)
-		for k in 3:
-			_blade(0.34, 0.05, 0.05, 0.0, _bone_mat, hinge, Vector3((0.15 - 0.10 * k) * side, -0.38 - 0.11 * k, 0.5 + 0.22 * k), Vector3((-0.25 - 0.10 * k) * side, -0.40 - 0.08 * k, 0.6 + 0.24 * k))
-	# A hole where the lower face should be, and far too many needles round it.
+		_sculpt.path([Vector3.ZERO, Vector3(0.10 * side, -0.42, 0.22), Vector3(0.0 * side, -0.82, 0.46), Vector3(-0.16 * side, -1.02, 0.62)], 0.095, 0.012, _bone_mat, hinge, 1.0, 0.0, 0.2)
+	# A hole where the lower face should be, and the teeth it still has.
 	var pit := StandardMaterial3D.new()
-	pit.albedo_color = Color(0.012, 0.002, 0.002)
-	pit.roughness = 0.12
-	var maw := _add_sphere(0.44, Vector3(0.0, 0.0, 0.70), pit, _head)
-	maw.scale = Vector3(1.08, 0.92, 0.98)
-	for k in 13:
-		var tx: float = (float(k) - 6.0) * 0.066
-		var long: float = 0.44 + 0.16 * sin(float(k) * 2.4) - 0.35 * absf(tx)
-		var tz: float = 1.12 - 1.25 * tx * tx
-		_blade(long, 0.030, 0.030, 0.0, _bone_mat, _head, Vector3(tx, 0.36 - 0.5 * tx * tx, tz - 0.04), Vector3(tx * 1.12, 0.36 - long, tz + 0.05))
+	pit.albedo_color = Color(0.006, 0.002, 0.002)
+	pit.roughness = 0.9
+	pit.metallic_specular = 0.1
+	var maw := _add_sphere(0.30, Vector3(0.0, 0.10, 0.52), pit, _head)
+	maw.scale = Vector3(0.95, 1.15, 0.90)
+	_sculpt.path([Vector3(-0.31, 0.27, 0.50), Vector3(-0.19, 0.34, 0.76), Vector3(0, 0.36, 0.85), Vector3(0.19, 0.34, 0.76), Vector3(0.31, 0.27, 0.50)], 0.060, 0.060, _skull_mat, _head, 1.0, 0.0, 0.2)
+	for k in 11:
+		var tx: float = (float(k) - 5.0) * 0.050
+		var long: float = 0.21 + 0.10 * sin(float(k) * 2.4) - 0.20 * absf(tx)
+		var tz: float = 0.86 - 2.4 * tx * tx
+		if k == 3 or k == 8:
+			continue
+		_blade(long, 0.026, 0.024, 0.0, _bone_mat, _head, Vector3(tx, 0.35 - 0.5 * tx * tx, tz), Vector3(tx * 1.08, 0.35 - long, tz + 0.03))
 	_jaw = Node3D.new()
-	_jaw.position = Vector3(0.0, 0.18, 0.05)
+	_jaw.position = Vector3(0.0, 0.30, 0.12)
 	_head.add_child(_jaw)
-	_sculpt.path([Vector3(-0.50, 0.05, 0.1), Vector3(-0.38, -0.30, 0.6), Vector3(0, -0.42, 0.88), Vector3(0.38, -0.30, 0.6), Vector3(0.50, 0.05, 0.1)], 0.13, 0.13, _skull_mat, _jaw, 1.0, 0.0, 0.1)
-	for k in 12:
-		var tx: float = (float(k) - 5.5) * 0.070
-		var long: float = 0.42 + 0.14 * sin(float(k) * 3.1 + 1.0) - 0.4 * absf(tx)
-		_blade(long, 0.028, 0.028, 0.0, _bone_mat, _jaw, Vector3(tx, -0.38 + 0.5 * absf(tx), 0.90 - 0.7 * absf(tx)), Vector3(tx * 1.05, -0.38 + 0.5 * absf(tx) + long, 0.97 - 0.7 * absf(tx)))
+	# Small, and hung on wrong.
+	_sculpt.path([Vector3(-0.36, 0.08, 0.05), Vector3(-0.29, -0.30, 0.38), Vector3(0.02, -0.46, 0.64), Vector3(0.29, -0.28, 0.38), Vector3(0.36, 0.08, 0.05)], 0.085, 0.085, _skull_mat, _jaw, 1.0, 0.0, 0.1)
+	_sculpt.path([Vector3(-0.16, -0.42, 0.58), Vector3(0.02, -0.56, 0.66), Vector3(0.18, -0.41, 0.58)], 0.07, 0.07, _skull_mat, _jaw, 1.0, 0.0, 0.1)
+	for k in 10:
+		var tx: float = (float(k) - 4.5) * 0.052
+		var long: float = 0.20 + 0.08 * sin(float(k) * 3.1 + 1.0) - 0.25 * absf(tx)
+		if k == 6:
+			continue
+		var root := Vector3(tx, -0.40 + 0.55 * absf(tx), 0.65 - 1.0 * absf(tx))
+		_blade(long, 0.024, 0.022, 0.0, _bone_mat, _jaw, root, root + Vector3(tx * 0.05, long, 0.03))
 	# The furnace seen down its throat.
-	var throat := _add_sphere(0.30, Vector3(0.0, 0.05, 0.34), _vent_mat, _head)
+	var throat := _add_sphere(0.16, Vector3(0.0, 0.12, 0.30), _vent_mat, _head)
 	throat.scale = Vector3(1.0, 1.0, 0.7)
+	_build_strands()
 
 	# Blades fanning off the back, over the shoulders.
 	for side in [-1.0, 1.0]:
@@ -881,6 +924,118 @@ func _shell(rings: Array, arc: float, mat: Material, parent: Node, from: Vector3
 	return Kit.part(parent, Kit.shell(rings, arc, 0.08), mat, Kit.along(from, from + (to - from).normalized(), fwd))
 
 
+const STRAND = preload("res://datacenter/strand.gdshader")
+var _strands: Array = [] # [material, node]
+var _strand_t: float = 0.0
+var _strand_go: float = 1.0
+var _drag := Vector3.ZERO
+
+## Torn cable: one from the crown of an otherwise bare head, one from each side, and
+## longer rags of it off the collar and the arms. They drift, all the time, in no
+## wind. When they stop, it is about to move.
+func _build_strands() -> void:
+	var tube: ArrayMesh = _tube()
+	for q: Array in [
+		[_head, Vector3(0.05, 2.50, -0.30), Vector3(0.10, 1.0, -0.15), 2.7, 0.050, 0.0], [_head, Vector3(-0.62, 1.28, -0.12), Vector3(-1.0, 0.25, -0.10), 3.1, 0.044, 0.0], [_head, Vector3(0.62, 1.20, -0.12), Vector3(1.0, 0.12, -0.10), 2.8, 0.044, 0.0],
+		[_chest_off, Vector3(-1.9, 4.6, -0.9), Vector3(-0.75, 0.10, -0.65), 6.2, 0.085, 1.0], [_chest_off, Vector3(1.8, 4.6, -0.9), Vector3(0.75, 0.22, -0.65), 7.0, 0.085, 1.0], [_chest_off, Vector3(-1.5, 1.6, -0.9), Vector3(-0.85, -0.15, -0.5), 5.4, 0.075, 1.0], [_chest_off, Vector3(1.6, 1.2, -0.9), Vector3(0.85, -0.10, -0.55), 5.8, 0.075, 1.0]]:
+		_strand(tube, q[0], q[1], q[2], q[3], q[4], q[5])
+
+
+func _strand(tube: ArrayMesh, on: Node3D, at: Vector3, way: Vector3, long: float, wide: float, rag: float) -> void:
+	var m := ShaderMaterial.new()
+	m.shader = STRAND
+	m.set_shader_parameter(&"dir", way.normalized())
+	m.set_shader_parameter(&"len", long)
+	m.set_shader_parameter(&"wide", wide)
+	m.set_shader_parameter(&"flatness", rag)
+	m.set_shader_parameter(&"sway", 0.24 if rag > 0.0 else 0.30)
+	m.set_shader_parameter(&"phase", float(_strands.size()) * 1.9)
+	if rag > 0.0:
+		m.set_shader_parameter(&"sheath", Color(0.20, 0.185, 0.165))
+	var n := MeshInstance3D.new()
+	n.mesh = tube
+	n.material_override = m
+	n.position = at
+	n.custom_aabb = AABB(Vector3.ONE * -long * 1.6, Vector3.ONE * long * 3.2)
+	on.add_child(n)
+	_strands.append([m, n])
+
+
+## Round and round in UV.x, along it in UV.y. The shader puts it where it goes.
+static func _tube() -> ArrayMesh:
+	var verts := PackedVector3Array()
+	var uvs := PackedVector2Array()
+	var norms := PackedVector3Array()
+	var idx := PackedInt32Array()
+	for i in 33:
+		for j in 7:
+			verts.append(Vector3.ZERO)
+			norms.append(Vector3.UP)
+			uvs.append(Vector2(float(j) / 6.0, float(i) / 32.0))
+	for i in 32:
+		for j in 6:
+			var a: int = i * 7 + j
+			idx.append_array([a, a + 1, a + 7, a + 1, a + 8, a + 7])
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = verts
+	arrays[Mesh.ARRAY_NORMAL] = norms
+	arrays[Mesh.ARRAY_TEX_UV] = uvs
+	arrays[Mesh.ARRAY_INDEX] = idx
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	return mesh
+
+
+func _drift_strands(delta: float) -> void:
+	var tight: bool = _melee != null and _melee.on() or _swipe_t >= 0.0 or _dead or _awake() and _dread.taut()
+	_strand_go = move_toward(_strand_go, 0.0 if tight else 1.0, delta * (7.0 if tight else 0.8))
+	_strand_t += delta * _strand_go
+	# Behind it, when it goes anywhere.
+	_drag = _drag.lerp(-Vector3(_planar_vel.x, 0.0, _planar_vel.y) * 0.05 + _hide.drift(), 1.0 - exp(-2.2 * delta))
+	for q: Array in _strands:
+		var m: ShaderMaterial = q[0]
+		m.set_shader_parameter(&"clock", _strand_t)
+		m.set_shader_parameter(&"pull", ((q[1] as Node3D).global_basis.orthonormalized().inverse() * _drag).limit_length(0.95))
+
+
+## Not part of the head and not part of the chest: strung between them, however far apart they are.
+func _build_neck() -> void:
+	for i in NECK:
+		var n := Node3D.new()
+		_chest_off.add_child(n)
+		_neck.append(n)
+		var r: float = lerpf(0.30, 0.17, float(i) / float(NECK - 1))
+		_sculpt.path([Vector3(-r * 0.95, 0, -0.05), Vector3(0, 0.05, 0.06), Vector3(r * 0.95, 0, -0.05)], 0.15, 0.13, _bone_mat, n, 1.0, 0.0, 0.3, 6)
+		_blade(0.62 - 0.035 * float(i), 0.085, 0.11, 0.0, _bone_mat, n, Vector3(0, 0, -0.05), Vector3(0, 0.22, -0.8))
+		var cord := Node3D.new()
+		n.add_child(cord)
+		for k in 4:
+			var a: float = TAU * float(k) / 4.0 + 0.6
+			var o := Vector3(sin(a), 0, cos(a)) * r * (0.9 if k % 2 == 0 else 0.62)
+			_sculpt.path([o + Vector3(0, -0.06, 0), o * 0.72 + Vector3(0, 0.5, 0), o * 0.93 + Vector3(0, 1.06, 0)], 0.052, 0.046, _joint_mat, cord, 0.0, 0.0, 0.0, 4)
+
+
+func _lay_neck() -> void:
+	if _neck.is_empty():
+		return
+	var from := Vector3(0.0, 4.25, -0.55)
+	var hold: Transform3D = _head.transform
+	var to: Vector3 = hold * Vector3(0.0, 0.22, -0.42)
+	var far: float = from.distance_to(to)
+	# Up out of the collar, and into the back of the skull from behind.
+	var c1: Vector3 = from + Vector3(0.0, 0.42, -0.10) * far
+	var c2: Vector3 = to + (hold.basis.orthonormalized() * Vector3(0.0, -0.35, -0.75)).normalized() * far * 0.38
+	for i in NECK:
+		var t: float = float(i) / float(NECK - 1)
+		var at: Vector3 = from.bezier_interpolate(c1, c2, to, t)
+		var on: Vector3 = from.bezier_interpolate(c1, c2, to, t + 0.125) - at
+		var y: Vector3 = on.normalized()
+		var x: Vector3 = y.cross(Vector3(0, 0, 1) if absf(y.z) < 0.92 else Vector3.DOWN).normalized()
+		_neck[i].transform = Transform3D(Basis(x, y, x.cross(y)), at)
+		(_neck[i].get_child(0) as Node3D).scale = Vector3(1.0, maxf(on.length(), 0.05) if i < NECK - 1 else 0.2, 1.0)
+
+
 ## Open cage: spine, ribs that close like teeth, and the furnace behind them.
 func _build_ribcage() -> void:
 	# Column from pelvis to neck, bowed backwards.
@@ -958,6 +1113,7 @@ func _animate_details(delta: float) -> void:
 			var chain: Array = _fingers[h][k]
 			for j in 3:
 				(chain[j] as Node3D).rotation.x = lerp_angle((chain[j] as Node3D).rotation.x, rest[j] + _finger_kick[i] * (0.5 if j == 0 else 0.8), 1.0 - exp(-14.0 * delta))
+	_drift_strands(delta)
 	_put_fingers_down(1.0 - exp(-(40.0 if _crawl > 0.5 else 14.0) * delta))
 	if not _room.shaft and state != State.DORMANT and _emerge_t > DROP_TIME:
 		_shove_through()
@@ -971,7 +1127,8 @@ func _animate_details(delta: float) -> void:
 			gape = 1.0
 		gape = maxf(gape, 0.12 + 0.10 * absf(sin(_t * 21.0)) * step_noise(_t))
 	_jaw_open = lerpf(_jaw_open, gape, 1.0 - exp(-(5.0 if frozen else 13.0) * delta))
-	_jaw.rotation.x = 0.80 * _jaw_open
+	# Slack, and over to one side, unless it is using it.
+	_jaw.rotation = Vector3(0.16 + 0.80 * _jaw_open, 0.0, 0.13 * (1.0 - _jaw_open))
 	for i in 2:
 		_mandibles[i].rotation = Vector3(0.25 * _jaw_open, (-0.75 if i == 0 else 0.75) * _jaw_open, 0.0)
 	_dangle = _dangle.lerp(Vector3(_planar_vel.x, 0.0, _planar_vel.y) * 0.05, 1.0 - exp(-3.0 * delta))
@@ -1055,7 +1212,7 @@ func _build_arm(x: float, node_name: String) -> Node3D:
 	elbow.position = Vector3(0.0, -UPPER_ARM, 0.0)
 	shoulder.add_child(elbow)
 	_add_sphere(0.50, Vector3.ZERO, _joint_plain, elbow)
-	_sculpt.limb(elbow, FOREARM - 0.7, 0.95, side, _mats, 7)
+	_sculpt.limb(elbow, FOREARM - 0.7, 0.70, side, _mats, 6)
 	_blade(1.6, 0.30, 0.18, 0.0, _bone_mat, elbow, Vector3(0, 0.0, -0.5), Vector3(0, 0.75, -2.0))
 	# No gun: a hand far too long for it, with a furnace burning in the palm.
 	var hand_i: int = 0 if x < 0.0 else 1
@@ -1393,7 +1550,7 @@ func _body_frame() -> Transform3D:
 ## only steps over.
 func _climb_over(delta: float) -> void:
 	var want: float = 0.0
-	if _on_its_feet() or _perched_top:
+	if (_on_its_feet() or _perched_top) and not _hide.on:
 		var v := Vector3(_planar_vel.x, 0.0, _planar_vel.y)
 		want = _room.rise(_base() + v * (0.20 if _walled else 0.10), atan2(v.x, v.z) if _walled and v.length() > 4.0 else _yaw, _crawl)
 	_lift = lerpf(_lift, want, 1.0 - exp(-(18.0 if _walled else 10.0) * delta))
@@ -1653,9 +1810,9 @@ func _touch_down() -> void:
 
 
 ## Between two flashes of the lamp: `gap` metres in front of the player, wrong.
-func _blink(gap: float) -> void:
-	var at: Vector3 = _in_view(gap)
-	at.y = global_position.y
+func _blink(gap: float, there: Vector3 = Vector3.INF) -> void:
+	var at: Vector3 = _in_view(gap) if there == Vector3.INF else there
+	at.y = global_position.y if there == Vector3.INF else 0.0
 	var to: Vector3 = player.global_position - at
 	_yaw = atan2(to.x, to.z)
 	rotation.y = _yaw
@@ -1671,7 +1828,10 @@ func _blink(gap: float) -> void:
 	for i in 5:
 		_misfire()
 	var host: Node = _get_effect_parent()
-	if host != null and host.has_method(&"destroy_obstacles_in_radius"):
+	if _room.surf(at) > 0.0:
+		_lift = Room.RIDE
+		reset_physics_interpolation()
+	elif host != null and host.has_method(&"destroy_obstacles_in_radius"):
 		host.call(&"destroy_obstacles_in_radius", at, 5.0, at, 8.0)
 
 
@@ -1871,6 +2031,7 @@ func stand_down() -> void:
 		player.player_input.looming = 0.0
 	_club.let_go()
 	_melee.let_go()
+	_hide.let_go()
 	if is_instance_valid(_active_laser):
 		_active_laser.queue_free()
 	_active_laser = null
@@ -2122,7 +2283,7 @@ func _process_active(delta: float) -> void:
 		_laser_cd = maxf(_laser_cd, 0.6)
 	# Stay behind one too long and it stops trying to get round it.
 	_hid = clampf(_hid + (delta if player_alive and Vaults.post_between(global_position, player.global_position) else -0.4 * delta), 0.0, 6.0)
-	if (_phase2 or _hid > 3.5) and not open and player_alive and not attacking and not _walled and _swipe_t < 0.0 and _grab_t <= 0.0 and _dread.mode not in DreadScript.ALONE and _dread.mode not in [DreadScript.Mode.LOOM, DreadScript.Mode.BLACKOUT, DreadScript.Mode.WALL, DreadScript.Mode.WITHDRAW]:
+	if (_phase2 or _hid > 3.5) and not open and player_alive and not attacking and not _walled and _swipe_t < 0.0 and _grab_t <= 0.0 and _dread.mode not in DreadScript.ALONE and _dread.mode not in [DreadScript.Mode.LOOM, DreadScript.Mode.BLACKOUT, DreadScript.Mode.WALL, DreadScript.Mode.WITHDRAW, DreadScript.Mode.PEEK]:
 		_owed += delta
 		if _club.want(delta):
 			return
@@ -2132,15 +2293,47 @@ func _process_active(delta: float) -> void:
 		_dread.wants_goal = false
 	if _dread.blink > 0.0:
 		if player_alive:
-			_blink(_dread.blink)
+			var there: Vector3 = _hide.strike(_dread.over) if _dread.from_there else Vector3.INF
+			_hide.let_go()
+			_blink(_dread.blink, there)
 		_dread.blink = 0.0
 	if _dread.scare:
 		_dread.scare = false
 		# It is still dark: if a rack or a corner kept it away, it is there now. The face is never a face you cannot see.
-		if player_alive and not open and not _in_your_face():
+		if player_alive and not open and not (_dread.placed and _dread.from_there and global_position.distance_to(player.global_position) < 20.0) and not _in_your_face():
 			_blink(12.0)
 		_scare()
+	_hide.swing(delta)
+	if _hide.on and (not player_alive or _dread.mode != DreadScript.Mode.HUNT and _dread.mode != DreadScript.Mode.PEEK):
+		_hide.let_go()
+	if _hide.on:
+		_hide.tick(delta)
+		_dread.arm = false
+		_dread.swat = false
+		_dread.jump = false
+		_dread.swipe = false
+		_swipe_t = -1.0
+		_room.hidden = false
+		_room.cover_t = 0.0
+		_hold_view(delta)
+		_dread.gloom = 1.0 - clampf(float(health) / float(HITS_TO_KILL), 0.0, 1.0)
+		return
 	_room.tick(delta, player if player_alive and not _walled else null)
+	if _dread.hop:
+		_dread.hop = false
+		if player_alive and not attacking and _wall_phase == 0 and not _melee.on():
+			_melee.aim = player.global_position
+			_flat = global_position * Vector3(1, 0, 1)
+			_walled = true
+			_frame = Transform3D(Basis.IDENTITY, global_position + Vector3.UP * _lift)
+			_begin_leap(_dread.goal)
+	if _dread.leap:
+		# From where it was looking at you.
+		_dread.leap = false
+		if player_alive and not _melee.on():
+			_melee.pounce()
+			_blast_cd = maxf(_blast_cd, 1.8)
+			_laser_cd = maxf(_laser_cd, 3.0)
 	if _room.busy():
 		# Not while it is climbing. That is when you shoot it.
 		_dread.arm = false
@@ -2256,7 +2449,7 @@ func _process_active(delta: float) -> void:
 					var go: Vector3 = to_goal.limit_length(1.0) * _dread.speed
 					want_vx = go.x
 					want_vz = go.z
-				if _room.hidden and _dread.mode not in DreadScript.ALONE and _dread.mode != DreadScript.Mode.BLACKOUT and _dread.mode != DreadScript.Mode.WITHDRAW:
+				if _room.hidden and _dread.mode not in DreadScript.ALONE and _dread.mode != DreadScript.Mode.BLACKOUT and _dread.mode != DreadScript.Mode.WITHDRAW and _dread.mode != DreadScript.Mode.PEEK:
 					# Something is in the way, and it deals with it.
 					var past: Vector3 = _room.steer(_dread.speed if _dread.speed > 0.0 else CHASE_SPEED)
 					want_vx = past.x
@@ -2413,6 +2606,11 @@ func _update_animation(delta: float) -> void:
 
 	# Now and then the head cocks to one side, fast, and stays there.
 	_tilt_cd -= delta
+	if _hide.on:
+		_tilt = _hide.tilt
+		_tilt_vel = 0.0
+		_tilt_target = _tilt
+		_tilt_cd = 1.0
 	if _tilt_cd <= 0.0:
 		var tilted: bool = absf(_tilt_target) > 0.01
 		_tilt_target = 0.0 if tilted or state != State.ACTIVE else (0.36 if randf() < 0.5 else -0.36)
@@ -2422,7 +2620,10 @@ func _update_animation(delta: float) -> void:
 	_tilt_vel = r.y
 
 	var crawling: bool = _emerge_t < DROP_TIME if state == State.EMERGING else state == State.ACTIVE and (_dread.crawl or _melee.on() or _swipe_t >= 0.0 or (Vaults.nearest(global_position.x, global_position.z) < 6.5 or _room.hidden and _room.walls) and not _club.on)
-	_crawl = move_toward(lerpf(_crawl, 1.0 if crawling else 0.0, 1.0 - exp(-4.5 * delta)), 1.0 if crawling else 0.0, delta * 0.15)
+	if _hide.on:
+		_crawl = lerpf(_crawl, _hide.low, 1.0 - exp(-5.0 * delta))
+	else:
+		_crawl = move_toward(lerpf(_crawl, 1.0 if crawling else 0.0, 1.0 - exp(-4.5 * delta)), 1.0 if crawling else 0.0, delta * 0.15)
 	_lean = lerpf(_lean, 1.0 if _dread.lean and state == State.ACTIVE else 0.0, 1.0 - exp(-12.0 * delta))
 	_limp = lerpf(_limp, 1.0 if _dread.limp and state == State.ACTIVE else 0.0, 1.0 - exp(-9.0 * delta))
 	_update_hands(delta)
@@ -2462,6 +2663,12 @@ func _ratchet_neck(delta: float) -> void:
 		_gaze_yaw += turn
 		_spin_left -= turn
 		return
+	if _hide.on and is_instance_valid(player):
+		# No clicking round. It has been looking at you the whole time.
+		var you: Vector3 = player.global_position + Vector3.UP * 1.2 - _head.global_position
+		_gaze_yaw = lerp_angle(_gaze_yaw, atan2(you.x, you.z), 1.0 - exp(-5.0 * delta))
+		_gaze_pitch = lerpf(_gaze_pitch, -atan2(you.y, Vector2(you.x, you.z).length()), 1.0 - exp(-5.0 * delta))
+		return
 	_neck_cd -= delta
 	if _neck_cd > 0.0:
 		return
@@ -2496,6 +2703,10 @@ func _ratchet_neck(delta: float) -> void:
 func _point_head() -> void:
 	var face := Basis(Vector3.UP, _gaze_yaw) * Basis(Vector3.RIGHT, _gaze_pitch) * Basis(Vector3.BACK, _tilt + (randf_range(-0.22, 0.22) if _grab_t > 0.0 else 0.0))
 	_head.quaternion = (_chest_off.global_transform.basis.orthonormalized().inverse() * face).get_rotation_quaternion()
+	if not _hide.on:
+		_crane = _crane.lerp(Vector3.ZERO, 1.0 - exp(-7.0 * get_physics_process_delta_time()))
+	_head.position = HEAD_REST + _chest_off.global_transform.basis.inverse() * _crane
+	_lay_neck()
 
 
 ## A joint fires on its own.
@@ -2557,13 +2768,26 @@ func _pick_goal() -> Vector3:
 	return p if _dread.mode in DreadScript.ALONE or _dread.mode == DreadScript.Mode.BLACKOUT else _room.landing(p)
 
 
+## Is his lamp on its face, with nothing between.
+func lamp_on_face() -> bool:
+	var host: Node = _get_effect_parent()
+	var at: Vector3 = _head.global_transform * Vector3(0.0, 0.75, 1.0)
+	# A pillar in the way: he has not found anything yet.
+	var out: Vector3 = _hide.out() * 1.1 if _hide.on else Vector3.ZERO
+	if Vaults.covered(_hide.eye(), at + out) or Vaults.post_between(player.global_position + Vector3.UP * 1.75, at + out):
+		return false
+	return host != null and host.has_method(&"lamp_sees") and (bool(host.call(&"lamp_sees", at, 2.4)) or _hide.on and bool(host.call(&"lamp_sees", at + _hide.out() * 1.1, 2.0)))
+
+
 ## Where a foot wants to stand for a body at `base` facing `yaw`.
 func _foot_home(i: int, base: Vector3, yaw: float) -> Vector3:
-	return _on_top(base + Basis(Vector3.UP, yaw) * Vector3((-STANCE_X if i == 0 else STANCE_X) * (1.0 + 0.4 * _crouch + 0.75 * _crawl), 0.0, 0.3 - 1.5 * _crawl))
+	return _on_top(base + Basis(Vector3.UP, yaw) * Vector3((-STANCE_X if i == 0 else STANCE_X) * (0.42 if _hide.on and _hide.spot.how == Hide.How.STANDS else 1.0 + 0.4 * _crouch + 0.75 * _crawl), 0.0, 0.3 - 1.5 * _crawl))
 
 
 ## Beside a rack wall there is only the wall: a hand or a foot goes on top of it.
 func _on_top(p: Vector3, near: float = 2.8, talons: float = 0.0) -> Vector3:
+	if _hide.on:
+		return _hide.keep_out(p)
 	if _airborne or not (_on_its_feet() or _perched_top) or absf(p.x) > WALL_X - 1.0 and _walled:
 		return p
 	if talons > 0.0:
@@ -2921,7 +3145,7 @@ func _update_hands(delta: float) -> void:
 	var worst: float = 1.6
 	var next: int = -1
 	for i in 2:
-		if _hands[i].t < 1.0 or busy and _hands[i].strain < 1.0 or laser_on and i == LASER_HAND or _swipe_t >= 0.0 and i == _swipe_hand or _melee.t >= 0.0 and i == _melee.hand:
+		if _hide.grip(i) > 0.0 or _hands[i].t < 1.0 or busy and _hands[i].strain < 1.0 or laser_on and i == LASER_HAND or _swipe_t >= 0.0 and i == _swipe_hand or _melee.t >= 0.0 and i == _melee.hand:
 			continue
 		var off: float = _hands[i].pos.distance_to(_hand_home(i, base)) + (4.0 if _hands[i].strain > 1.0 else 0.0)
 		if off > worst:
@@ -2939,7 +3163,7 @@ static func _limb_basis(down: Vector3, fwd: Vector3) -> Basis:
 
 ## Plants the knuckles, elbows cocked out and high, guns level along the floor.
 func _solve_arms() -> void:
-	if _crawl < 0.01 and _club.grip < 0.01 or not is_inside_tree():
+	if _crawl < 0.01 and _club.grip < 0.01 and not _hide.on or not is_inside_tree():
 		return
 	var inv: Transform3D = _chest_off.global_transform.affine_inverse()
 	var turn: Basis = _frame.basis * Basis(Vector3.UP, _yaw)
@@ -2962,6 +3186,10 @@ func _solve_arms() -> void:
 			at = at.lerp(laser_hand(_active_laser.aim_yaw) + Vector3.UP * 1.5, smoothstep(0.05, 0.75, _laser_pose))
 		if _club.grip > 0.0:
 			at = at.lerp(_club.hand(i), _club.grip) if _crawl > 0.01 else _club.hand(i)
+		var edge: float = _hide.grip(i)
+		if edge > 0.0:
+			# Up and out from behind it, and then on to it.
+			at = at.lerp(_hide.palm(i), edge) + _hide.out() * 2.6 * sin(PI * edge)
 		# It does not fit between the pillars square on: the shoulder on that side is pulled in.
 		h.tuck = lerpf(h.tuck, _room.tight(_chest_off.global_transform * Vector3(-3.45 if i == 0 else 3.45, arm.position.y, arm.position.z)) * _crawl if _club.grip <= 0.0 else 0.0, 1.0 - exp(-9.0 * get_physics_process_delta_time()))
 		arm.position.x = (-3.45 if i == 0 else 3.45) * (1.0 - 0.36 * h.tuck)
@@ -2972,6 +3200,8 @@ func _solve_arms() -> void:
 		var pole: Vector3 = inv.basis * (out * (-1.0 if i == 0 else 1.0) + _frame.basis.y * 0.7 - ahead * 0.5)
 		if state == State.EMERGING and _emerge_t < RISE_TIME:
 			pole = inv.basis * (Vector3.UP * 1.6 + out * (-0.12 if i == 0 else 0.12))
+		if _hide.on and _hide.spot.how == Hide.How.STANDS:
+			pole = inv.basis * (Vector3.DOWN + out * (-0.5 if i == 0 else 0.5))
 		pole = (pole - dn * pole.dot(dn)).normalized()
 		var a: float = acos(clampf((UPPER_ARM * UPPER_ARM + l * l - FOREARM * FOREARM) / (2.0 * UPPER_ARM * l), -1.0, 1.0))
 		if _crawl > 0.1:
@@ -2983,8 +3213,10 @@ func _solve_arms() -> void:
 		var lower: Vector3 = (dn * l - upper * UPPER_ARM).normalized()
 		var fwd: Vector3 = (inv.basis * ahead).normalized()
 		var arm_b: Basis = _limb_basis(upper, fwd)
+		if edge > 0.0:
+			fwd = fwd.lerp((inv.basis * (_hide.spot.across as Vector3)).normalized(), edge)
 		var elbow_b: Basis = arm_b.inverse() * _limb_basis(lower, fwd)
-		var k: float = maxf(smoothstep(0.0, 0.85, _crawl), _club.grip)
+		var k: float = maxf(maxf(smoothstep(0.0, 0.85, _crawl), _club.grip), smoothstep(0.0, 0.4, edge))
 		arm.quaternion = arm.quaternion.slerp(arm_b.get_rotation_quaternion(), k)
 		elbow.quaternion = elbow.quaternion.slerp(elbow_b.get_rotation_quaternion(), k)
 
@@ -3005,6 +3237,9 @@ func _put_fingers_down(k: float) -> void:
 		if _airborne:
 			ground = Transform3D(Basis.IDENTITY, Vector3(palm.x, _room.surf(palm), palm.z))
 		if _room.shaft and palm.y < 0.4:
+			continue
+		if _hide.grip(i) > 0.15:
+			_hide.curl(_fingers[i], k)
 			continue
 		var n: Vector3 = ground.basis.y
 		var out: Vector3 = _mount.global_basis.orthonormalized().z + (palm - (_arm_l if i == 0 else _arm_r).global_position).normalized() * 0.7
@@ -3050,6 +3285,18 @@ func _gouge(at: Vector3) -> void:
 	d.visible = true
 	d.emission_energy = 5.0
 	d.create_tween().tween_property(d, ^"emission_energy", 0.0, 2.6).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_QUAD)
+
+
+## The same marks in the side of something, still hot for `secs`.
+func gouge_on(where: Transform3D, secs: float) -> void:
+	if _gouges.is_empty():
+		return
+	var d: Decal = _gouges[_gouge_i]
+	_gouge_i = (_gouge_i + 1) % _gouges.size()
+	d.global_transform = where
+	d.visible = true
+	d.emission_energy = 1.6
+	d.create_tween().tween_property(d, ^"emission_energy", 0.0, secs).set_ease(Tween.EASE_IN)
 
 
 func _on_footstep(at: Vector3, strength: float = 1.0, claw: bool = false) -> void:
@@ -3193,7 +3440,7 @@ func _apply_pose() -> void:
 	# Low, but never with its hips in the floor.
 	var sunk: float = _j_show[J.RIG_Y] + HIP_Y - 1.7
 	_rig.position = Vector3(_j_show[J.RIG_X], _j_show[J.RIG_Y] + (0.5 * (sqrt(sunk * sunk + 0.25) - sunk)), _lunge_z - 3.5 * _crawl + 2.5 * _lean)
-	_rig.rotation.z = _j_show[J.RIG_ROLL]
+	_rig.rotation.z = _j_show[J.RIG_ROLL] + _hide.sway()
 	_rig.rotation.x = _j_show[J.RIG_PITCH]
 	_rig.rotation.y = 0.10 * sin(_phase) * _pose_blend
 	_solve_legs()
@@ -3204,6 +3451,7 @@ func _apply_pose() -> void:
 		_point_head()
 	else:
 		_head.rotation = Vector3(_j_show[J.HEAD_PITCH], _j_show[J.HEAD_YAW], _tilt)
+		_lay_neck()
 
 
 # ---------------------------------------------------------------------------
@@ -3240,7 +3488,7 @@ func _update_glow() -> void:
 	var eye_energy: float = lerpf(em_eye, ac_eye, w)
 	var core_energy: float = lerpf(em_core, ac_core, w)
 	var light_energy: float = lerpf(em_light, ac_light, w)
-	var base_eye_col: Color = Color(1.0, 0.18, 0.08)
+	var base_eye_col: Color = Color(1.0, 0.18, 0.08).lerp(Color(0.86, 0.92, 0.74), 1.0 if _hide.on else 0.0)
 	var base_core_col: Color = Color(1.0, 0.45, 0.1)
 	if w > 0.0001:
 		var hit_t: float = clampf(_hit_flash, 0.0, 1.0)
@@ -3262,6 +3510,15 @@ func _update_glow() -> void:
 	eye_energy *= _dread.eye
 	light_energy *= _dread.eye
 	core_energy *= (0.12 if ward != null and ward.on() else 1.0) * (1.0 - _dread.still) * (2.6 if is_stuck() else 1.0) # it opens up: now
+	# An animal's: nothing in there, until his lamp goes in and comes straight back out at him.
+	var back: float = 0.0
+	if state == State.ACTIVE and not _dead and is_instance_valid(player):
+		var to: Vector3 = (player.global_position + Vector3.UP * 1.75 - _head.global_position).normalized()
+		back = smoothstep(0.35, 0.85, _head.global_basis.z.normalized().dot(to)) if lamp_on_face() else 0.0
+	_shine = lerpf(_shine, back, 0.35)
+	if _shine > 0.01:
+		_eye_mat.emission = _eye_mat.emission.lerp(Color(0.80, 1.0, 0.70), _shine * (1.0 if _dread.mode in DreadScript.ALONE else 0.55))
+		eye_energy = maxf(eye_energy, 9.0 * _shine)
 	_eye_mat.emission_energy_multiplier = eye_energy
 	_core_mat.emission_energy_multiplier = core_energy
 	_eye_light.light_energy = light_energy
@@ -3942,6 +4199,8 @@ func is_alive() -> bool:
 func get_lock_point() -> Vector3:
 	if _dread != null and _dread.placed and not _airborne:
 		return _head.global_position # out of the dark, its face
+	if _hide.on and _hide.show > 0.3:
+		return _head.global_transform * Vector3(0.0, 0.7, 0.2) # it is all there is
 	var p: Vector3 = _lock_spot()
 	if is_instance_valid(player):
 		# Close to, its chest is straight up, and looking there he would lose his own feet.
