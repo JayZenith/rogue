@@ -4,7 +4,7 @@ extends Node3D
 ## buildings a moment later. Heard only while the city is there to be seen.
 
 const DAY_DB: float = -5.0
-const STORM_DB: float = -3.0
+const STORM_DB: float = -5.0
 const OFF_DB: float = -80.0
 ## The buses things go off on. Voices do not come back: they have to be understood.
 const ECHOES: Array[StringName] = [&"Player", &"Dread", &"Boom"]
@@ -90,7 +90,7 @@ func _process(delta: float) -> void:
 	_in = move_toward(_in, indoors, delta / 0.35)
 	_still = move_toward(_still, hush, delta / 0.5)
 	var ga: Node = get_node_or_null(^"/root/GameAudio")
-	AudioServer.set_bus_volume_db(AudioServer.get_bus_index(&"Air"), -1.5 - ROOM_DB * float(ga.get(&"_room")) if ga != null else -1.5)
+	AudioServer.set_bus_volume_db(AudioServer.get_bus_index(&"Air"), -4.0 - ROOM_DB * float(ga.get(&"_room")) if ga != null else -4.0)
 	var open: float = (1.0 - _in) * (1.0 - 0.75 * _still)
 	_day.volume_db = _toward(_day.volume_db, DAY_DB, (1.0 - storm) * open, delta)
 	_storm.volume_db = _toward(_storm.volume_db, STORM_DB, sqrt(storm) * open, delta)

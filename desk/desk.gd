@@ -135,8 +135,8 @@ func _ready() -> void:
 	_build_screen()
 	talk = Talk.new()
 	add_child(talk)
-	_bed_music = _loop("res://audio/music_window.ogg", &"Music", -13.0)
-	_night = _loop("res://audio/sfx/room_night.wav", &"SFX", 0.0)
+	_bed_music = _loop("res://audio/music_window.ogg", &"Music", -9.0)
+	_night = _loop("res://audio/sfx/room_night.wav", &"SFX", 8.0)
 	if _is_end:
 		_last_night()
 	else:
@@ -218,8 +218,8 @@ func _idle() -> void:
 	_day.light_energy = 5.0
 	_env.ambient_light_energy = 0.95
 	_term.status("claude opus 5.6", 1)
-	_bed_music = _loop("res://audio/music_window.ogg", &"Music", -11.0)
-	_night = _loop("res://audio/sfx/room_night.wav", &"SFX", 0.0)
+	_bed_music = _loop("res://audio/music_window.ogg", &"Music", -7.0)
+	_night = _loop("res://audio/sfx/room_night.wav", &"SFX", 8.0)
 	_drift()
 	_on_screen(0)
 	_mutter()
@@ -270,13 +270,13 @@ func dive(secs: float) -> void:
 	create_tween().tween_method(func(f: float) -> void:
 		_cam.global_transform = from.interpolate_with(to, f)
 		_cam.fov = lerpf(fov, 35.0, f), 0.0, 1.0, secs).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
-	_bed_music.create_tween().tween_property(_bed_music, ^"volume_db", -34.0, secs)
+	_bed_music.create_tween().tween_property(_bed_music, ^"volume_db", -30.0, secs)
 
 
 ## No: back to where we were.
 func rise() -> void:
 	_diving = false
-	_bed_music.create_tween().tween_property(_bed_music, ^"volume_db", -11.0, 1.0)
+	_bed_music.create_tween().tween_property(_bed_music, ^"volume_db", -7.0, 1.0)
 	_drift()
 	_on_screen(0)
 	_mutter()
@@ -502,7 +502,7 @@ func _tuesday() -> void:
 	_at(back, func() -> void:
 		(_me.get(&"_face") as Object).set(&"stare", false)
 		_see(false)
-		_bed_music.create_tween().tween_property(_bed_music, ^"volume_db", -13.0, 3.0)
+		_bed_music.create_tween().tween_property(_bed_music, ^"volume_db", -9.0, 3.0)
 		_steel(&"alert", 1.2, 0.2)
 		_me.gaze = CAFE + Vector3(-0.9, 1.75, -6.0)
 		_cut(CAFE + Vector3(-0.42, 1.20, -0.98), CAFE + FACE, 30.0, 2.4, CAFE + Vector3(-0.36, 1.22, -0.88)))
@@ -1653,7 +1653,7 @@ func _stage(which: String) -> void:
 	var at_cafe: bool = which == "cafe"
 	_room.visible = not at_cafe
 	if _night != null:
-		_night.volume_db = -80.0 if at_cafe else 0.0
+		_night.volume_db = -80.0 if at_cafe else 8.0
 	if _cafe != null:
 		_cafe.visible = at_cafe
 	_me.gaze = null
