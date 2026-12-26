@@ -62,6 +62,8 @@ var grand: float = 0.0 ## 1: what is in front of you is as high as a building, s
 var _grand: float = 0.0
 var looming: float = 0.0 ## 1: it is right over you. Keep him and the floor in the picture, and let its head go out of the top
 var _loom: float = 0.0
+var shoot_asked: float = 0.0 ## a press of either gun, so that the quickest tap still counts
+var left_asked: float = 0.0
 var step_asked: float = 0.0 ## seconds left of having pressed for a quick step
 var reload_asked: float = 0.0 ## the same, for loading
 var nova_pull: float = 0.0 ## room for the globe over his head
@@ -143,6 +145,8 @@ func _process(delta: float) -> void:
 		charging = false
 		charging_right = false
 		glide_held = false
+		shoot_asked = 0.0
+		left_asked = 0.0
 		step_asked = 0.0
 		reload_asked = 0.0
 		if free_look:
@@ -154,7 +158,7 @@ func _process(delta: float) -> void:
 		return
 	motion = Vector2(
 			Input.get_action_strength(&"move_right") - Input.get_action_strength(&"move_left"),
-			Input.get_action_strength(&"move_back") - Input.get_action_strength(&"move_forward"))
+			Input.get_action_strength(&"move_back") - Input.get_action_strength(&"move_forward")).limit_length(1.0)
 	if Input.is_action_just_pressed(&"lock_on"):
 		if _is_lock_active():
 			clear_lock_on()
@@ -195,8 +199,7 @@ func _process(delta: float) -> void:
 	_mouse_look = Vector2.ZERO
 
 	if aiming: # only a scene holds the gun up; locking on is how the player aims
-		aiming = false
-		camera_animation.play("far")
+		aiming = false # the view is where it was: nothing to move back
 
 	left_shooting = Input.is_action_pressed(&"shoot_left")
 	charging = Input.is_action_pressed(&"charge")
@@ -204,7 +207,9 @@ func _process(delta: float) -> void:
 	# Both at once is the biggest one, when he has it. When he has not, it is one from each arm.
 	nova_held = Input.is_action_pressed(&"nova") or charging and charging_right and (get_parent().nova.busy() or get_parent().nova.ready_to_go())
 	glide_held = Input.is_action_pressed(&"glide")
-	step_asked = 0.14 if Input.is_action_just_pressed(&"sidestep") else maxf(0.0, step_asked - delta)
+	shoot_asked = 0.1 if Input.is_action_just_pressed(&"shoot") else maxf(0.0, shoot_asked - delta)
+	left_asked = 0.1 if Input.is_action_just_pressed(&"shoot_left") else maxf(0.0, left_asked - delta)
+	step_asked = 0.22 if Input.is_action_just_pressed(&"sidestep") else maxf(0.0, step_asked - delta)
 	reload_asked = 0.3 if Input.is_action_just_pressed(&"reload") else maxf(0.0, reload_asked - delta)
 	jump_held = Input.is_action_pressed("jump")
 	if Input.is_action_just_pressed("jump"):
@@ -690,12 +695,16 @@ func _update_camera_feel(delta: float) -> void:
 			offset = signf(offset) * minf(absf(offset), _room_beside(signf(offset), absf(offset)))
 		# Close in, that far to the side he is out of the picture.
 		if locked_on:
-			_arm_out = lerpf(_arm_out, (camera_rot.get_child(0) as SpringArm3D).get_hit_length(), 1.0 - exp(-10.0 * delta))
+			_arm_out = lerpf(_arm_out, _arm, 1.0 - exp(-10.0 * delta))
 			offset = signf(offset) * minf(absf(offset), maxf(0.24, _arm_out * 0.6))
 		camera_rot.position.x = offset
 		var late: Vector3 = camera_base.global_basis.inverse() * _lag
 		camera_rot.position.z = late.z
 		camera_rot.position.y += late.y
+		# Pushed right up behind him, it looks over his head and not into it.
+		_over = lerpf(_over, 0.42 * smoothstep(1.5, 0.6, _arm), 1.0 - exp(-7.0 * delta))
+		camera_rot.position.y += _over
+		_keep_out(p as CollisionObject3D, delta)
 		_keep_him_in(p as Node3D, delta)
 	_grand = lerpf(_grand, grand, 1.0 - exp(-2.5 * delta))
 	_loom = lerpf(_loom, looming, 1.0 - exp(-4.0 * delta))
@@ -703,6 +712,45 @@ func _update_camera_feel(delta: float) -> void:
 	_sprint_fov = lerpf(_sprint_fov, sprint_target, 1.0 - exp(-5.5 * delta))
 	if camera_camera != null:
 		camera_camera.fov = _base_fov + _fov_kick + _sprint_fov + 9.0 * nova_pull + 7.0 * glide_pull + 17.0 * _grand + 17.0 * _loom * (1.0 - _grand)
+
+const ARM: float = 2.4 ## how far behind him the view is, when there is room
+const BALL: float = 0.18 ## how near anything solid may come to it
+var _arm: float = ARM
+var _over: float = 0.0
+var _ball := PhysicsShapeQueryParameters3D.new()
+
+
+## Out of the walls, and never on the far side of one. Something in the way
+## brings it in quickly; when that has gone it drifts back out.
+func _keep_out(him: CollisionObject3D, delta: float) -> void:
+	var arm: SpringArm3D = camera_camera.get_parent() as SpringArm3D
+	if arm == null or him == null or not him.is_inside_tree():
+		return
+	if _ball.shape == null:
+		var s := SphereShape3D.new()
+		s.radius = BALL
+		_ball.shape = s
+		_ball.collision_mask = 1
+		_ball.exclude = [him.get_rid()]
+	var head: Vector3 = him.global_position + Vector3.UP * 1.5
+	var k: float = _clear(head, camera_rot.global_position)
+	if k < 0.999:
+		camera_rot.global_position = head.lerp(camera_rot.global_position, k)
+	var from: Vector3 = camera_rot.global_position
+	var room: float = maxf(0.25, ARM * _clear(from, from + arm.global_basis.z.normalized() * ARM))
+	if room < _arm: # a wall coming up is kept to; a post going by is not a cut
+		_arm = maxf(room, _arm - maxf(15.0 * delta, (_arm - room) * (1.0 - exp(-26.0 * delta))))
+	else:
+		_arm = lerpf(_arm, room, 1.0 - exp(-4.5 * delta))
+	arm.spring_length = _arm
+
+
+## How much of the way from one to the other is free.
+func _clear(from: Vector3, to: Vector3) -> float:
+	_ball.transform = Transform3D(Basis.IDENTITY, from)
+	_ball.motion = to - from
+	return camera_base.get_world_3d().direct_space_state.cast_motion(_ball)[0]
+
 
 const ELBOW: float = 0.32 ## the view needs this much beside it, or the arm is in the wall from the start
 var _shoulder: float = -0.95
@@ -731,9 +779,9 @@ func _roomy_shoulder(want: float) -> float:
 			continue
 		var from: Vector3 = camera_rot.global_position + beside * (x - camera_rot.position.x)
 		_shoulder_ray.from = from
-		_shoulder_ray.to = from + back * (arm.spring_length + 0.2)
+		_shoulder_ray.to = from + back * (ARM + 0.2)
 		var hit := camera_base.get_world_3d().direct_space_state.intersect_ray(_shoulder_ray)
-		var room: float = arm.spring_length if hit.is_empty() else from.distance_to(hit.position)
+		var room: float = ARM if hit.is_empty() else from.distance_to(hit.position)
 		# The usual side is worth a little, and so is staying where it is.
 		var score: float = room - 0.45 * absf(x - want) - (0.0 if is_equal_approx(x, _shoulder) else 0.3)
 		# With a wall behind him the view is close, and that far to the side he would be out of it.
