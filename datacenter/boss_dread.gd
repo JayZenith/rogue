@@ -299,6 +299,14 @@ func tick(delta: float, boss: Node3D, player: Node3D, busy: bool, seen: bool, en
 			# Unwatched, it closes in quicker.
 			# Far off, it comes for you, seen or not.
 			speed = (9.0 if crawl else 0.0) if seen and dist < FAR else 12.0
+			# It never just stands there: once it has its breath back it goes round you, slowly.
+			if crawl and not busy and _t > 1.1 and dist < 15.0:
+				speed = 5.5
+				if _t - delta <= 1.1 or fmod(_t, 0.5) < delta:
+					side = side if _t - delta > 1.1 else (1.0 if randf() < 0.5 else -1.0)
+					wants_goal = true
+			else:
+				goal = Vector3.INF
 			stutter = not seen
 			_cd -= delta * (1.6 if enraged or dist > FAR else 1.0)
 			_kick_cd -= delta

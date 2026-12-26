@@ -66,7 +66,7 @@ const Melee = preload("res://datacenter/boss_melee.gd")
 const Room = preload("res://datacenter/boss_room.gd")
 const HITS_TO_KILL: int = 34
 const HEALTH_BAR_SEGMENTS: int = 10
-const HIDE: float = 0.34 ## what a shot is worth in the hall. Any more and it was dead before it had got to you
+const HIDE: float = 0.21 ## what a shot is worth in the hall. Any more and it was dead before it had done half of what it does
 
 # Entrance: blackout, three heaves up out of the core, eyes, roar, walk out.
 # The entrance, in seconds from the core opening.
@@ -184,6 +184,7 @@ var _find_player_cd: float = 0.0
 # Blast state (also readable for tests/debugging).
 var blast_count: int = 0
 var _hunted: bool = false
+var _hunt_owed: float = 0.0 ## how long that has been coming
 var _melee: Melee ## the arm along the floor, and the jump
 var smashed: int = 0
 var _blast_cd: float = 0.0
@@ -2118,6 +2119,7 @@ func begin_again(at: Vector3, who: Node3D) -> void:
 	stand_down()
 	_club.forget()
 	_hunted = false
+	_hunt_owed = 0.0
 	var said: Array[bool] = [_vo_hurt_done, _vo_rage_done]
 	begin_emergence(at, who)
 	_vo_spawn_done = true
@@ -2334,6 +2336,8 @@ func _process_active(delta: float) -> void:
 	if player_alive:
 		var gap: float = ((player.global_position - global_position) * Vector3(1, 0, 1)).length()
 		player.player_input.looming = 0.0 if _club.on or _dread.placed else 1.0 - smoothstep(13.0, 20.0, gap)
+	if _hunted and _dread.hunts == 0:
+		_hunt_owed += delta
 	if _club.on:
 		_dread.let_sound_back(delta)
 		_club.tick(delta, player_alive)
@@ -2347,7 +2351,7 @@ func _process_active(delta: float) -> void:
 		_laser_cd = maxf(_laser_cd, 0.6)
 	# Stay behind one too long and it stops trying to get round it.
 	_hid = clampf(_hid + (delta if player_alive and Vaults.post_between(global_position, player.global_position) else -0.4 * delta), 0.0, 6.0)
-	if (_phase2 or _hid > 3.5) and not open and player_alive and not attacking and not _walled and _swipe_t < 0.0 and _grab_t <= 0.0 and _dread.mode not in DreadScript.ALONE and _dread.mode not in [DreadScript.Mode.LOOM, DreadScript.Mode.BLACKOUT, DreadScript.Mode.WALL, DreadScript.Mode.WITHDRAW, DreadScript.Mode.PEEK]:
+	if (_phase2 or _hid > 3.5) and (_dread.hunts > 0 or _hunt_owed > 12.0) and not open and player_alive and not attacking and not _walled and _swipe_t < 0.0 and _grab_t <= 0.0 and _dread.mode not in DreadScript.ALONE and _dread.mode not in [DreadScript.Mode.LOOM, DreadScript.Mode.BLACKOUT, DreadScript.Mode.WALL, DreadScript.Mode.WITHDRAW, DreadScript.Mode.PEEK]:
 		_owed += delta
 		if _club.want(delta):
 			return
@@ -2804,6 +2808,8 @@ func _pick_goal() -> Vector3:
 			p = player.global_position + away.rotated(Vector3.UP, side * randf_range(0.15, 0.5)) * maxf(gap - randf_range(5.0, 8.0), DreadScript.CLOSE)
 		DreadScript.Mode.CIRCLE:
 			p = player.global_position + away.rotated(Vector3.UP, _dread.side * 0.7) * 15.0
+		DreadScript.Mode.NONE:
+			p = player.global_position + away.rotated(Vector3.UP, _dread.side * 0.5) * 12.0
 		DreadScript.Mode.WITHDRAW:
 			# Well off, and in the open: this is when you shoot it.
 			var most: float = -99.0
@@ -2888,6 +2894,8 @@ func _update_feet(delta: float) -> void:
 	var speed: float = vel.length()
 	var quick: float = clampf((speed - 5.0) / 3.0, 0.0, 1.0)
 	var dur: float = lerpf(lerpf(0.78, 0.50, quick), 0.30, clampf((speed - 8.0) / 5.0, 0.0, 1.0)) * lerpf(1.0, 0.6, clampf((speed - 14.0) / 8.0, 0.0, 1.0))
+	if maxf(_feet[0].strain, _feet[1].strain) > 1.0:
+		dur = minf(dur, 0.2) # one of them has been left behind: it is not dragged, it is picked up
 	var pause: float = lerpf(0.15, 0.04, quick)
 	var swinging: int = -1
 	for i in 2:
@@ -2918,7 +2926,7 @@ func _update_feet(delta: float) -> void:
 	if swinging >= 0:
 		return
 	_double_support += delta
-	if _double_support < pause:
+	if _double_support < pause and maxf(_feet[0].strain, _feet[1].strain) < 1.0:
 		return
 	var next: int = -1
 	if speed > 0.6:
@@ -2926,6 +2934,8 @@ func _update_feet(delta: float) -> void:
 		# Start from rest, or after a change of direction, with the trailing foot.
 		var dir: Vector3 = vel / speed
 		if (_feet[next].pos - _feet[1 - next].pos).dot(dir) > 1.5:
+			next = 1 - next
+		if _feet[1 - next].strain > maxf(_feet[next].strain, 1.0):
 			next = 1 - next
 	else:
 		var worst: float = 1.0
@@ -2942,8 +2952,9 @@ func _update_feet(delta: float) -> void:
 
 const SWIPE_UP: float = 0.50
 const SWIPE_AT: float = 0.88 ## when it lands
-const SWIPE_REACH: float = 2.9 ## its hand, and you
 var _swipe_t: float = -1.0
+var _swipe_line: Array = [] ## where that forearm was last tick
+var _swiped: bool = false ## this one has had you
 var _swipe_up: float = SWIPE_UP
 var _swipe_at: float = SWIPE_AT
 var _swipe_hand: int = 0
@@ -2956,6 +2967,8 @@ func _swipe(delta: float, player_alive: bool) -> void:
 		if not player_alive or _walled or _airborne:
 			return
 		_swipe_t = 0.0
+		_swiped = false
+		_swipe_line = []
 		_dread.spent += 1
 		# The hand may wait up there. The floor still says when, and always for as long.
 		var late: float = Difficulty.pick(0.0, 0.0, [0.0, 0.0, 0.28, 0.50].pick_random())
@@ -2991,12 +3004,17 @@ func _swipe(delta: float, player_alive: bool) -> void:
 		var host: Node = _get_effect_parent()
 		if host != null and host.has_method(&"destroy_obstacles_in_radius"):
 			host.call(&"destroy_obstacles_in_radius", _swipe_mark, 3.4, _swipe_mark, 9.0)
-		if player_alive and player.global_position.y < 3.0 and ((player.global_position - _swipe_mark) * Vector3(1, 0, 1)).length() < SWIPE_REACH and not Vaults.blocked(_swipe_mark + Vector3.UP * 1.2, player.global_position + Vector3.UP * 1.2):
-			var out: Vector3 = (player.global_position - _swipe_mark) * Vector3(1, 0, 1)
-			strike_him(32.0, _swipe_mark, 40.0, (out.normalized() if out.length() > 0.2 else Basis(Vector3.UP, _yaw).z) * 13.0, 7.5)
 		_touch_cd = 0.9
 		if _stuck:
 			_dread._say(preload("res://audio/sfx/warden_scrape.wav"), 3.0, 0.8)
+	if _swipe_t >= _swipe_at - 0.07:
+		# The arm as it is drawn, on its way down and as it hits. Anywhere else it missed.
+		var line: Array = forearm(_swipe_hand)
+		if player_alive and not _swiped and _swipe_t < _swipe_at + 0.09 and Melee.touches(_swipe_line if not _swipe_line.is_empty() else line, line, player.global_position) and not Vaults.blocked(_swipe_mark + Vector3.UP * 1.2, player.global_position + Vector3.UP * 1.2):
+			_swiped = true
+			var out: Vector3 = (player.global_position - _swipe_mark) * Vector3(1, 0, 1)
+			strike_him(32.0, _swipe_mark, 40.0, (out.normalized() if out.length() > 0.2 else Basis(Vector3.UP, _yaw).z) * 13.0, 7.5)
+		_swipe_line = line
 	if _swipe_t > _dread._dur - 0.05:
 		_swipe_t = -1.0
 
@@ -3712,6 +3730,9 @@ func hit() -> void:
 	if not open and _club.done == 0 and _club.ph != Club.Ph.DOWN and _owed < 14.0:
 		# It does not go before it has had hold of the building.
 		health = maxi(health, 6)
+	if not open and _hunted and _dread.hunts == 0 and _hunt_owed < 12.0:
+		# Nor before the lights have gone the once.
+		health = maxi(health, HITS_TO_KILL * 5 / 8)
 	if d != null:
 		d.register_boss_hit()
 	if not open and not _hunted and health <= HITS_TO_KILL * 3 / 4:
