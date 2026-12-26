@@ -1630,15 +1630,15 @@ func _land() -> void:
 	_dread.landed()
 
 
-## A blow that takes him off his feet, if it was one. The push is where he goes.
-func strike_him(hurt: float, from: Vector3, reach: float, push: Vector3, lift: float) -> void:
+## A blow that sends him skidding, if it was one. The push is where he goes.
+func strike_him(hurt: float, from: Vector3, reach: float, push: Vector3, _lift: float) -> void:
 	var had: float = player.get(&"health")
 	player.rpc(&"apply_blast_damage", hurt, from, reach, 8.0)
 	if float(player.get(&"health")) >= had:
 		return
 	thump(&"hit", player.global_position + Vector3.UP)
-	if float(player.get(&"health")) > 0.0 and player.has_method(&"floor_him"):
-		player.call(&"floor_him", push, lift)
+	if float(player.get(&"health")) > 0.0 and player.has_method(&"stagger"):
+		player.call(&"stagger", push)
 	var field: Node = _debris()
 	if field != null:
 		field.call(&"spawn_sparks", player.global_position + Vector3.UP * 1.1, &"steel", 1.4, 0.9, push.normalized())
@@ -2087,7 +2087,6 @@ func _process_active(delta: float) -> void:
 			_melee.pounce(true)
 			_laser_cd = maxf(_laser_cd, 3.0)
 			_blast_cd = maxf(_blast_cd, 2.0)
-			_warn_player(&"boss_laser")
 	_dread.arm = false
 	_dread.swat = false
 	_dread.jump = false
@@ -3457,7 +3456,6 @@ func _voice_on_laser() -> void:
 	if not _can_voice() or not _is_player_alive():
 		return
 	if (laser_count % 2) != 1:
-		_warn_player(&"boss_laser")
 		return
 	if _t - _voice_laser_last_t < VOICE_LASER_MIN_GAP:
 		return
@@ -3465,18 +3463,10 @@ func _voice_on_laser() -> void:
 		_voice_laser_last_t = _t
 
 
-## Pace calls the attack out while there is still time to move.
-func _warn_player(line: StringName) -> void:
-	var ga: Node = _get_game_audio()
-	if ga != null and _voice_busy_t <= 0.0:
-		ga.call(&"play_player_response", line)
-
-
 func _voice_on_blast() -> void:
 	if not _can_voice() or not _is_player_alive():
 		return
 	if (_t - _voice_blast_last_t) < VOICE_BLAST_MIN_GAP:
-		_warn_player(&"boss_blast")
 		return
 	if _speak_voice(&"boss_blast", _long(&"boss_blast")):
 		_voice_blast_last_t = _t

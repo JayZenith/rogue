@@ -738,7 +738,7 @@ func _follow(body: CharacterBody3D, delta: float) -> void:
 func _keep_him_in(him: Node3D, delta: float) -> void:
 	var nod: float = 0.0
 	if locked_on and not scripted and him != null:
-		var at: Vector3 = camera_camera.global_transform.affine_inverse() * (him.global_position + Vector3.UP * (0.15 if him.has_method(&"is_floored") and him.is_floored() else 1.05))
+		var at: Vector3 = camera_camera.global_transform.affine_inverse() * (him.global_position + Vector3.UP * 1.05)
 		if at.z < -0.05:
 			var under: float = atan2(-at.y, -at.z) - camera_camera.nod
 			nod = -clampf(under - deg_to_rad(camera_camera.fov) * 0.5 * 0.86, 0.0, 0.7)

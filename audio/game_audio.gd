@@ -103,8 +103,6 @@ const BOSS_VOICE_PRIORITY: Dictionary = {
 ## Pace in-combat quips (same android voice as the objective narration).
 const RESPONSE_FILES: Dictionary = {
 	&"boss_spawn": "unit07_react_boss_spawn.wav",
-	&"boss_laser": "unit07_react_boss_laser.wav",
-	&"boss_blast": "unit07_react_boss_blast.wav",
 	&"city_boss_spawn": "unit07_react_city_boss_spawn.wav",
 	&"city_boss_swarm": "unit07_react_city_boss_swarm.wav",
 	&"city_boss_death": "unit07_react_city_boss_death.wav",

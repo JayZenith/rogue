@@ -124,6 +124,69 @@ static func land(host: Node, at: Vector3, out: Vector3, power: float, hot: Color
 	tw.tween_callback(m.queue_free)
 
 
+static var _blood: ParticleProcessMaterial
+static var _drop: QuadMesh
+static var _scrape: ParticleProcessMaterial
+
+
+static func _burst(host: Node, at: Vector3, out: Vector3, n: int, secs: float, how: ParticleProcessMaterial, what: Mesh) -> void:
+	var p := GPUParticles3D.new()
+	p.amount = n
+	p.lifetime = secs
+	p.one_shot = true
+	p.explosiveness = 0.96
+	p.randomness = 0.5
+	p.fixed_fps = 0
+	p.transform_align = GPUParticles3D.TRANSFORM_ALIGN_Y_TO_VELOCITY
+	p.process_material = how
+	p.draw_pass_1 = what
+	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	host.add_child(p)
+	out = out.normalized()
+	p.global_transform = Transform3D(Basis(Quaternion(Vector3.UP, out)) if out.y > -0.999 else Basis(Vector3.RIGHT, PI), at)
+	p.emitting = true
+	p.finished.connect(p.queue_free)
+
+
+## Oil, dark and wet, thrown the way the blow went.
+static func bleed(host: Node, at: Vector3, out: Vector3, power: float) -> void:
+	if host == null or not host.is_inside_tree() or DisplayServer.get_name() == "headless":
+		return
+	if _blood == null:
+		_blood = ParticleProcessMaterial.new()
+		_blood.direction = Vector3.UP
+		_blood.spread = 26.0
+		_blood.initial_velocity_min = 1.5
+		_blood.initial_velocity_max = 9.0
+		_blood.gravity = Vector3(0, -15.0, 0)
+		_blood.scale_min = 0.4
+		_blood.scale_max = 1.5
+		_drop = QuadMesh.new()
+		_drop.size = Vector2(0.034, 0.20)
+		var m := StandardMaterial3D.new()
+		m.albedo_color = Color(0.035, 0.022, 0.016, 0.95)
+		m.albedo_texture = (load("res://player/particle_soft_texture.gd") as Script).call(&"get_texture")
+		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		m.roughness = 0.12
+		m.metallic_specular = 0.9
+		m.cull_mode = BaseMaterial3D.CULL_DISABLED
+		_drop.material = m
+	_burst(host, at, out, 14 + int(46.0 * power), 0.65, _blood, _drop)
+
+
+## Metal feet dragged over a floor.
+static func skid(host: Node, at: Vector3, way: Vector3) -> void:
+	if host == null or not host.is_inside_tree() or DisplayServer.get_name() == "headless":
+		return
+	_make()
+	if _scrape == null:
+		_scrape = _spark.duplicate()
+		_scrape.spread = 20.0
+		_scrape.initial_velocity_min = 1.5
+		_scrape.initial_velocity_max = 6.0
+	_burst(host, at, way + Vector3.UP * 0.30, 12, 0.34, _scrape, _streak)
+
+
 ## One bright instant where it touched.
 static func _flash(host: Node, at: Vector3, size: float, hot: Color) -> void:
 	var m := MeshInstance3D.new()

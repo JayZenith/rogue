@@ -355,6 +355,11 @@ func _ready() -> void:
 	skeleton.add_child(gait)
 	gait.call(&"setup", skeleton)
 	gait.connect(&"stepped", _on_foot_down)
+	_reel = (load("res://player/reel.gd") as GDScript).new()
+	_reel.name = "Reel"
+	_reel.active = false
+	_reel.call(&"setup", gait)
+	skeleton.add_child.call_deferred(_reel) # after everything that moves his arms
 	_setup_right_arm_modifier(skeleton)
 	_mantle_active = false
 	_mantle_t = 0.0
@@ -584,12 +589,12 @@ func _strolling() -> bool:
 	return m > 0.05 and m < (0.62 if _strolls else 0.52) and _gun_raise < 0.05 and float(left_gun.weight) < 0.05 and not glide.on
 
 
-var _down_t: float = -1.0 ## knocked off his feet, this long ago
-var _down_was: bool = false
-var _down_yaw: float = 0.0
-const DOWN_SECS: float = 0.62 ## on the floor by then, and he can be up again as soon as he asks
-const UP_BY: float = 1.0 ## and gets up by himself
-const UP_SECS: float = 0.42
+var _reel: SkeletonModifier3D
+var _reel_t: float = -1.0 ## struck hard, this long ago; until it is over he is not his own
+var _reel_v := Vector3.ZERO
+var _reel_sparks: int = 0
+const REEL_FREE: float = 0.26 ## from here a dodge or a jump gets him out
+const REEL_SECS: float = 0.50
 
 
 const SQUARE_RATE: float = 1.905 ## his sidestep, at the speed of his run
@@ -608,90 +613,71 @@ func _to_mark() -> Quaternion:
 	return Basis.looking_at(-way.normalized()).get_rotation_quaternion()
 
 
-func is_floored() -> bool:
-	return _down_t >= 0.0
+func is_reeling() -> bool:
+	return _reel_t >= 0.0
 
 
-## Hit by something the size of a truck: through the air, onto his back, and up again.
-## Nothing else can hurt him until he is.
-func floor_him(push: Vector3, lift: float = 6.5) -> void:
-	if _dead or _menu_return_requested or health <= 0.0 or _down_t >= 0.0:
+## Hit by something the size of a truck. He keeps his feet: they skid.
+func stagger(push: Vector3) -> void:
+	if _dead or _menu_return_requested or health <= 0.0:
 		return
-	_down_t = 0.0
-	_down_was = false
+	_reel_t = 0.0
+	_reel_sparks = 0
 	_cancel_charge(false)
 	_cancel_jump_charge()
 	left_gun.call(&"drop")
 	_mantle_active = false
 	_jump_flight_t = 0.0
 	_knockback_velocity = Vector3.ZERO
-	velocity = push * Vector3(1, 0, 1) + Vector3.UP * lift
+	_reel_v = (push * Vector3(1, 0, 1)).limit_length(15.0)
+	velocity = Vector3(0.0, minf(velocity.y, 0.0), 0.0)
 	motion = Vector2.ZERO
-	orientation.origin = Vector3.ZERO
-	var way: Vector3 = orientation.basis.inverse() * push
-	if _fall != null:
-		_fall.queue_free()
-	_fall = (load("res://player/fall.gd") as GDScript).new(1.0 if way.z > 0.0 else -1.0)
-	gait.get_parent().add_child(_fall)
+	glide.on = false
+	var way: Vector3 = orientation.basis.inverse() * _reel_v
+	way.y = 0.0
+	_reel.call(&"go", way if way.length() > 0.1 else Vector3.FORWARD, 1.0, true)
 	for k: StringName in [&"walk", &"run", &"glide", &"tall"]:
 		gait.set(k, 0.0)
-	gait.ground = false
-	_invulnerability = maxf(_invulnerability, 2.2)
-	Impact.stop(self, 0.09)
-	add_camera_shake_trauma(0.85)
+	_body_lean = Vector2.ZERO
+	_body_lean_v = Vector2.ZERO
+	_invulnerability = maxf(_invulnerability, 0.95)
+	Impact.stop(self, 0.11)
+	add_camera_shake_trauma(0.5)
 
 
-func _while_down(delta: float) -> void:
-	_down_t += delta
-	var on_floor: bool = is_on_floor() and _down_t > 0.10
+func _while_reeling(delta: float) -> void:
+	_reel_t += delta
 	_gun_raise = 0.0
+	glide.k = move_toward(float(glide.k), 0.0, delta * 8.0)
 	charge_latched = player_input.charging_right
-	velocity.y -= 24.0 * delta
-	if on_floor:
-		# He slides, and stops.
-		var flat: Vector3 = velocity * Vector3(1, 0, 1) * exp(-5.5 * delta)
-		velocity = Vector3(flat.x, minf(velocity.y, 0.0), flat.z)
-		if not _down_was:
-			_down_was = true
-			_emit_landing_fx(0.0)
-			sound_effect_land.pitch_scale = 0.66
-			sound_effect_land.volume_db = _land_base_db + 7.0
-			sound_effect_land.play()
-			add_camera_shake_trauma(0.4)
+	_reel_v *= exp(-(3.0 if _reel_t < 0.12 else 8.5) * delta)
+	velocity = Vector3(_reel_v.x, velocity.y - 24.0 * delta, _reel_v.z)
 	move_and_slide()
-	var up: float = 0.0
-	if _rise_t >= 0.0:
-		_rise_t += delta
-		up = smoothstep(0.0, 1.0, _rise_t / UP_SECS)
-	elif _down_was and (_down_t > UP_BY or _down_t > DOWN_SECS and (player_input.step_asked > 0.0 or player_input.jumping)):
-		_rise_t = 0.0
-	player_input.jumping = false
-	_fall.step(delta * 1.9)
-	_fall.influence = 1.0 - up
-	player_model.global_transform.basis = orientation.basis * Basis.IDENTITY.slerp(_fall.tip().orthonormalized(), 1.0 - up)
-	player_model.position.y = move_toward(player_model.position.y, 0.0, delta * 2.0)
-	if up >= 1.0:
-		_stand_again()
-
-
-var _rise_t: float = -1.0
-
-func _stand_again() -> void:
-	_down_t = -1.0
-	_rise_t = -1.0
-	if _fall != null and not _dead:
-		_fall.queue_free()
-		_fall = null
-	player_model.global_transform.basis = orientation.basis
-	_invulnerability = 0.9
-	_stuck_t = 0.0
-	_stuck_has_anchor = false
-	gait.give(0.5)
+	if is_on_wall():
+		_reel_v = _reel_v.slide(get_wall_normal())
+	if is_on_floor() and _reel_v.length() > 1.6 and _reel_t > 0.10 + 0.07 * _reel_sparks and _reel_sparks < 4:
+		# His feet have found the floor.
+		if _reel_sparks == 0:
+			sound_effect_land.pitch_scale = 0.8
+			sound_effect_land.volume_db = _land_base_db + 4.0
+			sound_effect_land.play()
+		var way: Vector3 = _reel_v.normalized()
+		var side: Vector3 = way.cross(Vector3.UP) * (0.2 if _reel_sparks % 2 == 0 else -0.2)
+		Impact.skid(get_parent(), global_position + side + way * 0.3 + Vector3.UP * 0.04, way)
+		_reel_sparks += 1
+	_apply_model_visual_basis(delta)
+	gait.ground = false
+	if _reel_t > REEL_SECS or (_reel_t > REEL_FREE and (player_input.step_asked > 0.0 or player_input.jumping)):
+		_reel_t = -1.0
+		_stuck_t = 0.0
+		_stuck_has_anchor = false
+	else:
+		player_input.jumping = false
 
 
 func apply_input(delta: float) -> void:
-	if _down_t >= 0.0 and not _dead and not _menu_return_requested:
-		_while_down(delta)
+	if _reel_t >= 0.0 and not _dead and not _menu_return_requested:
+		_while_reeling(delta)
 		return
 	if _dead or _menu_return_requested:
 		# Dead: freeze control and motion until the main menu takes over.
@@ -1801,6 +1787,8 @@ func _flinch(push: Vector3, amount: float) -> void:
 	# All of him goes with it, off the foot that is nearer.
 	_body_lean_v += Vector2(way.z, -way.x) * 3.4 * hard
 	_sting = 1.0
+	if amount >= 6.0:
+		_reel.call(&"go", way, hard, false)
 	# Where it went in.
 	var from: Vector3 = -(orientation.basis * way)
 	var spot: Vector3 = global_position + Vector3.UP * 1.15 + from * 0.30
@@ -1811,6 +1799,8 @@ func _flinch(push: Vector3, amount: float) -> void:
 		side.y = 0.0
 		spot += side.normalized() * (0.34 if from.dot(side) >= 0.0 else -0.34) + Vector3.UP * 0.25
 	Impact.land(get_parent(), spot, from, 0.2 + 0.45 * hard, Color(1.0, 0.45, 0.18), self)
+	# What runs in him comes out the way the blow went.
+	Impact.bleed(get_parent(), global_position + Vector3.UP * 1.15, -from + Vector3.UP * 0.35, hard)
 	if amount >= 18.0:
 		Impact.stop(self, 0.05)
 
@@ -1841,6 +1831,8 @@ func _handle_death() -> void:
 	for k: StringName in [&"walk", &"run", &"glide", &"tall"]:
 		gait.set(k, 0.0)
 	gait.ground = false
+	_reel_t = -1.0
+	_reel.call(&"stop")
 	if _fall == null:
 		_fall = (load("res://player/fall.gd") as GDScript).new(1.0 if _hit_way.z > -0.3 else -1.0)
 		gait.get_parent().add_child(_fall)
@@ -3090,8 +3082,8 @@ func revive(grace: float = 2.5) -> void:
 	if _eye_mat != null:
 		_eye_mat.emission_energy_multiplier = _eye_rest
 	_dead = false
-	_down_t = -1.0
-	_rise_t = -1.0
+	_reel_t = -1.0
+	_reel.call(&"stop")
 	_death_timer = 0.0
 	_damage_flash = 0.0
 	velocity = Vector3.ZERO
