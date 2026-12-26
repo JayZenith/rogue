@@ -18,6 +18,7 @@ const World = preload("res://city/city_world.gd")
 const Talk = preload("res://audio/talk.gd")
 const ThinBar = preload("res://player/thin_bar.gd")
 const Comfort = preload("res://effects_shared/comfort.gd")
+const Cue = preload("res://level/cue.gd")
 
 const RED := Color(1.0, 0.09, 0.04)
 const COOL := Color(0.70, 0.82, 1.0)
@@ -29,6 +30,7 @@ const INTO := Vector3(0, 224, -164.3)
 const FLICKER: Array[float] = [19.6, 20.7, 21.3, 21.9, 22.3, 22.75, 23.05, 23.4, 23.65] ## it, him, it, him, it
 const STILL := Vector3(-0.097, 1.238, -0.98) ## where on it he typed that
 const PANE := Vector3(0.05, 1.17, -0.98)
+const READ := Vector3(0.05, 1.29, -0.98) ## where on it the words are
 const SIDE := Vector3(-0.60, 1.15, -0.86)
 const SIDE_YAW: float = 0.46
 const FACE := Vector3(0.05, 1.335, -0.06)
@@ -59,6 +61,7 @@ var _crowd: Array = [] ## [person, their two arms, how high, when]
 var talk: Talk
 var choosing: bool = false
 var choice: int = 0
+var _mulling: float = 0.0
 var _t: float = 0.0
 var _age: float = 0.0
 var _beats: Array = []
@@ -132,6 +135,7 @@ func _ready() -> void:
 	if _part == 3 and not _is_end:
 		_build_cafe()
 	(_me.get(&"_face") as Object).set(&"part", &"me")
+	_steel(&"alert", 8.0, 0.0) # awake from the first picture of him
 	_build_screen()
 	talk = Talk.new()
 	add_child(talk)
@@ -297,14 +301,14 @@ func _december() -> void:
 	# Closer and closer on what he just typed, and it stays there.
 	_at(1.6, func() -> void: _write("make a game via godot + blender. story is of an ai researcher who wakes up on what seems like a still relatively normal day", 5.6))
 	_at(4.2, func() -> void: _cut(Vector3(-0.34, 0.985, -0.86), Vector3(0.0, 0.80, -0.535), 33.0, 2.3, Vector3(-0.29, 0.965, -0.865)))
-	_at(6.4, func() -> void: _cut(Vector3(-0.30, 1.10, -0.86), FACE, 30.0, 3.4, Vector3(-0.24, 1.12, -0.80)))
+	_at(6.4, func() -> void: _cut(Vector3(-0.32, 1.31, -0.86), FACE, 30.0, 3.4, Vector3(-0.27, 1.32, -0.80)))
 	_at(8.6, func() -> void:
 		_enter()
 		_close_up(0.80, 5.0, 0.74))
 	_at(8.8, func() -> void: _term.answer("[color=#8fb8d8]●[/color] Creating project.godot"))
 	_at(10.0, func() -> void: _term.show_game(load("res://desk/screens/first.jpg"), 0.12))
 	# It runs. That is not it.
-	_at(12.4, func() -> void: _cut(Vector3(-0.22, 1.18, -0.82), FACE, 28.0, 2.2, Vector3(-0.20, 1.19, -0.79)))
+	_at(12.4, func() -> void: _cut(Vector3(-0.26, 1.32, -0.84), FACE, 28.0, 2.2, Vector3(-0.23, 1.32, -0.81)))
 	_at(14.6, func() -> void:
 		_term.hide_game()
 		_term.wipe()
@@ -324,7 +328,7 @@ func _december() -> void:
 	for b: Array in _beats:
 		if float(b[0]) > 8.5:
 			b[0] = float(b[0]) + 3.4
-	_at(8.2, func() -> void: _cut(STILL + Vector3(0, 0, 0.62), STILL, 35.0, 3.6, STILL + Vector3(0, 0, 0.34)))
+	_at(8.2, func() -> void: _cut(PANE + Vector3(0, 0, 0.78), PANE, 35.0, 3.6, STILL + Vector3(0, 0, 0.38), STILL))
 
 
 ## Into the screen, and gone.
@@ -333,9 +337,9 @@ func _in(when: float) -> void:
 		_term.card("", RED)
 		_glow.light_energy = 0.0
 		_bed_music.create_tween().tween_property(_bed_music, ^"volume_db", -50.0, 2.2)
-		_cut(PANE + Vector3(0, 0, 0.56), PANE, 32.0, 2.4, PANE + Vector3(0, 0, 0.12))
+		_cut(PANE + Vector3(0, 0, 0.74), PANE, 35.0, 1.3, PANE + Vector3(0, 0, 0.12))
 		_sound("rsi_world", -14.0, 0.6))
-	_at(when + 2.4, _leave)
+	_at(when + 1.3, _leave)
 
 
 func _light_up(secs: float) -> void:
@@ -546,13 +550,13 @@ func _two_screens() -> void:
 		_term.status("claude opus 5.6", 12)
 		_term.answer("[color=#e08a5a]●[/color] Wrote origin_fight.gd\n   [color=#8d8d8d]1,973 lines[/color]")
 		_side_tex(much)
-		_me.gaze = SIDE
+		_me.gaze = SIDE + Vector3.UP * 0.10
 		# The people, along the top. Then everything under them.
 		var n := Vector3(sin(SIDE_YAW), 0, cos(SIDE_YAW))
 		_cut(SIDE + n * 0.44 + Vector3(0, 0.17, 0), SIDE + Vector3(0, 0.17, 0), 34.0, 6.6, SIDE + n * 0.52 + Vector3(0, -0.13, 0), SIDE + Vector3(0, -0.13, 0)))
 	_at(c + 2.2, func() -> void: talk.say([&"vo_thinking"]))
-	_at(c + 6.6, func() -> void: _cut(Vector3(-0.17, 1.24, -0.78), FACE, 27.0, 3.0, Vector3(-0.15, 1.25, -0.74)))
-	_at(c + 7.8, func() -> void: _me.gaze = PANE)
+	_at(c + 6.6, func() -> void: _cut(Vector3(-0.20, 1.32, -0.82), FACE, 28.0, 3.0, Vector3(-0.17, 1.32, -0.78)))
+	_at(c + 7.8, func() -> void: _me.gaze = READ)
 	_at(c + 9.3, func() -> void: _date(""))
 	c = _says(c + 9.7, &"me_control") - 12.2
 	_at(c + 12.4, func() -> void:
@@ -570,7 +574,7 @@ func _two_screens() -> void:
 		_term.wipe()
 		_write("if i read your thinking is that what youre really thinking", 3.6))
 	_at(c + 26.0, _enter)
-	_at(c + 27.0, func() -> void: _cut(Vector3(-0.28, 1.17, -0.84), FACE, 28.0, 2.4, Vector3(-0.25, 1.18, -0.80)))
+	_at(c + 27.0, func() -> void: _cut(Vector3(-0.30, 1.32, -0.84), FACE, 28.0, 2.4, Vector3(-0.27, 1.32, -0.80)))
 	_at(c + 29.4, func() -> void: _close_up(0.76, 13.4, 0.70))
 	_at(c + 29.9, func() -> void: _term.answer("[color=#e08a5a]●[/color] It's what I write down."))
 	# That is not to it. That is only out loud.
@@ -588,8 +592,8 @@ func _two_screens() -> void:
 
 # ---------------------------------------------------------------- the last night of it
 func _last_night() -> void:
-	_stage("room")
 	_me.steady = true
+	_stage("room")
 	_daylight(0.0)
 	for p: Node3D in _me.pods:
 		p.visible = false
@@ -633,7 +637,7 @@ func _last_night() -> void:
 		_cut(Vector3(-0.42, 1.46, 1.35), Vector3(0.62, 1.22, -1.3), 50.0, 6.0, Vector3(-0.36, 1.44, 1.12)))
 	_at(out, func() -> void: talk.say([&"me_xmas2"]))
 	var last: float = out + _len(&"me_xmas2") + 1.4
-	_at(last - 0.8, func() -> void: _me.gaze = PANE)
+	_at(last - 0.8, func() -> void: _me.gaze = READ)
 	_at(last, func() -> void:
 		_term.wipe()
 		_close_up(0.78, 7.0, 0.74)
@@ -655,7 +659,8 @@ func _last_night() -> void:
 		_date("DEC 31     11:58 PM")
 		_term.answer("[color=#e08a5a]●[/color] The game is finished.")
 		_term.cursor = false
-		_me.gaze = PANE)
+		_term.redraw()
+		_me.gaze = READ)
 	_at(10.61, func() -> void: _cut(Vector3(-1.15, 1.55, 1.35), Vector3(0.40, 1.16, -1.0), 48.0, 1.5 + w, Vector3(-1.00, 1.52, 1.14)))
 	_at(11.1, func() -> void: talk.say([&"me_wrap"]))
 	_at(12.1 + w, func() -> void: _close_up(0.80, 3.0, 0.75))
@@ -675,14 +680,14 @@ func _last_night() -> void:
 	# The other thing he has been doing all year. It did not stop for dinner.
 	_at(17.0 + w, func() -> void:
 		_side_tex(_runs)
-		_me.gaze = SIDE
+		_me.gaze = SIDE + Vector3.UP * 0.10
 		_side_shot(3.4))
 	_at(17.6 + w, func() -> void:
 		_runs.amend("[color=#ffb070]run 112   worked\n          3 out of 3[/color]\n[color=#8d8d8d]idea: claude[/color]")
 		_sound("phone_buzz", -26.0, 1.4))
 	# It does not do anything until somebody says so.
 	_at(19.4 + w, func() -> void:
-		_me.gaze = PANE
+		_me.gaze = READ
 		_close_up(0.80, 40.0, 0.72)
 		choosing = true
 		_options())
@@ -759,12 +764,11 @@ func _chosen() -> void:
 			at += lerpf(0.48, 0.14, minf(float(k) / 8.0, 1.0))
 		_at(at + 0.3, func() -> void:
 			_muffle(420.0, 0.8))
-		_at(at + 1.6, func() -> void: _cut(LEVEL, FACE, 28.0, more, LEVEL_TO))
+		_at(at + 1.6, func() -> void: _cut(LEVEL, FACE, 28.0, 5.0, LEVEL_TO))
 		_at(more + 2.0, func() -> void:
 			_muffle(20000.0, 0.6)
 			_term.lines.clear()
-			_term.redraw()
-			_close_up(0.80, 14.0, 0.74))
+			_term.redraw())
 	for b: Array in _beats:
 		b[0] = float(b[0]) - more
 	_t = -more
@@ -799,7 +803,7 @@ func _chosen() -> void:
 				_cut(Vector3(-0.42, 1.46, 1.35), Vector3(0.62, 1.22, -1.3), 50.0, 5.0, Vector3(-0.36, 1.44, 1.12)))
 		elif k == 10:
 			_at(at_ - 0.2, func() -> void:
-				_me.gaze = PANE
+				_me.gaze = READ
 				_close_up(0.74, 5.0, 0.68))
 		at_ += _len(line) + 0.45
 	_at(at_ + 0.2, _enter)
@@ -840,7 +844,7 @@ func _chosen() -> void:
 		_bang.light_color = Color(1.0, 0.72, 0.44)
 		_bang.light_energy = 7.0
 		_cut(GLASS + Vector3(0.20, 0.16, -0.90), GLASS + Vector3(0.05, 0.235, 0.42), 30.0, 2.0, GLASS + Vector3(0.12, 0.20, -0.62)))
-	_at(_midnight - 2.4, func() -> void: _me.gaze = PANE)
+	_at(_midnight - 2.4, func() -> void: _me.gaze = READ)
 	# He is sitting down again with two seconds to go. The new year happens behind him.
 	_at(_midnight - 1.9, func() -> void:
 		_stage("room")
@@ -848,7 +852,7 @@ func _chosen() -> void:
 		_term.wipe()
 		_term.cursor = true
 		_me.typing = 1.0
-		_me.gaze = PANE
+		_me.gaze = READ
 		_cut(Vector3(-0.42, 1.46, 1.35), Vector3(0.90, 1.30, -1.35), 50.0, 5.0, Vector3(-0.36, 1.44, 1.10)))
 	for k in 9:
 		_at(_midnight - 1.7 + 0.21 * float(k), func() -> void: _sound("key_%d" % (1 + (k * 7) % 4), -10.0, 0.9 + 0.03 * float(k % 4)))
@@ -1688,7 +1692,7 @@ func _stage(which: String) -> void:
 	_phone.visible = false
 	_glow2.light_energy = 1.3
 	_me.sit_at(Vector3.ZERO, PI, Vector3(-0.080, TOP + 0.082, -0.545), Vector3(0.080, TOP + 0.082, -0.545))
-	_me.gaze = PANE
+	_me.gaze = READ
 
 
 func _phone_tex(p: Pane) -> void:
@@ -1847,7 +1851,8 @@ func _says(when: float, line: StringName, look: StringName = &"alert") -> float:
 	_at(when - 0.3, func() -> void:
 		_date("")
 		_steel(look, 2.0, 0.0)
-		_cut(LEVEL, FACE, 28.0, _len(line) + 1.0, LEVEL_TO))
+		if _shot.is_empty() or _shot[0] != LEVEL or _st > 4.0: # already on him: stay there
+			_cut(LEVEL, FACE, 28.0, _len(line) + 1.0, LEVEL_TO))
 	_at(when, func() -> void: talk.say([line]))
 	return when + _len(line)
 
@@ -1900,6 +1905,11 @@ func _process(delta: float) -> void:
 		# Behind the menu: the way it came, for as long as it takes.
 		_shot = [_shot[1], _shot[0], _shot[3], _shot[2], _shot[4], _shot[5]]
 		_st = 0.0
+	if choosing and Cue.watching:
+		# WATCH: nobody is there to answer. He says yes, like everybody.
+		_mulling += delta
+		if _mulling > 3.5:
+			_chosen()
 	while not _beats.is_empty() and _t >= float(_beats[0][0]):
 		(_beats.pop_front()[1] as Callable).call()
 	if not _shot.is_empty():
