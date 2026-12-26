@@ -36,7 +36,7 @@ void vertex() {
 	VERTEX = vec3(dot(a0, v), dot(a1, v), dot(a2, v));
 	NORMAL = normalize(vec3(dot(a0.xyz, NORMAL), dot(a1.xyz, NORMAL), dot(a2.xyz, NORMAL)));
 	// Never a body across the lens.
-	if (distance((MODEL_MATRIX * vec4(0.0, 1.1, 0.0, 1.0)).xyz, CAMERA_POSITION_WORLD) < 1.5) { VERTEX = vec3(0.0); }
+	if (distance((MODEL_MATRIX * vec4(0.0, 1.1, 0.0, 1.0)).xyz, CAMERA_POSITION_WORLD) < 1.9) { VERTEX = vec3(0.0); }
 	else if (COLOR.a < 0.5) { VERTEX += NORMAL * reach * length((MODELVIEW_MATRIX * vec4(VERTEX, 1.0)).xyz); }
 }
 """
@@ -62,7 +62,7 @@ void fragment() {
 	METALLIC = 0.45;
 	float eye = 1.0 - vc.a;
 	float rim = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 3.0);
-	EMISSION = vec3(3.2, 0.62, 0.14) * burning + (seam_color * (smoothstep(0.72, 0.9, vc.g) * 2.4 + eye * 14.0) + vec3(0.5, 0.05, 0.03) * rim * 0.12) * max(glow, 0.0) + vec3(1.0, 0.75, 0.6) * max(glow - 2.0, 0.0) * (0.10 + rim * 0.8);
+	EMISSION = vec3(3.2, 0.62, 0.14) * burning + (seam_color * (smoothstep(0.72, 0.9, vc.g) * 2.4 + eye * 14.0) + vec3(0.5, 0.05, 0.03) * rim * 0.12) * max(glow, 0.0) + vec3(1.0, 0.75, 0.6) * max(glow - 4.2, 0.0) * (0.10 + rim * 0.8);
 }
 """
 
@@ -133,7 +133,7 @@ static func bake() -> void:
 	var fine := ShaderMaterial.new()
 	fine.shader = Shader.new()
 	fine.shader.code = Kit.SHADER.replace("void vertex() { vc = COLOR; uvv = UV; op = baked ? CUSTOM0.xyz : VERTEX; }", VERTEX) \
-		.replace("EMISSION = seam_color * seam_energy * glow", "float seam = glow_band * 1.0; float eye = 1.0 - vc.a;\n\tEMISSION = vec3(3.2, 0.62, 0.14) * burning + (seam_color * (seam_energy * seam + eye * 11.0)) * max(glow, 0.0) + vec3(1.0, 0.75, 0.6) * max(glow - 2.0, 0.0) * (0.10 + rim * 0.8)") \
+		.replace("EMISSION = seam_color * seam_energy * glow", "float seam = glow_band * 1.0; float eye = 1.0 - vc.a;\n\tEMISSION = vec3(3.2, 0.62, 0.14) * burning + (seam_color * (seam_energy * seam + eye * 11.0)) * max(glow, 0.0) + vec3(1.0, 0.75, 0.6) * max(glow - 4.2, 0.0) * (0.10 + rim * 0.8)") \
 		.replace("float glow = smoothstep(0.72, 0.9, vc.g);", "float glow_band = smoothstep(0.72, 0.9, vc.g);") \
 		.replace("void fragment() {", BURN)
 	fine.set_shader_parameter(&"plate_color", Color(0.03, 0.03, 0.034))
