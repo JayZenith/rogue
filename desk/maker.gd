@@ -177,7 +177,7 @@ func _build_body() -> void:
 	if not _libs.has(false):
 		_libs[false] = load(PEOPLE + "moves/m.res")
 	_anim.add_animation_library(&"move", _libs[false])
-	_bend = Bend.new()
+	_bend = Neck.new()
 	skel.add_child(_bend)
 	for side: String in ["L", "R"]:
 		var a := Arm.new()
