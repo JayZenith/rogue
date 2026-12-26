@@ -22,7 +22,10 @@ func play(player: Node3D, plan: Array, face: Vector3, title: String = "", sub: S
 		_black.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		_layer.add_child(_black)
 		if from_black > 0.0:
-			_black.create_tween().tween_property(_black, ^"color:a", 0.0, from_black)
+			# Not before he has settled on his feet.
+			var up := _black.create_tween()
+			up.tween_interval(0.7)
+			up.tween_property(_black, ^"color:a", 0.0, from_black)
 		if title != "":
 			_title = _words(title, 40, 0.71)
 			_sub = _words(sub, 18, 0.775)

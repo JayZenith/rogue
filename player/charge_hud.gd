@@ -60,6 +60,7 @@ func _ready() -> void:
 	if _hidden_for_peer:
 		return
 	_label = Label.new()
+	_label.self_modulate.a = 0.0 # the ring says it
 	_label.name = "ChargeLabel"
 	_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER

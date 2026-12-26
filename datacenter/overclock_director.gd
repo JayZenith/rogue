@@ -351,51 +351,6 @@ func _put_back() -> void:
 	pad.set(&"scripted", false)
 
 
-# ---------------------------------------------------------------- said once, when it is needed
-## What, on keys, on a pad, and with which button.
-const LESSONS: Array = [
-	["fire", "HOLD   E     FIRE", "HOLD   %s     FIRE", "right"],
-	["lock", "Q     LOCK ON", "%s     LOCK ON", "lock"],
-	["step", "CTRL + DIRECTION     QUICK STEP", "%s + STICK     QUICK STEP", "step"],
-	["left", "HOLD   F     FIRE THE LEFT ARM TOO", "HOLD   %s     FIRE THE LEFT ARM TOO", "left"],
-	["reload", "X     RELOAD", "%s     RELOAD", "reload"],
-	["charge", "HOLD   C  /  V     CHARGE THE SHOT", "HOLD   %s     CHARGE THE SHOT", "charge"],
-]
-const LESSON_TIME: float = 6.0
-var _lesson: int = 0
-var _lesson_t: float = 0.0
-var _hint: Label
-
-
-func _teach(dt: float) -> void:
-	if _hint == null or _lesson >= LESSONS.size() or player == null or not is_instance_valid(player):
-		if _hint != null:
-			_hint.modulate.a = move_toward(_hint.modulate.a, 0.0, dt * 3.0)
-		return
-	var pad: Node = player.get(&"player_input")
-	var ready: bool = boss != null and is_instance_valid(boss) and boss.get(&"state") == 2
-	var learnt: bool = false
-	match LESSONS[_lesson][0]:
-		"fire": learnt = pad.get(&"shooting") == true
-		"lock": learnt = pad.get(&"locked_on") == true
-		"step": learnt = (player.get(&"glide") as Node).call(&"stepping") == true
-		"left": learnt = pad.get(&"left_shooting") == true
-		"reload": learnt = (player.get(&"reload") as RefCounted).call(&"on") == true
-		"charge": learnt = maxf(float(player.get(&"charge_ratio")), float(player.get(&"left_gun").ch)) > 0.35
-	learnt = learnt and ready
-	ready = ready and pad.get(&"scripted") != true and player.get(&"_dead") != true
-	if ready:
-		_lesson_t += dt
-		_hint.text = LESSONS[_lesson][2] % Comfort.named(LESSONS[_lesson][3]) if Comfort.pad else LESSONS[_lesson][1]
-	_hint.modulate.a = move_toward(_hint.modulate.a, 0.9 if ready and not learnt else 0.0, dt * 3.0)
-	if learnt or _lesson_t > LESSON_TIME:
-		if _hint.modulate.a <= 0.0 or not ready:
-			_lesson += 1
-			_lesson_t = 0.0
-		elif _lesson_t > LESSON_TIME:
-			_hint.modulate.a = move_toward(_hint.modulate.a, 0.0, dt * 6.0)
-
-
 func on_boss_killed() -> void:
 	pass
 
@@ -423,7 +378,6 @@ func _process(_delta: float) -> void:
 
 	_watch_player()
 	_watch_boss()
-	_teach(real_dt)
 
 	# Time scale: hit-stop beats slow-mo beats normal; ease back out of slow-mo.
 	var target: float = 1.0
@@ -536,13 +490,6 @@ func _build_ui() -> void:
 	_term.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_term.visible = false
 
-	_hint = _make_label(root, 34, Color(1, 1, 1))
-	_hint.add_theme_font_override(&"font", preload("res://player/thin_bar.gd").lettering())
-	_hint.anchor_right = 1.0
-	_hint.anchor_top = 0.80
-	_hint.anchor_bottom = 0.80
-	_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_hint.modulate.a = 0.0
 
 	_oc_label = _make_label(root, 20, Color(0.45, 0.95, 1.0))
 	_oc_label.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)

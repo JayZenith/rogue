@@ -9,7 +9,7 @@ extends CanvasLayer
 const FONT_PATH: String = "res://menu/font/PT_Sans-Web-Bold.ttf"
 
 const INTRO_DELAY: float = 1.8
-const INTRO_Z: float = 56.0
+const INTRO_Z: float = 44.0
 const REMINDER_DISTANCE: float = 30.0
 const REMINDER_INTERVAL: float = 40.0 # only for somebody who has lost his way
 const WARNING_HOLD: float = 8.0
@@ -161,6 +161,8 @@ func _update_reminders(delta: float) -> void:
 
 
 func _update_objective(delta: float) -> void:
+	if _activated and _objective_root != null:
+		_objective_root.visible = false # it is awake: that says it
 	if _mode == ObjMode.WARNING and _activated:
 		_warning_t += delta
 		if _objective_root != null:

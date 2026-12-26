@@ -698,7 +698,7 @@ func _link_up() -> void:
 	keeper.marked = 1.0
 	film.finish(keeper.at)
 	_huddle(MAYA, 5.0)
-	_say_hint("THE BANDS SHARE THEIR EYES.   SHOOT WHAT THEY SEE", 4.5)
+	pass
 	act = Act.HUNT
 	_stage = 1
 	_st = 0.0

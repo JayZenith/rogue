@@ -37,7 +37,7 @@ const VOICE_FILES: Dictionary = {
 	&"activation": "unit07_activation.wav",
 }
 const VOICE_DB: float = 0.5
-const NARRATION_DUCK_DB: float = -4.0
+const NARRATION_DUCK_DB: float = -1.5
 ## Extra trim (dB) applied to every active speech channel for each additional speech channel
 ## speaking at the same time. One speaker keeps full VOICE/BOSS_VOICE/RESPONSE boost (+5 dB);
 ## two overlapping speakers sit at +2.5 dB each; three overlap at +0 dB each. This keeps
@@ -73,15 +73,15 @@ const BOSS_VOICE_FILES: Dictionary = {
 const BOSS_VOICE_DB: float = 5.5
 ## Music ducking while the boss speaks (player narration ducks by NARRATION_DUCK_DB).
 ## How far the effects drop under a spoken line, and how much further where the words are.
-const ROOM_DUCK_DB: float = 4.0
-const ROOM_CLEAR_DB: float = 9.0
+const ROOM_DUCK_DB: float = 0.0 ## the place does not go quiet because somebody speaks
+const ROOM_CLEAR_DB: float = 2.0
 ## SFX, Boom, Dread. The last is the place breathing: it hardly moves, or the room seems to go out whenever somebody speaks.
 const ROOM_SHARE: Array[float] = [1.0, 1.0, 0.3]
 ## The same for a scene that brings its own music.
-const SCORE_DUCK_DB: float = 4.0
-const BOSS_VOICE_DUCK_DB: float = -4.0
+const SCORE_DUCK_DB: float = 1.5
+const BOSS_VOICE_DUCK_DB: float = -1.5
 ## A scripted conversation can last half a minute; the music must not vanish for it.
-const TALK_DUCK_DB: float = -4.0
+const TALK_DUCK_DB: float = -1.5
 ## Higher value = higher priority. A playing boss line is only interrupted by a line of
 ## equal or higher priority; lower-priority requests wait as a single pending line.
 const BOSS_VOICE_PRIORITY: Dictionary = {
@@ -108,7 +108,7 @@ const RESPONSE_FILES: Dictionary = {
 	&"city_boss_death": "unit07_react_city_boss_death.wav",
 }
 const RESPONSE_DB: float = 1.0
-const RESPONSE_DUCK_DB: float = -3.0
+const RESPONSE_DUCK_DB: float = -1.5
 ## Higher value = higher priority. death > low > boss quips > hurt.
 const RESPONSE_PRIORITY: Dictionary = {
 	&"death": 100,
@@ -173,6 +173,9 @@ const SFX_FILES: Dictionary = {
 	&"big_explosion": "big_explosion.wav",
 	&"boss_emerge": "boss_emerge.wav",
 	&"warden_step": "warden_step.wav",
+	&"w_crash1": "w_crash1.wav",
+	&"w_crash2": "w_crash2.wav",
+	&"w_crash3": "w_crash3.wav",
 	&"warden_spit": "warden_spit.wav",
 	&"warden_gaze": "warden_gaze.wav",
 	&"warden_beam": "warden_beam.wav",
@@ -192,7 +195,7 @@ const SFX_FILES: Dictionary = {
 ## stacked. Seconds before the same one may sound again.
 const BOOMS: Dictionary = {
 	&"explosion": 0.16, &"big_explosion": 0.30, &"collapse": 0.35, &"blast_fire": 0.3,
-	&"laser_fire": 0.2, &"warden_burst": 0.3,
+	&"laser_fire": 0.2, &"warden_burst": 0.3, &"w_crash1": 0.15, &"w_crash2": 0.15, &"w_crash3": 0.15,
 }
 
 var _ambient_player: AudioStreamPlayer

@@ -380,6 +380,7 @@ func _heave(strength: float, voice: bool = true) -> void:
 	flare = maxf(flare, 0.5)
 	if voice:
 		_sound("sfx/warden_step.wav", 0.0, 0.6)
+		_sound("sfx/w_slam%d.wav" % randi_range(1, 3), 2.0, 0.8)
 		_sound("sfx/warden_growl%d.wav" % randi_range(1, 2), -5.0 + strength * 5.0, 0.8)
 	_sound("sfx/warden_claw%d.wav" % randi_range(1, 3), 3.0, 0.7)
 	_dust(3.6 if voice else 1.5)

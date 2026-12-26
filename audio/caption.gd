@@ -94,8 +94,19 @@ func _say(line: StringName, voice: AudioStreamPlayer) -> void:
 		_starts.clear()
 
 
+## Hands full. What is said then is heard, and nothing is written over it.
+func _fighting() -> bool:
+	for bar: Node in get_tree().get_nodes_in_group(&"boss_bar"):
+		if (bar as Control).visible and is_instance_valid(bar.get(&"_player")):
+			var pad: Node = bar.get(&"_player").get(&"player_input")
+			if pad != null and pad.get(&"scripted") != true:
+				return true
+	return false
+
+
 func _process(delta: float) -> void:
 	var on: bool = is_instance_valid(_voice) and _voice.playing and not _parts.is_empty()
+	_row.visible = not _fighting()
 	if on:
 		var f: float = _voice.get_playback_position() / maxf(_voice.stream.get_length(), 0.1)
 		var i: int = 0

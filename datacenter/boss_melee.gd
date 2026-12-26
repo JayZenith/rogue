@@ -159,6 +159,7 @@ func _swept(delta: float) -> void:
 		# You hear it take hold of the floor, and see what comes off it: that is the side it is coming from.
 		b._on_footstep(spot(_wide() + 0.2), 0.6, true)
 		b._play_sfx(&"warden_scrape", -4.0, 1.5)
+		b.thump(&"groan", b._hands[hand].pos + Vector3.UP * 3.0, 3.0)
 	if t >= back * 0.45:
 		_drag -= delta
 		if _drag <= 0.0:
@@ -168,6 +169,7 @@ func _swept(delta: float) -> void:
 		return
 	if was < back:
 		b._play_sfx(&"whoosh", 5.0, 0.6)
+		b.thump(&"swing", b._hands[hand].pos + Vector3.UP * 2.0, 5.0, 0.85)
 		b._on_footstep(b._hands[hand].pos, 0.7, true)
 	var now: float = _angle()
 	var at: Vector3 = spot(now)

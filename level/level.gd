@@ -162,12 +162,10 @@ func _walk_in() -> void:
 	var p: Node3D = _get_local_player()
 	if p == null:
 		return
-	# Somebody very small, walking into somewhere very big.
+	# He is already standing there. The place is what moves: it comes up out of the dark over his shoulder.
 	_arrive(datacenter, p, [
-		[Vector3(1.5, 0.5, 53.4), Vector3(0.0, 1.05, 61.5), 40.0, 4.2, Vector3(1.3, 0.6, 52.0), Vector3(0.0, 1.15, 57.0), -0.30],
-		[Vector3(0.0, 13.5, 68.5), Vector3(0.0, 2.0, 30.0), 50.0, 4.6, Vector3(0.0, 8.5, 67.0), Vector3(0.0, 5.0, -20.0), -0.30],
-		[Vector3(-1.7, 1.2, 54.9), Vector3(0.4, 1.7, 34.4), 50.0, 2.8, Vector3(-1.1, 1.8, 54.4), Vector3(0.0, 2.2, 0.0), 0.0]],
-		Vector3(0, 3.0, -52.0), "", "", 1.6)
+		[Vector3(1.15, 0.95, 64.3), Vector3(-0.5, 3.4, 40.0), 46.0, 5.2, Vector3(0.75, 1.55, 64.9), Vector3(0.0, 2.4, 20.0), 0.0]],
+		Vector3(0, 3.0, -52.0), "", "", 2.4)
 
 
 func _ready() -> void:

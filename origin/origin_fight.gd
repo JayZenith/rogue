@@ -901,6 +901,8 @@ func _label(size: int, y: float, c: Color) -> Label:
 
 
 func _say_note(s: String, secs: float = 3.4) -> void:
+	if phase == P.FIGHT:
+		return
 	_note.text = s
 	var tw := create_tween()
 	tw.tween_property(_note, ^"modulate:a", 1.0, 0.25)
@@ -1546,7 +1548,6 @@ func _choose(dist: float) -> void:
 			_pass_n = _pass
 			_went_side = 0.0
 			_wind(me)
-			_tell_step()
 		&"dash":
 			_chain = 0 if _shape != S.SWARM else Difficulty.pick(0, 2, 3)
 			_aim_dash(me)
@@ -1567,7 +1568,6 @@ func _choose(dist: float) -> void:
 			_lay = 0.0
 			_swept = 0.0
 			mass.take(&"blade")
-			_tell_step()
 			_sound("warden_scrape", -4.0, 0.6)
 			_sound("swarm_turn", 0.0, 0.7)
 			_arm(-2.7, 0.3)
@@ -1898,7 +1898,6 @@ func _hand(delta: float, me: Vector3) -> void:
 		_m_to.y = 0.0
 	elif _mt - delta < follow:
 		_sound("laser_charge2", -3.0, 0.6)
-		_tell_step()
 	var way: Vector3 = ((_m_to - _body.position) * Vector3(1, 0, 1)).normalized()
 	var y: float = HANG
 	if _mt >= follow:
@@ -2013,21 +2012,6 @@ func _lane_on(delta: float, me: Vector3) -> void:
 			return
 		_mt = ready_ - 0.75
 		_spear_run = 0.0
-
-
-var _told_step: bool = false
-
-func _tell_step() -> void:
-	if _told_step:
-		return
-	_told_step = true
-	var say := func(_f: float) -> void: _hint.text = Comfort.named("step") + "  +  STICK     QUICK STEP" if Comfort.pad else "CTRL  +  DIRECTION     QUICK STEP"
-	say.call(0.0)
-	_hint_to(1.0, 0.2)
-	create_tween().tween_method(say, 0.0, 1.0, 3.3) # they may pick up the other thing
-	get_tree().create_timer(3.4).timeout.connect(func() -> void:
-		if phase == P.FIGHT:
-			_hint_to(0.0, 0.6))
 
 
 func _aim_dash(me: Vector3) -> void:

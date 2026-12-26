@@ -925,7 +925,7 @@ func _play_destruction_audio(world_pos: Vector3, volume_db: float, pitch: float,
 	# Prefer the GameAudio autoload (collapse + explosion cues) when available.
 	var ga: Node = _game_audio()
 	if ga != null and ga.has_method(&"play_sfx"):
-		ga.call(&"play_sfx", &"collapse")
+		ga.call(&"play_sfx", [&"w_crash1", &"w_crash2", &"w_crash3"].pick_random(), volume_db, pitch * randf_range(0.92, 1.08))
 		if heavy:
 			ga.call(&"play_sfx", &"explosion")
 		return

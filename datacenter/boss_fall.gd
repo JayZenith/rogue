@@ -241,10 +241,11 @@ func _landed(i: int, fast: float) -> void:
 	if big:
 		_thud = maxf(_thud, 0.75 * hard)
 		b._play_sfx(&"swarm_slam", 3.0 + 3.0 * hard, 0.5)
+		b.thump(&"land", b.global_position, 2.0 + 4.0 * hard, 0.85)
 		b._play_sfx(&"collapse", 1.0, 0.7)
 		CityFx.spawn_shock(host, at, Color(0.75, 0.70, 0.66), 13.0 * hard, 0.55)
 	else:
-		b._play_sfx(&"warden_step", 2.0 * hard, 0.7)
+		b.thump(&"slam", b.global_position, 3.0 * hard, 0.85)
 	if is_instance_valid(b.player) and b.player.has_method(&"add_camera_shake_trauma"):
 		b.player.rpc(&"add_camera_shake_trauma", (0.75 if big else 0.25) * hard)
 

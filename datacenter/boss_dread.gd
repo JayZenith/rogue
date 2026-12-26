@@ -170,10 +170,10 @@ func _exit_tree() -> void:
 	_quieten()
 
 
-## Everything that is not the creature sinks away with `still`. The hum of the hall only steps back: with that gone too it sounds broken.
+## The hum of the hall steps back with `still`. Nothing that hits anything does: a blow out of the quiet is the point of it.
 func _quieten() -> void:
 	for b: StringName in _bus_db:
-		AudioServer.set_bus_volume_db(AudioServer.get_bus_index(b), _bus_db[b] - (10.0 if b in [&"Reactor", &"Outside", &"Air"] else 34.0) * still)
+		AudioServer.set_bus_volume_db(AudioServer.get_bus_index(b), _bus_db[b] - (6.0 if b in [&"Reactor", &"Outside", &"Air"] else 0.0) * still)
 
 
 func reset() -> void:

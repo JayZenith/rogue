@@ -1545,6 +1545,9 @@ func _begin_leap(to := Vector3.INF) -> void:
 	_wall_phase = 3
 	_wall_t = 0.0
 	_airborne = true
+	# It shoves the floor away.
+	thump(&"slam", global_position, 0.0, 0.85)
+	thump(&"swing", global_position + Vector3.UP * 5.0, 3.0, 0.7)
 	_dread.leaping()
 
 
@@ -1587,6 +1590,8 @@ func _touch_down() -> void:
 	global_position = _flat
 	_plant(_flat)
 	_on_footstep(_flat, 1.6)
+	thump(&"land", _flat, 5.0)
+	thump(&"groan", _flat + Vector3.UP * 6.0, 0.0, 0.85)
 
 
 ## Between two flashes of the lamp: `gap` metres in front of the player, wrong.
@@ -1614,7 +1619,6 @@ func _blink(gap: float) -> void:
 
 func _land() -> void:
 	_touch_down()
-	thump(&"land", _flat, 2.0)
 	_crater(_flat, 5.0)
 	if _dir() != null:
 		_dir().hit_stop(0.05)
@@ -1636,7 +1640,7 @@ func strike_him(hurt: float, from: Vector3, reach: float, push: Vector3, _lift: 
 	player.rpc(&"apply_blast_damage", hurt, from, reach, 8.0)
 	if float(player.get(&"health")) >= had:
 		return
-	thump(&"hit", player.global_position + Vector3.UP)
+	thump(&"hit", player.global_position + Vector3.UP, 5.0)
 	if float(player.get(&"health")) > 0.0 and player.has_method(&"stagger"):
 		player.call(&"stagger", push)
 	var field: Node = _debris()
@@ -1644,25 +1648,55 @@ func strike_him(hurt: float, from: Vector3, reach: float, push: Vector3, _lift: 
 		field.call(&"spawn_sparks", player.global_position + Vector3.UP * 1.1, &"steel", 1.4, 0.9, push.normalized())
 
 
-## The weight of it. Louder than anything it says, and nothing turns it down.
-const THUMPS: Dictionary = {&"land": preload("res://audio/sfx/warden_land.wav"), &"slam": preload("res://audio/sfx/warden_slam.wav"), &"hit": preload("res://audio/sfx/warden_hit.wav")}
-var _thumps: Array[AudioStreamPlayer] = []
+## The weight of it, where it happens. Its own bus: nothing turns it down, not the
+## stillness, not somebody talking. Never the same one twice running.
+static func _set_of(n: String, k: int) -> Array:
+	var a: Array = []
+	for i in k:
+		a.append(load("res://audio/sfx/w_%s%d.wav" % [n, i + 1]))
+	return a
+
+
+## A landing is the loudest thing in the room, and a claw is not.
+const HEFT: Dictionary = {&"land": -1.0, &"slam": -5.0, &"hit": -5.0, &"step": -7.0, &"swing": -11.0, &"claw": -8.0, &"groan": -13.0}
+static var _weights: Dictionary = {}
+var _thumps: Array[AudioStreamPlayer3D] = []
 var _thump_i: int = 0
+var _thump_was: Dictionary = {}
 var thumped: int = 0
 
 func thump(what: StringName, at: Vector3, db: float = 0.0, pitch: float = 1.0) -> void:
+	if _weights.is_empty():
+		_weights = {&"land": _set_of("land", 3), &"slam": _set_of("slam", 3), &"step": _set_of("step", 5), &"claw": _set_of("claw", 5), &"hit": _set_of("hit", 3), &"groan": _set_of("groan", 4), &"swing": _set_of("swing", 3)}
 	if _thumps.is_empty():
-		for i in 4:
-			var p := AudioStreamPlayer.new()
-			p.bus = &"SFX"
+		for i in 14:
+			var p := AudioStreamPlayer3D.new()
+			p.bus = &"Weight"
+			p.unit_size = 18.0
+			p.max_distance = 220.0
+			p.max_db = 6.0
+			p.panning_strength = 0.8
+			p.attenuation_filter_cutoff_hz = 20500.0
 			add_child(p)
+			p.top_level = true
 			_thumps.append(p)
-	var p: AudioStreamPlayer = _thumps[_thump_i]
+	var p: AudioStreamPlayer3D = _thumps[_thump_i]
+	# A step never cuts a landing short.
+	for i in _thumps.size():
+		var q: AudioStreamPlayer3D = _thumps[(_thump_i + i) % _thumps.size()]
+		if not q.playing:
+			p = q
+			break
 	_thump_i = (_thump_i + 1) % _thumps.size()
-	var far: float = at.distance_to(player.global_position) if is_instance_valid(player) else 20.0
-	p.stream = THUMPS[what]
-	p.volume_db = db - 14.0 * smoothstep(12.0, 70.0, far)
-	p.pitch_scale = pitch * randf_range(0.94, 1.05)
+	var set_: Array = _weights[what]
+	var k: int = randi() % set_.size()
+	if k == int(_thump_was.get(what, -1)):
+		k = (k + 1) % set_.size()
+	_thump_was[what] = k
+	p.stream = set_[k]
+	p.global_position = at
+	p.volume_db = db + float(HEFT[what])
+	p.pitch_scale = pitch * randf_range(0.93, 1.06)
 	p.play()
 	thumped += 1
 
@@ -2561,10 +2595,11 @@ func _swipe(delta: float, player_alive: bool) -> void:
 		_swipe_mark.y = 0.0
 		_swipe_mark = Vaults.off_posts(_swipe_mark, 1.9)
 	if was < _swipe_up and _swipe_t >= _swipe_up:
+		thump(&"swing", _swipe_mark + Vector3.UP * 4.0, 3.0, 0.9)
 		shade(_swipe_mark, 3.6, _swipe_at - _swipe_up)
 	if was < _swipe_at and _swipe_t >= _swipe_at:
 		_on_footstep(_swipe_mark, 1.5, true)
-		thump(&"slam", _swipe_mark)
+		thump(&"slam", _swipe_mark, 4.0)
 		_crater(_swipe_mark, 2.6)
 		var host: Node = _get_effect_parent()
 		if host != null and host.has_method(&"destroy_obstacles_in_radius"):
@@ -2936,6 +2971,17 @@ func _on_footstep(at: Vector3, strength: float = 1.0, claw: bool = false) -> voi
 		_foot_dust.emitting = true
 	if state != State.EMERGING and (claw or (_walled and not _airborne)):
 		_gouge(at)
+	# Every hand and every foot is heard going down, and now and then what it is hung from.
+	if strength < 1.45:
+		var soft: float = -9.0 * _dread.still
+		if claw:
+			thump(&"claw", at, lerpf(-5.0, 1.0, clampf(strength, 0.0, 1.0)) + soft)
+			if strength > 0.4:
+				thump(&"step", at, -7.0 + soft, 1.18)
+		else:
+			thump(&"step", at, -1.0 + 2.0 * strength + soft)
+		if randf() < 0.3:
+			thump(&"groan", global_position + Vector3.UP * 7.0, -7.0 + soft)
 	if claw or _crawl > 0.5:
 		_claw_audio.volume_db = lerpf(_claw_db, _claw_db - 13.0, _dread.still)
 		_claw_audio.play()
@@ -3709,6 +3755,7 @@ func _shove_through() -> void:
 ## took it, and keeps coming.
 func _react_to_smash(off: Vector3, heavy: bool) -> void:
 	var k: float = 1.0 if heavy else 0.4
+	thump(&"slam" if heavy else &"hit", global_position + Vector3.UP * 3.0 - off.normalized() * 3.0, 3.0 if heavy else -1.0, 0.9)
 	var side: float = signf(off.dot(global_transform.basis.x))
 	_spine_vel += Vector3(0.5, 1.5 * side, 0.9 * side) * k
 	_step_impact_vel = clampf(_step_impact_vel - 2.2 * k, -4.5, 0.0)

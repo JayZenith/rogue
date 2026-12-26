@@ -37,6 +37,7 @@ var _dying: float = 0.0 # real seconds left of the empty bar, after the last hit
 
 
 func _ready() -> void:
+	add_to_group(&"boss_bar")
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	anchor_left = 0.0
 	anchor_top = 0.0

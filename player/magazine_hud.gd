@@ -35,7 +35,7 @@ func _process(delta: float) -> void:
 	if shut and not _was:
 		_told += 1
 	_was = shut
-	_tell = move_toward(_tell, 1.0 if shut and _told <= TIMES else 0.0, delta * 6.0)
+	_tell = move_toward(_tell, 0.0, delta * 6.0)
 	_rest = 1.2 if not l.full() or not r.full() or player.reload.on() or l.flash > 0.0 or shut else maxf(0.0, _rest - delta)
 	var on: bool = not player._dead and not player.player_input.scripted and _rest > 0.0
 	modulate.a = move_toward(modulate.a, 1.0 if on else 0.0, delta * (8.0 if on else 3.0))
