@@ -89,7 +89,6 @@ var _dodge: float = 0.0
 var _dodge_v: float = 0.0
 var _dodge_side: float = 1.0
 var _flash_was: float = 0.0
-var _clip: StringName = &""
 var _shots_seen: int = 0
 var _jolted: float = -9.0
 var _mine: OmniLight3D ## so you can see yourself
@@ -659,7 +658,7 @@ func _big() -> void:
 	_warden.scale = Vector3.ONE * 0.12
 	create_tween().tween_property(_warden, ^"scale", Vector3.ONE * 0.44, 1.1).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	var c: Vector3 = _warden.position
-	film.cut(c + Vector3(-4.6, 0.7, 20.5), c + Vector3(0, 4.6, 0), 60.0, (MANY - BIG) * 0.8, c + Vector3(-2.6, 0.7, 17.5), c + Vector3(0, 6.6, 0))
+	film.cut(c + Vector3(-4.6, 0.7, 23.5), c + Vector3(0, 5.2, 0), 64.0, (MANY - BIG) * 0.8, c + Vector3(-2.6, 0.7, 21.0), c + Vector3(0, 7.4, 0)) # its head too
 	_jolt(0.5)
 	_sound("warden_roar", 2.0, 0.85)
 
@@ -789,7 +788,7 @@ func _hand_over() -> void:
 	world.lamps(6.0, 8.0)
 	world.environment.fog_light_energy = 1.0
 	_mine.light_energy = 3.0
-	film.finish(last.position + Vector3.UP * 1.5)
+	film.finish(last.position + Vector3(-1.7, 1.4, 0.0)) # past it: straight on, his own head is in front of it
 	_bend(last, {&"neck": Vector3.ZERO}, 0.4)
 	arrived.emit()
 
@@ -798,7 +797,6 @@ func _hand_over() -> void:
 ## It does what you do, when you do it, from the other side.
 func _mirror(delta: float) -> void:
 	var me: Vector3 = world.to_local(player.global_position)
-	var v: Vector3 = player.get(&"velocity")
 	var mid := Vector3(0, 0, 5.85)
 	# Shots do not land: it left before you decided.
 	var flash: float = player.get(&"_muzzle_light_t")
@@ -825,22 +823,7 @@ func _mirror(delta: float) -> void:
 	var side: Vector3 = Vector3.UP.cross(to.normalized())
 	last.position = last.position.lerp(want + side * _dodge, 1.0 - exp(-delta * 24.0))
 	last.rotation.y = lerp_angle(last.rotation.y, atan2(to.x, to.z), 1.0 - exp(-delta * 14.0))
-	var speed: float = Vector2(v.x, v.z).length()
-	var clip: StringName = &"Idle"
-	var rate: float = 1.0
-	if me.y > 0.5:
-		clip = &"jump_3_midair"
-	elif speed > 0.6:
-		var local: Vector3 = last.global_basis.inverse() * -Vector3(v.x, 0, v.z)
-		rate = clampf(speed / 5.0, 0.6, 1.6)
-		if absf(local.x) > absf(local.z):
-			clip = &"strafe_left" if local.x > 0.0 else &"strafe_right"
-		else:
-			clip = &"strafe_front" if local.z > 0.0 else &"strafe_back"
-	if clip != _clip:
-		_clip = clip
-		last.play(clip, 0.18, rate)
-	last.anim.speed_scale = rate
+	last.stride(me.y <= 0.5, delta)
 	world.light_on(last.position * Vector3(1, 0, 1), to.normalized())
 	_mine.position = me + Vector3(0, 2.4, 0) + to.normalized() * 1.5
 
@@ -894,7 +877,7 @@ func _process(delta: float) -> void:
 
 		Act.AFTER:
 			_mirror(delta)
-			if _t > 9.0 or _shots_seen >= 2 and _t > 3.0:
+			if _t > 5.0 or _shots_seen >= 2 and _t > 3.0:
 				act = Act.FIGHT
 				fight.begin()
 

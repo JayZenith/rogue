@@ -226,5 +226,12 @@ func _origin(cue: String) -> void:
 		f.call(&"_relight", L)
 		f.call(&"_settle", L, 0.5)
 	f._back = f.BACK.size()
+	# The last of them to go down is version two, not the red one.
+	var two: Node3D = o._gens[1]
+	two.call(&"wake")
+	two.position = f._body.position
+	two.visible = true
+	f._body.visible = false
+	f._body = two
 	await _rest(1.0)
 	f.call(&"_all_the_way")

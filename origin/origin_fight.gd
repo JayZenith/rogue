@@ -27,7 +27,7 @@ const Ward = preload("res://effects_shared/ward.gd")
 
 enum P { OFF, FIGHT, DOWN, LAST, ASK, TOGETHER, SMALL, END }
 
-const LIFE: Array[int] = [30, 44, 52]
+const LIFE: Array[int] = [66, 90, 105]
 ## How much of the city it has in its hands, each time it gets up.
 const PIECES: Array[int] = [96, 240, 380]
 const HANG: float = 6.2 ## how high the hand waits, held up between you and it
@@ -41,8 +41,8 @@ const HUES: Array[Color] = [Color(0.80, 0.90, 1.0), Color(1.0, 0.55, 0.42), Colo
 ## Its way back: [which look, what it was, its number]. The two you have met come back as what they were, and by name.
 const BACK: Array = [[4, "THE SWARM", "206"], [5, "THE WARDEN", "205"], [3, "", "90"], [2, "", "17"], [1, "", "2"]]
 ## What the distance is made of, each time. Cold while it is only the two of you.
-const MOODS: Array[Color] = [Color(0.105, 0.135, 0.190), Color(0.200, 0.088, 0.060), Color(0.185, 0.034, 0.027)]
-const TOGETHER_MOOD := Color(0.170, 0.108, 0.056)
+const MOODS: Array[Color] = [Color(0.105, 0.135, 0.190), Color(0.108, 0.054, 0.042), Color(0.105, 0.024, 0.021)]
+const TOGETHER_MOOD := Color(0.112, 0.073, 0.041)
 enum S { ONE, SWARM, WARDEN }
 const FLOCK: int = 260 ## of them, round the bright one
 ## What a landing sends out: a low wall of light. As high as you have to jump.
@@ -109,7 +109,6 @@ var _height: float = 0.0
 var _step_t: float = 0.0
 var _step_v := Vector3.ZERO
 var _step_wait: float = 0.0
-var _clip: StringName = &""
 var _wait: float = 2.5
 var _move: StringName = &""
 var _mt: float = 0.0
@@ -584,7 +583,7 @@ func _show_it() -> void:
 	elif phase == P.SMALL:
 		tint = Vector3(0.17, 0.12, 0.075)
 	elif round_ == 1:
-		tint = Vector3(0.20, 0.11, 0.10)
+		tint = Vector3(0.095, 0.062, 0.058)
 	elif round_ == 2:
 		tint = Vector3(0.12, 0.15, 0.22) # it is red now, so what is behind it is not
 	((_pool.material_override) as ShaderMaterial).set_shader_parameter(&"tint", tint * 2.4)
@@ -868,7 +867,7 @@ func _build_screen() -> void:
 	_dark.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_dark.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_hud.add_child(_dark)
-	_note = _label(24, 0.115, Color(1.0, 0.42, 0.34))
+	_note = _label(24, 0.130, Color(1.0, 0.42, 0.34))
 	_hint = _label(20, 0.80, Color(1.0, 0.86, 0.66))
 	_title = _label(104, 0.72, Color(1, 1, 1))
 	_under = _label(20, 0.55, Color(1, 1, 1))
@@ -1135,7 +1134,6 @@ func _rise() -> void:
 	_body.position = Vector3(old.position.x, 0, old.position.z)
 	_body.rotation = Vector3(0, old.rotation.y, 0)
 	_body.scale = Vector3(0.9, 0.5, 0.9)
-	_clip = &""
 	world.call(&"mood", MOODS[round_], 2.4)
 	_body.create_tween().tween_property(_body, ^"scale", Vector3.ONE * (1.0 + 0.10 * float(round_)), 0.6).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	enc.call(&"_spark", _body.position + Vector3.UP)
@@ -1319,6 +1317,8 @@ func _keep_lamps(delta: float) -> void:
 			_link_shot(node.position, to_local(boss.at))
 
 
+const LINK: float = 0.4 ## they help. They do not do it for him
+
 func _link_shot(from: Vector3, at: Vector3) -> void:
 	_bolt(from, (at - from).normalized() * 30.0, GOLD, 1)
 	_sound_at_most("link_shot", -13.0, randf_range(0.95, 1.1), 80)
@@ -1394,10 +1394,10 @@ func _fight(delta: float) -> void:
 			_orbit = -1.0 if randf() < 0.5 else 1.0
 		# It stands where you do not like it to.
 		var likes: float = _far / _far_n if _far_n > 1.0 else 11.0
-		var want: float = 5.6 if round_ == 0 else (7.0 if likes > 11.5 else 12.0)
-		var speed: float = [8.2, 7.6, 7.6][mini(round_, 2)]
+		var want: float = 5.6 if round_ == 0 else (7.0 if likes > 11.5 else 10.5)
+		var speed: float = 6.8 # as fast as he is
 		if phase == P.TOGETHER:
-			want = 11.0
+			want = 8.5
 			speed = lerpf(4.0, 2.2, float(_back) / float(BACK.size()))
 			if _shape == S.SWARM:
 				# It comes to you.
@@ -1417,7 +1417,7 @@ func _fight(delta: float) -> void:
 		_call_t -= delta
 		if _move == &"" and not _dying and phase == P.FIGHT and round_ > 0 and _call_t <= 0.0 and _open <= 0.0:
 			_begin_call(me)
-		elif _wait <= 0.0 and _move == &"" and not _dying and not _lets_you():
+		elif _wait <= 0.0 and _open <= 0.0 and _move == &"" and not _dying and not _lets_you():
 			_choose(dist)
 	pos = _keep_out(pos if not flying and _move != &"spear" else _body.position)
 	pos.y = _height
@@ -1433,7 +1433,7 @@ func _fight(delta: float) -> void:
 		pass # it cannot get round to you
 	elif _move != &"dash":
 		_body.rotation.y = lerp_angle(_body.rotation.y, atan2(fwd.x, fwd.z), 1.0 - exp(-delta * 12.0))
-	_walk_as(_vel if _move != &"dash" else _step_v)
+	_walk()
 	if _knelt > 0.0:
 		_knelt -= delta
 		if _knelt <= 0.0 and _move != &"pass":
@@ -1449,26 +1449,14 @@ func _fight(delta: float) -> void:
 		boss.at = to_global(pos + Vector3.UP * 1.25 * _body.scale.y)
 	world.call(&"light_on", Vector3(pos.x, 0, pos.z), fwd)
 	(enc.get(&"_mine") as OmniLight3D).position = me + Vector3(0, 2.4, 0) + fwd * 1.3
-	_found.light_energy = move_toward(_found.light_energy, 34.0 if _bare > 0.0 else 15.0 if phase == P.TOGETHER else 0.0, delta * (40.0 if _bare > 0.0 else 12.0))
+	_found.light_energy = move_toward(_found.light_energy, 34.0 if _bare > 0.0 else 15.0 if phase == P.TOGETHER else 7.0 if round_ > 0 else 0.0, delta * (40.0 if _bare > 0.0 else 12.0))
+	_found.light_color = Color(0.86, 0.92, 1.0) if phase == P.FIGHT else Color(1.0, 0.72, 0.42)
 	_found.position = pos + Vector3(0, 2.6, 0) + fwd * 2.2
 
 
-func _walk_as(v: Vector3) -> void:
-	var local: Vector3 = _body.global_basis.orthonormalized().inverse() * v
-	var clip: StringName = &"Idle"
-	if _body.held() != &"":
-		clip = &"Idle"
-	elif _height > 0.3 or _shape == S.SWARM:
-		clip = &"jump_3_midair"
-	elif v.length() > 0.8:
-		if absf(local.x) > absf(local.z):
-			clip = &"strafe_left" if local.x > 0.0 else &"strafe_right"
-		else:
-			clip = &"strafe_front" if local.z > 0.0 else &"strafe_back"
-	if clip != _clip:
-		_clip = clip
-		_body.play(clip, 0.15)
-	_body.anim.speed_scale = clampf(v.length() / 5.0, 0.7, 2.0) if v.length() > 0.8 else 1.0
+func _walk() -> void:
+	_body.bend.breathe = 1.0 if _body.held() == &"spent" else 0.0
+	_body.stride(_height <= 0.3 and _shape != S.SWARM, get_process_delta_time())
 
 
 func _keep_out(p: Vector3) -> Vector3:
@@ -1587,7 +1575,8 @@ func _keep_mass(delta: float, fwd: Vector3) -> void:
 		mass.rate = 2.0 # they hang
 	var face := Basis(Vector3.UP, atan2(fwd.x, fwd.z))
 	if round_ < 2 and phase == P.FIGHT:
-		mass.frame = Transform3D(face, at - fwd * 1.5 + Vector3.UP * (2.5 if round_ == 0 else 4.2))
+		# It stands in the middle of the wheel, against the dark, and the bottom of it goes round under the floor.
+		mass.frame = Transform3D(face, at - fwd * 1.8 + Vector3.UP * 1.5 * _body.scale.y)
 		mass.take(&"ring")
 	else:
 		# Twice: once your size, and once the size of the street behind it.
@@ -1811,9 +1800,9 @@ func _blade(delta: float, me: Vector3) -> void:
 	elif _mt > warn + (0.35 if _cut_n > 1 else 0.7):
 		_cut_n -= 1
 		if _cut_n <= 0:
-			_arm(0.0, 0.4)
+			_arm(0.0, 0.2)
 			mass.heat = 0.0
-			_done(1.5)
+			_give(1.1) # all of that went into the floor
 			return
 		_mt = 0.0
 		_swept = 0.001 if _swept == 0.0 else _swept
@@ -1903,6 +1892,7 @@ func _hand(delta: float, me: Vector3) -> void:
 	_hand_mark.visible = _mt < falls + 0.13
 	_hand_mark.position = _m_to + Vector3.UP * 0.05
 	_hand_mark.rotation.y = atan2(way.x, way.z)
+	_hand_mat.set_shader_parameter(&"wide", Vector3(3.5, 4.8, 0.9))
 	_hand_mat.set_shader_parameter(&"f", clampf(_mt / falls, 0.0, 1.0))
 	_hand_mat.set_shader_parameter(&"set_", 1.0 if _mt >= follow else 0.0)
 	if down >= 1.0 and not _m_hit:
@@ -1911,12 +1901,17 @@ func _hand(delta: float, me: Vector3) -> void:
 		_sound("collapse", 2.0, 0.8)
 		_shake(0.6)
 		var off: Vector3 = (me - _m_to) * Vector3(1, 0, 1)
-		if off.length() < Mass.HAND and me.y < 4.0:
+		# As it is: wider than it is deep, and longer where the fingers are.
+		var to_: Vector3 = Basis(Vector3.UP, atan2(way.x, way.z)).inverse() * off
+		var hit_: bool = false
+		var in_: float = Vector2(to_.x / 3.5, (to_.z - 0.9) / 4.8).length()
+		if in_ < 1.0 and me.y < 4.0:
 			_hurt([24.0, 27.0, 30.0][mini(round_, 2)], off.normalized())
+			hit_ = true
 		else:
-			if off.length() < Mass.HAND + 1.4:
+			if in_ < 1.4:
 				Clutch.near(player)
-		if round_ > 0:
+		if round_ > 0 and not hit_: # not both, one on top of the other
 			# A breath to land in, and then you jump.
 			get_tree().create_timer(0.38, false).timeout.connect(_ring.bind(_m_to))
 	mass.heat = maxf(0.0, 1.0 - (_mt - falls) * 3.0) if down >= 1.0 else mass.heat
@@ -1934,7 +1929,7 @@ func _hand(delta: float, me: Vector3) -> void:
 func _make_hand_mark() -> void:
 	_hand_mark = MeshInstance3D.new()
 	var q := PlaneMesh.new()
-	q.size = Vector2.ONE * Mass.HAND * 2.6
+	q.size = Vector2(12.0, 12.0)
 	_hand_mark.mesh = q
 	_hand_mat = ShaderMaterial.new()
 	_hand_mat.shader = Shader.new()
@@ -1942,9 +1937,11 @@ func _make_hand_mark() -> void:
 render_mode unshaded, blend_mix, depth_draw_never, shadows_disabled;
 uniform float f = 0.0;
 uniform float set_ = 0.0;
+uniform vec3 wide = vec3(3.5, 4.8, 0.9); // half across, half along, and how far forward the middle of it is
 void fragment() {
 	// Its shadow, and nothing else.
-	float d = length(UV - 0.5) * 2.6;
+	vec2 p = (UV - 0.5) * 12.0;
+	float d = length(vec2(p.x, p.y - wide.z) / wide.xy);
 	ALBEDO = vec3(0.0);
 	ALPHA = smoothstep(1.15, mix(0.25, 0.75, max(f, set_)), d) * (0.30 + 0.62 * max(f, set_));
 }"""
@@ -1964,7 +1961,7 @@ func _aim_lane(me: Vector3) -> void:
 	_spear_run = 0.0
 	for s: float in [-1.0, 1.0]:
 		for k in 4:
-			_strike(me + side * s * 4.9 + _lane * 3.7 * (float(k) - 2.0), false, 3.0 if round_ == 1 else 4.4, 3.6, 5.0 + 2.0 * float((k * 3 + int(s)) % 3), 0.05 * float(k))
+			_strike(me + side * s * 4.9 + _lane * 3.7 * (float(k) - 2.0), false, 3.0 if round_ == 1 else 4.4, 3.6, 1.35 + 0.25 * float((k * 3 + int(s)) % 3), 0.05 * float(k)) # low enough to see over
 	mass.take(&"ram")
 	_sound("warden_scrape", -2.0, 0.6)
 
@@ -2082,6 +2079,7 @@ var _dive_way := Vector3.ZERO
 func _aim_dive(me: Vector3) -> void:
 	if _hand_mark == null:
 		_make_hand_mark()
+	_hand_mat.set_shader_parameter(&"wide", Vector3(3.0, 3.0, 0.0))
 	_m_to = me * Vector3(1, 0, 1)
 	_spear_way = Vector3.DOWN
 	_spear_from = _body.position * Vector3(1, 0, 1) + Vector3.UP * 17.0
@@ -2279,6 +2277,8 @@ func _volley(me: Vector3, fwd: Vector3, _side: Vector3) -> void:
 	if _mt >= 0.35 + gap * float(i):
 		_m_to.y = float(i + 1)
 		var from: Vector3 = _body.position + Vector3(0, 1.35 * _body.scale.y, 0) + fwd * 0.6
+		if _body.held() == &"aim":
+			from = to_local(_body.at_bone("hand.R")) + fwd * 0.2
 		if mass.on and phase == P.FIGHT and _guard <= 0.0:
 			# From all round it, one after another, and they all come to where you are.
 			from = mass.piece(i * 37 + 11)
@@ -2507,6 +2507,7 @@ func _air(delta: float) -> void:
 				_hurt([13.0, 15.0, 17.0][mini(round_, 2)], (b[1] as Vector3).normalized())
 				gone = true
 		elif b[3] != 3 and boss.state == 2 and n.position.distance_to(to_local(boss.at)) < 0.8:
+			_worth = LINK # not whatever his last one was worth
 			_wound(b[3], n.position)
 			if _bolts.is_empty():
 				return # that was the one that put it down
@@ -2752,7 +2753,13 @@ func _struck(at: Vector3, power: int) -> void:
 	if _move != &"dash" and _move != &"leap" and _move != &"pass" and _knelt <= 0.0:
 		_vel += away * (2.5 + 1.8 * float(mini(power, 4)))
 	var now: int = Time.get_ticks_msec()
-	if _open > 0.0 or now - _flinched < 260 or g_held():
+	if _open > 0.0 or g_held():
+		# Down on one knee or half way into it, it still feels it.
+		var way: Vector3 = (_body.global_basis.orthonormalized().inverse() * (global_basis * away))
+		if _body.feet != null:
+			_body.feet.jolt_v += Vector3(way.z, way.x * 0.9, -way.x) * (2.6 + 1.3 * float(mini(power, 4)))
+		return
+	if now - _flinched < 260:
 		return
 	_flinched = now
 	var g: Gen = _body
@@ -2843,7 +2850,7 @@ func _overrun(delta: float) -> void:
 		var way: Vector3 = (me - _over).normalized()
 		mass.frame = Transform3D(Basis(Vector3.UP, atan2(way.x, way.z)), me + Vector3.UP * lerpf(HANG, 0.0, _falls_at(_t)) - way * 5.5 * (1.0 - _falls_at(_t)))
 		mass.frame.basis *= Basis(Vector3.RIGHT, -0.95 * (1.0 - _falls_at(_t)))
-	_walk_as(Vector3.ZERO)
+	_walk()
 	boss.position = _body.position
 	boss.at = to_global(_body.position + Vector3.UP * 1.3)
 	world.call(&"light_on", _body.position, (me - _body.position).normalized())
@@ -2876,7 +2883,6 @@ func _beaten() -> void:
 	mass.heat = 0.0
 	mass.frame = Transform3D(Basis.IDENTITY, Vector3(0, 0, -6.5))
 	_body.settle(0.0)
-	_clip = &"Idle"
 	_body.play(&"Idle", 0.3)
 	_body.anim.speed_scale = 0.6
 	_vel = Vector3.ZERO
@@ -3042,7 +3048,8 @@ func _ask() -> void:
 	_at(race, func() -> void: talk.call(&"say", [&"unit07_fin_race"]))
 	_at(cut, _everybody)
 	_at(cut + ALL_OF_THEM, func() -> void:
-		film.call(&"cut", _body.position + Vector3(0.75, 1.35, 1.9), _body.position + Vector3(0, 1.45, 0), 32.0, 4.0, _body.position + Vector3(0.6, 1.4, 1.6))
+		var tall: float = _body.scale.y # it has grown since the first of these shots
+		film.call(&"cut", _body.position + Vector3(0.75, 1.45, 1.9) * tall, _body.position + Vector3(0, 1.50, 0) * tall, 32.0, 4.0 + _len(&"rsi_dark"), _body.position + Vector3(0.6, 1.5, 1.6) * tall)
 		_body.eye.emission_energy_multiplier = 2.0
 		talk.call(&"say", [&"rsi_dark"]))
 	var back: float = cut + ALL_OF_THEM + 0.3 + _len(&"rsi_dark")
@@ -3156,7 +3163,6 @@ func _together() -> void:
 	_still()
 	_body.settle(0.3)
 	_wait = 2.0
-	_clip = &""
 	_note.add_theme_color_override(&"font_color", Color(1.0, 0.82, 0.5))
 	_say_note("PACE   +   20,000 PEOPLE", 3.6)
 	_at(1.2, func() -> void: talk.call(&"say", [&"maya_show"]))
@@ -3187,7 +3193,7 @@ func _one_back() -> void:
 		mass.let_go()
 	var was: int = _shape
 	_shape = [S.SWARM, S.WARDEN][_back - 1] if _back < 3 else S.ONE
-	world.call(&"mood", Color(0.165, 0.066, 0.044) if _shape == S.SWARM else (Color(0.085, 0.120, 0.150) if _shape == S.WARDEN else TOGETHER_MOOD), 1.6)
+	world.call(&"mood", Color(0.100, 0.046, 0.034) if _shape == S.SWARM else (Color(0.085, 0.120, 0.150) if _shape == S.WARDEN else TOGETHER_MOOD), 1.6)
 	var looks: Array = enc.get(&"_gens")
 	var old: Gen = _body
 	var g: Gen = looks[step[0]]
@@ -3207,7 +3213,6 @@ func _one_back() -> void:
 		_flock_in(g.position)
 	elif _shape == S.WARDEN:
 		_warden_in()
-	_clip = &""
 	_height = 0.0
 	_move = &""
 	_chain = 0
@@ -3369,6 +3374,7 @@ func _warden_out() -> void:
 	w.call(&"_die")
 	world.call(&"lamps", 14.0, 24.0)
 	_found.omni_range = 7.0
+	_found.light_color = Color(1.0, 0.72, 0.42)
 	var tw := w.create_tween()
 	tw.tween_interval(2.6)
 	tw.tween_property(w, ^"position:y", -16.0, 1.8).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
@@ -3399,7 +3405,8 @@ func _as_warden(_delta: float, me: Vector3) -> void:
 	world.call(&"light_on", _post, fwd)
 	(enc.get(&"_mine") as OmniLight3D).position = me + Vector3(0, 2.4, 0) - fwd * -1.5
 	_found.omni_range = 26.0
-	_found.light_energy = 16.0 * lit
+	_found.light_color = Color(0.86, 0.90, 1.0) # gold, all of it was one orange thing
+	_found.light_energy = 6.5 * lit
 	_found.position = _post + fwd * 9.0 + Vector3.UP * 9.0
 
 
@@ -3721,6 +3728,8 @@ func _process(delta: float) -> void:
 func _how_big() -> float:
 	if round_ == 0 and phase in [P.FIGHT, P.DOWN] and not _move in [&"blade", &"hand"]:
 		return -0.4 # nearer
+	if phase == P.TOGETHER and _shape == S.WARDEN:
+		return 1.0 # its head is a long way up
 	if not mass.on or not phase in [P.FIGHT, P.LAST, P.TOGETHER, P.DOWN]:
 		return 0.0
 	if phase == P.LAST or phase == P.TOGETHER or _move in [&"blade", &"hand", &"call"] or phase == P.DOWN and round_ > 0:
@@ -3763,7 +3772,7 @@ func _drop_it() -> void:
 	_height = 0.0
 	if _shape != S.ONE:
 		return
-	_walk_as(Vector3.ZERO)
+	_walk()
 	if _body.position.y > 0.02:
 		_body.create_tween().tween_property(_body, ^"position:y", 0.0, clampf(_body.position.y / 26.0, 0.05, 0.2))
 
