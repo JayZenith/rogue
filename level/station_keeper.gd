@@ -37,6 +37,8 @@ var _env: Environment
 var _safe: Vector3 = Vector3.ZERO
 var _steady: float = 0.0
 var _rescuing: bool = false
+var _wedged: float = 0.0 ## seconds of trying to move and not moving
+var _was_at := Vector3.ZERO
 var _lines: Array[MeshInstance3D] = []
 var _front: float = 0.0
 var _path := PackedVector3Array()
@@ -172,7 +174,11 @@ func _physics_process(delta: float) -> void:
 	if _is_fall(p):
 		_rescue()
 		return
-	if _player.is_on_floor() and p.y > DECK and _is_solid(p):
+	if _is_wedged(p, delta):
+		_rescue()
+		return
+	# Only where he can walk: not from the bottom of a gap.
+	if _player.is_on_floor() and p.y > DECK and Vector2(_player.velocity.x, _player.velocity.z).length() > 1.0 and _is_solid(p):
 		_steady += delta
 		if _steady > SETTLE:
 			_steady = 0.0
@@ -192,6 +198,23 @@ func _over_the_rail(p: Vector3, delta: float) -> void:
 
 static func _is_fall(p: Vector3) -> bool:
 	return p.y < (REACTOR_FLOOR if Vector2(p.x, p.z).length() < REACTOR_RADIUS else DECK)
+
+
+## Down between a wall and a crate, where there is floor but no way out of it.
+func _is_wedged(p: Vector3, delta: float) -> bool:
+	var tries: bool = (_player.get(&"player_input").get(&"motion") as Vector2).length() > 0.3
+	if Vector2(p.x - _was_at.x, p.z - _was_at.z).length() > 0.15:
+		_was_at = p
+		_wedged = 0.0
+	elif tries:
+		_wedged += delta
+	if _wedged < 1.0:
+		return false
+	_wedged = 0.4 # not every frame
+	for i in 8:
+		if not _player.test_move(_player.global_transform, Vector3(0.45, 0.0, 0.0).rotated(Vector3.UP, i * PI / 4.0)):
+			return false
+	return true
 
 
 ## Floor on every side, so nobody is put back on an edge.
@@ -224,6 +247,7 @@ func _rescue() -> void:
 func _put_back() -> void:
 	_rescuing = false
 	_steady = 0.0
+	_wedged = 0.0
 	if not is_instance_valid(_player):
 		return
 	_player.global_position = to_global(_safe + Vector3.UP * 0.15)
@@ -288,12 +312,12 @@ func _sign(at: Vector3, seen_from: Vector3, size: float) -> void:
 	var board := Node3D.new()
 	board.position = at
 	board.rotation.y = atan2(seen_from.x - at.x, seen_from.z - at.z)
-	board.scale = Vector3.ONE * size
+	board.scale = Vector3.ONE * size * 0.9
 	add_child(board)
 	# Something dark behind the words, or the beams at the back of the hall run through them.
 	var back := MeshInstance3D.new()
 	var slab := BoxMesh.new()
-	slab.size = Vector3(8.4, 2.9, 0.10)
+	slab.size = Vector3(9.8, 2.9, 0.10)
 	var paint := StandardMaterial3D.new()
 	paint.albedo_color = Color(0.012, 0.012, 0.015)
 	paint.roughness = 0.7
@@ -310,8 +334,8 @@ func _sign(at: Vector3, seen_from: Vector3, size: float) -> void:
 	var rows: Array = [["DATA HALL", "TAKEN", red], ["STATION", "TAKEN", red], ["CITY / 2 MILLION PEOPLE", "NEXT", Color(1.0, 0.93, 0.86)]]
 	for i in rows.size():
 		var y: float = 0.8 - 0.8 * float(i)
-		_text(board, rows[i][0], Vector3(-3.6, y, 0.0), HORIZONTAL_ALIGNMENT_LEFT, rows[i][2])
-		var state := _text(board, rows[i][1], Vector3(3.6, y, 0.0), HORIZONTAL_ALIGNMENT_RIGHT, rows[i][2])
+		_text(board, rows[i][0], Vector3(-4.3, y, 0.0), HORIZONTAL_ALIGNMENT_LEFT, rows[i][2])
+		var state := _text(board, rows[i][1], Vector3(4.3, y, 0.0), HORIZONTAL_ALIGNMENT_RIGHT, rows[i][2])
 		if i == 2:
 			_signs.append(state)
 
@@ -384,9 +408,7 @@ func is_aboard(at: Vector3) -> bool:
 func depart(film: Node3D, rider: Node3D) -> void:
 	_talk.hush()
 	var at: Vector3 = _sled.position
-	_sled.add_child(rider)
-	rider.position = Vector3(0, 0.35, -0.85)
-	rider.rotation.y = PI
+	Ride.board(_sled, rider)
 	var side := Vector3(-BRIDGE.z, 0, BRIDGE.x)
 	film.call(&"cut", at - side * 3.0 + BRIDGE * 2.2 + Vector3.UP * 1.9, at - BRIDGE * 0.8 + Vector3.UP * 1.35, 46.0, 3.0, at - side * 2.2 + BRIDGE * 1.4 + Vector3.UP * 1.9, at - BRIDGE * 11.0 + side * 2.0 + Vector3.UP * 1.0)
 	var y: float = at.y

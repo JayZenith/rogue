@@ -173,6 +173,71 @@ static func sled() -> Node3D:
 	return s
 
 
+## His right hand, closed on the rail in front of him.
+class Grip extends SkeletonModifier3D:
+	var on: Node3D ## the sled
+
+	func _process_modification_with_delta(_delta: float) -> void:
+		if on == null or not on.is_inside_tree():
+			return
+		var s: Skeleton3D = get_skeleton()
+		var into: Transform3D = s.global_transform.affine_inverse() * on.global_transform
+		var arm: int = s.find_bone(&"upper_arm.R")
+		var fore: int = s.find_bone(&"forearm.R")
+		var hand: int = s.find_bone(&"hand.R")
+		var from: Vector3 = s.get_bone_global_pose(arm).origin
+		var bend: Vector3 = s.get_bone_global_pose(fore).origin
+		var wrist: Vector3 = s.get_bone_global_pose(hand).origin
+		var a: float = from.distance_to(bend)
+		var b: float = bend.distance_to(wrist)
+		var to: Vector3 = into * Vector3(0.36, 1.43, -1.44) - from
+		var d: float = clampf(to.length(), absf(a - b) + 0.01, a + b - 0.005)
+		var way: Vector3 = to.normalized()
+		# The elbow hangs down and out.
+		var side: Vector3 = (into.basis * Vector3(0.55, -1.0, 0.3)).slide(way).normalized()
+		var along: float = (a * a - b * b + d * d) / (2.0 * d)
+		var elbow: Vector3 = from + way * along + side * sqrt(maxf(a * a - along * along, 0.0))
+		_swing(s, arm, bend - from, elbow - from)
+		_swing(s, fore, s.get_bone_global_pose(hand).origin - s.get_bone_global_pose(fore).origin, from + way * d - elbow)
+		# Palm down over the bar, the thumb's side towards him.
+		var x: Transform3D = s.get_bone_global_pose(hand)
+		var tip: Vector3 = s.get_bone_global_pose(s.find_bone(&"f_middle.01.R")).origin - x.origin
+		var wide: Vector3 = s.get_bone_global_pose(s.find_bone(&"f_index.01.R")).origin - s.get_bone_global_pose(s.find_bone(&"f_ring.01.R")).origin
+		var left: Vector3 = (into.basis * Vector3(-1, 0, 0)).normalized()
+		x.basis = _frame(into.basis * Vector3(0, -0.12, -1.0), left) * _frame(tip, wide).inverse() * x.basis
+		s.set_bone_global_pose(hand, x)
+		for f: String in ["index", "middle", "ring"]:
+			for k in 3:
+				var i: int = s.find_bone("f_%s.0%d.R" % [f, k + 1])
+				var q: Transform3D = s.get_bone_global_pose(i)
+				q.basis = Basis(left, 0.62) * q.basis
+				s.set_bone_global_pose(i, q)
+
+	func _swing(s: Skeleton3D, i: int, now: Vector3, to: Vector3) -> void:
+		var x: Transform3D = s.get_bone_global_pose(i)
+		x.basis = Basis(Quaternion(now.normalized(), to.normalized())) * x.basis
+		s.set_bone_global_pose(i, x)
+
+	func _frame(way: Vector3, wide: Vector3) -> Basis:
+		var z: Vector3 = way.normalized()
+		var w: Vector3 = wide.slide(z).normalized()
+		return Basis(w, z.cross(w), z)
+
+
+## Him, stood at the front of it and holding on.
+static func board(sled_: Node3D, him: Gen) -> void:
+	sled_.add_child(him)
+	var look: Dictionary = ((load("res://origin/origin_encounter.gd") as Script).get(&"LOOKS")[2] as Dictionary).duplicate()
+	look["eye"] = 3.4 # as bright as he really is: more than this, in the dark, and they are not blue
+	him.build(look)
+	him.position = Vector3(0, 0.35, -1.06)
+	him.rotation.y = PI
+	him.bend.turn = {&"spine1": Vector3(0.12, -0.08, 0), &"neck": Vector3(-0.09, 0.08, 0)}
+	var g := Grip.new()
+	g.on = sled_
+	him.skel.add_child(g)
+
+
 # ---------------------------------------------------------------- the ride
 func go(player: Node3D, we: WorldEnvironment) -> void:
 	_player = player
@@ -191,7 +256,7 @@ func go(player: Node3D, we: WorldEnvironment) -> void:
 	var fake: float = answer + _len(&"unit07_orb_city") + 0.8
 	var asks: float = fake + _len(&"radio_city2") + 0.6
 	_shut = asks - 0.8
-	_day = asks + _len(&"unit07_ride_face") + 1.8
+	_day = asks + _len(&"unit07_ride_face") + 2.9
 	var again: float = 11.6
 	while again < _day - 1.0:
 		get_tree().create_timer(again, false).timeout.connect(func() -> void:
@@ -211,11 +276,13 @@ func go(player: Node3D, we: WorldEnvironment) -> void:
 		# Him, being told that there are two of him.
 		[fake + 0.55 * (asks - fake), func() -> void: _film.cut(Vector3(0.55, 1.75, -2.75), Vector3(0.0, 1.78, -0.9), 34.0, 6.0, Vector3(0.45, 1.80, -2.35))],
 		[asks, func() -> void: _talk.say([&"unit07_ride_face"], 0.1)],
-		[_day - 3.8, func() -> void:
+		[_day - 2.7, func() -> void:
 			_end.visible = true
-			_film.cut(Vector3(0.75, 2.25, 3.1), Vector3(0.0, 1.75, -14.0), 58.0, 4.2, Vector3(0.35, 2.1, 1.5))],
+			_film.cut(Vector3(0.75, 2.25, 3.1), Vector3(0.0, 1.75, -14.0), 58.0, 3.2, Vector3(0.35, 2.1, 1.5))],
 		[_day, _out],
 	]
+	# The first of them now, or there is one frame from nowhere.
+	(_beats.pop_front()[1] as Callable).call()
 
 
 func _len(line: StringName) -> float:
@@ -265,13 +332,8 @@ func _build_tunnel() -> void:
 	_sled = sled()
 	add_child(_sled)
 	_seven = Gen.new()
-	_sled.add_child(_seven)
-	_seven.build((load("res://origin/origin_encounter.gd") as Script).get(&"LOOKS")[2])
+	board(_sled, _seven)
 	_seven.give_voice()
-	_seven.position = Vector3(0, 0.35, -0.85)
-	_seven.rotation.y = PI
-	# Weight forward, one hand on the rail.
-	_seven.bend.turn = {&"spine1": Vector3(0.16, 0.10, 0), &"neck": Vector3(-0.12, -0.10, 0), &"upper_arm.L": Vector3(-0.55, 0, 0.05), &"forearm.L": Vector3(-0.35, 0, 0)}
 	_lamp = OmniLight3D.new()
 	_lamp.light_color = WARM
 	_lamp.omni_range = 12.0
