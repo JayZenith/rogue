@@ -1491,6 +1491,11 @@ func _update_torch(delta: float) -> void:
 			near = 0.0
 		else:
 			power *= 1.0 - 0.97 * smoothstep(0.88, 1.0, d.dark)
+	if boss != null and is_instance_valid(boss) and (_intro == null or not is_instance_valid(_intro) or not _intro.active) and not (boss.state == 2 and boss._dread.mode in boss._dread.ALONE):
+		# Up against it there would be nothing but a white disc.
+		power *= lerpf(0.30, 1.0, smoothstep(7.0, 26.0, boss._chest.global_position.distance_to(pl.global_position)))
+	if _end != null and _end.active:
+		power *= 1.0 - _end.dark # his lamp is not in that film: it only lit the smoke in front of the camera
 	if _intro != null and is_instance_valid(_intro) and _intro.active:
 		power = _intro.lamp * 2.6
 		tight = 0.0
