@@ -100,6 +100,8 @@ var _dc_beacon_light: OmniLight3D = null
 var _dc_glow: StandardMaterial3D
 var _dc_fill: OmniLight3D
 var _mood: float = 0.0
+var _dusk: float = 0.0 ## it goes down once, and does not come back up
+var _sky_dusk: float = 0.0
 var _anim_t: float = 0.0
 var _rng: RandomNumberGenerator = RandomNumberGenerator.new()
 var _box_cache: Dictionary = {}
@@ -326,8 +328,8 @@ func get_agent_spawn_transforms() -> Array[Transform3D]:
 	return out
 
 
-## 0 = an ordinary day. 1 = the grid is theirs: smoke over the sun, and what is left is
-## cold, so that whatever is red is them.
+## 0 = an ordinary day. 1 = the grid is theirs: the sun has gone down on it, and what is
+## left is blue, so that whatever is red is them. Never so dark that the street is lost.
 func set_mood(k: float) -> void:
 	if _environment == null:
 		return
@@ -338,28 +340,34 @@ func set_mood(k: float) -> void:
 		_sun.directional_shadow_split_1 = 0.22 if dim else 0.06
 		_sun.directional_shadow_max_distance = 90.0 if dim else 150.0
 	_mood = k
+	_dusk = maxf(_dusk, k)
+	var night: float = _dusk
+	# Every change to the sky is a new radiance map: a few of them, not one a frame.
+	if absf(night - _sky_dusk) > 0.06 or (night != _sky_dusk and (night >= 1.0 or night <= 0.0)):
+		_sky_dusk = night
+		(_environment.sky.sky_material as ShaderMaterial).set_shader_parameter(&"dusk", night)
 	if air != null:
 		air.storm = k
 	_environment.ssao_enabled = dim
-	_environment.background_energy_multiplier = lerpf(1.0, 0.24, k)
-	_environment.ambient_light_energy = lerpf(2.4, 2.9 if ViewQuality.high else 4.0, k)
+	_environment.background_energy_multiplier = lerpf(1.0, 0.95, night)
+	_environment.ambient_light_energy = lerpf(2.4, 4.6 if ViewQuality.high else 5.6, night)
 	if _probe != null:
-		_probe.intensity = lerpf(1.1, 0.22, k) # it remembers the sky as it was
-	_environment.ambient_light_sky_contribution = lerpf(0.62, 0.30, k)
-	_environment.ambient_light_color = Color(0.62, 0.64, 0.74).lerp(Color(0.40, 0.46, 0.58), k)
-	_environment.fog_light_color = HAZE.lerp(Color(0.15, 0.18, 0.235), k)
+		_probe.intensity = lerpf(1.1, 0.22, night) # it remembers the sky as it was
+	_environment.ambient_light_sky_contribution = lerpf(0.62, 0.30, night)
+	_environment.ambient_light_color = Color(0.62, 0.64, 0.74).lerp(Color(0.36, 0.47, 0.68), night)
+	_environment.fog_light_color = HAZE.lerp(Color(0.155, 0.215, 0.34), night)
 	_environment.fog_light_energy = lerpf(0.75, 0.60 if ViewQuality.high else 1.0, k)
 	_environment.fog_density = lerpf(0.0017, 0.0045 if ViewQuality.high else 0.0078, k) # where there is no volume to it, more of the flat kind
 	if ViewQuality.high:
 		_environment.volumetric_fog_density = lerpf(0.0035, 0.007, k)
-		_environment.volumetric_fog_albedo = Color(0.95, 0.93, 0.90).lerp(Color(0.62, 0.66, 0.74), k)
-	_environment.fog_sky_affect = 0.62 * k
+		_environment.volumetric_fog_albedo = Color(0.95, 0.93, 0.90).lerp(Color(0.58, 0.66, 0.82), night)
+	_environment.fog_sky_affect = 0.22 * night
 	_environment.fog_sun_scatter = lerpf(0.20, 0.08, k)
 	_environment.glow_intensity = lerpf(0.35, 0.75, k)
 	_environment.glow_hdr_threshold = lerpf(1.3, 1.0, k)
-	_sun.light_energy = lerpf(4.4, 2.3, k)
-	_sun.light_specular = lerpf(1.0, 0.25, k)
-	_sun.light_color = Color(1.0, 0.83, 0.64).lerp(Color(0.74, 0.83, 1.0), k)
+	_sun.light_energy = lerpf(4.4, 0.7, night)
+	_sun.light_specular = lerpf(1.0, 0.25, night)
+	_sun.light_color = Color(1.0, 0.83, 0.64).lerp(Color(0.64, 0.76, 1.0), night)
 	_dc_glow.emission = Color(0.55, 0.80, 1.0).lerp(Color(1.0, 0.045, 0.025), k)
 	_dc_glow.emission_energy_multiplier = lerpf(1.1, 2.6, k)
 	_dc_glow.albedo_color = Color(0.5, 0.6, 0.7).lerp(Color(0.9, 0.1, 0.1), k)
