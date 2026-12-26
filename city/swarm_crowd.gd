@@ -208,6 +208,11 @@ func height(p: Vector3) -> float:
 	return h if h <= CLIMBABLE else 0.0
 
 
+## The top of whatever is there, walls and all.
+func rise(p: Vector3) -> float:
+	return _high[cell(p)]
+
+
 func is_open(p: Vector3) -> bool:
 	return absf(p.x) < 41.0 and p.z > -33.0 and p.z < 41.0 and _high[cell(p)] <= CLIMBABLE
 
@@ -429,6 +434,25 @@ func chest(i: int) -> Vector3:
 	if state[i] == CLING or state[i] == WALL or state[i] == FLY:
 		return pose[i] * Vector3(0.0, 1.15, 0.0)
 	return pos[i] + Vector3.UP * (0.0 if state[i] == DOWN else 1.15)
+
+
+## Whether this one is really touching him, now or on the way here since the last
+## frame: from its feet to its head, and from his. `p` is where he stands.
+const TOUCH: float = 0.85
+
+func touches(i: int, p: Vector3, delta: float, room: float = TOUCH) -> bool:
+	if pos[i].distance_squared_to(p) > 36.0:
+		return false
+	var whole: bool = state[i] in [CLING, WALL, FLY]
+	var up: Vector3 = pose[i].basis.y if whole else Vector3.UP
+	var at: Vector3 = pose[i].origin if whole else pos[i]
+	var gone: Vector3 = vel[i] * delta
+	for k in 1 + int(gone.length() / 0.5):
+		var foot: Vector3 = at - gone.limit_length(0.5 * float(k))
+		var near: PackedVector3Array = Geometry3D.get_closest_points_between_segments(p + Vector3.UP * 0.35, p + Vector3.UP * 1.55, foot + up * 0.3, foot + up * 1.6)
+		if near[0].distance_to(near[1]) < room:
+			return true
+	return false
 
 
 # ---------------------------------------------------------------- every frame
@@ -723,6 +747,7 @@ func _leap(i: int, delta: float) -> void:
 	var was: Vector3 = pos[i]
 	pos[i] = _from[i].lerp(goal[i], f) + Vector3.UP * 4.0 * _arc[i] * f * (1.0 - f)
 	var go: Vector3 = pos[i] - was
+	vel[i] = go / maxf(delta, 0.001)
 	if Vector2(go.x, go.z).length_squared() > 0.0001:
 		yaw[i] = lerp_angle(yaw[i], atan2(go.x, go.z), 1.0 - exp(-12.0 * delta))
 	_set_clip(i, &"air", 1.0)
@@ -957,6 +982,8 @@ func _draw_trails(delta: float) -> void:
 		var fast: float = clampf((vel[i].length() - 3.0) / 9.0, 0.0, 1.0)
 		if state[i] == CLING:
 			fast *= 0.35 * smoothstep(5.0, 16.0, far) # a hundred of these at once, and right in his face
+		else:
+			fast *= smoothstep(3.0, 13.0, far)
 		if fast <= 0.0:
 			continue
 		var side: Vector3 = (_trail[o] - _trail[o + 3]).cross(eye - pos[i]).normalized() * 0.11
@@ -986,6 +1013,18 @@ func _draw_all() -> void:
 	var n: int = 0
 	var f: int = 0
 	var h: int = 0
+	# The good body goes to whoever is nearest, not to whoever is first in the table.
+	var first: Array = []
+	for i in MAX:
+		if state[i] != OFF:
+			var away: float = eye.distance_squared_to(pos[i])
+			if away < NEAR * NEAR:
+				first.append([away, i])
+	if first.size() > NEAR_MAX:
+		first.sort()
+	var good: Dictionary = {}
+	for a: Array in first.slice(0, NEAR_MAX):
+		good[a[1]] = true
 	for i in MAX:
 		var st: int = state[i]
 		if st == OFF:
@@ -999,7 +1038,7 @@ func _draw_all() -> void:
 			h += 1
 		if dist > 200.0 and d.dot(look) < 0.0:
 			continue
-		var close: bool = dist < NEAR * NEAR and n < NEAR_MAX
+		var close: bool = good.has(i)
 		var o: int = (n if close else f) * 16
 		if close:
 			n += 1

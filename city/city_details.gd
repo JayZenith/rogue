@@ -433,6 +433,10 @@ static func _plume(root: Node3D, node_name: String, pos: Vector3, count: int, li
 	m.vertex_color_use_as_albedo = true
 	m.albedo_color = tint
 	m.albedo_texture = _puff()
+	# Never a white screen, when the lens goes through it.
+	m.distance_fade_mode = BaseMaterial3D.DISTANCE_FADE_PIXEL_ALPHA
+	m.distance_fade_min_distance = 2.0
+	m.distance_fade_max_distance = 8.0
 	m.proximity_fade_enabled = size1 < 10.0
 	m.proximity_fade_distance = 0.6
 	var q := QuadMesh.new()

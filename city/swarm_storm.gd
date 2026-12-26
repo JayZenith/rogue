@@ -18,7 +18,6 @@ const RED := Color(1.0, 0.10, 0.05)
 const MANY: int = 160
 const GOLDEN: float = 2.399963
 const TALL: float = 15.0
-const TOUCH: float = 1.15 ## the middle of one of them, and the middle of you
 const TOP: float = 12.0 ## where the router rides
 
 enum M { WHIRL, REACH, WAVE, RING, SPENT }
@@ -92,7 +91,6 @@ func rise(at: Vector3, _face: float) -> void:
 	_hurt = 0.0
 	bare = 0.0
 	_go = Vector3.ZERO
-	_nth = 0
 	_wait = 1.6
 	_away = 0.0
 	_turn_to(M.WHIRL)
@@ -201,21 +199,21 @@ func _whirl(delta: float, p: Vector3) -> void:
 	var way: Vector3 = to / maxf(far, 0.1)
 	_away -= delta
 	var keep: float = 25.0 if _away > 0.0 else 15.0
-	var want: Vector3 = way * clampf((far - keep) * 1.2, -11.0, 8.0) + way.cross(Vector3.UP) * _side * 4.5
+	var want: Vector3 = way * clampf((far - keep) * 1.2, -11.0, 8.0 if far < REACHES else 15.0) + way.cross(Vector3.UP) * _side * 4.5
 	if up_time < 6.4:
 		want = Vector3.ZERO
 	_go = _go.lerp(want, 1.0 - exp(-1.8 * delta))
 	if up_time < 6.4:
 		return
 	_wait -= delta
-	if _wait > 0.0 or player.get(&"_dead") == true:
+	if _wait > 0.0 or far > REACHES and _wait > -3.0 or player.get(&"_dead") == true:
 		return
 	_nth += 1
 	match _nth % 4:
 		1: _begin_reach(p)
 		2: _begin_wave(p)
-		3: _begin_reach(p)
-		_: _begin_ring(p)
+		3: _begin_ring(p)
+		_: _begin_reach(p)
 
 
 ## Where it can be: over the street and the square.
@@ -235,12 +233,14 @@ func _street(at: Vector3, p: Vector3) -> Vector3:
 # ---- an arm of it
 func _begin_reach(p: Vector3) -> void:
 	_turn_to(M.REACH)
+	_side = -_side # from the other side of it than the last time
 	_left = int(Difficulty.pick(0, 1, 2))
 	_mark = p
 	_say(&"warden_inhale", 0.0, 1.0)
 
 
-const REAR: float = 1.0
+const REAR: float = 1.15
+const REACHES: float = 24.0 ## from further off than this it comes nearer first
 const STRIKE: float = 0.26
 
 func _reach(p: Vector3, w: float) -> void:
@@ -248,7 +248,7 @@ func _reach(p: Vector3, w: float) -> void:
 	if _t < rear * 0.78:
 		var v: Vector3 = player.get(&"velocity")
 		_mark = p * Vector3(1, 0, 1) + (v * Vector3(1, 0, 1)).limit_length(9.0) * 0.22
-		_mark = root + (_mark - root).limit_length(27.0)
+		_mark = root + (_mark - root).limit_length(44.0) # round a corner is no place to hide
 		_mark.y = crowd.height(_mark)
 	elif _said == 0:
 		_said = 1
@@ -260,6 +260,7 @@ func _reach(p: Vector3, w: float) -> void:
 		if _left > 0:
 			_left -= 1
 			_turn_to(M.REACH)
+			_side = -_side
 			_t = REAR * w * 0.35 # it is most of the way up already
 			_say(&"warden_inhale", -2.0, 1.25)
 		else:
@@ -269,17 +270,18 @@ func _reach(p: Vector3, w: float) -> void:
 ## A place `f` of the way out along the arm.
 func _along(f: float) -> Vector3:
 	var w: float = Difficulty.warn()
-	var up: float = smoothstep(0.0, REAR * w * 0.7, _t)
+	var up: float = smoothstep(0.0, REAR * w * 0.6, _t)
 	var down: float = clampf((_t - REAR * w) / STRIKE, 0.0, 1.0)
 	down *= down
 	var out: Vector3 = (_mark - root) * Vector3(1, 0, 1)
 	var far: float = out.length()
 	out = out / maxf(far, 0.1)
 	var a: Vector3 = root + Vector3.UP * 7.0
-	# Back over its own shoulder, and then all the way out.
-	var high: Vector3 = root - out * 5.0 * up + Vector3.UP * lerpf(8.0, 19.0, up)
-	var tip: Vector3 = high.lerp(_mark + Vector3.UP * 0.6, down)
-	var mid: Vector3 = (root + out * (far * 0.45 * down) + Vector3.UP * lerpf(13.0, 10.0, down))
+	# Drawn back, out to one side of it where he can see all of it, and then over and down.
+	var wide: Vector3 = out.cross(Vector3.UP) * _side
+	var high: Vector3 = root + wide * 13.5 * up - out * 2.0 * up + Vector3.UP * lerpf(8.0, 20.0, up)
+	var tip: Vector3 = high.lerp(_mark + Vector3.UP * 0.6, down) + Vector3.UP * 5.0 * down * (1.0 - down)
+	var mid: Vector3 = (root + wide * 9.0 * up * (1.0 - down) + out * (far * 0.45 * down) + Vector3.UP * lerpf(8.5, 10.0, down))
 	return a.lerp(mid, f).lerp(mid.lerp(tip, f), f)
 
 
@@ -329,6 +331,10 @@ func _begin_ring(p: Vector3) -> void:
 	_turn_to(M.RING)
 	_mark = p * Vector3(1, 0, 1)
 	_from = root
+	_dir = ((root - p) * Vector3(1, 0, 1)).normalized()
+	# Down the street rather than into a house.
+	if absf(_mark.x + _dir.x * 14.0) > 16.0:
+		_dir = Vector3(-signf(_mark.x) * 0.4, 0, 0.92 if _mark.z < 14.0 else -0.92).normalized()
 	# The way through starts more or less where he is looking.
 	var cam: Camera3D = get_viewport().get_camera_3d()
 	var look: Vector3 = -cam.global_basis.z if cam != null else Vector3.FORWARD
@@ -351,6 +357,7 @@ func _ring(delta: float, p: Vector3, w: float) -> void:
 	root = _from.lerp(_mark, smoothstep(0.0, round_, _t))
 	if _t > round_ + SHUT * w:
 		slammed.emit(_mark)
+		root = _street(_mark + _dir * 13.0, p) # and it comes away from him
 		_spend()
 
 
@@ -364,6 +371,10 @@ func _spend() -> void:
 ## Some of them stay under the router; more than a third of them can be an arm.
 func _under(k: int) -> bool:
 	return k % 8 == 0
+
+
+func _in_arm(k: int) -> bool:
+	return k % 5 in [0, 1, 3] and not _under(k)
 
 
 func _place(k: int) -> Vector3:
@@ -382,9 +393,9 @@ func _place(k: int) -> Vector3:
 		return core_at + n * 2.3 + (x * cos(b) + y * sin(b)) * r + Vector3.DOWN * (4.5 * bare + 0.95)
 	match mode:
 		M.REACH:
-			if k % 5 == 1 or k % 5 == 3:
-				var g: float = pow(fposmod(f * 7.0, 1.0), 0.75)
-				var thick: float = lerpf(1.5, 0.75, g)
+			if _in_arm(k):
+				var g: float = pow(fposmod(f * 7.0, 1.0), 0.65)
+				var thick: float = lerpf(1.3, 0.8, g) + 0.7 * smoothstep(0.80, 0.95, g)
 				var at: Vector3 = _along(g)
 				var on: Vector3 = (_along(minf(g + 0.05, 1.0)) - _along(g - 0.05)).normalized()
 				var s: Vector3 = on.cross(Vector3.UP if absf(on.y) < 0.95 else Vector3.RIGHT).normalized()
@@ -481,7 +492,7 @@ func _t_dim(k: int) -> float:
 
 ## The ones that are about to be what hits you.
 func _striking(k: int) -> bool:
-	return mode == M.WAVE or mode == M.RING or mode == M.REACH and (k % 5 == 1 or k % 5 == 3) and not _under(k)
+	return mode == M.WAVE or mode == M.RING or mode == M.REACH and _in_arm(k)
 
 
 # ---------------------------------------------------------------- hurting him
@@ -497,14 +508,12 @@ func _touch(delta: float, p: Vector3) -> void:
 		M.WHIRL: live = _brush <= 0.0 and _t > 2.0 # it goes round him when it gathers itself up
 	if not live or _hit:
 		return
-	var you: Vector3 = p + Vector3.UP
 	for k in MANY:
 		var i: int = slots[k]
 		if i < 0 or crowd.state[i] != crowd.CLING or mode != M.WHIRL and not _striking(k):
 			continue
 		# Where it is, and where it was a moment ago: they are quick.
-		var c: Vector3 = crowd.chest(i)
-		if Geometry3D.get_closest_point_to_segment(you, c - _v[k] * delta, c).distance_to(you) > TOUCH:
+		if not crowd.touches(i, p, delta):
 			continue
 		hits += 1
 		var out: Vector3 = ((p - root) * Vector3(1, 0, 1)).normalized()
@@ -530,7 +539,7 @@ func _heart(delta: float) -> void:
 	var at: Vector3 = root + Vector3.UP * TOP + Vector3(sin(_turn * 0.9 + 4.0), 0.35 * sin(_turn * 2.0), cos(_turn * 0.7 + 3.4)) * 1.0
 	match mode:
 		M.WAVE: at = root - _dir * 1.5 + Vector3.UP * 8.5
-		M.RING: at = root + Vector3.UP * 9.0
+		M.RING: at = _mark + _dir * 14.0 + Vector3.UP * 7.5 # outside of it, where he can look at both
 		M.SPENT: at = root + Vector3.UP * (7.2 + 0.3 * sin(_t * 2.2))
 	core_at = core_at.lerp(at, 1.0 - exp(-5.0 * delta))
 	bare = move_toward(bare, 1.0 if _air > 0.0 or mode not in [M.WHIRL, M.REACH] else 0.0, delta * 5.0)
