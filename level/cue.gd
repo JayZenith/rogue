@@ -52,6 +52,25 @@ func _open(secs: float = 0.8) -> void:
 	tw.tween_callback(queue_free)
 
 
+var _hurried: bool = false
+var _quiet: bool = false
+
+
+## Seven seconds of black is a game that has stopped.
+func _hurry(on: bool) -> void:
+	if on == _hurried:
+		return
+	_hurried = on
+	if on:
+		_quiet = AudioServer.is_bus_mute(0)
+	Engine.time_scale = 8.0 if on else 1.0
+	AudioServer.set_bus_mute(0, on or _quiet)
+
+
+func _exit_tree() -> void:
+	_hurry(false)
+
+
 func _rest(secs: float) -> void:
 	await get_tree().create_timer(secs, false).timeout
 
@@ -120,7 +139,8 @@ func _city(last: bool) -> void:
 	while int(e.get(&"act")) < e.Act.OPEN:
 		await get_tree().process_frame
 	if last:
-		# Everything but the end of it.
+		# Everything but the end of it, quickly and without a sound.
+		_hurry(true)
 		e.call(&"_near_the_end")
 		while int(e.get(&"act")) != e.Act.SHAPE:
 			player.set(&"_invulnerability", 9.0)
@@ -129,6 +149,7 @@ func _city(last: bool) -> void:
 			await get_tree().process_frame
 		await get_tree().process_frame
 		e.mind.health = 5
+		_hurry(false)
 
 
 func _under(won: bool) -> void:
