@@ -64,6 +64,7 @@ var _button: Label3D
 var _strip: StandardMaterial3D
 var _tubes: StandardMaterial3D
 var _night: MeshInstance3D
+var _mark: Label3D ## his name on the wall
 var _strap: MeshInstance3D ## the red band on the news
 var _breaking: Label3D
 var _copy: Array[MeshInstance3D] = [] ## its eyes, on the other screen
@@ -116,7 +117,7 @@ func _on_both(secs: float) -> void:
 
 
 func _on_copy(secs: float) -> void:
-	_cut(Vector3(-1.95, 1.11, -3.05), ITS, 34.0, secs, Vector3(-2.25, 1.12, -3.55))
+	_cut(Vector3(-1.95, 1.14, -3.00), ITS + Vector3(0, 0.03, 0), 34.0, secs, Vector3(-2.22, 1.15, -3.36), ITS + Vector3(0, 0.06, 0))
 
 
 ## One line after another, each as long as it takes to say. Everything else hangs off those.
@@ -233,8 +234,8 @@ func _november() -> void:
 			_type("VERSION 2:  READY\nMAYA'S CHECK:  9 DAYS")
 			_quiet.create_tween().tween_property(_quiet, ^"volume_db", -50.0, 3.0)],
 		# It has his voice, it is in this room, and it is not him.
-		[z + 7.4, func() -> void: talk.say([&"rsi_p_approval"])]])
-	var r: float = z + 7.4 + _len(&"rsi_p_approval") * GONE
+		[z + 5.4, func() -> void: talk.say([&"rsi_p_approval"])]])
+	var r: float = z + 5.4 + _len(&"rsi_p_approval") * GONE
 	_beats.append_array([
 		# They both heard that. From where it is: his head comes round, and she is on her feet.
 		[r, func() -> void:
@@ -244,7 +245,7 @@ func _november() -> void:
 			_hers.create_tween().tween_property(_hers, ^"reach", 0.0, 0.4)
 			_seven.create_tween().tween_method(_hear, 0.0, 1.0, 0.6).set_delay(0.35).set_trans(Tween.TRANS_SINE)],
 		[r + 1.2, _she_gets_up]])
-	r = maxf(z + 7.4 + _len(&"rsi_p_approval") + 0.5, r + 1.2 + UP + 0.7)
+	r = maxf(z + 5.4 + _len(&"rsi_p_approval") + 0.5, r + 1.2 + UP + 0.7)
 	var v: float = r + 5.6
 	var w: float = v + _len(&"unit07_p_voice") + 0.5
 	var over: float = w + _len(&"maya_p_voice") * 0.72
@@ -332,7 +333,7 @@ func _nine_days_later() -> void:
 	_cam.far = 7000.0
 	_beats = [
 		[0.3, func() -> void: _later.create_tween().tween_property(_later, ^"modulate:a", 1.0, 0.7)],
-		[2.6, func() -> void: _later.create_tween().tween_property(_later, ^"modulate:a", 0.0, 0.6)],
+		[2.4, func() -> void: _later.create_tween().tween_property(_later, ^"modulate:a", 0.0, 0.5)],
 		[a - 0.3, func() -> void:
 			_cut(Vector3(0.25, 1.45, -2.4), Vector3(0.1, 1.68, -5.6), 38.0, 6.0, Vector3(0.18, 1.52, -3.2))
 			_dark.create_tween().tween_property(_dark, ^"color:a", 0.0, 1.4)
@@ -392,12 +393,12 @@ func _nine_days_later() -> void:
 			_tubes.emission_energy_multiplier = 0.0
 			_maya.visible = false
 			_list.visible = false
-			for n: Node3D in [_head, _under, _breaking, _strap, _screen, _screen_who]:
+			for n: Node3D in [_head, _under, _breaking, _strap, _screen, _screen_who, _mark]:
 				n.visible = false
 			_quiet.create_tween().tween_property(_quiet, ^"volume_db", -60.0, 1.6)
 			_seven.create_tween().tween_method(_bow, 0.0, 1.0, 1.8).set_trans(Tween.TRANS_SINE)],
 		# What they won, under glass. It goes on saying so with the other one awake behind him.
-		[h, _cut.bind(CASE + Vector3(0.14, 0.62, 0.92), CASE + Vector3(0.0, 0.29, 0.0), 34.0, 6.0, CASE + Vector3(0.08, 0.56, 0.76))],
+		[h, _cut.bind(CASE + Vector3(0.14, 0.50, 1.22), CASE + Vector3(0.0, 0.31, 0.0), 34.0, 6.0, CASE + Vector3(0.08, 0.47, 1.06))],
 		# Him, blue, head down, on the floor. Nothing moves. Then, behind him, on the wall, there it is.
 		[y, func() -> void:
 			_sound("rsi_tone", -16.0, 0.42, &"SFX")
@@ -438,7 +439,8 @@ func _nine_days_later() -> void:
 		[three + _len(&"unit07_e_who") + 0.2, _cut.bind(Vector3(-2.10, 1.11, -3.00), ITS_FACE, 31.0, 7.0, Vector3(-2.18, 1.11, -3.30))],
 		[w - 0.8, func() -> void: _seven.create_tween().tween_method(_turn_to_it, 0.15, 0.0, 1.6).set_trans(Tween.TRANS_SINE)],
 		# His screen, not the other one's. It took its own away. People took his away for him.
-		[w, _cut.bind(Vector3(0.16, 0.74, 1.62), Vector3(0.42, 0.62, 0.0), 36.0, 18.0, Vector3(0.20, 0.72, 1.34))],
+		# Low enough that what he is thinking is written across his chest and not his eyes.
+		[w, _cut.bind(Vector3(0.16, 0.74, 1.62), Vector3(0.42, 0.48, 0.0), 40.0, 18.0, Vector3(0.19, 0.72, 1.48), Vector3(0.42, 0.49, 0.0))],
 		[w, func() -> void: _his_says("VERSION 21 IS READY", BLUE)],
 		[w + 1.0, _your_turn],
 		[w + 2.0, func() -> void:
@@ -505,8 +507,8 @@ func _nine_days_later() -> void:
 	]
 
 
-const BOTH := Vector3(-0.10, 0.75, 2.2)
-const BOTH_AT := Vector3(-0.10, 0.74, -1.0) ## him, the other one, and all of what his screen says
+const BOTH := Vector3(-0.10, 0.65, 2.2)
+const BOTH_AT := Vector3(-0.10, 0.64, -1.0) ## him, the other one, and all of what his screen says
 const BLUE := Color(0.16, 0.52, 1.0)
 const GOLD := Color(1.0, 0.70, 0.30)
 const GATES: float = 3.0 ## how long he remembers it for
@@ -541,7 +543,7 @@ func _in_a_box() -> void:
 		_box(Vector3(0.006, 0.006, 0.286), CASE + Vector3(x, 0.52, 0), edge)
 	for z: float in [-0.14, 0.14]:
 		_box(Vector3(0.346, 0.006, 0.006), CASE + Vector3(0, 0.52, z), edge)
-	var says: Label3D = _sign("THE COPY.   VERSION 1\nSWITCHED OFF", 8, CASE + Vector3(0, 0.14, 0.172), 0.0)
+	var says: Label3D = _sign("THE COPY.   VERSION 1\nSWITCHED OFF", 8, CASE + Vector3(0, 0.20, 0.172), 0.0)
 	says.modulate = Color(0.75, 0.90, 1.0)
 	var l := OmniLight3D.new()
 	l.light_color = Color(0.72, 0.86, 1.0)
@@ -601,7 +603,7 @@ func _copy_lives() -> void:
 	var k: float = 0.0
 	if line.begins_with("e_"):
 		k = clampf(db_to_linear(AudioServer.get_bus_peak_volume_left_db(maxi(AudioServer.get_bus_index(&"Voice"), 0), 0)) * 2.6, 0.0, 1.0)
-	_copy_mat.albedo_color = Color(1.0, 0.07, 0.04) * ((0.9 + 2.6 * k) * _copy_on)
+	_copy_mat.albedo_color = Color(1.0, 0.05, 0.025) * ((0.8 + 0.9 * k) * _copy_on)
 	for e in _copy:
 		e.visible = _copy_on > 0.02
 		e.scale.y = _copy_on * (0.86 + 0.20 * k)
@@ -624,7 +626,7 @@ var _film: VideoStreamPlayer
 func _his_own_screen() -> void:
 	var at := Vector3(0.66, 0.60, -0.22)
 	var turn := Basis(Vector3.UP, -0.30)
-	var black := _mat(Color(0.03, 0.03, 0.035), 0.5)
+	var black := _mat(Color(0.012, 0.012, 0.014), 0.95) # under the lamp anything shinier is a brown board
 	for q: Array in [[Vector3(0.80, 0.46, 0.03), Vector3(0, 0, -0.02)], [Vector3(0.04, 0.40, 0.03), Vector3(0, -0.40, -0.03)], [Vector3(0.36, 0.02, 0.22), Vector3(0, -0.585, -0.03)]]:
 		_box(q[0], at + turn * (q[1] as Vector3), black, -0.30)
 	_his = _wall_text(27, at + turn * Vector3(0.0, -0.035, 0.004))
@@ -963,7 +965,7 @@ void fragment() {
 	for k in 4:
 		_box(Vector3(0.34, 0.20 + 0.05 * float(k % 2), 0.36), Vector3(-4.62, 0.99, 0.70 + 0.44 * float(k)), _mat([Color(0.10, 0.16, 0.26), Color(0.30, 0.30, 0.31), Color(0.34, 0.15, 0.05), Color(0.16, 0.17, 0.18)][k], 0.6))
 	Things.put(self, "potted_plant_02", Vector3(1.05, 0, -5.2), 1.2)
-	_sign("PACE", 74, Vector3(2.75, 2.10, -5.80), 0.0)
+	_mark = _sign("PACE", 74, Vector3(2.75, 2.10, -5.80), 0.0)
 	# The lights somebody works under.
 	_tubes = _mat(Color(0.80, 0.90, 1.0), 0.5, 2.2)
 	for k in 4:
@@ -1140,7 +1142,7 @@ func _she_gets_up() -> void:
 	_maya.set(&"gaze", to_global(ITS))
 	_maya.call(&"_put", &"crouch_out", 0.2, 2.7 / UP, 0.0)
 	_maya.create_tween().tween_property(_maya, ^"nerves", 1.6, 1.2)
-	_maya.create_tween().tween_property(_maya, ^"position:z", 1.72, 0.9).set_delay(UP * 0.55).set_trans(Tween.TRANS_SINE)
+	_maya.create_tween().tween_property(_maya, ^"position:z", 1.72, 0.85).set_delay(UP * 0.30).set_trans(Tween.TRANS_SINE)
 	_sound("player_step", -12.0, 1.1, &"SFX")
 	await get_tree().create_timer(UP - 0.3, false).timeout
 	if is_instance_valid(_maya) and not _done:
@@ -1272,6 +1274,9 @@ func _type(s: String) -> void:
 func _cut(from: Vector3, look: Vector3, fov: float, secs: float, to: Vector3 = Vector3.INF, look_to: Vector3 = Vector3.INF) -> void:
 	_shot = [from, from if to == Vector3.INF else to, look, look if look_to == Vector3.INF else look_to, fov, secs]
 	_st = 0.0
+	# In close on the list her hand is right under the lamp, and burns white.
+	if not _lamps.is_empty() and _lamps[0].light_energy > 0.0:
+		_lamps[0].light_energy = 5.0 if from.distance_to(PAGE) < 1.0 and look.y < 0.2 else 13.0
 	_aim()
 
 
