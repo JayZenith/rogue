@@ -8,11 +8,12 @@ static var _saved: Dictionary = {}
 static var _owner_id: int = 0
 static var _pace: Node
 static var _base: float = 0.5
+static var _top: float = 0.77
 static var _who: Node
 static var high: bool = false ## a machine that can take all of it: every pixel, better shadows, reflections
 
 
-static func begin(w: Window, scale: float, who: Node) -> void:
+static func begin(w: Window, scale: float, who: Node, top: float = 0.77) -> void:
 	if not _saved.is_empty():
 		_restore(w)
 	if w == null or DisplayServer.get_name() == "headless" or RenderingServer.get_current_rendering_method() != "forward_plus":
@@ -20,6 +21,7 @@ static func begin(w: Window, scale: float, who: Node) -> void:
 	_saved = {"scaling_3d_scale": w.scaling_3d_scale, "scaling_3d_mode": w.scaling_3d_mode, "use_taa": w.use_taa, "fsr_sharpness": w.fsr_sharpness}
 	_owner_id = who.get_instance_id()
 	_base = scale
+	_top = top
 	_who = who
 	_put(w)
 
@@ -36,6 +38,7 @@ static func _put(w: Window) -> void:
 	w.scaling_3d_scale = maxf(w.scaling_3d_scale, _base)
 	_pace = (load("res://effects_shared/pace.gd") as Script).new()
 	_pace.set(&"base", _base)
+	_pace.set(&"top", _top)
 	w.add_child.call_deferred(_pace)
 	# Half-resolution, lowest sample count: 5 ms down to about 1 on an iGPU.
 	RenderingServer.environment_set_ssao_quality(RenderingServer.ENV_SSAO_QUALITY_VERY_LOW, true, 0.5, 2, 50.0, 300.0)

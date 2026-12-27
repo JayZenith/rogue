@@ -119,7 +119,7 @@ var _deaf: AudioEffectLowPassFilter
 
 func _ready() -> void:
 	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF # it all moves every frame already: smoothed again, it slides on a cut
-	ViewQuality.begin(get_window(), 0.77, self)
+	ViewQuality.begin(get_window(), 0.77, self, 0.90)
 	if menu:
 		menu = false
 		_idle()
