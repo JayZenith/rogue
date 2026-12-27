@@ -108,7 +108,11 @@ func find(near: float, far: float, lit: bool, kinds: Array, but: Rect2 = Rect2()
 					worth -= 1.2 * maxf(ahead, 0.0)
 					# But somewhere a lamp can get to, once he has turned round to it.
 					s["fair"] = _fair(s, him, e)
-					worth -= 0.0 if s.fair else 4.0
+					if near >= 26.0:
+						# The far end of the place: he has to come all the way for it, and there is time to walk round.
+						worth += 0.12 * gap
+					elif not s.fair:
+						worth -= 4.0
 				if worth > most:
 					most = worth
 					best = s

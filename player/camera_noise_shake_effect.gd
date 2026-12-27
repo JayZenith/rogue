@@ -18,6 +18,8 @@ var recoil: float = 0.0 ## pitch, on a spring
 var recoil_v: float = 0.0
 var nod: float = 0.0 ## down, to keep him in the picture; player_input sets it
 var _nodded: float = 0.0
+var _drop: float = 0.0
+var _drop_t: float = 9.0
 var noise := FastNoiseLite.new()
 var noise_seed: int = randi()
 
@@ -39,7 +41,9 @@ func _process(delta: float) -> void:
 		var d: float = minf(delta, 0.033)
 		recoil_v += (-520.0 * recoil - 34.0 * recoil_v) * d
 		recoil += recoil_v * d
-	if trauma > 0.0 or moving or not is_equal_approx(nod, _nodded):
+	var falling: bool = _drop_t < 0.62
+	_drop_t += delta
+	if falling or trauma > 0.0 or moving or not is_equal_approx(nod, _nodded):
 		_nodded = nod
 		decay_trauma(delta)
 		apply_shake(delta)
@@ -48,6 +52,12 @@ func _process(delta: float) -> void:
 ## The gun pushes back: up fast, down slower, past the middle a hair.
 func kick(amount: float) -> void:
 	recoil_v = minf(recoil_v + amount * 42.0, 2.2)
+
+
+## Something very heavy came down: the picture goes down with it, once, and comes back.
+func drop(amount: float) -> void:
+	_drop = maxf(amount, _drop if _drop_t < 0.2 else 0.0)
+	_drop_t = 0.0
 
 
 # Add trauma to start/continue the shake.
@@ -69,7 +79,9 @@ func apply_shake(delta: float) -> void:
 	var yaw: float = MAX_YAW * shake * get_noise_value(noise_seed, time)
 	var pitch: float = MAX_PITCH * shake * get_noise_value(noise_seed + 1, time)
 	var roll: float = MAX_ROLL * shake * get_noise_value(noise_seed + 2, time)
-	rotation = start_rotation + Vector3(nod + pitch + recoil * lerpf(0.4, 1.0, Comfort.shake), yaw, roll)
+	# Down in a twentieth of a second, and half a second coming back.
+	var down: float = _drop * 0.062 * lerpf(0.35, 1.0, Comfort.shake) * (smoothstep(0.0, 0.05, _drop_t) * (1.0 - smoothstep(0.05, 0.60, _drop_t)))
+	rotation = start_rotation + Vector3(nod - down + pitch + recoil * lerpf(0.4, 1.0, Comfort.shake), yaw, roll)
 
 
 # Return a random float in range(-1, 1) using OpenSimplex noise.

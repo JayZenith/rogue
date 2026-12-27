@@ -60,6 +60,7 @@ const Hide = preload("res://datacenter/boss_hide.gd")
 const CityFx = preload("res://city/city_swarm_fx.gd")
 const Club = preload("res://datacenter/boss_club.gd")
 const Fall = preload("res://datacenter/boss_fall.gd")
+const Impact = preload("res://datacenter/boss_impact.gd")
 const DreadScript = preload("res://datacenter/boss_dread.gd")
 const Ward = preload("res://effects_shared/ward.gd")
 const Melee = preload("res://datacenter/boss_melee.gd")
@@ -1908,6 +1909,10 @@ func _blink(gap: float, there: Vector3 = Vector3.INF) -> void:
 
 func _land() -> void:
 	_touch_down()
+	if _impact == null:
+		_load_thumps()
+	_impact.hit(_flat, player)
+	_dread.cut_short()
 	_crater(_flat, 5.0)
 	var host: Node = _get_effect_parent()
 	if host != null and host.has_method(&"destroy_obstacles_in_radius"):
@@ -1956,6 +1961,7 @@ static func _set_of(n: String, k: int) -> Array:
 const HEFT: Dictionary = {&"land": -1.0, &"slam": -3.0, &"hit": -3.0, &"step": -8.0, &"swing": -10.0, &"claw": -10.0, &"groan": -15.0}
 static var _weights: Dictionary = {}
 var _thumps: Array[AudioStreamPlayer3D] = []
+var _impact: Impact
 var _thump_i: int = 0
 var _thump_was: Dictionary = {}
 var thumped: int = 0
@@ -1964,6 +1970,8 @@ var thumped: int = 0
 func _load_thumps() -> void:
 	if _weights.is_empty():
 		_weights = {&"land": _set_of("land", 3), &"slam": _set_of("slam", 3), &"step": _set_of("step", 5), &"claw": _set_of("claw", 5), &"hit": _set_of("hit", 3), &"groan": _set_of("groan", 4), &"swing": _set_of("swing", 3)}
+	_impact = Impact.new()
+	add_child(_impact)
 	for i in 10:
 		var p := AudioStreamPlayer3D.new()
 		p.bus = &"Weight"

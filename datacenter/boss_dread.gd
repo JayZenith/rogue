@@ -51,6 +51,7 @@ const CROAKS: Array = [preload("res://audio/sfx/warden_croak1.wav"), preload("re
 const SHRIEKS: Array = [preload("res://audio/sfx/warden_scream1.wav"), preload("res://audio/sfx/warden_scream2.wav"), preload("res://audio/sfx/warden_scream3.wav")]
 const MOANS: Array = [preload("res://audio/sfx/warden_moan1.wav"), preload("res://audio/sfx/warden_moan2.wav"), preload("res://audio/sfx/warden_moan3.wav")]
 const EYES: float = 0.80 ## how much of `show` is its eyes over the edge, and no more of it
+const NEAR: float = 24.0 ## HUNT: it keeps right in until he is this close, and only this close is it found
 const SLIVER: float = 0.70 ## and in the black: one eye, if that
 const GROWLS: Array = [preload("res://audio/sfx/warden_growl1.wav"), preload("res://audio/sfx/warden_growl2.wav")]
 const PAINS: Array = [preload("res://audio/sfx/warden_pain1.wav"), preload("res://audio/sfx/warden_pain2.wav")]
@@ -93,6 +94,7 @@ var jump: bool = false # the same: at the player, off the floor
 var ambush: bool = false # the same, out of the dark
 var coming: bool = false # HUNT: it has been found, and here it is
 var hunts: int = 0
+var _close: float = 0.0 # HUNT: how near he has got to it. Only his heart knows.
 var from_there: bool = false # it comes from the wall it was behind
 var over: bool = false # and over the top of it
 var hop: bool = false # one-frame request: PEEK, over to `goal`
@@ -640,12 +642,13 @@ func _enter(m: Mode) -> void:
 			_first = true
 			# The first time you hear where it is. After that, mostly, you do not.
 			silent = hunts > 1 and randf() < 0.7
-			_limit = 38.0 if silent else 32.0
+			_limit = 65.0
 			_still_t = 0.0
 			_tick_cd = 1.0
 			holds_fire = true
 			crawl = true
-			_hunt_cd = randf_range(45.0, 60.0)
+			_close = 0.0
+			_hunt_cd = randf_range(60.0, 80.0)
 			_hush_cd = maxf(_hush_cd, 45.0)
 			_dark_cd = randf_range(28.0, 40.0)
 			_play(preload("res://audio/sfx/breaker.wav"), 3.0)
@@ -806,6 +809,7 @@ func _hunt(delta: float, boss: Node3D, player: Node3D) -> void:
 	if beat in [Beat.GOING, Beat.WAITING] and _t > _limit and hide.show < 0.1:
 		_lights_up()
 		return
+	_close = move_toward(_close, 1.0 - smoothstep(13.0, 46.0, gap) if hide.on else 0.0, delta * 0.6)
 	match beat:
 		Beat.GOING:
 			if not hide.on:
@@ -819,12 +823,12 @@ func _hunt(delta: float, boss: Node3D, player: Node3D) -> void:
 						mouth = boss.global_position + Vector3.UP * 15.0
 						_turn_to(Beat.STANDS)
 						return
-				var s: Dictionary = _somewhere(hide, 13.0, 30.0)
+				var s: Dictionary = _somewhere(hide, 34.0, 80.0)
 				if s.is_empty():
 					if _t > 4.0:
 						_lights_up()
 					return
-				_go_along(boss.global_position + Vector3.UP * 3.0, hide.edge(s) - s.across * 5.0 + Vector3.UP * 3.0, 2.2)
+				_go_along(boss.global_position + Vector3.UP * 3.0, hide.edge(s) - s.across * 5.0 + Vector3.UP * 3.0, 3.4)
 				hide.take(s, true)
 				return
 			if _trail.is_empty():
@@ -845,20 +849,23 @@ func _hunt(delta: float, boss: Node3D, player: Node3D) -> void:
 				return
 			if false_find:
 				# It hears you come. When you get there it has gone, and only just.
-				if gap < 14.0 or _bt > 6.0:
-					var s: Dictionary = _somewhere(hide, 11.0, 27.0)
+				if gap < 15.0:
+					var s: Dictionary = _somewhere(hide, 20.0, 40.0)
 					false_find = false
 					if s.is_empty():
 						return
 					hide.leave_marks(hide.spot, 9.0, false)
 					_go_along(mouth, hide.edge(s) - s.across * 5.0 + Vector3.UP * 3.0, 1.9)
 					hide.take(s, true)
-					_limit = maxf(_limit, _t + 18.0)
+					_limit = maxf(_limit, _t + 35.0)
 					_still_t = 0.0
 					_turn_to(Beat.GOING)
 				return
 			# Its eyes, over the edge, for as long as it takes to see where you are. Then not.
 			_shy_cd -= delta
+			if gap > NEAR:
+				hide.want = 0.0
+				_shy_cd = maxf(_shy_cd, 1.2)
 			if _shy_cd <= 0.0:
 				if hide.want > 0.0:
 					hide.want = 0.0
@@ -868,7 +875,7 @@ func _hunt(delta: float, boss: Node3D, player: Node3D) -> void:
 					hide.want = SLIVER if hide.spot.how == Hide.How.CORNER else 0.9 # over the top there is more of it to get past the edge
 					hide.quick = 0.6
 					_shy_cd = randf_range(3.2, 5.0)
-			if hide.show > 0.55 and boss.lamp_on_face() or _seen > 5.0:
+			if hide.show > 0.55 and gap < NEAR + 4.0 and boss.lamp_on_face() or _seen > 5.0:
 				_seen += delta
 				if _seen > 0.12:
 					found += 1
@@ -906,15 +913,15 @@ func _lights_up() -> void:
 	_play(preload("res://audio/sfx/breaker.wav"), 2.0)
 
 
-## Round a corner mostly. Another wall than the last one, if there is one.
+## Round a corner: over the top it cannot be found with a lamp. Another wall than the last one, if there is one.
 func _somewhere(hide: Hide, near: float, far: float) -> Dictionary:
 	var last: Rect2 = hide.spot.wall if not hide.spot.is_empty() else Rect2()
 	var any: Dictionary = {}
-	for kinds: Array in [[Hide.How.CORNER] if randf() < 0.7 else [Hide.How.TOP], [Hide.How.CORNER, Hide.How.TOP]]:
-		for reach: float in [0.0, 10.0]:
+	for kinds: Array in [[Hide.How.CORNER], [Hide.How.TOP]]:
+		for reach: float in [0.0, 10.0, 40.0]:
 			var s: Dictionary = hide.find(near - 0.3 * reach, far + reach, false, kinds, last)
 			if not s.is_empty():
-				if s.fair:
+				if s.fair or near >= 26.0:
 					return s
 				any = s
 	return any
@@ -1169,9 +1176,10 @@ func _ambient(delta: float, dist: float, enraged: bool) -> void:
 		# Your own heart, a long way down.
 		_heart_cd -= delta
 		if _heart_cd <= 0.0:
-			_heart_cd = 1.15 if mode == Mode.HUSH else 0.75
-			_heart.volume_db = -20.0 if mode == Mode.HUSH else -11.0
-			_heart.pitch_scale = 0.9
+			# Slow, and a long way down. It is quicker the nearer he gets, and that is all he is told.
+			_heart_cd = lerpf(1.45, 0.50, _close)
+			_heart.volume_db = lerpf(-20.0, -4.0, _close)
+			_heart.pitch_scale = lerpf(0.86, 1.05, _close)
 			_heart.play()
 		return
 	_breath_cd -= delta
@@ -1233,6 +1241,12 @@ func _shock(db: float) -> void:
 	_hit.play()
 	_play(preload("res://audio/sfx/scare_hit.wav"), db - 1.0)
 	_cry_cd = 1.6
+
+
+## It has landed. Nothing is louder than that, its own voice least of all.
+func cut_short() -> void:
+	if _hit.playing:
+		_hit.create_tween().tween_property(_hit, ^"volume_db", -50.0, 0.07)
 
 
 func pain() -> void:
