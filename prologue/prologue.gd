@@ -217,7 +217,7 @@ func _november() -> void:
 			_on_her(6.0, 0.8)],
 		[float(at[&"unit07_p_me"]) - 0.15, _on_him.bind(3.0, 0.5)],
 		[float(at[&"maya_p_body"]) - 0.1, _on_her.bind(5.0, 0.5)],
-		[part.call(&"maya_p_body", 0.50), _on_him.bind(6.0, 0.5)],
+		[part.call(&"maya_p_body", 0.40), _on_him.bind(6.0, 0.5)],
 		[float(at[&"maya_p_rule"]) - 0.2, _on_both.bind(6.0)],
 		[part.call(&"maya_p_rule", 0.45), _on_her.bind(7.0, 0.2)],
 		[float(at[&"unit07_p_if"]) - 0.2, _on_him.bind(4.0, 0.8)],
