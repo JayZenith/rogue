@@ -12,7 +12,7 @@ var scorch: bool = true
 # Optional lighter variants (used by the boss's staggered death bursts) so
 # small secondary bursts don't stack full pillars/smoke/lights.
 var pillar: bool = true
-var smoke: bool = true
+var smoke: bool = false
 var light_mult: float = 1.0
 var sparks_scale: float = 1.0
 

@@ -6,7 +6,6 @@ const CRASHES: Array = [preload("res://audio/sfx/w_crash1.wav"), preload("res://
 
 var _snd: AudioStreamPlayer
 var _bits: CPUParticles3D
-var _ring: CPUParticles3D
 var _cracks: Array[MeshInstance3D] = []
 var _next: int = 0
 var _was: int = -1
@@ -50,54 +49,6 @@ func _ready() -> void:
 	_bits.scale_amount_min = 0.35
 	_bits.scale_amount_max = 1.7
 	add_child(_bits)
-	_ring = CPUParticles3D.new()
-	var puff := QuadMesh.new()
-	puff.size = Vector2(3.4, 3.4)
-	var dust := StandardMaterial3D.new()
-	dust.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	dust.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
-	dust.vertex_color_use_as_albedo = true
-	dust.roughness = 1.0
-	dust.proximity_fade_enabled = true
-	dust.proximity_fade_distance = 1.4
-	var soft := GradientTexture2D.new()
-	var fade := Gradient.new()
-	fade.set_color(0, Color(1, 1, 1, 1))
-	fade.set_color(1, Color(1, 1, 1, 0))
-	soft.gradient = fade
-	soft.fill = GradientTexture2D.FILL_RADIAL
-	soft.fill_from = Vector2(0.5, 0.5)
-	soft.fill_to = Vector2(1.0, 0.5)
-	dust.albedo_texture = soft
-	puff.material = dust
-	_ring.mesh = puff
-	_ring.amount = 40
-	_ring.lifetime = 1.7
-	_ring.explosiveness = 1.0
-	_ring.one_shot = true
-	_ring.emitting = false
-	_ring.local_coords = false
-	_ring.emission_shape = CPUParticles3D.EMISSION_SHAPE_RING
-	_ring.emission_ring_axis = Vector3.UP
-	_ring.emission_ring_radius = 4.0
-	_ring.emission_ring_inner_radius = 3.0
-	_ring.emission_ring_height = 0.5
-	_ring.direction = Vector3.UP
-	_ring.spread = 12.0
-	_ring.initial_velocity_min = 0.6
-	_ring.initial_velocity_max = 1.6
-	_ring.radial_accel_min = 26.0
-	_ring.radial_accel_max = 38.0
-	_ring.damping_min = 9.0
-	_ring.damping_max = 13.0
-	_ring.gravity = Vector3.ZERO
-	_ring.scale_amount_min = 0.7
-	_ring.scale_amount_max = 1.7
-	var thin := Gradient.new()
-	thin.set_color(0, Color(0.46, 0.47, 0.50, 0.72))
-	thin.set_color(1, Color(0.42, 0.43, 0.46, 0.0))
-	_ring.color_ramp = thin
-	add_child(_ring)
 	var black := StandardMaterial3D.new()
 	black.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	black.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
@@ -155,10 +106,9 @@ func hit(at: Vector3, him: Node3D) -> void:
 	_snd.volume_db = lerpf(-9.0, 4.0, near)
 	_snd.pitch_scale = randf_range(0.93, 1.03)
 	_snd.play()
-	for p: CPUParticles3D in [_bits, _ring]:
-		p.global_position = at + Vector3.UP * 0.3
-		p.restart()
-		p.emitting = true
+	_bits.global_position = at + Vector3.UP * 0.3
+	_bits.restart()
+	_bits.emitting = true
 	var m: MeshInstance3D = _cracks[_next]
 	_next = (_next + 1) % _cracks.size()
 	m.global_position = Vector3(at.x, 0.035 + 0.002 * float(_next), at.z)

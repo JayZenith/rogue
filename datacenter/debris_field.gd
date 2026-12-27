@@ -174,8 +174,14 @@ func spawn_flash(world_pos: Vector3, color: Color, energy: float, light_range: f
 	set_process(true)
 
 
+## Off: big soft puffs read as white haze over the fight. Chunks, sparks and marks carry the hits.
+const CLOUDS: bool = false
+
+
 ## Reuses a pooled dust emitter (fixed 16 puffs) for a dust/smoke burst.
 func spawn_dust(world_pos: Vector3, puffs_scale: float, tint: Color) -> void:
+	if not CLOUDS:
+		return
 	if _dust_pool.is_empty():
 		return
 	var e: CPUParticles3D = _dust_pool[_dust_cursor]

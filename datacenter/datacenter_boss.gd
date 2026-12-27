@@ -378,7 +378,6 @@ var _blast_light: OmniLight3D
 var _blast_ring: MeshInstance3D
 var _blast_ring_mat: StandardMaterial3D
 var _hit_light: OmniLight3D
-var _foot_dust: GPUParticles3D
 var _hit_sparks: GPUParticles3D
 var _step_audio: AudioStreamPlayer3D
 var _claw_audio: AudioStreamPlayer3D
@@ -736,12 +735,6 @@ func _build() -> void:
 		p.bus = &"Dread"
 
 	# Reusable FX nodes (persistent, restarted on events) for frame pacing.
-	_foot_dust = FxHelpers.make_dust(28, 1.0, Color(0.66, 0.78, 0.94), 0.85, 1.0, 3.6)
-	_foot_dust.name = "BossFootDust"
-	# Giant feet need a much wider dust bloom than the base particle sizes.
-	_foot_dust.scale = Vector3.ONE * (RIG_SCALE * 1.75)
-	_foot_dust.speed_scale = 1.35
-	add_child(_foot_dust)
 	_hit_sparks = FxHelpers.make_sparks(36, 0.55, Color(1.0, 0.58, 0.22), 1.1, 7.0, 20.0)
 	_hit_sparks.scale = Vector3.ONE * (RIG_SCALE * 1.15)
 	_hit_sparks.name = "BossHitSparks"
@@ -3425,10 +3418,6 @@ func _on_footstep(at: Vector3, strength: float = 1.0, claw: bool = false) -> voi
 	_step_impact_vel = clampf(_step_impact_vel - 3.4 * strength, -4.5, 0.0)
 	var foot_world: Vector3 = _fold(at + Basis(Vector3.UP, _yaw) * Vector3(0.0, 0.0, 0.8)) * Vector3(0.0, 0.06, 0.0)
 	stomped.emit(foot_world, strength)
-	if _foot_dust != null:
-		_foot_dust.global_position = foot_world
-		_foot_dust.restart()
-		_foot_dust.emitting = true
 	if state != State.EMERGING and (claw or (_walled and not _airborne)):
 		_gouge(at)
 	# Every hand and every foot is heard going down, and now and then what it is hung from.
