@@ -823,7 +823,7 @@ func _build_room() -> void:
 	e.ambient_light_energy = 0.85
 	e.tonemap_mode = Environment.TONE_MAPPER_AGX
 	e.glow_enabled = true
-	e.glow_intensity = 0.24
+	e.glow_intensity = 0.12
 	e.ssao_enabled = true
 	(load("res://effects_shared/look.gd") as Script).call(&"dress", e, &"lab")
 	Room.light(e, [[Vector3(0, 0.1, -1), Vector2(0.55, 0.25), Color(0.50, 0.66, 1.0), 2.1], [Vector3(0.45, 0.15, 1), Vector2(0.3, 0.12), Color(1.0, 0.62, 0.32), 2.4],

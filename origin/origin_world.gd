@@ -331,8 +331,8 @@ func set_look() -> void:
 	_sun.light_color = Color(1, 1, 1).lerp(Color(1.0, 0.72, 0.46), dawn)
 	e.ambient_light_energy = lerpf(0.40, 0.34, dark)
 	e.fog_light_color = low
-	e.fog_density = lerpf(0.011, 0.0085, dark)
-	e.glow_intensity = lerpf(0.25, 0.7, dark)
+	e.fog_density = lerpf(0.0060, 0.0050, dark)
+	e.glow_intensity = lerpf(0.14, 0.38, dark)
 	e.tonemap_white = lerpf(1.6, 3.0, dark)
 	_sun.light_energy = lerpf(1.7, 0.0, dark)
 	_sun.visible = dark < 0.98

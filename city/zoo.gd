@@ -179,7 +179,7 @@ func build() -> void:
 	env.tonemap_mode = Environment.TONE_MAPPER_AGX
 	env.tonemap_exposure = 1.15
 	env.glow_enabled = true
-	env.glow_intensity = 0.55
+	env.glow_intensity = 0.28
 	env.glow_hdr_threshold = 1.1
 	env.ssao_enabled = true
 	env.ssao_radius = 0.7

@@ -300,11 +300,11 @@ func _air() -> Environment:
 	e.tonemap_mode = Environment.TONE_MAPPER_AGX
 	e.tonemap_exposure = 1.2
 	e.glow_enabled = true
-	e.glow_intensity = 0.55
+	e.glow_intensity = 0.28
 	e.glow_hdr_threshold = 1.1
 	e.fog_enabled = true
 	e.fog_light_color = Color(0.075, 0.050, 0.040)
-	e.fog_density = 0.012
+	e.fog_density = 0.007
 	Look.dress(e, &"station")
 	return e
 

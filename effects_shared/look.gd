@@ -22,6 +22,8 @@ static func dress(e: Environment, stock: StringName) -> void:
 	if not _made.has(stock):
 		_made[stock] = _table(STOCK[stock])
 	e.adjustment_enabled = true
+	if e.tonemap_mode == Environment.TONE_MAPPER_AGX: # left alone it lays a gray veil over everything dark
+		e.tonemap_agx_contrast = 1.45
 	e.adjustment_color_correction = _made[stock]
 
 

@@ -307,10 +307,10 @@ func _create_environment() -> Environment:
 	env.adjustment_saturation = 1.12
 	# Glow: slightly tighter threshold so LEDs / core / muzzle flashes bloom cleanly.
 	env.glow_enabled = true
-	env.glow_intensity = 0.42
+	env.glow_intensity = 0.18
 	env.glow_strength = 1.0
-	env.glow_bloom = 0.02
-	env.glow_hdr_threshold = 1.2
+	env.glow_bloom = 0.0
+	env.glow_hdr_threshold = 1.7
 	env.glow_hdr_scale = 2.0
 	# SSAO kept moderate for laptop GPUs; no SSIL/SSR/SDFGI in this hall.
 	env.ssao_enabled = true
@@ -319,15 +319,15 @@ func _create_environment() -> Environment:
 	env.ssao_power = 1.4
 	env.fog_enabled = true
 	env.fog_light_color = Color(0.16, 0.18, 0.21)
-	env.fog_density = 0.0022
+	env.fog_density = 0.0009
 	env.fog_sky_affect = 0.0
 	# Volumetric fog is the main atmosphere cost: lighter density, shorter
 	# froxel range and temporal reprojection keep halos smooth on Iris Xe.
 	env.volumetric_fog_enabled = true
-	env.volumetric_fog_density = 0.0016
+	env.volumetric_fog_density = 0.0006
 	env.volumetric_fog_albedo = Color(0.5, 0.65, 0.85)
 	env.volumetric_fog_emission = Color(0.015, 0.03, 0.055)
-	env.volumetric_fog_emission_energy = 1.0
+	env.volumetric_fog_emission_energy = 0.25
 	env.volumetric_fog_length = 72.0
 	env.volumetric_fog_detail_spread = 1.6
 	env.volumetric_fog_anisotropy = 0.3
@@ -1250,6 +1250,7 @@ func _build_lights() -> void:
 	_key_light.spot_attenuation = 0.45
 	_key_light.spot_angle_attenuation = 0.6
 	_key_light.light_energy = 0.0
+	_key_light.light_volumetric_fog_energy = 0.12 # it lights the Warden, not the air around it
 	_key_light.shadow_enabled = true
 	_key_light.shadow_blur = 1.4
 	_key_light.visible = false
@@ -1382,7 +1383,7 @@ func _update_alert(delta: float) -> void:
 	_lamp_mat.set_shader_parameter(&"power", lit)
 	_floor_mat.set_shader_parameter(&"wet", smoothstep(0.0, 1.0, _alert))
 	var waking: bool = _intro != null and is_instance_valid(_intro) and _intro.active
-	_mist.density = (0.045 if waking else 0.11) * _alert
+	_mist.density = ((0.045 if waking else 0.11) * _alert) * 0.35
 	var face: bool = boss != null and is_instance_valid(boss) and boss._dread != null and boss._dread.showing
 	_torch.light_volumetric_fog_energy = 0.05 if face else 0.22 if waking else 0.7 # it has to land on the thing, not in front of it
 	_mist_box.visible = _alert > 0.0
@@ -1413,7 +1414,7 @@ func _update_alert(delta: float) -> void:
 		p.ambient_color = Color(0.86, 0.91, 1.0).lerp(Color(0.56, 0.64, 0.82), _alert)
 		p.ambient_color_energy = environment.ambient_light_energy * PROBE_SHARE
 	# Smoke thickens until the far end of the hall is gone.
-	environment.fog_density = lerpf(0.0022, 0.0125, _alert)
+	environment.fog_density = lerpf(0.0009, 0.0030, _alert)
 	environment.fog_light_color = Color(0.16, 0.18, 0.21).lerp(Color(0.115, 0.046, 0.050) * lerpf(0.35, 1.0, lit), _alert) * (1.0 - black)
 	environment.ambient_light_color = Color(0.86, 0.91, 1.0).lerp(Color(0.56, 0.64, 0.82), _alert)
 	if _key_light.visible and boss != null and is_instance_valid(boss):

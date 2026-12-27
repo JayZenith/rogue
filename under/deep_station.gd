@@ -414,16 +414,16 @@ func _air() -> Environment:
 	e.tonemap_mode = Environment.TONE_MAPPER_AGX
 	e.tonemap_exposure = 1.75
 	e.glow_enabled = true
-	e.glow_intensity = 0.5
+	e.glow_intensity = 0.26
 	e.glow_hdr_threshold = 1.1
 	e.ssao_enabled = true
 	e.ssao_radius = 1.2
 	e.ssao_intensity = 2.0
 	e.fog_enabled = true
 	e.fog_light_color = Color(0.016, 0.028, 0.032)
-	e.fog_density = 0.010
+	e.fog_density = 0.0055
 	# Damp air, not smoke: at the usual thickness every lamp in here was a wall of sand.
-	e.volumetric_fog_density = 0.006
+	e.volumetric_fog_density = 0.0035
 	e.volumetric_fog_albedo = Color(0.75, 0.86, 0.92)
 	e.volumetric_fog_ambient_inject = 0.0
 	e.volumetric_fog_length = 48.0

@@ -78,6 +78,7 @@ var gaze: Variant = null ## a person, or a place in the world: what their eyes a
 var mood: StringName = &"calm"
 var nerves: float = 0.0 ## shaking, and nothing they can do about it
 var fixed: bool = false ## cannot look away
+var level: bool = false ## the chin stays down and the eyes do the looking up. Tipped back, all you see of a face is jaw
 var fine: bool = false ## better skin and cloth, and arms that hang like arms. Before build().
 
 var _rng: RandomNumberGenerator = RandomNumberGenerator.new()
@@ -312,12 +313,17 @@ func _look(delta: float) -> void:
 	if fine:
 		_ease = move_toward(_ease, 1.0 if _still and _held.is_empty() and not _low() and _base in RESTS else 0.0, delta * 2.0)
 	# The head goes with the words.
-	want.y -= 0.15 * _face.shape.x
+	want.y -= (0.04 if level else 0.15) * _face.shape.x
 	_face.eyes = _face.eyes.lerp((want + (_glance * 0.6 if steady and not fixed else Vector2.ZERO) - _head).clamp(Vector2(-0.42, -0.25), Vector2(0.42, 0.25)), 1.0 - exp(-22.0 * delta))
+	if level: # up into his head is how people look when they are falling asleep
+		_face.eyes.y = minf(_face.eyes.y, 0.045)
 	if upright and _neck != null:
 		_neck.up = move_toward(_neck.up, 0.0 if _low() else 1.0, delta * 2.5)
 		_neck.on = move_toward(_neck.on, 1.0 if at != Vector3.INF else 0.0, delta * 2.0)
-	_head = _head.lerp(want * 0.88, 1.0 - exp(-(8.0 if state == STATE_FLEE else 4.6) * delta))
+	var to: Vector2 = want * 0.88
+	if level:
+		to.y = clampf(to.y - 0.09, -0.30, -0.05)
+	_head = _head.lerp(to, 1.0 - exp(-(8.0 if state == STATE_FLEE else 4.6) * delta))
 	_pose()
 
 

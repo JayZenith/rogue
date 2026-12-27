@@ -990,7 +990,8 @@ func _build_room() -> void:
 	_env.ambient_light_energy = 0.30
 	_env.tonemap_mode = Environment.TONE_MAPPER_AGX
 	_env.glow_enabled = true
-	_env.glow_intensity = 0.35
+	_env.glow_intensity = 0.14
+	_env.tonemap_agx_contrast = 1.38
 	_env.ssao_enabled = true
 	_env.ssao_radius = 0.7
 	_env.ssao_intensity = 2.4

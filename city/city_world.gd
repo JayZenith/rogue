@@ -364,7 +364,7 @@ func set_mood(k: float) -> void:
 	_environment.ambient_light_color = Color(0.62, 0.64, 0.74).lerp(Color(0.36, 0.47, 0.68), night)
 	_environment.fog_light_color = HAZE.lerp(Color(0.155, 0.215, 0.34), night)
 	_environment.fog_light_energy = lerpf(0.75, 0.60 if ViewQuality.high else 1.0, k)
-	_environment.fog_density = lerpf(0.0017, 0.0045 if ViewQuality.high else 0.0078, k) # where there is no volume to it, more of the flat kind
+	_environment.fog_density = lerpf(0.0017, 0.0032 if ViewQuality.high else 0.0052, k) # where there is no volume to it, more of the flat kind
 	if ViewQuality.high:
 		_environment.volumetric_fog_density = lerpf(0.0035, 0.007, k)
 		_environment.volumetric_fog_albedo = Color(0.95, 0.93, 0.90).lerp(Color(0.58, 0.66, 0.82), night)
@@ -372,7 +372,7 @@ func set_mood(k: float) -> void:
 	_environment.fog_sun_scatter = lerpf(0.20, 0.08, k)
 	if _sf != null:
 		_sf.dusk(night)
-	_environment.glow_intensity = lerpf(0.35, 0.75, k)
+	_environment.glow_intensity = lerpf(0.18, 0.42, k)
 	_environment.glow_hdr_threshold = lerpf(1.3, 1.0, k)
 	_sun.light_energy = lerpf(4.4, 0.55, night)
 	_sun.light_specular = lerpf(1.0, 0.25, night)
@@ -654,7 +654,7 @@ func _create_environment() -> Environment:
 	env.tonemap_mode = Environment.TONE_MAPPER_AGX
 	env.tonemap_exposure = 1.5
 	env.glow_enabled = true
-	env.glow_intensity = 0.35
+	env.glow_intensity = 0.18
 	env.glow_bloom = 0.0
 	env.glow_hdr_threshold = 1.3
 	env.ssao_enabled = false # only once the sun has gone: by day it is 2.5 ms of nothing

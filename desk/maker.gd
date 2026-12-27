@@ -390,6 +390,7 @@ func scoot(z: float) -> void:
 func sit_at(at: Vector3, yaw: float, left: Vector3, right: Vector3) -> void:
 	transform = Transform3D(Basis(Vector3.UP, yaw), at)
 	_sat = at
+	level = true
 	_held = {&"Bip01 Spine": Vector3(0.05, 0, 0), &"Bip01 Spine1": Vector3(0.05, 0, 0), &"Bip01 Neck": Vector3(-0.05, 0, 0)}
 	_yaw = yaw
 	keys = [left, right]
@@ -437,6 +438,7 @@ func lie_at(at: Vector3, b: Basis, left: Vector3, right: Vector3) -> void:
 	clip(&"idle", 0.0)
 	transform = Transform3D(b, at)
 	_sat = Vector3.INF
+	level = false
 	for f: Fingers in fingers:
 		f.on = 0.0
 	keys = [left, right]
@@ -461,6 +463,7 @@ func stand_at(at: Vector3, yaw: float) -> void:
 	typing = 0.0
 	_held = {}
 	_sat = Vector3.INF
+	level = false
 	for f: Fingers in fingers:
 		f.on = 0.0
 	for a: Arm in hands:
