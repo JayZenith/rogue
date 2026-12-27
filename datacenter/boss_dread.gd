@@ -865,7 +865,7 @@ func _hunt(delta: float, boss: Node3D, player: Node3D) -> void:
 					hide.quick = 1.6
 					_shy_cd = randf_range(2.2, 4.5)
 				else:
-					hide.want = SLIVER
+					hide.want = SLIVER if hide.spot.how == Hide.How.CORNER else 0.9 # over the top there is more of it to get past the edge
 					hide.quick = 0.6
 					_shy_cd = randf_range(3.2, 5.0)
 			if hide.show > 0.55 and boss.lamp_on_face() or _seen > 5.0:
@@ -909,12 +909,15 @@ func _lights_up() -> void:
 ## Round a corner mostly. Another wall than the last one, if there is one.
 func _somewhere(hide: Hide, near: float, far: float) -> Dictionary:
 	var last: Rect2 = hide.spot.wall if not hide.spot.is_empty() else Rect2()
+	var any: Dictionary = {}
 	for kinds: Array in [[Hide.How.CORNER] if randf() < 0.7 else [Hide.How.TOP], [Hide.How.CORNER, Hide.How.TOP]]:
 		for reach: float in [0.0, 10.0]:
 			var s: Dictionary = hide.find(near - 0.3 * reach, far + reach, false, kinds, last)
 			if not s.is_empty():
-				return s
-	return {}
+				if s.fair:
+					return s
+				any = s
+	return any
 
 
 func _in_the_open(hide: Hide, player: Node3D) -> bool:

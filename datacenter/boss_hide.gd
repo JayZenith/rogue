@@ -106,14 +106,25 @@ func find(near: float, far: float, lit: bool, kinds: Array, but: Rect2 = Rect2()
 				else:
 					# Never where he is already looking: he has to turn round for it.
 					worth -= 1.2 * maxf(ahead, 0.0)
-					# But somewhere a lamp can get to, from where he is.
-					var peep: Vector3 = _peep(s, from, 0.8) + Vector3.UP * 1.6 + s.along * (1.1 if how == How.CORNER else 0.0)
-					if Vaults.covered(from, peep) or Vaults.post_between(him + Vector3.UP * 1.75, peep) or how == How.CORNER and absf(_past(s, from)) > 3.6:
-						worth -= 4.0
+					# But somewhere a lamp can get to, once he has turned round to it.
+					s["fair"] = _fair(s, him, e)
+					worth -= 0.0 if s.fair else 4.0
 				if worth > most:
 					most = worth
 					best = s
 	return best
+
+
+## Would its eye be in plain sight of him, and of the camera behind him, with him facing it.
+func _fair(s: Dictionary, him: Vector3, e: Vector3) -> bool:
+	var back: Vector3 = (him - e).normalized() * 3.0
+	for k: Vector3 in [him + Vector3.UP * 1.75, him + back + Vector3.UP * 2.6]:
+		if s.how == How.CORNER and absf(_past(s, k)) > 4.0:
+			return false
+		var peep: Vector3 = _peep(s, k, 0.7) + s.along * 1.9 if s.how == How.CORNER else _peep(s, k, 0.9) + Vector3.UP * 1.8
+		if Vaults.covered(k, peep):
+			return false
+	return true
 
 
 ## The far end of whatever he is looking down.
