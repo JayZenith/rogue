@@ -94,7 +94,7 @@ var _card: Label
 var _dark: ColorRect
 var _when: Label
 var _bed_music: AudioStreamPlayer
-const BED_DB: float = -11.0
+const BED_DB: float = -6.0
 var _air: AudioStreamPlayer
 var _shut: AudioStreamPlayer
 var _open: AudioStreamPlayer
