@@ -1,8 +1,8 @@
 extends Control
-## The player's health: one thin line, top left. Unhurt and left alone, it goes away.
+## The player's health: one solid bar, top left. It stays up for as long as there is anybody to fight.
 
 const ThinBar = preload("res://player/thin_bar.gd")
-const SIZE := Vector2(260.0, 4.0)
+const SIZE := Vector2(360.0, 14.0)
 const LINGER: float = 4.0
 
 var _player: Node = null
@@ -55,17 +55,22 @@ func _process(delta: float) -> void:
 	elif _ratio < 0.3:
 		want = 0.95
 	elif _ratio < 0.999:
-		want = 0.5
+		want = 0.85
+	if want < 1.0 and _fighting():
+		want = 1.0
 	modulate.a = move_toward(modulate.a, want, delta * (6.0 if want > modulate.a else 0.8))
 	if modulate.a > 0.0:
 		queue_redraw()
 
 
+func _fighting() -> bool:
+	var bar: Variant = _player.get(&"_boss_health_hud")
+	return bar is Control and (bar as Control).visible
+
+
 func _draw() -> void:
-	var color: Color = Color(1.0, 0.16, 0.10).lerp(Color(0.80, 0.92, 1.0), smoothstep(0.2, 0.8, _shown))
-	# It swells when he is hit, and what he has just lost burns there red.
-	var fat: float = 6.0 * _lost * _hurt
-	var r := Rect2(Vector2(0.0, -fat * 0.5), SIZE + Vector2(0.0, fat))
+	var color: Color = Color(1.0, 0.10, 0.06).lerp(Color(1.0, 0.60, 0.14), smoothstep(0.22, 0.45, _shown)).lerp(Color(0.36, 0.72, 1.0), smoothstep(0.5, 0.75, _shown))
+	# It swells when he is hit, and jumps with it.
+	var fat: float = 9.0 * _lost * _hurt
+	var r := Rect2(Vector2(9.0 * _lost * _hurt * _hurt * sin(_hurt * 26.0), -fat * 0.5), SIZE + Vector2(0.0, fat))
 	ThinBar.draw(self, r, _shown, _ghost, color, _hurt, false)
-	if _ghost > _shown + 0.002:
-		draw_rect(Rect2(r.position + Vector2(r.size.x * _shown, 0.0), Vector2(r.size.x * (_ghost - _shown), r.size.y)), Color(1.0, 0.22, 0.12, 0.9))

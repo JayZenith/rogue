@@ -1,6 +1,7 @@
 shader_type spatial;
 // Insulation wound round and round it, a very long time ago. Each turn lies over the last.
 uniform float hit_flash = 0.0;
+uniform vec3 hit_color = vec3(1.0, 0.62, 0.42);
 uniform float rim_energy = 0.0;
 uniform float turns = 2.3;
 varying vec3 op;
@@ -30,5 +31,5 @@ void fragment() {
 	ALBEDO = c;
 	ROUGHNESS = 0.88;
 	SPECULAR = 0.2;
-	EMISSION = vec3(1.0, 0.3, 0.2) * hit_flash * 0.4 + vec3(0.4, 0.55, 0.8) * rim_energy * 0.035 * pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 3.0);
+	EMISSION = hit_color * hit_flash * 0.4 + vec3(0.4, 0.55, 0.8) * rim_energy * 0.035 * pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 3.0);
 }

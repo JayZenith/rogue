@@ -38,6 +38,7 @@ var _explode_sfx_played: bool = false
 
 var Nova: GDScript = load("res://player/nova.gd")
 const EnergyFx = preload("res://effects_shared/energy_fx.gd")
+const Bite = preload("res://effects_shared/bite.gd")
 const Impact = preload("res://effects_shared/impact.gd")
 const FxHelpers = preload("res://datacenter/fx_helpers.gd")
 const SoftParticleTexture = preload("res://player/particle_soft_texture.gd")
@@ -387,6 +388,9 @@ func _spawn_impact_sparks(point: Vector3, normal: Vector3, collider: Object) -> 
 	host.add_child(fx)
 	fx.global_position = point + normal * 0.05
 	var col: Color = Color(0.34, 0.66, 1.0) if player_owned else Color(1.0, 0.55, 0.2)
+	var k: float = Bite.heard() if player_owned else -1.0
+	if k >= 0.0:
+		col = Bite.color(k)
 	var core_flavored: bool = false
 	if collider != null:
 		var act_val: Variant = collider.get("is_activated")
@@ -394,7 +398,7 @@ func _spawn_impact_sparks(point: Vector3, normal: Vector3, collider: Object) -> 
 	if core_flavored:
 		col = Color(0.4, 0.85, 1.0)
 	fx.setup(col, _charge_tier_t(), normal, not player_owned)
-	Impact.land(host, point, normal, maxf(_charge_tier_t(), 0.32) if player_owned else 0.35, col, collider)
+	Impact.land(host, point, normal, maxf(_charge_tier_t(), 0.32) * (1.0 if k < 0.0 else 0.6 + 0.9 * k) if player_owned else 0.35, col, collider)
 
 
 ## Charged bolt: compact swirling plasma head + soft spark trail, growing with tier.

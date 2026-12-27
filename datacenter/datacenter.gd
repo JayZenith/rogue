@@ -1460,6 +1460,10 @@ func _update_alert(delta: float) -> void:
 			_boss_fill.light_energy = _alert * (3.0 + 7.0 * lit)
 
 
+var _wide: float = 0.0
+var _throw: float = 40.0 ## how far off what it lands on is
+
+
 func _update_torch(delta: float) -> void:
 	var pl: Node3D = director.player if director != null else null
 	var on: bool = (_alert > 0.0 or _scares.lamp > 0.0) and pl != null and is_instance_valid(pl)
@@ -1504,9 +1508,17 @@ func _update_torch(delta: float) -> void:
 	_focus = lerpf(_focus, tight, 1.0 - exp(-10.0 * delta))
 	# A slow sag now and then, never a flicker.
 	var cut: float = 1.0 - 0.6 * maxf(near, 0.0) * smoothstep(0.5, 1.0, sin(_fx_time * 5.0) * sin(_fx_time * 1.3))
-	_torch.spot_angle = lerpf(34.0, 15.0, _focus)
-	_torch.spot_range = lerpf(54.0, 85.0, _focus)
-	_torch.light_energy = lerpf(75.0, 150.0, _focus) * power * cut
+	# With the hall out it opens right up and carries: what it is not on is still black.
+	var alone: float = 1.0 if boss != null and is_instance_valid(boss) and boss.state == 2 and boss._dread.mode in boss._dread.ALONE else 0.0
+	_wide = move_toward(_wide, alone, delta * 1.5)
+	_torch.spot_angle = lerpf(lerpf(34.0, 44.0, _wide), 15.0, _focus)
+	_torch.spot_range = lerpf(lerpf(54.0, 90.0, _wide), 85.0, _focus)
+	_torch.spot_attenuation = lerpf(0.55, 0.32, _wide)
+	# It is turned down for what is near, so that a wall two steps off is a wall and not a white sheet.
+	var far: float = Vaults.reach(_torch.global_position, -_torch.global_basis.z, 60.0)
+	_throw = lerpf(_throw, far, 1.0 - exp(-7.0 * delta))
+	var held_in: float = lerpf(1.0, lerpf(0.06, 0.40, smoothstep(5.0, 50.0, _throw)), _wide)
+	_torch.light_energy = lerpf(lerpf(75.0, 95.0, _wide), 150.0, _focus) * power * cut * held_in
 	_near_dust.global_position = pl.global_position + Vector3.UP * 4.0 + fwd * 9.0
 	_dust_mat.set_shader_parameter(&"lamp_pos", _torch.global_position)
 	_dust_mat.set_shader_parameter(&"lamp_dir", -_torch.global_basis.z)
@@ -1516,7 +1528,7 @@ func _update_torch(delta: float) -> void:
 
 ## Is the player's lamp on something `size` metres across at `at`?
 func lamp_sees(at: Vector3, size: float) -> bool:
-	if not _torch.visible or _torch.light_energy < 20.0:
+	if not _torch.visible or _torch.light_energy < 8.0:
 		return false
 	var to: Vector3 = at - _torch.global_position
 	var d: float = to.length()
@@ -1527,7 +1539,7 @@ func lamp_sees(at: Vector3, size: float) -> bool:
 
 ## Turned towards it, and nothing in between: however high the lamp is held, that is found.
 func lamp_faces(at: Vector3) -> bool:
-	if not _torch.visible or _torch.light_energy < 20.0 or Vaults.blocked(_torch.global_position, at):
+	if not _torch.visible or _torch.light_energy < 8.0 or Vaults.blocked(_torch.global_position, at):
 		return false
 	var to: Vector3 = (at - _torch.global_position) * Vector3(1, 0, 1)
 	var f: Vector3 = -_torch.global_basis.z * Vector3(1, 0, 1)

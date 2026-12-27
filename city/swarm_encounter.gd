@@ -1957,6 +1957,7 @@ func _shape_act(delta: float) -> void:
 		return
 	crowd.core_at = giant.core_at
 	crowd.core_r = 1.35 if giant.is_open() else 0.0
+	crowd.core_bare = giant.bare > 0.5
 	if giant.mode == Storm.M.SPENT and (_said.has(&"six") or _round == 3):
 		_line(&"hurt", [&"swarm_hurt"])
 	_chat(delta)

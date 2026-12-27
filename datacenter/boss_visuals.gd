@@ -20,6 +20,7 @@ uniform float grime = 0.55;
 uniform vec3 rim_color : source_color = vec3(0.35, 0.6, 1.0);
 uniform float rim_energy = 0.35;
 uniform float hit_flash = 0.0;
+uniform vec3 hit_color = vec3(1.0, 0.62, 0.42);
 uniform float stripe_amount = 0.0;
 uniform float scan_speed = 0.6;
 
@@ -98,7 +99,7 @@ void fragment() {
 	vec3 emit = seam_color * (1.0 - seam) * seam_energy * scan;
 	emit += rim_color * fres * rim_energy;
 	// A shot lights its edges and the cracks. All over, it went the colour of plastic.
-	emit += vec3(1.0, 0.62, 0.42) * hit_flash * (0.05 + fres * 1.3 + (1.0 - seam) * 0.8);
+	emit += hit_color * hit_flash * (0.05 + fres * 1.3 + (1.0 - seam) * 0.8);
 	EMISSION = emit;
 }
 """

@@ -206,6 +206,8 @@ func _exit_tree() -> void:
 
 ## The hum of the hall steps back with `still`. Nothing that hits anything does: a blow out of the quiet is the point of it.
 func _quieten() -> void:
+	if _moaner != null:
+		_moaner.stop()
 	for b: StringName in _bus_db:
 		AudioServer.set_bus_volume_db(AudioServer.get_bus_index(b), _bus_db[b] - (6.0 if b in [&"Reactor", &"Outside", &"Air"] else 0.0) * still)
 
@@ -779,6 +781,8 @@ func _run_trail(delta: float, boss: Node3D) -> void:
 
 func _hunt(delta: float, boss: Node3D, player: Node3D) -> void:
 	var hide: Hide = boss._hide
+	if hide.on and not coming and beat != Beat.STANDS and _t > 2.0:
+		_moan(delta, (player.global_position * Vector3(1, 0, 1)).distance_to(hide.edge(hide.spot)))
 	dark = 1.0
 	_bt += delta
 	if coming:
@@ -836,8 +840,6 @@ func _hunt(delta: float, boss: Node3D, player: Node3D) -> void:
 				_tick_cd = 0.7
 				if not silent:
 					hide.leave_marks(hide.spot, 9.0, false)
-				if _first and not silent:
-					_say(MOANS.pick_random(), 7.0, 0.95)
 				_first = false
 				hide.sly = true
 				_shy_cd = randf_range(2.5, 5.0) if silent else 0.4
@@ -931,6 +933,47 @@ func _in_the_open(hide: Hide, player: Node3D) -> bool:
 	return (player.global_position - hide.spot.c).dot(hide.spot.across) < Hide.HALF + 0.5 and lamp > 0.5
 
 
+var _moaner: AudioStreamPlayer3D
+var _moan_now: bool = false
+var _moan_rest: float = 0.6
+var _moan_i: int = 0
+const FAR_OFF: float = 55.0
+
+## Behind whatever it is behind, it cannot keep quiet. Across the hall you can hardly
+## tell; every step nearer there is more of it, with less and less in between.
+func _moan(delta: float, gap: float) -> void:
+	if _moaner == null:
+		_moaner = AudioStreamPlayer3D.new()
+		_moaner.unit_size = 60.0 # how loud it is is decided here, which side it is on is not
+		_moaner.max_distance = 170.0
+		_moaner.bus = _throats[0].bus
+		_moaner.volume_db = -40.0
+		add_child(_moaner)
+	_moan_now = true
+	_moaner.global_position = mouth
+	var near: float = 1.0 - clampf((gap - 6.0) / (FAR_OFF - 6.0), 0.0, 1.0)
+	_moaner.volume_db = lerpf(_moaner.volume_db, lerpf(-26.0, 9.0, pow(near, 0.8)), 1.0 - exp(-4.0 * delta))
+	if _moaner.playing and _moaner.get_playback_position() < 5.0: # the rest of them is only quiet
+		return
+	_moan_rest -= delta
+	if _moan_rest <= 0.0:
+		_moan_rest = lerpf(4.0, 0.25, near)
+		_moan_i = (_moan_i + randi_range(1, 2)) % MOANS.size()
+		_moaner.stream = MOANS[_moan_i]
+		_moaner.pitch_scale = randf_range(0.88, 1.0)
+		_moaner.play()
+
+
+## It is out, or it has gone: that stops, quickly.
+func _moan_out(delta: float) -> void:
+	if _moaner != null and not _moan_now and _moaner.playing:
+		_moaner.volume_db -= 90.0 * delta
+		if _moaner.volume_db < -45.0:
+			_moaner.stop()
+			_moan_rest = 0.6
+	_moan_now = false
+
+
 ## What there is to go on: its breath, more of it the nearer you are, and nails on steel.
 func _clues(delta: float, boss: Node3D, gap: float) -> void:
 	_tick_cd -= delta
@@ -956,6 +999,8 @@ func _clues(delta: float, boss: Node3D, gap: float) -> void:
 ## With the lights on. It gets itself behind something, and then there is a face.
 func _peeking(delta: float, boss: Node3D, player: Node3D) -> void:
 	var hide: Hide = boss._hide
+	if hide.on and beat != Beat.GOING:
+		_moan(delta, (player.global_position * Vector3(1, 0, 1)).distance_to(hide.edge(hide.spot)))
 	_bt += delta
 	match beat:
 		Beat.GOING:
@@ -1167,6 +1212,7 @@ func crack() -> void:
 
 ## Breathing, and a heartbeat that quickens as it gets near.
 func _ambient(delta: float, dist: float, enraged: bool) -> void:
+	_moan_out(delta)
 	for v in _throats:
 		v.global_position = mouth
 	if mode in ALONE:

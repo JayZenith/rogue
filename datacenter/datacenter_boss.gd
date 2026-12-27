@@ -47,6 +47,7 @@ enum J {
 	COUNT,
 }
 
+const Bite = preload("res://effects_shared/bite.gd")
 const BlastEffectScript: Script = preload("res://datacenter/boss_blast_effect.gd")
 const LaserEffectScript: Script = preload("res://datacenter/boss_laser.gd")
 const Comfort = preload("res://effects_shared/comfort.gd")
@@ -418,6 +419,7 @@ func _ready() -> void:
 	_melee = Melee.new()
 	_melee.name = "Melee"
 	add_to_group(&"fights")
+	add_to_group(&"aimed_at")
 	_melee.b = self
 	_melee.top_level = true
 	add_child(_melee)
@@ -1468,7 +1470,7 @@ func _inside(p: Vector3, x: float, z0: float, z1: float) -> Vector3:
 func _physics_process(delta: float) -> void:
 	_t += delta
 	_room.look()
-	_hit_flash = maxf(0.0, _hit_flash - delta * 5.0)
+	_hit_flash = maxf(0.0, _hit_flash - delta * 4.0)
 	_blast_kick *= exp(-4.5 * delta)
 	if _blast_kick < 0.001:
 		_blast_kick = 0.0
@@ -1924,7 +1926,30 @@ func _land() -> void:
 		if near < 2.7 and player.global_position.y < 3.0:
 			# Under its hands, or under it. Anywhere else it missed.
 			strike_him(LAND_DAMAGE, _flat + Vector3.UP, 60.0, (out.normalized() if out.length() > 0.2 else Basis(Vector3.UP, _yaw).z) * 14.0, 6.5)
+	_shake_off()
 	_dread.landed()
+
+
+var _perched: float = 0.0 ## how long you have been up on top of something
+
+## All of its weight against the rack you are on: that does not hurt, but you are not up there any more.
+func _shake_off() -> void:
+	if not _is_player_alive() or player.global_position.y < 6.0 or not player.is_on_floor():
+		return
+	var to: Vector3 = (player.global_position - _flat) * Vector3(1, 0, 1)
+	if to.length() > 17.0:
+		return
+	# Off the side it is on.
+	var way: Vector3 = Vector3.ZERO
+	for r in Vaults.WALLS:
+		if Vaults.gap(r, player.global_position.x, player.global_position.z) < 0.6:
+			var across := Vector3(1, 0, 0) if r.size.y > r.size.x else Vector3(0, 0, 1)
+			var c := Vector3(r.get_center().x, 0.0, r.get_center().y)
+			way = across * (1.0 if (_flat - c).dot(across) >= 0.0 else -1.0)
+	if way == Vector3.ZERO:
+		way = -to.normalized() if to.length() > 0.5 else Vector3.RIGHT
+	player.call(&"thrown_off", way)
+	thump(&"hit", player.global_position, 3.0, 0.7)
 
 
 ## A blow that sends him skidding, if it was one. The push is where he goes.
@@ -2452,8 +2477,16 @@ func _process_active(delta: float) -> void:
 		dist_player = to_player.length()
 		dir_player = to_player / maxf(dist_player, 0.001)
 
+	_perched = _perched + delta if player_alive and not open and player.global_position.y > 6.0 and player.is_on_floor() else maxf(0.0, _perched - delta * 0.6)
 	if player_alive and not _dead and not _melee.on() and _swipe_t < 0.0 and not _dread.holds_fire:
-		if _dread.swat:
+		if _perched > 3.2 * Difficulty.rest() and not _club.on:
+			# You are up on top of something, out of reach. It comes at what you are standing on.
+			_perched = 0.0
+			_melee.pounce()
+			_laser_cd = maxf(_laser_cd, 2.5)
+			_blast_cd = maxf(_blast_cd, 1.6)
+			laser_count += 1
+		elif _dread.swat:
 			_melee.swat()
 			_blast_cd = maxf(_blast_cd, 1.0)
 			_laser_cd = maxf(_laser_cd, 1.0)
@@ -3638,13 +3671,17 @@ func _update_glow() -> void:
 	_eye_light.light_energy = light_energy
 	# Seen in the air more than on the walls, so it never paints the whole picture red.
 	_gaze.light_energy = light_energy * 3.2
-	var hf: float = clampf(_hit_flash, 0.0, 1.0) * 0.6
+	var hf: float = clampf(_hit_flash, 0.0, 1.0) * 1.1
 	var seam_base: float = 0.62 + 0.58 * damage_heat + 0.12 * rage
 	var seam_k: float = lerpf(em_k, seam_base + charge * 2.2, w)
 	# A cold edge all round it, so it stands off the dark. None while it is hiding.
 	var edge: float = lerpf(0.35 if _emerge_t < GONE_TIME else 0.5 * minf(em_k, 1.0), 1.0, w) * (1.0 - _dread.dark) * (1.0 - _dread.still)
+	# In the dark his lamp catches the outline of it, once it is really on it.
+	_caught = move_toward(_caught, 1.0 if _dread.mode in DreadScript.ALONE and _dread.in_beam and _dread.lamp > 0.5 else 0.0, 0.05)
+	edge = maxf(edge, 1.3 * _caught)
 	for m in _armor_mats:
 		m.set_shader_parameter(&"hit_flash", hf)
+		m.set_shader_parameter(&"hit_color", _hit_col)
 		m.set_shader_parameter(&"rim_energy", edge)
 	_body_mat.set_shader_parameter(&"seam_energy", 0.95 * seam_k * (1.0 - _dread.still))
 	_joint_mat.set_shader_parameter(&"seam_energy", 0.42 * seam_k * (1.0 - _dread.still))
@@ -3716,9 +3753,68 @@ func _come_for_you() -> void:
 		_laser_cd = minf(_laser_cd, 0.15)
 
 
+var _hit_col := Vector3(1.0, 0.62, 0.42)
+var _caught: float = 0.0
+const LIMB: float = 0.7
+const SKULL: float = 1.5
+
+
+## Where on it a shot going this way lands: 0 an arm or a leg, 0.5 the body, 1 its head,
+## or its chest while that is open. Only its head is worth going out of your way for.
+func where(at: Vector3, way: Vector3) -> float:
+	var a: Vector3 = at - way * 3.0
+	var b: Vector3 = at + way * 11.0
+	var h: Vector3 = _skull()
+	var on_h: Vector3 = Geometry3D.get_closest_point_to_segment(h, a, b)
+	var body: float = -1.0
+	for part: Array in [[_chest.global_position, 3.4], [_torso.global_position, 3.0], [_lock_spot(), 2.4], [get_lock_point(), 2.4]]:
+		var q: Vector3 = Geometry3D.get_closest_point_to_segment(part[0], a, b)
+		if q.distance_to(part[0]) < float(part[1]) and (body < 0.0 or a.distance_to(q) < body):
+			body = a.distance_to(q)
+	if on_h.distance_to(h) < 2.1 and (body < 0.0 or a.distance_to(on_h) < body + 1.5):
+		return 1.0
+	if body < 0.0:
+		return 0.0
+	return 1.0 if is_stuck() or ward != null and ward.open > 0.0 else 0.5
+
+
+func _skull() -> Vector3:
+	return _head.global_transform * Vector3(0.0, 1.2, 0.2)
+
+
+## Hit there: how much more or less it is worth, and it goes that colour, all of it, for a moment.
+func bitten(at: Vector3, way: Vector3) -> float:
+	var k: float = where(at, way)
+	var rang: bool = ward != null and ward.on()
+	Bite.say(0.0 if rang else k)
+	var c: Color = Bite.color(0.0 if rang else k)
+	_hit_col = Vector3(c.r, c.g, c.b)
+	_hit_flash = maxf(_hit_flash, 0.45 if rang else 0.6 + 0.4 * k)
+	if _hit_light != null:
+		_hit_light.light_color = c
+		_hit_light.global_position = at - way * 1.5
+	return [LIMB, 1.0, SKULL if _skull_hit(at, way) else 1.0][int(k * 2.0)]
+
+
+func _skull_hit(at: Vector3, way: Vector3) -> bool:
+	return Geometry3D.get_closest_point_to_segment(_skull(), at - way * 3.0, at + way * 11.0).distance_to(_skull()) < 2.1
+
+
+## Pointing near enough to its head is pointing at its head.
+func aim_at(from: Vector3, to: Vector3) -> Vector3:
+	if _dead or state != State.ACTIVE or _head == null or not is_visible_in_tree():
+		return Vector3.INF
+	var h: Vector3 = _skull()
+	if Geometry3D.get_closest_point_to_segment(h, from, from + (to - from).normalized() * 90.0).distance_to(h) > 2.4 or not open and Vaults.covered(from, h):
+		return Vector3.INF
+	return h
+
+
 ## What gets through of one of his, before it is a hit.
 func shot_by(b: Node) -> float:
 	var worth: float = b.call(&"worth")
+	if not _dead and state == State.ACTIVE:
+		worth *= bitten((b as Node3D).global_position, -(b as Node3D).global_basis.z)
 	if ward == null or _dead or state != State.ACTIVE:
 		return worth
 	return ward.take(worth, int(b.get(&"charge_hits")), (b as Node3D).global_position)
@@ -3768,7 +3864,7 @@ func hit() -> void:
 	_dread.pain()
 	_update_health_bar()
 	if _hit_sparks != null and _torso != null:
-		_hit_sparks.global_position = _torso.global_transform * Vector3(randf_range(-1.4, 1.4), randf_range(1.2, 3.6), 2.0)
+		_hit_sparks.global_position = _hit_light.global_position if _hit_light != null else _torso.global_position
 		_hit_sparks.restart()
 		_hit_sparks.emitting = true
 	if _hit_audio.stream != null:

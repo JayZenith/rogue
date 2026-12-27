@@ -9,6 +9,7 @@ extends Node3D
 ## (Real: a Go program nobody could beat had only ever played itself. A second
 ## program found the hole, people learned it off that, and then people could win.)
 
+const Bite = preload("res://effects_shared/bite.gd")
 const Clutch = preload("res://effects_shared/clutch.gd")
 const Difficulty = preload("res://player/difficulty.gd")
 const Gen = preload("res://origin/gen_body.gd")
@@ -2648,8 +2649,12 @@ func _your_shots() -> void:
 		if phase == P.LAST:
 			_glance(goal, at - was)
 			continue
-		_burst(b)
 		_worth = b.call(&"worth")
+		if phase == P.TOGETHER and _shape == S.WARDEN:
+			_worth *= float(enc.get(&"_warden").call(&"bitten", b.global_position, -b.global_basis.z))
+		else:
+			_worth *= _bitten(was, at)
+		_burst(b)
 		_wound(power, goal)
 
 
@@ -2702,6 +2707,27 @@ func _slip(from: Vector3, p: float) -> void:
 	_step_v = Vector3.UP.cross(fwd.normalized()) * _step_side * 17.0
 	_step_t = 0.17
 	_sound_at_most("whoosh", -9.0, 1.6, 120)
+
+
+## Its head is worth more, its legs less, the same as on all of them.
+func _bitten(was: Vector3, at: Vector3) -> float:
+	var s: float = _body.scale.y
+	var h: Vector3 = _body.position + Vector3.UP * 1.70 * s
+	var c: Vector3 = _body.position + Vector3.UP * 1.2 * s
+	var way: Vector3 = (at - was).normalized()
+	var by: Vector3 = Geometry3D.get_closest_point_to_segment(c, was - way, at + way * 3.0)
+	var k: float = 0.5
+	if Geometry3D.get_closest_point_to_segment(h, was - way, at + way * 3.0).distance_to(h) < 0.27 * s:
+		k = 1.0
+	elif by.y < _body.position.y + 0.80 * s:
+		k = 0.0
+	elif _open > 0.0:
+		k = 1.0
+	Bite.say(k)
+	var col: Color = Bite.color(k)
+	for m: ShaderMaterial in [_body.plate, _body.joint]:
+		m.set_shader_parameter(&"hit_color", Vector3(col.r, col.g, col.b))
+	return 0.7 if k < 0.25 else 1.5 if k > 0.75 and _open <= 0.0 else 1.0
 
 
 var _worth: float = 1.0 ## what the one that has just landed counts for

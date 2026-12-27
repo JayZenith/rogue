@@ -8,6 +8,7 @@ extends Node3D
 signal struck(i: int, at: Vector3, power: int) ## one of the player's shots reached a body (-1: a wall near them, -2: the bare core)
 signal landed(i: int, at: Vector3)
 
+const Bite = preload("res://effects_shared/bite.gd")
 const Flesh = preload("res://city/swarm_body.gd")
 const Difficulty = preload("res://player/difficulty.gd")
 const Fx = preload("res://city/city_combat_fx.gd")
@@ -68,6 +69,8 @@ var bite: float = 8.0
 var mind: int = -1
 var core_at := Vector3.ZERO ## the mind laid bare in the giant
 var core_r: float = 0.0 ## 0 while it is covered
+var core_bare: bool = false ## nobody is in front of it
+const THROUGH: float = 0.75 ## what is left of a shot at the router that had to go through them
 
 var lanes: Array = [] ## each {points, normals, along}: a way down from a roof
 var _high := PackedFloat32Array() ## ground height per cell
@@ -838,7 +841,7 @@ var worth: float = 1.0 ## what the one that has just landed counts for
 
 func _on_node_added(n: Node) -> void:
 	if n is CharacterBody3D and &"charge_hits" in n and n.get(&"player_owned") == true:
-		_bullets.append([n, Vector3.INF])
+		_bullets.append([n, Vector3.INF, false])
 
 
 func _shots() -> void:
@@ -861,14 +864,20 @@ func _shots() -> void:
 		if was == Vector3.INF:
 			was = at
 		var hit: int = _first_on(was, at, HIT_R + 0.08 * float(power))
+		if hit >= 0 and hit != mind and _for_core(was, at):
+			# That one was meant for the router. It goes through them, and there is less of it when it gets there.
+			hit = -1
+			_bullets[k][2] = true
 		var bare: Vector3 = Geometry3D.get_closest_point_to_segment(core_at, was, at)
 		if core_r > 0.0 and bare.distance_to(core_at) < core_r and (hit < 0 or chest(hit).distance_to(was) > bare.distance_to(was)):
+			var through: bool = _bullets[k][2] or not core_bare
 			_bullets.remove_at(k)
 			b.set(&"hit", true)
 			b.call(&"explode")
+			Bite.say(0.5 if through else 1.0)
 			if is_instance_valid(player):
-				player.call(&"on_bullet_hit", null, b.global_position, true)
-			worth = b.call(&"worth")
+				player.call(&"on_bullet_hit", null, b.global_position, false)
+			worth = b.call(&"worth") * (THROUGH if through else 1.0)
 			struck.emit(-2, core_at, power)
 			continue
 		if hit >= 0:
@@ -877,7 +886,8 @@ func _shots() -> void:
 			b.set(&"hit", true)
 			b.call(&"explode")
 			if is_instance_valid(player):
-				# Orange for the one that matters, white for the rest.
+				# Red for the one that matters. The rest are hardly anything.
+				Bite.say(1.0 if hit == mind else 0.0)
 				player.call(&"on_bullet_hit", null, b.global_position, hit == mind)
 			worth = b.call(&"worth")
 			struck.emit(hit, to_local(b.global_position), power)
@@ -889,10 +899,18 @@ func aim_at(from: Vector3, to: Vector3) -> Vector3:
 	var b: Vector3 = to_local(to)
 	var i: int = _first_on(a, b, HIT_R)
 	if core_r > 0.0:
-		var c: Vector3 = Geometry3D.get_closest_point_to_segment(core_at, a, b)
-		if c.distance_to(core_at) < core_r and (i < 0 or c.distance_to(a) < chest(i).distance_to(a)):
-			return to_global(c)
+		# Near enough is on it, whoever is in the way.
+		if Geometry3D.get_closest_point_to_segment(core_at, a, b).distance_to(core_at) < core_r + 1.1:
+			return to_global(core_at)
 	return Vector3.INF if i < 0 else to_global(Geometry3D.get_closest_point_to_segment(chest(i), a, b))
+
+
+## Is this one on its way to the router.
+func _for_core(was: Vector3, at: Vector3) -> bool:
+	if core_r <= 0.0:
+		return false
+	var way: Vector3 = (at - was).normalized()
+	return way != Vector3.ZERO and (core_at - was).dot(way) > 0.0 and Geometry3D.get_closest_point_to_segment(core_at, was, was + way * 90.0).distance_to(core_at) < core_r
 
 
 func _first_on(a: Vector3, b: Vector3, reach: float) -> int:

@@ -1,6 +1,7 @@
 shader_type spatial;
 // Its face: old bone under a skin that dried on, split, and wept.
 uniform float hit_flash = 0.0;
+uniform vec3 hit_color = vec3(1.0, 0.62, 0.42);
 uniform float grain = 1.0; // finer on the face than on the rest of it
 uniform float tone = 1.0;
 uniform float rim_energy = 0.0;
@@ -35,5 +36,5 @@ void fragment() {
 	ALBEDO = c * tone;
 	ROUGHNESS = mix(mix(0.85, 0.66, wet), 0.30, wept * wet);
 	SPECULAR = mix(0.18, 0.38, wet);
-	EMISSION = vec3(1.0, 0.3, 0.2) * hit_flash * 0.5 + vec3(0.4, 0.55, 0.8) * rim_energy * rim_gain * pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 3.0);
+	EMISSION = hit_color * hit_flash * 0.5 + vec3(0.4, 0.55, 0.8) * rim_energy * rim_gain * pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 3.0);
 }

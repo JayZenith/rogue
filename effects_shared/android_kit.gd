@@ -20,6 +20,7 @@ uniform float plate_metal = 0.15;
 uniform vec3 rim_color : source_color = vec3(0.35, 0.65, 1.0);
 uniform float rim_energy = 0.25;
 uniform float hit_flash = 0.0;
+uniform vec3 hit_color = vec3(1.0, 0.65, 0.45); // how much it did (bite.gd)
 uniform float fill = 0.0; // a little light that follows the camera, so he never goes black
 uniform float flash = 0.0; // his own gun, on his edges
 uniform float clearcoat_amount = 0.8;
@@ -122,7 +123,7 @@ void fragment() {
 		ALBEDO = mix(vec3(0.012), glass_color * (0.6 + 1.6 * uvv.y * uvv.y), glass);
 	}
 	EMISSION = seam_color * seam_energy * glow + rim_color * rim * rim_energy * (0.3 + 0.7 * plate)
-		+ vec3(1.0, 0.65, 0.45) * hit_flash;
+		+ hit_color * hit_flash * (0.38 + 2.2 * rim);
 	if (glass > 0.5) {
 		vec2 g = (uvv - vec2(0.5, 0.56)) * vec2(1.62, 1.0);
 		float near_eye = exp(-dot(g - vec2(0.42, 0.0), g - vec2(0.42, 0.0)) * 14.0) + exp(-dot(g + vec2(0.42, 0.0), g + vec2(0.42, 0.0)) * 14.0);

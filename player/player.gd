@@ -30,13 +30,13 @@ const COYOTE_TIME: float = 0.11
 # normal tap jump; holding past it charges over JUMP_CHARGE_TIME to a launch
 # that scales smoothly from 1.0x to JUMP_CHARGE_MAX_MULT x JUMP_SPEED.
 const JUMP_TAP_WINDOW: float = 0.10
-const JUMP_CHARGE_TIME: float = 0.85
-const JUMP_CHARGE_MAX_MULT: float = 1.55
+const JUMP_CHARGE_TIME: float = 0.65
+const JUMP_CHARGE_MAX_MULT: float = 1.80 ## fifteen metres: up onto the rack walls
 const JUMP_CHARGE_DIP: float = 0.075
 # Directional charged jump: held movement input turns the high jump into a
 # rocket-assisted flight in that direction (full charge launch speed + thrust).
 const JUMP_CHARGE_FLIGHT_SPEED: float = 15.0
-const STUCK_RECOVERY_TIME: float = 1.1
+const STUCK_RECOVERY_TIME: float = 0.6
 const AIR_CONTROL_SPEED: float = 7.2
 const AIR_CONTROL_RESPONSE: float = 7.0
 const STEP_INTERVAL: float = 0.25
@@ -72,6 +72,8 @@ const FxHelpers = preload("res://datacenter/fx_helpers.gd")
 const EnergyFx = preload("res://effects_shared/energy_fx.gd")
 const Impact = preload("res://effects_shared/impact.gd")
 const BulletScene: PackedScene = preload("res://player/bullet/bullet.tscn")
+const Bite = preload("res://effects_shared/bite.gd")
+const Comfort = preload("res://effects_shared/comfort.gd")
 const HipFireReticle = preload("res://player/hip_fire_reticle.gd")
 const LockOnReticle = preload("res://player/lock_on_reticle.gd")
 const ChargeHud = preload("res://player/charge_hud.gd")
@@ -367,6 +369,7 @@ func _ready() -> void:
 	_mantle_t = 0.0
 	# Smoother floor traversal across rack tops/seams while preserving walls.
 	floor_snap_length = 0.3
+	wall_min_slide_angle = 0.0 # straight at a wall he still goes along it
 	floor_max_angle = deg_to_rad(52.0)
 	if player_input.has_method(&"clear_lock_on"):
 		player_input.clear_lock_on()
@@ -492,19 +495,22 @@ func _process(delta: float) -> void:
 	_update_jump_charge_fx(delta)
 
 
+var _hurt_k: float = 0.5 ## the last blow: 0.5 a knock, 1 a bad one
+var _hurt_c := Vector3(1.0, 0.6, 0.14)
+var _rim_was := Color(0.35, 0.65, 1.0)
 const SHOT_BLUE := Color(0.25, 0.60, 1.0)
 const DRY := Color(1.0, 0.36, 0.08)
 
 
 ## He wears it: what is left in each arm along that arm, his health up his spine.
 func _show_state(delta: float) -> void:
-	_sting = maxf(0.0, _sting - delta * 5.0)
+	_sting = maxf(0.0, _sting - delta * 2.8)
 	var part: float = clampf(health / maxf(max_health, 1.0), 0.0, 1.0)
 	var bad: bool = part < LOW_HEALTH_FRACTION and not _dead
 	var back: Color = SHOT_BLUE.lerp(Color(1.0, 0.50, 0.10), smoothstep(0.75, 0.45, part)).lerp(Color(1.0, 0.07, 0.03), smoothstep(0.42, 0.30, part))
 	if bad:
 		back *= 1.1 # steady: it is there to be read
-	back = back.lerp(Color(2.2, 0.5, 0.3), _sting)
+	back = back.lerp(Bite.color(_hurt_k) * 2.2, _sting)
 	for m: ShaderMaterial in _body_mats:
 		m.set_shader_parameter(&"load_l", left_mag.part())
 		m.set_shader_parameter(&"load_r", right_mag.part())
@@ -512,7 +518,10 @@ func _show_state(delta: float) -> void:
 		m.set_shader_parameter(&"strip_r", DRY if not reload.home[1] else SHOT_BLUE.lerp(Color(1.6, 1.8, 2.0), right_mag.flash))
 		m.set_shader_parameter(&"hull", part)
 		m.set_shader_parameter(&"strip_hull", back)
-		m.set_shader_parameter(&"hit_flash", 0.12 * _sting * _sting)
+		# All of him, in the colour of how much it was. Nothing that missed does this.
+		m.set_shader_parameter(&"hit_flash", 0.75 * _sting * _sting)
+		m.set_shader_parameter(&"hit_color", _hurt_c)
+		m.set_shader_parameter(&"rim_color", _rim_was.lerp(back, smoothstep(0.75, 0.3, part)))
 	if _guns != null:
 		_guns.kick[0] = float(left_gun.recoil)
 		_guns.kick[1] = arm_recoil
@@ -1038,7 +1047,14 @@ func apply_input(delta: float) -> void:
 	velocity += get_gravity() * g_mult * delta
 	set_velocity(velocity)
 	set_up_direction(Vector3.UP)
+	var meant := Vector3(velocity.x, 0.0, velocity.z)
+	var stood: bool = is_on_floor() and not on_air and not _dead
+	if stood:
+		_step_over(meant, delta)
+	var began: Vector3 = global_position
 	move_and_slide()
+	if stood:
+		_get_round(meant, began, delta, camera_x, camera_z)
 	if is_on_wall() and _knockback_velocity.dot(get_wall_normal()) < 0.0:
 		# Thrown against something: it ends there.
 		_knockback_velocity = _knockback_velocity.slide(get_wall_normal())
@@ -1647,6 +1663,10 @@ func on_bullet_hit(collider: Object, _world_point: Vector3, lethal: bool) -> voi
 	if weight > 0.3:
 		add_camera_shake_trauma(0.22 * weight)
 	var col: Color = Color(1.0, 0.42, 0.22, 1.0) if lethal else Color(1.0, 1.0, 1.0, 1.0)
+	var k: float = Bite.heard()
+	if k >= 0.0:
+		col = Bite.color(k)
+		_hitmarker_t = lerpf(0.16, 0.32, k) # the more it did, the bigger
 	if rang:
 		col = Color(0.55, 0.60, 0.68, 0.7)
 	var is_core_hit: bool = collider != null and (collider.has_method(&"is_activated") or collider.has_method(&"get_damage_ratio") or String(collider.get_class()) == "StaticBody3D" and String(collider.name).to_lower().contains("core"))
@@ -1803,6 +1823,11 @@ func _apply_damage(amount: float, flash: float, trauma: float, knockback: Vector
 	_damage_flash = clampf(maxf(_damage_flash, flash), 0.0, 1.0)
 	if knockback.length_squared() > 0.0001:
 		_knockback_velocity += Vector3(knockback.x, 0.0, knockback.z)
+	var took: float = Difficulty.hurt(amount)
+	_hurt_k = lerpf(0.5, 1.0, clampf((took - 8.0) / 20.0, 0.0, 1.0))
+	var c: Color = Bite.color(_hurt_k)
+	_hurt_c = Vector3(c.r, c.g, c.b)
+	Comfort.rumble(0.9 if health <= 0.0 else clampf(took / 32.0, 0.12, 1.0))
 	_flinch(knockback, amount)
 	# You hear it land, whoever else is talking.
 	var hard: float = clampf(amount / 30.0, 0.0, 1.0)
@@ -1833,6 +1858,19 @@ func _apply_damage(amount: float, flash: float, trauma: float, knockback: Vector
 const STRUCK: Array = [preload("res://audio/sfx/struck1.wav"), preload("res://audio/sfx/struck2.wav"), preload("res://audio/sfx/struck3.wav")]
 var _struck_voice: AudioStreamPlayer
 var _struck_i: int = 0
+
+## What he was standing on has been hit: off it, that way.
+func thrown_off(way: Vector3) -> void:
+	if _dead:
+		return
+	_cancel_jump_charge()
+	_mantle_active = false
+	_knockback_velocity = way * 11.0
+	velocity = Vector3(way.x * 3.0, 6.0, way.z * 3.0)
+	airborne_time = MIN_AIRBORNE_TIME
+	add_camera_shake_trauma(0.5)
+	gait.give(1.0)
+
 
 ## The sound of him being hit. Nothing else in the game makes it, so it only ever means one thing.
 func _struck(hard: float) -> void:
@@ -1872,7 +1910,7 @@ func _flinch(push: Vector3, amount: float) -> void:
 		var side: Vector3 = cam.global_basis.x
 		side.y = 0.0
 		spot += side.normalized() * (0.34 if from.dot(side) >= 0.0 else -0.34) + Vector3.UP * 0.25
-	Impact.land(get_parent(), spot, from, 0.2 + 0.45 * hard, Color(1.0, 0.45, 0.18), self)
+	Impact.land(get_parent(), spot, from, 0.25 + 0.6 * hard, Bite.color(_hurt_k), self)
 	# What runs in him comes out the way the blow went.
 	Impact.bleed(get_parent(), global_position + Vector3.UP * 1.15, -from + Vector3.UP * 0.35, hard)
 
@@ -2861,7 +2899,68 @@ func _update_jump_charge_fx(_delta: float) -> void:
 			jpm.color = col
 
 
-func _try_start_mantle(camera_x: Vector3, camera_z: Vector3) -> void:
+const LIP: float = 0.62 ## anything lower than this he just walks up
+const LOW: float = 0.95 ## and this he goes over, if he keeps walking at it
+var _blocked: float = 0.0
+var _round_side: float = 0.0
+var _bump := KinematicCollision3D.new()
+
+
+## A kerb, a cable, a fallen panel: up on it without having to jump.
+func _step_over(meant: Vector3, delta: float) -> void:
+	if meant.length() < 0.8:
+		return
+	var on: Vector3 = meant.normalized() * maxf(meant.length() * delta, 0.10)
+	if not test_move(global_transform, on, _bump) or _bump.get_normal().y > 0.6:
+		return
+	for up: float in [0.32, LIP]:
+		if test_move(global_transform, Vector3.UP * up):
+			return
+		var over: Transform3D = global_transform.translated(Vector3.UP * up)
+		if test_move(over, on):
+			continue
+		over = over.translated(on)
+		if not test_move(over, Vector3.DOWN * up, _bump) or _bump.get_normal().y < 0.75:
+			return
+		var rise: float = up - _bump.get_travel().length()
+		if rise > 0.03:
+			global_position += Vector3.UP * (rise + 0.01)
+			player_input.add_landing_dip(rise * 0.7) # the view comes up after him
+		return
+
+
+## Caught on the end of something: round it. Walking at something low: over it.
+## Wedged so that he cannot go any way at all: out of there.
+func _get_round(meant: Vector3, began: Vector3, delta: float, camera_x: Vector3, camera_z: Vector3) -> void:
+	var speed: float = meant.length()
+	var went: float = ((global_position - began) * Vector3(1, 0, 1)).length()
+	if speed < 1.0 or went > speed * delta * 0.35:
+		_blocked = maxf(0.0, _blocked - delta * 4.0)
+		if _blocked <= 0.0:
+			_round_side = 0.0
+		return
+	_blocked += delta
+	var way: Vector3 = meant / speed
+	var side: Vector3 = way.cross(Vector3.UP)
+	for d: float in [0.3, 0.6]:
+		for s: float in ([_round_side] if _round_side != 0.0 else [1.0, -1.0]):
+			if test_move(global_transform, side * s * d) or test_move(global_transform.translated(side * s * d), way * 0.5):
+				continue
+			_round_side = s
+			move_and_collide(side * s * minf(speed * delta * 0.8, d))
+			return
+	_round_side = 0.0
+	if _blocked > 0.3:
+		_try_start_mantle(camera_x, camera_z, LOW)
+	if _blocked > 0.9 and not _mantle_active:
+		_blocked = 0.0
+		for i in 8:
+			if not test_move(global_transform, Vector3.FORWARD.rotated(Vector3.UP, TAU * float(i) / 8.0) * 0.4):
+				return # it is only a wall
+		_recover_from_stuck()
+
+
+func _try_start_mantle(camera_x: Vector3, camera_z: Vector3, most: float = MANTLE_MAX_RISE) -> void:
 	if _dead or _mantle_active or not is_inside_tree():
 		return
 	var input_vec: Vector2 = player_input.motion
@@ -2919,7 +3018,7 @@ func _try_start_mantle(camera_x: Vector3, camera_z: Vector3) -> void:
 	if top_normal.y < 0.72:
 		return
 	var rise: float = top_y - feet_y
-	if rise < MANTLE_MIN_RISE or rise > MANTLE_MAX_RISE:
+	if rise < MANTLE_MIN_RISE or rise > most:
 		return
 	# Ensure headroom above the landing spot.
 	var head_from := Vector3(probe_xz.x, top_y + 0.12, probe_xz.z)

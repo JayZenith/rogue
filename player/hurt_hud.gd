@@ -51,13 +51,13 @@ func _draw() -> void:
 		return
 	if _warn > 0.0:
 		var near: float = smoothstep(28.0, 4.0, _warn_at.distance_to(_player.global_position))
-		_edge(_way(cam, _warn_at), lerpf(0.2, 0.7, near), _warn, Color(1.0, 0.42, 0.10))
+		_edge(_way(cam, _warn_at), lerpf(0.0, 0.3, near), _warn, Color(0.80, 0.90, 1.0)) # red is only ever a hit
 	for h: Array in _hits:
 		var a: float = _way(cam, h[0])
 		var k: float = clampf(h[1] / LIFE, 0.0, 1.0)
 		k = k * k * (3.0 - 2.0 * k)
 		_edge(a, h[2], k)
-		_arc(a, 0.34 + 0.16 * h[2], 8.0 + 12.0 * h[2], Color(0.95, 0.16, 0.10, 0.85 * k))
+		_arc(a, 0.38 + 0.20 * h[2], 12.0 + 16.0 * h[2], Color(1.0, 0.12, 0.07, 0.95 * k))
 
 
 func _way(cam: Camera3D, at: Vector3) -> float:

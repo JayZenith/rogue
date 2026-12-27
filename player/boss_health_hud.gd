@@ -1,5 +1,5 @@
 extends Control
-## The boss's health: its name and one thin line at the foot of the screen.
+## The boss's health: its name and one solid bar at the foot of the screen.
 ## Left alone it sinks back to a trace; a hit brings it up. GiantRobot keeps
 ## priority whenever it is live; otherwise the city CityBoss is shown.
 
@@ -9,8 +9,8 @@ const CITY_BOSS_NAME: StringName = &"CityBoss"
 const TITLE_GIANT_ROBOT: String = "THE WARDEN"
 const TITLE_CITY_BOSS: String = "THE SWARM"
 const FIND_INTERVAL: float = 0.25
-const BAR_WIDTH: float = 760.0
-const BAR_HEIGHT: float = 4.0
+const BAR_WIDTH: float = 900.0
+const BAR_HEIGHT: float = 14.0
 const BOTTOM_OFFSET: float = 116.0
 const LINGER: float = 4.0
 const EMPTY_TIME: float = 1.6
@@ -199,7 +199,7 @@ func _process(delta: float) -> void:
 	if _ghost_wait <= 0.0:
 		_ghost = move_toward(_ghost, _shown_ratio, delta * 0.25)
 	_ghost = maxf(_ghost, _shown_ratio)
-	var want: float = 0.0 if quiet else (1.0 if _seen > 0.0 else 0.55)
+	var want: float = 0.0 if quiet else (1.0 if _seen > 0.0 else 0.85)
 	_alpha = move_toward(_alpha, want, delta * (4.0 if want > _alpha or quiet else 0.7))
 	_hit_flash = maxf(0.0, _hit_flash - delta * 4.0)
 	if not visible:
@@ -256,6 +256,6 @@ func _draw() -> void:
 	if own is String and own != "":
 		title = own
 	var name_at := Vector2(0.0, at.y - 14.0)
-	draw_string_outline(_font, name_at, title, HORIZONTAL_ALIGNMENT_CENTER, size.x, 15, 6, Color(0.0, 0.0, 0.0, 0.6))
-	draw_string(_font, name_at, title, HORIZONTAL_ALIGNMENT_CENTER, size.x, 15, Color(0.92, 0.84, 0.82))
+	draw_string_outline(_font, name_at, title, HORIZONTAL_ALIGNMENT_CENTER, size.x, 18, 7, Color(0.0, 0.0, 0.0, 0.6))
+	draw_string(_font, name_at, title, HORIZONTAL_ALIGNMENT_CENTER, size.x, 18, Color(0.92, 0.84, 0.82))
 	ThinBar.draw(self, Rect2(at, Vector2(w, BAR_HEIGHT)), _shown_ratio, _ghost, Color(1.0, 0.10, 0.06), _hit_flash, true)

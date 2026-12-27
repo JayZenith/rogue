@@ -3,7 +3,7 @@ extends RefCounted
 ## Nothing in the fight breaks them. They stop bullets, the laser and the blast,
 ## cut the hall into lanes with blind corners, and the Warden goes over the top.
 
-const TIERS: int = 4 ## a lamp held up at the top of his highest jump still does not see over
+const TIERS: int = 4 ## his highest jump, held all the way down, just gets him up there
 const HEIGHT: float = 3.17 * TIERS + 0.39
 const HALF: float = 1.55 # half the thickness
 ## Footprints on the floor: x, z, size along x, size along z.
@@ -155,9 +155,9 @@ static func build(hall: Node3D, rack: Material, steel: Material, trim: Material,
 		var size := Vector3(r.size.x, HEIGHT, r.size.y)
 		var shape := CollisionShape3D.new()
 		var box := BoxShape3D.new()
-		box.size = size
+		box.size = size + Vector3.UP * 0.2 # he stands on the pipes along the top, not in them
 		shape.shape = box
-		shape.position = c
+		shape.position = c + Vector3.UP * 0.1
 		body.add_child(shape)
 		# One solid block for the lamp to throw a shadow from.
 		var block := MeshInstance3D.new()

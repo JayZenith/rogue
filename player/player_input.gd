@@ -24,6 +24,7 @@ const LOCK_SOFT: float = 0.10 ## the mark throws itself about; the aim does not
 const LOCK_MANUAL_PITCH_LIMIT: float = 0.85
 const LOCK_MANUAL_DECAY: float = 1.1
 const LOCK_MANUAL_HOLD: float = 2.0 ## seconds with no hand on it and no shot fired before it eases back
+const LOCK_BACK: float = 0.45 ## the same, when what he is pointing at is not it: shooting or not, it comes back
 const LOCK_OWN_AIM: float = 0.022 ## past this the shots go where he points, and not at the mark
 const SPRINT_FOV_KICK: float = 3.0 ## wider when he runs
 const SPRINT_FOV_MIN_SPEED: float = 3.2
@@ -78,6 +79,10 @@ var _lock_pitch_vel: float = 0.0
 var _lock_los_lost_t: float = 0.0
 var _lock_manual_offset: Vector2 = Vector2.ZERO
 var _lock_hand_t: float = 0.0 ## since he last moved it himself
+var _on_it: bool = false ## he has pulled it off the middle, but onto another part of the same one
+var _lead_was := Vector3.INF
+var _lead_who: Node3D
+var _lead := Vector3.ZERO ## how fast the mark is going
 var _hand_still: float = 0.0 ## the same, whatever he is shooting
 var _lock_next_t: float = 0.0
 var _cam_zero_forward: Vector3 = Vector3(0.0, 0.0, -1.0)
@@ -217,8 +222,9 @@ func _process(delta: float) -> void:
 
 	shooting = Input.is_action_pressed("shoot")
 	if locked_now and _is_lock_active() and not own_aim():
-		# Left alone, the shots go to the mark.
-		shoot_target = lock_point
+		# Left alone, the shots go to the mark: where it will be when they get there.
+		_on_it = true
+		shoot_target = _led(delta)
 	else:
 		# Persistent center-reticle aim point: always tracked so omnidirectional
 		# hip-fire arm aiming, aiming shots and lingering gun poses all converge
@@ -240,10 +246,12 @@ func _process(delta: float) -> void:
 			shoot_target = end
 		else:
 			shoot_target = col.position
+		_on_it = locked_now and not col.is_empty() and col.collider == lock_target
 		for n: Node in get_tree().get_nodes_in_group(&"aimed_at"):
 			var soft: Vector3 = n.call(&"aim_at", ray_from, shoot_target)
 			if soft != Vector3.INF:
 				shoot_target = soft
+				_on_it = true
 
 	# Fade out to black if falling out of the map. -17 is lower than
 	# the lowest valid position checked the map (which is a bit under -16).
@@ -279,9 +287,13 @@ func _glance(by: Vector2, delta: float) -> void:
 	_hand_still = 0.0 if by.length() > 0.0004 else _hand_still + delta
 	_lock_hand_t = 0.0 if by.length() > 0.0004 else _lock_hand_t + delta
 	# It is his for as long as he is using it.
-	if not scripted and (shooting or left_shooting or charging or charging_right or nova_held):
-		_lock_hand_t = 0.0
-	if scripted or _lock_hand_t > LOCK_MANUAL_HOLD:
+	var busy: bool = shooting or left_shooting or charging or charging_right or nova_held
+	if scripted:
+		_lock_manual_offset *= exp(-LOCK_MANUAL_DECAY * delta)
+	elif not _on_it and _lock_hand_t > LOCK_BACK:
+		# Off it altogether, that is not aiming at anything: straight back onto the mark.
+		_lock_manual_offset *= exp(-6.0 * delta)
+	elif not busy and _lock_hand_t > LOCK_MANUAL_HOLD:
 		_lock_manual_offset *= exp(-LOCK_MANUAL_DECAY * delta)
 
 
@@ -302,6 +314,21 @@ func aim_spot() -> Vector2:
 	if not is_locked_on() or scripted:
 		return camera_camera.get_viewport().get_visible_rect().size * 0.5
 	return camera_camera.unproject_position(camera_camera.global_position + aim_way() * 50.0)
+
+
+## A shot takes a moment to get there. It does not jump about: a mark that has
+## only been moved from one place to another has not gone anywhere fast.
+func _led(delta: float) -> Vector3:
+	if _lead_who != lock_target or _lead_was == Vector3.INF:
+		_lead_who = lock_target
+		_lead = Vector3.ZERO
+	else:
+		var v: Vector3 = (lock_point - _lead_was) / maxf(delta, 0.001)
+		if v.length() < 32.0:
+			_lead = _lead.lerp(v.limit_length(16.0), 1.0 - exp(-delta / 0.14))
+	_lead_was = lock_point
+	var far: float = (get_parent() as Node3D).global_position.distance_to(lock_point)
+	return lock_point + _lead * minf(far / 44.0, 0.9) * 0.85
 
 
 ## He has pulled it off the mark himself.

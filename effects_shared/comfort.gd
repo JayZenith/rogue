@@ -8,6 +8,8 @@ static var invert_y: bool = false
 static var pad: bool = false ## the last thing touched was a controller
 static var make: int = Make.PLAYSTATION ## whose names are printed on it
 
+static var device: int = 0 ## the controller he last touched
+
 enum Make { PLAYSTATION, NINTENDO, XBOX }
 ## What a prompt asks for, and the button that does it: PlayStation, Nintendo, Xbox.
 const NAMES: Dictionary = {
@@ -34,8 +36,17 @@ static func _make_of(device: int) -> int:
 
 
 ## Learns whose names to print for the controller in their hands.
-static func holding(device: int) -> void:
-	make = _make_of(device)
+static func holding(which: int) -> void:
+	device = which
+	make = _make_of(which)
+
+
+## It kicks in his hands. Only ever because he has been hit.
+static func rumble(hard: float) -> void:
+	if not pad or not Input.get_connected_joypads().has(device):
+		return
+	var k: float = clampf(hard, 0.0, 1.0)
+	Input.start_joy_vibration(device, lerpf(0.35, 1.0, k), lerpf(0.25, 1.0, k), lerpf(0.16, 0.45, k))
 
 
 ## Whatever was touched last is what the prompts talk about, everywhere.

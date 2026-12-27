@@ -6,6 +6,7 @@ extends Node3D
 signal hurt(power: int)
 signal moved()
 
+const Bite = preload("res://effects_shared/bite.gd")
 const Gen = preload("res://origin/gen_body.gd")
 const Rival = preload("res://origin/rival.gd")
 const Ward = preload("res://effects_shared/ward.gd")
@@ -468,6 +469,10 @@ func _shots() -> void:
 		_bullets.remove_at(k)
 		b.set(&"hit", true)
 		b.call(&"explode")
+		# On the floor after it has missed you, red. On the wall it hardly feels it.
+		var much: float = 0.0 if ward.on() else 1.0 if _busy == "rest" or ward.open > 0.0 else 0.25
+		Bite.say(much)
+		_glow(Bite.color(much))
 		player.call(&"on_bullet_hit", null, b.global_position, false)
 		var power: int = maxi(b.get(&"charge_hits"), 1)
 		_bare = 1.0
@@ -480,8 +485,8 @@ func _shots() -> void:
 		_flail = 1.0
 		_jolt = (now - was).normalized() * (0.30 + 0.10 * float(mini(power, 4)))
 		var hot: Vector3 = to_global(at - (now - was).normalized() * 0.4)
-		Burst.spawn_pulse(self, hot, GOLD, 0.8, 0.2)
-		Burst.spawn_sparks(self, hot, Color(1.0, 0.62, 0.25), 16 + 4 * mini(power, 4), 13.0)
+		Burst.spawn_pulse(self, hot, Bite.color(much), 0.8, 0.2)
+		Burst.spawn_sparks(self, hot, Bite.color(much), 16 + 4 * mini(power, 4), 13.0)
 		_sound("warden_pain%d" % (1 + randi() % 2), -5.0, randf_range(1.15, 1.4))
 		hurt.emit(power)
 		if boss.health <= 0:
@@ -490,6 +495,15 @@ func _shots() -> void:
 			_stung = power <= 1
 			leap()
 			return
+
+
+func _glow(c: Color) -> void:
+	var mats: Array = [body.plate, body.joint]
+	for m: ShaderMaterial in mats:
+		m.set_shader_parameter(&"hit_color", Vector3(c.r, c.g, c.b))
+	create_tween().tween_method(func(f: float) -> void:
+		for m: ShaderMaterial in mats:
+			m.set_shader_parameter(&"hit_flash", 0.8 * f * f), 1.0, 0.0, 0.30)
 
 
 ## Off the ceiling, on its back, in the open. All of it can be seen now.

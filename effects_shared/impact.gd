@@ -35,7 +35,7 @@ static func land(host: Node, at: Vector3, out: Vector3, power: float, hot: Color
 	p.emitting = true
 	p.finished.connect(p.queue_free)
 	_flash(host, at + out * 0.06, 0.55 + 0.75 * power, hot)
-	if power >= 0.0:
+	if power >= 0.0 and not on is Player: # off him, only sparks: a cloud there hides what it was
 		var s := GPUParticles3D.new()
 		s.amount = 3 + int(8.0 * power)
 		s.lifetime = 0.9 + 0.5 * power

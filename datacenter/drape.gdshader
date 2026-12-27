@@ -11,6 +11,7 @@ uniform vec3 ahead = vec3(0.0, 0.0, 1.0);
 uniform float hips = 0.0;
 uniform float upright = 0.0;
 uniform float hit_flash = 0.0;
+uniform vec3 hit_color = vec3(1.0, 0.3, 0.2);
 varying float along;
 varying float seed;
 varying float len;
@@ -80,6 +81,6 @@ void fragment() {
 	ALBEDO = c;
 	ROUGHNESS = 0.88;
 	SPECULAR = 0.2;
-	EMISSION = vec3(1.0, 0.3, 0.2) * hit_flash * 0.25;
+	EMISSION = hit_color * hit_flash * 0.25;
 	if (dot(NORMAL, VIEW) < 0.0) { NORMAL = -NORMAL; }
 }
