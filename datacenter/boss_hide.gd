@@ -106,6 +106,10 @@ func find(near: float, far: float, lit: bool, kinds: Array, but: Rect2 = Rect2()
 				else:
 					# Never where he is already looking: he has to turn round for it.
 					worth -= 1.2 * maxf(ahead, 0.0)
+					# But somewhere a lamp can get to, from where he is.
+					var peep: Vector3 = _peep(s, from, 0.8) + Vector3.UP * 1.6 + s.along * (1.1 if how == How.CORNER else 0.0)
+					if Vaults.covered(from, peep) or Vaults.post_between(him + Vector3.UP * 1.75, peep) or how == How.CORNER and absf(_past(s, from)) > 3.6:
+						worth -= 4.0
 				if worth > most:
 					most = worth
 					best = s

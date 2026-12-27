@@ -46,12 +46,12 @@
 "me_early": [
 "ME",
 [
-"Something like my game really happening? 2032 might be too early for that. Maybe 2035? Even that is too early. ... But then again, who fucking knows. ... AI really taking effect, though? That's close."
+"Something like my game happening? 2032 might be too early for that. Maybe 2035? Even that is too early. ... But then again, who knows. ... AI really taking effect, though? That's close."
 ],
 [
 0.0,
-6.98,
-9.23
+8.18,
+10.28
 ]
 ],
 "me_control": [
@@ -69,21 +69,17 @@
 "me_fast": [
 "ME",
 [
-"Yeah, I don't know, I don't know. ... Things are just moving so fast."
+"Yeah, I don't know, I don't know. ... Things are just moving too fast."
 ],
 [
 0.0,
-1.38
+2.22
 ]
 ],
 "me_hard": [
 "ME",
 [
-"Bro, I didn't expect to work this hard on this game at this point. ... Holy shit."
-],
-[
-0.0,
-3.76
+"Bro, I didn't expect to work this hard on this game at this point."
 ]
 ],
 "me_xmas1": [
@@ -93,8 +89,8 @@
 ],
 [
 0.0,
-1.43,
-2.78
+1.16,
+2.98
 ]
 ],
 "me_xmas2": [
@@ -146,7 +142,7 @@
 ],
 [
 0.0,
-2.04
+2.4
 ]
 ],
 "poem_2": [
@@ -156,17 +152,17 @@
 ],
 [
 0.0,
-1.79
+1.65
 ]
 ],
 "poem_3": [
 "ME",
 [
-"We still had this. ... Someone in here, looking out."
+"We still have this. ... Someone in here, looking out."
 ],
 [
 0.0,
-1.23
+1.04
 ]
 ],
 "poem_4": [
@@ -176,8 +172,8 @@
 ],
 [
 0.0,
-1.81,
-3.49
+2.1,
+4.6
 ]
 ],
 "me_last": [
@@ -193,7 +189,7 @@
 ],
 [
 0.0,
-2.71
+2.76
 ]
 ],
 "poem_6": [
@@ -203,7 +199,7 @@
 ],
 [
 0.0,
-3.25
+3.02
 ]
 ],
 "poem_7": [
@@ -213,7 +209,7 @@
 ],
 [
 0.0,
-1.4
+1.6
 ]
 ],
 "poem_8": [
@@ -229,7 +225,7 @@
 ],
 [
 0.0,
-1.84
+1.0
 ]
 ],
 "poem_10": [
@@ -239,7 +235,7 @@
 ],
 [
 0.0,
-2.49
+2.4
 ]
 ],
 "poem_11": [
@@ -255,7 +251,7 @@
 ],
 [
 0.0,
-1.48
+1.4
 ]
 ],
 "vo_coming": [
@@ -271,7 +267,7 @@
 ],
 [
 0.0,
-1.53
+1.75
 ]
 ],
 "vo_early": [
@@ -281,7 +277,7 @@
 ],
 [
 0.0,
-1.48
+1.28
 ]
 ],
 "news_p_1": [
