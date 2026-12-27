@@ -3,7 +3,7 @@ extends "res://city/city_human.gd"
 
 ## His own shape and clothes, measured and cut outside the game: tools/film/me.
 const Arm = preload("res://prologue/arm.gd")
-const SHAPE: String = "res://desk/me_head.bin"
+const SHAPE: String = "res://desk/me_face.bin" ## made from me_head.bin by tools/film/me/smooth.py
 const CLOTHES: String = "res://desk/me_body.bin"
 ## Wool, six panels, and the gap over the forehead with the strap that closes it.
 const CAP: String = "shader_type spatial;
@@ -78,14 +78,11 @@ func _keep(mi: MeshInstance3D) -> void:
 	var to := ArrayMesh.new()
 	for i in from.get_surface_count():
 		var part: String = from.surface_get_material(i).resource_name.get_slice("_", 1)
-		var a: Array = from.surface_get_arrays(i)
+		var a: Array
 		if part == "head":
-			var was: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
-			a[Mesh.ARRAY_VERTEX] = _flat(_vectors(FileAccess.get_file_as_bytes(SHAPE)))
-			a[Mesh.ARRAY_NORMAL] = _round(a, was)
-			a[Mesh.ARRAY_TANGENT] = null
+			a = _clothes(SHAPE)
 		elif part == "body":
-			a = _clothes()
+			a = _clothes(CLOTHES)
 		else:
 			continue
 		to.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a)
@@ -103,8 +100,8 @@ static func _vectors(b: PackedByteArray) -> PackedVector3Array:
 
 
 ## Points, normals, uvs, bones, weights, triangles, one after another.
-static func _clothes() -> Array:
-	var b: PackedByteArray = FileAccess.get_file_as_bytes(CLOTHES)
+static func _clothes(file: String) -> Array:
+	var b: PackedByteArray = FileAccess.get_file_as_bytes(file)
 	var n: int = b.decode_s32(0)
 	var faces: int = b.decode_s32(4)
 	var per: int = b.decode_s32(8)
@@ -127,43 +124,6 @@ static func _clothes() -> Array:
 	at += n * per * 4
 	a[Mesh.ARRAY_INDEX] = b.slice(at, at + faces * 4).to_int32_array()
 	return a
-
-
-## Which way it faces now that it has moved: the old way, turned by as much as
-## the surface has.
-func _round(a: Array, was: PackedVector3Array) -> PackedVector3Array:
-	var now: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
-	var n: PackedVector3Array = a[Mesh.ARRAY_NORMAL]
-	var t: PackedInt32Array = a[Mesh.ARRAY_INDEX]
-	var by: Dictionary = {}
-	for i in range(0, t.size(), 3):
-		var f0: Vector3 = (was[t[i + 2]] - was[t[i]]).cross(was[t[i + 1]] - was[t[i]])
-		var f1: Vector3 = (now[t[i + 2]] - now[t[i]]).cross(now[t[i + 1]] - now[t[i]])
-		for k in 3:
-			var at: Vector3i = Vector3i(was[t[i + k]] * 20000.0)
-			var e: Array = by.get(at, [Vector3.ZERO, Vector3.ZERO])
-			by[at] = [e[0] + f0, e[1] + f1]
-	var out := n.duplicate()
-	for i in n.size():
-		var e: Array = by.get(Vector3i(was[i] * 20000.0), [Vector3.ZERO, Vector3.ZERO])
-		if (e[0] as Vector3).length() > 0.0 and (e[1] as Vector3).length() > 0.0:
-			out[i] = (n[i] + (e[1] as Vector3).normalized() - (e[0] as Vector3).normalized()).normalized()
-	return out
-
-
-## Hat hair: nothing up there sticks out past the inside of the cap.
-func _flat(v: PackedVector3Array) -> PackedVector3Array:
-	var mid := Vector3(-0.0098, 1.7117, 0.0165)
-	var tilt := Basis(Vector3.RIGHT, -0.13)
-	for i in v.size():
-		var d: Vector3 = tilt.inverse() * (Vector3(v[i].x, v[i].z, -v[i].y) - mid) # it was made lying on its back
-		if d.y < 0.004:
-			continue
-		var k: float = (d / Vector3(0.0845, 0.0820, 0.1040)).length()
-		if k > 1.0:
-			var to: Vector3 = mid + tilt * (d / k)
-			v[i] = Vector3(to.x, -to.z, to.y)
-	return v
 
 
 func _build_body() -> void:
@@ -192,6 +152,7 @@ func _build_body() -> void:
 	skel.add_child(_face)
 	_face.mood = &"alert"
 	_face.hood = 0.55
+	_face.heft = 0.55
 	for b: String in ["Bip01 LEye", "Bip01 REye"]:
 		var e := BoneAttachment3D.new()
 		e.bone_name = b

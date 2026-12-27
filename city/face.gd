@@ -22,6 +22,7 @@ static var _fps: float = 40.0
 
 var part: StringName = &"" ## whose lines these are
 var shouting: bool = false
+var heft: float = 0.0 ## how slow and small the chin goes, for a face the camera sits this close to
 var chatter: bool = false ## talking, but nobody here can hear what about
 var mood: StringName = &""
 var sets: float = 5.0 ## how fast a feeling gets to the face
@@ -99,7 +100,8 @@ func _process_modification_with_delta(delta: float) -> void:
 	said.z = maxf(said.z, press * (1.0 - clampf(said.x * 4.0, 0.0, 1.0)))
 	# A jaw weighs something: it gets there fast, and never between one picture and the next.
 	var to_go: Vector4 = (said - shape) * (1.0 - exp(-delta * 30.0))
-	var most := Vector4(11.0, 13.0, 18.0, 16.0) * minf(delta, 0.04)
+	to_go.x *= 1.0 - 0.6 * heft
+	var most := Vector4(lerpf(11.0, 4.5, heft), 13.0, 18.0, 16.0) * minf(delta, 0.04)
 	shape += to_go.clamp(-most, most)
 	var m: Array = MOODS.get(mood, MOODS[&""])
 	for k in 6:
@@ -116,7 +118,7 @@ func _process_modification_with_delta(delta: float) -> void:
 	var h: Transform3D = s.get_bone_global_pose(_head) * _un
 	var wide: float = maxf(shape.y, 0.0)
 	var pout: float = maxf(-shape.y, 0.0)
-	var drop: float = maxf(shape.x, _feel[5] * (1.0 - shape.z)) * (0.155 if shouting else 0.118)
+	var drop: float = maxf(shape.x, _feel[5] * (1.0 - shape.z)) * (0.155 if shouting else 0.118 * (1.0 - 0.35 * heft))
 	var pivot: Vector3 = _rest[0].origin
 	var jaw := Transform3D(Basis(Vector3.RIGHT, drop), pivot) * Transform3D(Basis(), -pivot)
 	var some := Transform3D(Basis(Vector3.RIGHT, drop * 0.42), pivot) * Transform3D(Basis(), -pivot)
