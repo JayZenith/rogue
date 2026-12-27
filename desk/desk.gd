@@ -138,7 +138,7 @@ func _ready() -> void:
 	_build_screen()
 	talk = Talk.new()
 	add_child(talk)
-	_bed_music = _loop("res://audio/music_window.ogg", &"Music", -9.0)
+	_bed_music = _loop("res://audio/music_window.ogg", &"Music", -18.0)
 	if _is_end:
 		_last_night()
 	else:
@@ -220,7 +220,7 @@ func _idle() -> void:
 	_day.light_energy = 5.0
 	_env.ambient_light_energy = 0.95
 	_term.status("claude opus 5.6", 1)
-	_bed_music = _loop("res://audio/music_window.ogg", &"Music", -7.0)
+	_bed_music = _loop("res://audio/music_window.ogg", &"Music", -16.0)
 	_drift()
 	_on_screen(0)
 	_mutter()
@@ -277,7 +277,7 @@ func dive(secs: float) -> void:
 ## No: back to where we were.
 func rise() -> void:
 	_diving = false
-	_bed_music.create_tween().tween_property(_bed_music, ^"volume_db", -7.0, 1.0)
+	_bed_music.create_tween().tween_property(_bed_music, ^"volume_db", -16.0, 1.0)
 	_drift()
 	_on_screen(0)
 	_mutter()
@@ -503,7 +503,7 @@ func _tuesday() -> void:
 	_at(back, func() -> void:
 		(_me.get(&"_face") as Object).set(&"stare", false)
 		_see(false)
-		_bed_music.create_tween().tween_property(_bed_music, ^"volume_db", -9.0, 3.0)
+		_bed_music.create_tween().tween_property(_bed_music, ^"volume_db", -18.0, 3.0)
 		_steel(&"alert", 1.2, 0.2)
 		_me.gaze = CAFE + Vector3(-0.9, 1.75, -6.0)
 		_cut(CAFE + Vector3(-0.42, 1.20, -0.98), CAFE + FACE, 30.0, 2.4, CAFE + Vector3(-0.36, 1.22, -0.88)))
@@ -728,7 +728,7 @@ func _chosen() -> void:
 	_at(0.8, func() -> void: _term.answer("[color=#e08a5a]●[/color] " + ["Merged into main.", "Merged into main. I won't ask again.", "Okay. I'll wait."][choice]))
 	_says(3.0, &"me_remember", &"heavy")
 	_at(4.8, func() -> void:
-		_heard("are you gonna remember any of this")
+		_heard("are you going to remember any of this")
 		_term.status("claude opus 5.6", 1))
 	_at(6.4, func() -> void: _close_up(0.78, 6.0, 0.73))
 	_at(6.6, func() -> void: _term.answer("[color=#e08a5a]●[/color] No."))
