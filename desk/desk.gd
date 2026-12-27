@@ -94,6 +94,7 @@ var _card: Label
 var _dark: ColorRect
 var _when: Label
 var _bed_music: AudioStreamPlayer
+const BED_DB: float = -11.0
 var _air: AudioStreamPlayer
 var _shut: AudioStreamPlayer
 var _open: AudioStreamPlayer
@@ -138,7 +139,10 @@ func _ready() -> void:
 	_build_screen()
 	talk = Talk.new()
 	add_child(talk)
-	_bed_music = _loop("res://audio/music_window.ogg", &"Music", -18.0)
+	# Written to the second round what is said here: it stays under him, and opens when he has finished.
+	_bed_music = _loop("res://audio/desk_%s.ogg" % ("end" if _is_end else str(_part)), &"Music", BED_DB)
+	(_bed_music.stream as AudioStreamOggVorbis).loop = _is_end
+	(_bed_music.stream as AudioStreamOggVorbis).loop_offset = 52.0 if _is_end else 0.0 # one chord, for as long as he takes to choose
 	if _is_end:
 		_last_night()
 	else:
@@ -503,7 +507,7 @@ func _tuesday() -> void:
 	_at(back, func() -> void:
 		(_me.get(&"_face") as Object).set(&"stare", false)
 		_see(false)
-		_bed_music.create_tween().tween_property(_bed_music, ^"volume_db", -18.0, 3.0)
+		_bed_music.create_tween().tween_property(_bed_music, ^"volume_db", BED_DB, 1.5)
 		_steel(&"alert", 1.2, 0.2)
 		_me.gaze = CAFE + Vector3(-0.9, 1.75, -6.0)
 		_cut(CAFE + Vector3(-0.42, 1.20, -0.98), CAFE + FACE, 30.0, 2.4, CAFE + Vector3(-0.36, 1.22, -0.88)))
@@ -767,6 +771,15 @@ func _chosen() -> void:
 	for b: Array in _beats:
 		b[0] = float(b[0]) - more
 	_t = -more
+	# The rest of the night has its own, from his answer on. Told to wait, there is less of it.
+	var old: AudioStreamPlayer = _bed_music
+	var tw: Tween = old.create_tween()
+	tw.tween_property(old, ^"volume_db", -50.0, 1.6)
+	tw.tween_callback(old.queue_free)
+	_bed_music = _loop("res://audio/desk_end2.ogg", &"Music", -40.0)
+	(_bed_music.stream as AudioStreamOggVorbis).loop = false
+	_bed_music.play(6.6 - more)
+	_bed_music.create_tween().tween_property(_bed_music, ^"volume_db", BED_DB, 1.0).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_EXPO)
 	# What he has been writing all month, and it was to this. Each line stays long enough to be read once, and no longer.
 	var at_: float = 11.0
 	_at(at_, func() -> void:
