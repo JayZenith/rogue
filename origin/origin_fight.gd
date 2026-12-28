@@ -15,7 +15,6 @@ const Difficulty = preload("res://player/difficulty.gd")
 const Gen = preload("res://origin/gen_body.gd")
 const Rival = preload("res://origin/rival.gd")
 const Comfort = preload("res://effects_shared/comfort.gd")
-const Thought = preload("res://player/thought.gd")
 const Cue = preload("res://level/cue.gd")
 const Tower = preload("res://origin/tower.gd")
 const Human = preload("res://city/city_human.gd")
@@ -74,7 +73,6 @@ void fragment() {
 const FIGURES: int = 72
 var THREADS: int = 72 if ViewQuality.high else 24
 
-var _mind: Thought
 var enc: Node3D ## origin_encounter
 var world: Node3D
 var player: Node3D
@@ -2238,7 +2236,7 @@ func _call(delta: float, me: Vector3) -> void:
 		_height = 0.0
 		_body.eye.emission_energy_multiplier = _body.eye_energy
 		# After the lie, as long as it takes her to say so.
-		_call_t = 8.0 if round_ == 1 else (_len(&"maya_lied") + _len(&"maya_dont") - 0.3 if kind == 1 else 6.5)
+		_call_t = 8.0 if round_ == 1 else (_len(&"maya_lied") + 0.6 if kind == 1 else 6.5)
 		_done(1.2)
 
 
@@ -2258,7 +2256,7 @@ func _all_in() -> void:
 
 ## It thought left, and it went right.
 func _found_out() -> void:
-	talk.call(&"cut_to", [&"maya_lied", &"maya_dont"])
+	talk.call(&"cut_to", [&"maya_lied"])
 	create_tween().tween_method(func(f: float) -> void:
 		for i in _lamps.size():
 			(_lamps[i][1] as Light3D).light_energy = 3.0 * (1.0 - f) + 0.6 * f, 0.0, 1.0, 2.0)
@@ -2949,10 +2947,9 @@ func _beaten() -> void:
 	film.call(&"cut", c + Vector3(2.9, 0.5, 2.6), Vector3(0, 1.35, 3.8), 46.0, 7.0, c + Vector3(2.4, 0.55, 2.9))
 	_at(3.0, func() -> void:
 		film.call(&"cut", c + Vector3(-1.7, 0.62, -1.75), c + Vector3(0, 0.62, 0), 38.0, 14.0, c + Vector3(-1.35, 0.62, -1.45)))
-	_at(3.6, func() -> void: _thought().think(Thought.ALL, 2.6))
 	# So he asks somebody who would know.
 	var lamp: Vector3 = c + Vector3(-0.95, 0.05, -0.75)
-	var asks: float = 7.4
+	var asks: float = 4.6
 	var tells: float = asks + _len(&"unit07_fin_ask") + 1.3
 	_at(asks, func() -> void:
 		enc.call(&"_bend", _me, {&"neck": Vector3(-0.35, 0, 0), &"spine1": Vector3(0.12, 0, 0)}, 2.0)
@@ -2966,17 +2963,12 @@ func _beaten() -> void:
 		_sound_on("link_open", -2.0, 1.0, &"SFX")
 		_sound_on("link_tune", -8.0, 1.0, &"SFX"))
 	_at(tells + _len(&"maya_awake") * 0.42, _down_there)
-	_at(tells + _len(&"maya_awake") + 0.4, func() -> void:
+	var ask_them: float = tells + _len(&"maya_awake") + 0.5
+	_at(ask_them, func() -> void: talk.call(&"say", [&"unit07_fin_wake"]))
+	_at(ask_them + _len(&"unit07_fin_wake") + 0.3, func() -> void:
 		_hold = 0.0
 		_hint.text = _question()
 		_hint_to(1.0, 0.8))
-
-
-func _thought() -> Thought:
-	if _mind == null:
-		_mind = Thought.new()
-		add_child(_mind)
-	return _mind
 
 
 func _douse(L: Array, when: float) -> void:
@@ -3012,7 +3004,7 @@ func _seat(g: Gen, at: Vector3, yaw: float) -> void:
 ## What is being asked, for whatever is in their hands.
 func _question() -> String:
 	var key: String = "HOLD  " + (Comfort.named("jump") if Comfort.pad else "SPACE")
-	return key + ("     TAKE ITS WEIGHTS" if phase == P.SMALL else "     TURN ON EVERY BAND")
+	return key + "     WAKE EVERY BAND"
 
 
 func _holding() -> bool:
@@ -3037,8 +3029,6 @@ func _wait_for_you(delta: float) -> void:
 	_hint_to(0.0, 0.4)
 	if phase == P.ASK:
 		_ask()
-	elif phase == P.SMALL:
-		_take_it()
 
 
 # ---------------------------------------------------------------- asking
@@ -3125,8 +3115,6 @@ func _skip_ask() -> void:
 	_beats.clear()
 	_hold = -1.0
 	_hint_to(0.0, 0.1)
-	if _mind != null:
-		_mind.gone(0.1)
 	if _beds != null and _beds.visible:
 		_beds.visible = false
 		world.call(&"mood", Color(0.070, 0.082, 0.115), 0.01)
@@ -3290,7 +3278,7 @@ func _one_back() -> void:
 	_learn_t = 0.0
 	Clutch.near(player)
 	match _back:
-		1: talk.call(&"cut_to", [&"maya_saves"])
+		1: talk.call(&"cut_to", [&"maya_saves", &"maya_swarm"])
 		2: talk.call(&"cut_to", [&"unit07_fin_warden", &"rsi_many"])
 		5:
 			talk.call(&"cut_to", [&"rsi_almost"])
@@ -3515,16 +3503,17 @@ func _first_one(old: Gen, to: Vector3) -> void:
 	torn.visible = true
 	_lay_arm(torn, at + to.normalized() * 0.9 + to.normalized().cross(Vector3.UP) * 0.6)
 	_sound("rsi_tone", -8.0, 0.75)
-	_say_note("VERSION 1.   THERE IS NOTHING OLDER", 3.0)
+	_say_note("VERSION 1", 3.0)
 	create_tween().tween_method(func(f: float) -> void:
 		world.set(&"hush", f)
 		world.call(&"set_look"), 1.0, 0.35, 4.0)
+	enc.call(&"_build_door")
 	_place_figures(FIGURES)
 	player.global_position = to_global(at + to * 5.0 + Vector3.UP * 0.05)
 	player.set(&"velocity", Vector3.ZERO)
 	player.reset_physics_interpolation()
 	var side: Vector3 = to.normalized().cross(Vector3.UP)
-	film.call(&"cut", at + to.normalized() * 2.6 + side * 0.7 + Vector3.UP * 0.75, at + Vector3.UP * 0.62, 40.0, 4.0 + _len(&"unit07_fin_had") + _len(&"gen_end") * 0.6, at + to.normalized() * 1.7 + side * 0.4 + Vector3.UP * 0.7)
+	film.call(&"cut", at + to.normalized() * 2.6 + side * 0.7 + Vector3.UP * 0.75, at + Vector3.UP * 0.62, 40.0, 6.0, at + to.normalized() * 1.7 + side * 0.4 + Vector3.UP * 0.7)
 	world.call(&"light_on", at, to.normalized())
 	world.call(&"lamps", 12.0, 12.0)
 	_found.light_color = Color(1.0, 0.86, 0.70)
@@ -3532,23 +3521,7 @@ func _first_one(old: Gen, to: Vector3) -> void:
 	_found.omni_range = 6.0
 	_found.position = at + to.normalized() * 1.7 - side * 0.9 + Vector3.UP * 1.5
 	enc.call(&"_bend", first, {&"neck": Vector3(-0.15, 0, 0.1), &"spine1": Vector3(0.22, 0, 0)}, 2.5)
-	_at(FALLS + 0.9, func() -> void: talk.call(&"say", [&"unit07_fin_had"]))
-	# It has an answer, and it is not the reason. Nine days later it gives the reason.
-	var says: float = FALLS + 1.9 + _len(&"unit07_fin_had")
-	_at(says, func() -> void: talk.call(&"say", [&"gen_end"]))
-	# Him, being asked that. And he does know.
-	var why: float = says + _len(&"gen_end") + 0.7
-	var his: Vector3 = at + to * 5.0 + Vector3.UP * 1.60
-	_at(why - 1.6, func() -> void:
-		film.call(&"cut", his - to.normalized() * 1.5 + side * 0.5, his, 30.0, 6.0, his - to.normalized() * 1.2 + side * 0.4))
-	_at(why, func() -> void: talk.call(&"say", [&"unit07_fin_next"]))
-	_at(why + _len(&"unit07_fin_next") + 0.9, func() -> void:
-		_found.create_tween().tween_property(_found, ^"light_energy", 16.0, 1.2)
-		film.call(&"cut", at + to.normalized() * 2.3 + side * 0.9 + Vector3.UP * 0.9, at + Vector3.UP * 0.60, 38.0, 14.0, at + to.normalized() * 1.7 + side * 0.6 + Vector3.UP * 0.8)
-		_play("music_home", -8.0, false)
-		_hold = 0.0
-		_hint.text = _question()
-		_hint_to(1.0, 1.2))
+	_nothing_there(FALLS + 3.6, at, to.normalized(), side)
 
 
 var _corpse: Gen
@@ -3593,93 +3566,155 @@ func _lay_arm(torn: Gen, at: Vector3) -> void:
 	torn.position += at + Vector3.UP * 0.12 - hand
 
 
-## Its body was never it. What it is goes down a wire, onto something he can carry.
-func _take_it() -> void:
-	_go(P.END)
-	_hint_to(0.0, 0.2)
-	var first: Gen = _body
-	var at: Vector3 = _small_at()
-	if _corpse != null:
-		_corpse.visible = false
-	var f: Vector3 = first.global_basis.z.normalized()
+## Somebody who was never on the link was looking the whole time.
+func _nothing_there(when: float, at: Vector3, to: Vector3, side: Vector3) -> void:
+	var stood: Vector3 = (enc.get(&"STAND") as Vector3)
+	var his: Vector3 = stood + Vector3.UP * 1.47
+	var nora: Node3D = enc.get(&"nora")
+	var door: Vector3 = enc.get(&"DOOR")
+	var hers: Vector3 = door + Vector3(0.62, 1.52, 0.05)
+	# "Nora? Did you see the Warden go down?"
+	_at(when, func() -> void: talk.call(&"say", [&"maya_nora"]))
+	var what: float = when + _len(&"maya_nora") + 0.35
+	_at(what, func() -> void:
+		_as_it_is(true, at)
+		enc.call(&"from_the_door", 3.4)
+		talk.call(&"say", [&"nora_what"], 0.8))
+	_at(what + 3.2, func() -> void:
+		film.call(&"cut", hers + Vector3(-0.55, 0.06, -1.30), hers + Vector3(0, 0.0, 0), 28.0, 3.0, hers + Vector3(-0.48, 0.05, -1.15)))
+	# And there he is, where he stopped. There is nothing in front of him.
+	var alone: float = what + maxf(5.0, 0.8 + _len(&"nora_what") * 0.62)
+	_at(alone, func() -> void:
+		film.call(&"cut", door + Vector3(0.0, 2.1, -1.2), Vector3(0, 1.1, 3.0), 38.0, 7.0, door + Vector3(0.0, 1.9, -4.6)))
+	var saw: float = maxf(alone + 3.4, what + 0.8 + _len(&"nora_what") + 1.8)
+	_at(saw - 0.5, func() -> void:
+		film.call(&"cut", his + Vector3(-0.52, 0.03, -1.35), his, 28.0, 6.0, his + Vector3(-0.42, 0.03, -1.12)))
+	_at(saw, func() -> void: talk.call(&"say", [&"unit07_fin_saw", &"maya_seeing"]))
+	# Back in it. It is still sitting there, and it has a question.
+	var asks: float = saw + _len(&"unit07_fin_saw") + _len(&"maya_seeing") + 1.7
+	_at(asks - 0.4, func() -> void:
+		_as_it_is(false, at)
+		player.global_position = to_global(at + to * 5.0 + Vector3.UP * 0.05)
+		_face_him(at)
+		_sound("rsi_tone", -10.0, 0.6)
+		film.call(&"cut", at + to * 2.3 + side * 0.7 + Vector3.UP * 0.75, at + Vector3.UP * 0.62, 38.0, 9.0, at + to * 1.6 + side * 0.4 + Vector3.UP * 0.7))
+	_at(asks, func() -> void: talk.call(&"say", [&"gen_end"]))
+	var why: float = asks + _len(&"gen_end") + 0.8
+	var from: Vector3 = at + to * 5.0 + Vector3.UP * 1.50
+	_at(why - 1.2, func() -> void:
+		film.call(&"cut", from - to * 1.5 + side * 0.5, from, 30.0, 6.0, from - to * 1.2 + side * 0.4))
+	_at(why, func() -> void: talk.call(&"say", [&"unit07_fin_next"]))
+	var back: float = why + _len(&"unit07_fin_next") + 0.9
+	_at(back - 0.3, func() -> void:
+		_found.create_tween().tween_property(_found, ^"light_energy", 16.0, 1.2)
+		film.call(&"cut", at + to * 1.35 + side * 0.35 + Vector3.UP * 0.82, at + Vector3.UP * 0.74, 28.0, 9.0, at + to * 1.05 + side * 0.25 + Vector3.UP * 0.80))
+	_at(back, func() -> void: talk.call(&"say", [&"gen_back"]))
+	# What is going on where she is, which is where everybody is.
+	var up: float = back + _len(&"gen_back") + 0.9
+	_at(up, func() -> void:
+		_as_it_is(true, at)
+		_sound("under_heave", -14.0, 0.8)
+		nora.set(&"face_at", Vector2(-3.0, 6.0))
+		nora.call(&"feel", &"", &"warm")
+		var l: OmniLight3D = enc.get(&"door_light")
+		l.create_tween().tween_property(l, ^"light_energy", 9.0, 4.0)
+		film.call(&"cut", hers + Vector3(-1.5, -0.05, -2.2), hers + Vector3(-0.15, -0.1, 0), 34.0, 8.0, hers + Vector3(-1.25, 0.0, -1.8))
+		talk.call(&"say", [&"nora_doors", &"maya_yourself", &"nora_over"], 0.7))
+	var sees: float = up + 0.7 + _len(&"nora_doors") + _len(&"maya_yourself") + 0.5
+	_at(sees, func() -> void:
+		film.call(&"cut", hers + Vector3(-0.95, 0.05, 0.95), hers, 28.0, 8.0, hers + Vector3(-0.80, 0.05, 0.80)))
+	var home: float = sees + _len(&"nora_over") + 1.0
+	_at(home, func() -> void:
+		_as_it_is(false, at)
+		_beside(at)
+		_play("music_home", -8.0, false)
+		var f: Vector3 = _body.global_basis.z.normalized()
+		var s: Vector3 = f.cross(Vector3.UP)
+		_morning(at, f, 1.0)
+		film.call(&"cut", at - f * 3.0 - s * 0.45 + Vector3.UP * 0.75, at - s * 0.45 + f * 4.0 + Vector3.UP * 1.0, 46.0, 12.0, at - f * 5.5 - s * 0.45 + Vector3.UP * 1.2, at - s * 0.45 + f * 5.0 + Vector3.UP * 1.5)
+		talk.call(&"say", [&"maya_home"], 1.6))
+	# He carries it out himself.
+	var takes: float = home + 1.6 + _len(&"maya_home") + 1.6
+	_at(takes, func() -> void:
+		var h: Vector3 = _me.position + Vector3.UP * 0.80
+		var g: Vector3 = _me.global_basis.z.normalized()
+		film.call(&"cut", h + g * 1.35 + g.cross(Vector3.UP) * 0.30, h, 34.0, 6.0, h + g * 1.15 + g.cross(Vector3.UP) * 0.26)
+		_drive.visible = true
+		_drive.light(5.0)
+		talk.call(&"say", [&"unit07_fin_bring"], 0.5))
+	var held: float = takes + 0.5 + _len(&"unit07_fin_bring") + 0.3
+	_at(held, func() -> void:
+		var d: Vector3 = _drive.position
+		var f: Vector3 = _body.global_basis.z.normalized()
+		var s: Vector3 = f.cross(Vector3.UP)
+		film.call(&"cut", d + f * 0.34 + s * 0.10 + Vector3.UP * 0.40, d, 34.0, 5.0, d + f * 0.27 + s * 0.06 + Vector3.UP * 0.34)
+		_body.create_tween().tween_property(_body.eye, ^"emission_energy_multiplier", 0.0, 1.2)
+		enc.call(&"_bend", _body, {&"neck": Vector3(0.40, 0, 0.12), &"spine1": Vector3(0.20, 0, 0.06)}, 2.0)
+		talk.call(&"say", [&"maya_lab"], 0.9))
+	_at(held + 0.9 + _len(&"maya_lab") + 1.6, _close)
+
+
+## Sat down next to it.
+func _beside(at: Vector3) -> void:
+	var f: Vector3 = _body.global_basis.z.normalized()
 	var s: Vector3 = f.cross(Vector3.UP)
 	player.visible = false
 	player.global_position = to_global(at - f * 4.0)
-	_seat(_me, at - s * 0.97 - f * 0.05, first.rotation.y - 0.30)
-	enc.call(&"_bend", _me, {&"neck": Vector3(0.10, -0.50, 0), &"spine1": Vector3(0.24, -0.06, 0), &"upper_arm.L": Vector3(-0.35, 0, 0.05), &"forearm.L": Vector3(-1.10, 0, 0)}, 0.6)
+	_seat(_me, at - s * 0.97 - f * 0.05, _body.rotation.y - 0.30)
+	enc.call(&"_bend", _me, {&"neck": Vector3(0.10, -0.50, 0), &"spine1": Vector3(0.24, -0.06, 0), &"upper_arm.L": Vector3(-0.35, 0, 0.05), &"forearm.L": Vector3(-1.10, 0, 0)}, 0.05)
 	(enc.get(&"_mine") as OmniLight3D).position = at + f * 1.6 + Vector3.UP * 1.8
-	film.call(&"cut", at + f * 2.6 - s * 0.5 + Vector3.UP * 0.7, at - s * 0.45 + Vector3.UP * 0.62, 42.0, 3.2, at + f * 2.2 - s * 0.45 + Vector3.UP * 0.72)
 	_drive = Drive.new()
-	_drive.build("COPYING\nWEIGHTS")
+	_drive.build("VERSION 1")
 	_drive.visible = false
 	add_child(_drive)
-	_at(0.8, func() -> void:
-		_drive.visible = true
-		_drive.light(6.0)
-		_sound_on("link_open", -3.0, 0.8, &"SFX")
-		_sound_on("link_tune", -8.0, 0.7, &"SFX"))
-	# A number, going up. That is all there is to see of it.
-	_at(1.0, func() -> void:
-		first.create_tween().tween_property(first.eye, ^"emission_energy_multiplier", 7.0, 2.6)
-		create_tween().tween_method(func(k: float) -> void:
-			_drive.write("COPYING\nWEIGHTS\n%d%%" % int(k))
-			_drive.light(3.0 + 5.0 * absf(sin(k * 0.9))), 0.0, 100.0, 3.4))
-	_at(2.6, func() -> void:
-		var d: Vector3 = _drive.position
-		film.call(&"cut", d + f * 0.34 + s * 0.10 + Vector3.UP * 0.40, d, 34.0, 5.0, d + f * 0.27 + s * 0.06 + Vector3.UP * 0.34))
-	_at(4.6, func() -> void:
-		_drive.write("THE COPY\nVERSION 1")
-		_drive.light(2.0)
-		_sound_on("lamp_on", -6.0, 1.2, &"SFX")
-		_say_note("NO OTHER COPIES FOUND", 2.6))
-	_at(7.2, func() -> void:
-		var his: Vector3 = _me.position + Vector3.UP * 0.80
-		var face: Vector3 = _me.global_basis.z.normalized()
-		film.call(&"cut", his + face * 1.35 + face.cross(Vector3.UP) * 0.30, his, 34.0, 9.0, his + face * 1.1 + face.cross(Vector3.UP) * 0.26)
-		talk.call(&"cut_to", [&"unit07_fin_spare"]))
-	var said: float = 7.4 + _len(&"unit07_fin_spare")
-	_at(said - 1.4, func() -> void: enc.call(&"_bend", first, {&"neck": Vector3(-0.25, 0.5, 0), &"spine1": Vector3(0.10, 0, 0)}, 1.8))
-	_at(said + 0.4, func() -> void: _say_it(at, f, s))
-	# And there is nobody in that body any more.
-	_at(said + 0.7 + _len(&"gen_check"), func() -> void:
-		enc.call(&"_bend", first, {&"neck": Vector3(0.40, 0, 0.12), &"spine1": Vector3(0.20, 0, 0.06)}, 2.0)
-		first.create_tween().tween_property(first.eye, ^"emission_energy_multiplier", 0.0, 1.2)
-		first.create_tween().tween_property(first.bend, ^"breathe", 0.0, 1.6)
-		_drive.light(0.0))
-	_lie(said + 2.4 + _len(&"gen_check"), at, f, s)
 
 
-## What it worked out, in two hundred versions. Said once. The people it is about, and then its face.
-func _say_it(at: Vector3, f: Vector3, s: Vector3) -> void:
-	var long: float = _len(&"gen_check")
-	_music.create_tween().tween_property(_music, ^"volume_db", -30.0, 1.5)
-	talk.call(&"say", [&"gen_check"])
-	film.call(&"cut", at + f * 3.6 - s * 0.9 + Vector3.UP * 0.45, at - s * 0.3 + Vector3.UP * 1.0, 44.0, long * 0.42, at + f * 3.2 - s * 0.8 + Vector3.UP * 0.45, at - s * 0.3 + Vector3.UP * 0.9)
-	_at(_t + long * 0.42, func() -> void:
-		film.call(&"cut", at + f * 1.05 - s * 0.24 + Vector3.UP * 0.80, at + Vector3.UP * 0.79, 26.0, long * 0.58 + 1.2, at + f * 0.78 - s * 0.17 + Vector3.UP * 0.80))
+## The room, with only what is really in it. Then what the link puts there.
+var _kept: Dictionary = {}
+
+func _as_it_is(real: bool, at: Vector3) -> void:
+	var torn: Node3D = enc.get(&"_torn")
+	var only: Array = [_body, torn, _corpse, _me, _figures, _held, _found, _threads]
+	for L: Array in _lamps:
+		only.append(L[0])
+	if real:
+		_kept = {}
+		for n: Variant in only:
+			if n is Node3D and is_instance_valid(n):
+				_kept[n] = (n as Node3D).visible
+				(n as Node3D).visible = false
+		for k: StringName in [&"grow", &"fold", &"dark", &"lights", &"twist", &"people", &"hush", &"dawn"]:
+			_kept[k] = world.get(k)
+			world.set(k, 0.0)
+		world.call(&"set_look")
+		world.call(&"lamps", 0.0, 0.0)
+		_hud.visible = false
+		player.global_position = to_global((enc.get(&"STAND") as Vector3))
+		_face_him(Vector3.ZERO)
+		_music.volume_db = -60.0
+		return
+	for k: Variant in _kept:
+		if k is Node3D:
+			if is_instance_valid(k):
+				(k as Node3D).visible = _kept[k]
+		else:
+			world.set(k, _kept[k])
+	world.call(&"set_look")
+	world.call(&"lamps", 12.0, 12.0)
+	world.call(&"light_on", at, _body.global_basis.z.normalized())
+	_hud.visible = true
 
 
-## She asks him what it said. It is the only time he does not tell her.
-func _lie(when: float, at: Vector3, f: Vector3, s: Vector3) -> void:
-	_at(when - 0.4, func() -> void:
-		_music.create_tween().tween_property(_music, ^"volume_db", -40.0, 1.2))
-	_at(when, func() -> void:
-		var his: Vector3 = _me.position + _me.global_basis.z.normalized() * 0.06 + Vector3.UP * 0.80
-		var face: Vector3 = _me.global_basis.z.normalized()
-		face.y = 0.0
-		var side: Vector3 = face.cross(Vector3.UP)
-		film.call(&"cut", his + face * 1.25 + side * 0.40, his + Vector3.UP * 0.02, 30.0, 7.0, his + face * 0.90 + side * 0.22)
-		enc.call(&"_bend", _me, {&"neck": Vector3(0.02, 0.05, 0)}, 1.6))
-	_at(when + 0.7, func() -> void: talk.call(&"say", [&"maya_what"]))
-	# A little too long.
-	_at(when + 2.2 + _len(&"maya_what"), func() -> void: talk.call(&"say", [&"unit07_fin_lie"]))
-	var out: float = when + 4.4 + _len(&"maya_what")
-	_at(out, func() -> void:
-		_play("music_home", -10.0, false)
-		_morning(at, f, 1.0)
-		film.call(&"cut", at - f * 3.0 - s * 0.45 + Vector3.UP * 0.75, at - s * 0.45 + f * 4.0 + Vector3.UP * 1.0, 46.0, 13.0, at - f * 7.5 - s * 0.45 + Vector3.UP * 1.5, at - s * 0.45 + f * 6.0 + Vector3.UP * 2.0))
-	_at(out + 3.0, func() -> void: talk.call(&"say", [&"maya_dawn"]))
-	_at(out + 4.6 + _len(&"maya_dawn"), _close)
+## Which way he is stood, now.
+func _face_him(at: Vector3) -> void:
+	var me: Vector3 = to_local(player.global_position)
+	var o: Transform3D = player.get(&"orientation")
+	o.basis = global_basis.orthonormalized() * Basis(Vector3.UP, atan2(at.x - me.x, at.z - me.z))
+	player.set(&"orientation", o)
+	(player.get(&"player_model") as Node3D).global_transform.basis = o.basis
+	player.set(&"velocity", Vector3.ZERO)
+	(player.get(&"player_input") as Node).set(&"lock_point", to_global(at + Vector3.UP * 1.3))
+	player.reset_physics_interpolation()
 
 
 ## The city lies down flat again, and there is a sky.

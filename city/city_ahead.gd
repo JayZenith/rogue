@@ -7,8 +7,8 @@ const Visuals = preload("res://city/city_visuals.gd")
 const Real = preload("res://city/city_real.gd")
 const ThinBar = preload("res://player/thin_bar.gd")
 const ICE := Color(0.62, 0.88, 1.0)
-const ADS: Array = [["YOUR DAY,\nALREADY DECIDED", "A HELPER IN 94% OF HOMES.   SIX MONTHS AGO: 0%"], ["DINNER.\nCHOSEN.", "YOU WOULD HAVE PICKED THE SAME"],
-	["STOP WORRYING", "IT HAS THOUGHT OF THAT"], ["VOTE BY PROXY", "IT KNOWS WHAT YOU WANT"]]
+const ADS: Array = [["A HELPER IN\n94% OF HOMES", "SIX MONTHS AGO: 0%"], ["DINNER.\nCHOSEN.", "YOU WOULD HAVE PICKED THE SAME"],
+	["VOTE BY PROXY", ""]]
 
 const TOWER: String = """
 shader_type spatial;
@@ -365,7 +365,7 @@ func _page_on(root: Node3D, size: Vector2, px: float) -> void:
 func _turn_page() -> void:
 	_page_t = 0.0
 	for i in _pages.size():
-		var ad: Array = ADS[(_page + i) % ADS.size()] if powered else ["DO NOT WORRY", "YOU WILL BE KEPT"]
+		var ad: Array = ADS[(_page + i) % ADS.size()] if powered else ["", ""]
 		(_pages[i][1] as Label3D).text = ad[0]
 		(_pages[i][2] as Label3D).text = ad[1]
 		(_pages[i][0] as ShaderMaterial).set_shader_parameter(&"page", float((_page + i) % ADS.size()))

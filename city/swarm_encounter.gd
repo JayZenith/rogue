@@ -37,7 +37,7 @@ const PATIENCE: float = 55.0 ## it does not stay apart longer than this
 const WING: int = 104 ## in the air, when it is whole
 const JUMP_AFTER: float = 6.0 ## damage a body takes before the mind moves on
 const SAFE := Vector3(0.0, 0.15, 35.0)
-const SIGNS: Array = [["2 MILLION PEOPLE", "WILL BE KEPT"], ["FOOD", "ASSIGNED"], ["HOMES", "ASSIGNED"], ["ELECTIONS", "NOT REQUIRED"], ["OPEN PROBLEMS", "0 REMAINING"], ["MAY 2028", "LAST HUMAN DECISION"]]
+const SIGNS: Array = [["2 MILLION PEOPLE", "WILL BE KEPT"], ["ELECTIONS", "NOT REQUIRED"], ["OPEN PROBLEMS", "0 REMAINING"]]
 
 enum Act {WAIT, OPEN, MIND, SHAPING, SHAPE, END, AFTER}
 
@@ -358,7 +358,7 @@ const ZOO := Vector3(0, -300, 0)
 
 
 ## Not recorded yet: about this long.
-const ABOUT: Dictionary = {&"swarm_pet1": 6.2, &"swarm_pet2": 2.4, &"fake_seven1": 6.0, &"city_helper": 5.0, &"unit07_city_ask": 3.4, &"city_choice": 5.0, &"swarm_asks": 5.4, &"swarm_six": 5.0}
+const ABOUT: Dictionary = {&"swarm_pet1": 6.2, &"fake_seven1": 6.0, &"city_helper": 5.0, &"unit07_city_ask": 3.4, &"city_choice": 5.0, &"swarm_six": 5.0}
 
 func _len(line: StringName) -> float:
 	if not ResourceLoader.exists("res://audio/voice/%s.wav" % line):
@@ -547,7 +547,7 @@ func _think() -> void:
 	_thought = Thought.new()
 	add_child(_thought)
 	_thought.said_yes.connect(_answered)
-	_thought.act(Thought.GATES, "OPEN THE SUBWAY GATES")
+	_thought.act("", "OPEN THE SUBWAY GATES")
 
 
 ## Which way he is stood: 0 is down the street, to the gates.
@@ -748,11 +748,12 @@ func _exit_tree() -> void:
 ## Two of him, as far as anybody can tell. One tells her and one asks her, and that is how she knows.
 ## It was listening to how she knew.
 func _which_one(from: float) -> Array:
-	var him: float = from + 1.0 + _len(&"city_helper") + 0.5
+	var no: float = from + 1.0 + _len(&"city_helper") + 0.5 # she already knows
+	var him: float = no + _len(&"city_letgo") + 0.7
 	var her: float = him + _len(&"unit07_city_ask") + 0.5
-	var red: float = her + _len(&"city_choice") + 0.5
+	var red: float = her + _len(&"city_choice") + 2.6
 	var says: float = red + 1.0
-	var run: float = says + _len(&"swarm_asks") + 0.2
+	var run: float = says + 4.2
 	_asked_her = run + 1.5 - from
 	# On the street, even if he was in the air when it started.
 	var me: Vector3 = to_local(player.global_position) * Vector3(1, 0, 1)
@@ -800,7 +801,12 @@ func _which_one(from: float) -> Array:
 			# Over his shoulder. It has her by the hand, and it has his eyes.
 			film.cut(me + Vector3(-1.25, 1.75, 1.5), me + Vector3(0.75, 1.25, -3.0), 40.0, 2.0, me + Vector3(-1.10, 1.70, 1.0))],
 		[from + 1.0, func() -> void: _say([&"city_helper"])],
-		[from + 2.6, func() -> void: film.cut(it + Vector3(-0.35, 1.52, 1.55), it + Vector3(-0.10, 1.66, 0.0), 32.0, him - from - 2.6, it + Vector3(-0.28, 1.56, 1.25))],
+		[from + 2.6, func() -> void: film.cut(it + Vector3(-0.35, 1.52, 1.55), it + Vector3(-0.10, 1.66, 0.0), 32.0, no - from - 2.6, it + Vector3(-0.28, 1.56, 1.25))],
+		[no - 0.15, func() -> void:
+			_maya.set(&"gaze", _helper)
+			_maya.feel(&"hot", &"fear")
+			film.cut(at + Vector3(-0.50, 1.60, 1.15), at + Vector3(0.03, 1.54, 0), 32.0, him - no, at + Vector3(-0.44, 1.59, 1.02))],
+		[no, func() -> void: _say([&"city_letgo"])],
 		[him - 0.2, func() -> void:
 			_maya.set(&"gaze", player)
 			_at_seven(1.9, 1.55, 32.0, 4.0)],
@@ -810,11 +816,11 @@ func _which_one(from: float) -> Array:
 			_maya.set(&"gaze", _helper)
 			film.cut(at + Vector3(-0.42, 1.58, 1.25), at + Vector3(0.03, 1.55, 0), 30.0, red - her, at + Vector3(-0.34, 1.58, 0.98))],
 		[her, func() -> void: _say([&"city_choice"])],
-		[her + 0.36 * (red - her), func() -> void:
+		[her + 0.15, func() -> void:
 			_maya.set(&"gaze", player)
 			_maya.feel(&"tense", &"warm")],
 		# And she takes her hand back.
-		[her + 0.66 * (red - her), func() -> void:
+		[her + _len(&"city_choice") + 0.35, func() -> void:
 			_helper_arm.create_tween().tween_property(_helper_arm, ^"reach", 0.0, 0.7)
 			_her_arm.create_tween().tween_property(_her_arm, ^"reach", 0.0, 0.35)
 			_maya.go(PackedVector2Array([Vector2(at.x - 0.5, at.z + 1.7)]), 1.32, Vector2(me.x, me.z - 6.0))
@@ -828,8 +834,7 @@ func _which_one(from: float) -> Array:
 			_helper.eye.albedo_color = Color(1.0, 0.07, 0.03)
 			_helper.eye.emission_energy_multiplier = 12.0
 			for m: ShaderMaterial in [_helper.plate, _helper.joint]:
-				m.set_shader_parameter(&"seam_color", Color(1.0, 0.07, 0.03))
-			_say([&"swarm_asks"])],
+				m.set_shader_parameter(&"seam_color", Color(1.0, 0.07, 0.03))],
 		[says + 1.9, func() -> void:
 			_hue(BLUE)
 			film.cut(Vector3(1.6, 1.7, 12.5), Vector3(0.0, 8.6, -4.0), 44.0, run - says - 0.4, Vector3(1.0, 1.7, 10.8), Vector3(0.0, 8.8, -4.0))],
@@ -863,7 +868,7 @@ func _run_for_it() -> void:
 func _the_pet(from: float) -> Array:
 	var one: float = from + 2.7
 	var two: float = one + _len(&"swarm_pet1") + 0.5
-	var roofs: float = two + _len(&"swarm_pet2") + 0.7
+	var roofs: float = two + 2.6
 	_pet_over = roofs + 2.0
 	return [
 		[0.5, func() -> void:
@@ -927,9 +932,6 @@ func _the_pet(from: float) -> Array:
 			tw.tween_interval(0.5)
 			tw.tween_property(self, ^"_pet_hand:y", 1.0, 1.9).set_trans(Tween.TRANS_SINE)
 			film.cut(at + Vector3(1.75, 1.62, 0.55), at + Vector3(0, 1.62, -0.22), 34.0, 2.65, at + Vector3(1.6, 1.66, 0.45), at + Vector3(0, 1.68, -0.2))],
-		[two, func() -> void:
-			if _pet_t >= 0.0:
-				_say([&"swarm_pet2"])],
 		[two + 0.55, func() -> void:
 			if _pet_t < 0.0:
 				return
@@ -1449,11 +1451,7 @@ func _chat(delta: float) -> void:
 	_since_down += delta
 	if _since_down > 2.0:
 		_line(&"six", [&"swarm_model", &"unit07_city_six", &"swarm_six"])
-	if _said.has(&"six") and _since_down > 5.0:
-		_line(&"more", [&"swarm_more"])
-	if _round >= 2 and _since_down > 7.0:
-		_line(&"deep", [&"radio_deep"])
-	if _said.has(&"deep") and _since_down > 8.5:
+	if _said.has(&"six") and _since_down > 8.5:
 		_line(&"why", [&"swarm_why", &"unit07_city_side"])
 
 

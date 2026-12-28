@@ -1207,12 +1207,11 @@ func _build_signs() -> void:
 	# Far-wall core signage sized to fit the unobstructed centre corridor view
 	# (between the far pillar pair) from both spawn and core-bay approaches, and
 	# to sit well above the 25 m boss silhouette.
-	_add_label("THE COPY", Vector3(0.0, 39.0, -HALL_HALF_LENGTH + 0.65), 0.0, 0.0235, Color(0.5, 0.88, 1.0), 96)
-	_where = _add_label("RUNNING", Vector3(0.0, 36.0, -HALL_HALF_LENGTH + 0.65), 0.0, 0.0235, Color(0.5, 0.88, 1.0), 96)
+	_where = _add_label("", Vector3(0.0, 36.0, -HALL_HALF_LENGTH + 0.65), 0.0, 0.0235, Color(0.5, 0.88, 1.0), 96)
 	# Side-wall signs float 0.25 m in front of the structural ribs so no glyphs
 	# are clipped by the protruding ribs.
 	_alarm_labels.append([_add_label("HYPERION DATACENTER // HALL A", Vector3(-HALL_HALF_WIDTH + 1.5, 11.2, -24.0), PI * 0.5, 0.026, Color(0.35, 0.78, 1.0)), "HYPERION DATACENTER // HALL A", "EVACUATE // HALL A", Color(0.35, 0.78, 1.0)])
-	_alarm_labels.append([_add_label("NODE CLUSTER // 1,024 RACKS ONLINE", Vector3(HALL_HALF_WIDTH - 1.5, 11.2, 12.0), -PI * 0.5, 0.026, Color(0.35, 0.78, 1.0)), "NODE CLUSTER // 1,024 RACKS ONLINE", "CONTAINMENT BREACH", Color(0.35, 0.78, 1.0)])
+	_alarm_labels.append([_add_label("NODE CLUSTER // 1,024 RACKS ONLINE", Vector3(HALL_HALF_WIDTH - 1.5, 11.2, 12.0), -PI * 0.5, 0.026, Color(0.35, 0.78, 1.0)), "NODE CLUSTER // 1,024 RACKS ONLINE", "NODE CLUSTER // 1,024 RACKS ONLINE", Color(0.35, 0.78, 1.0)])
 	_add_label("EMERGENCY EXIT SEALED", Vector3(0.0, 13.5, HALL_HALF_LENGTH - 0.65), PI, 0.028, Color(1.0, 0.5, 0.18))
 	# Shifted off-centre so the sealed legacy-sector doorway (and its own
 	# labels mounted by level/legacy_portal.gd) sits cleanly in the centre bay.

@@ -8,7 +8,6 @@ extends Node3D
 const StillOnes = preload("res://datacenter/still_ones.gd")
 const Talk = preload("res://audio/talk.gd")
 const Caption = preload("res://audio/caption.gd")
-const Thought = preload("res://player/thought.gd")
 const VOICE: String = "res://audio/voice/%s.wav"
 ## How far along the walk each thing happens. The banks fail at 7, -6, -19, -32.
 const CALL_Z: float = 47.0
@@ -36,7 +35,6 @@ var _talk: Talk
 var _beat: int = 0
 var _called: bool = false
 var _thought: bool = false
-var _mind: Thought
 var _free: float = 0.0 # since he was left to walk by himself
 var _stood: float = 0.0
 var _since: float = 0.0 # the last thing that happened
@@ -94,8 +92,6 @@ func _process(delta: float) -> void:
 	_since += delta
 	if not pl.player_input.scripted:
 		_free += delta
-	if not _thought and _free > 0.6 and _hush > 0.6 and z > 20.0:
-		_think()
 	if not _called and z < CALL_Z and hall.objective_hud.has_intro_narration_played() and _hush > 1.4 and _free > 7.4:
 		_called = true
 		_call()
@@ -194,27 +190,16 @@ func _say_there(line: String, at: Vector3, db: float) -> void:
 	await _wait(words.get_length())
 
 
-## What this lettering is: him, thinking.
-func _think() -> void:
-	_thought = true
-	_mind = Thought.new()
-	add_child(_mind)
-	_mind.think("Six months to find this place.\nThe copy runs at the end of\nthe hall. Turn it off.", 4.4)
-	await _wait(8.0)
-	if is_instance_valid(_mind):
-		_mind.queue_free()
-
-
 ## Her voice, from the far end. Then her.
 func _call() -> void:
-	for line: String in ["fake_maya1", "maya_hall1", "unit07_hall1"]:
+	for line: String in ["fake_maya1", "maya_hall1", "unit07_hall1", "maya_hall2"]:
 		if not ResourceLoader.exists(VOICE % line):
 			return
 	speaking = true
 	await _say_there("fake_maya1", hall.CORE_POSITION + Vector3(0.0, 3.0, 8.0), 6.0)
 	await _wait(1.1)
 	if not hall.core_was_activated:
-		_talk.say([&"maya_hall1", &"unit07_hall1"])
+		_talk.say([&"maya_hall1", &"unit07_hall1", &"maya_hall2"])
 		while _talk.busy():
 			await get_tree().process_frame
 	speaking = false
@@ -284,8 +269,6 @@ func _woken() -> void:
 		_there.stop()
 		_timer.stop()
 		_talk.hush()
-		if is_instance_valid(_mind):
-			_mind.queue_free()
 		if still != null:
 			var pl: Node3D = hall._find_player()
 			still.behold(hall.CORE_POSITION, pl.global_position if pl != null else Vector3.INF)

@@ -494,8 +494,8 @@ func _spot_it() -> void:
 	_spot = SPOT[_by % SPOT.size()]
 	if _by > 0 and _by < 4:
 		_put_on(_spot, _spot)
-		if not talk.busy():
-			talk.say([[&"under_ray2", &"under_got", &"under_got"][_by - 1]])
+		if _by == 1 and not talk.busy():
+			talk.say([&"under_moving"])
 	# And whoever has been listening to that.
 	for i in range(4, _who.size()):
 		if i != NO and i % 4 == _by % 4 and _by > 1:
@@ -646,7 +646,7 @@ func _link_up() -> void:
 	# Everything after this is because he said yes to it.
 	var mind := Thought.new()
 	add_child(mind)
-	mind.act(Thought.LINK, "LET HER IN")
+	mind.act("", "LET MAYA IN")
 	await mind.said_yes
 	mind.queue_free()
 	WayDown.wear(maya, 0)
@@ -663,19 +663,20 @@ func _link_up() -> void:
 	maya.call(&"hold", {"Head": Vector3(0.30, 0, 0.12), "Neck": Vector3(0.16, 0, 0), "Spine1": Vector3(0.10, 0, 0), "R UpperArm": Vector3(-0.7, 0, 0.2), "R Forearm": Vector3(-1.5, 0, 0)}, 0.25)
 	await _wait(0.6)
 	_side(3.0)
-	await _say([&"under_wait"], MAYA)
+	_calm(3.6)
+	_tell([&"under_there"])
+	await _wait(2.0)
+	# It is slow enough now for somebody else to be there too.
+	maya.call(&"hold", {}, 1.2)
+	_cut(Vector3(0.45, UP + 1.60, 5.95), Vector3(-0.35, UP + 1.57, 4.75), 26.0, 5.0, Vector3(0.28, UP + 1.60, 5.75))
+	_sound("link_tune", -7.0, 0.85)
+	maya.call(&"look_up", 0.08, 1.4)
+	await _until_quiet()
+	maya.call(&"clip", &"idle")
 	_on_hero(8.0)
 	await _say([&"keeper_slow"])
-	_calm(3.2)
-	maya.call(&"clip", &"idle")
 	await _say([&"unit07_under_fast"])
-	_sound("link_tune", -7.0, 0.85)
-	maya.call(&"hold", {}, 1.2)
-	_cut(Vector3(0.45, UP + 1.60, 5.95), Vector3(-0.35, UP + 1.57, 4.75), 26.0, 4.6, Vector3(0.28, UP + 1.60, 5.75))
 	_sound("link_open", -4.0, 0.9)
-	maya.call(&"look_up", 0.08, 1.4)
-	await _wait(0.7)
-	await _say([&"under_there"], MAYA)
 	# It goes both ways. This is the way he had never had it.
 	_sound("link_send", 3.0, 0.8)
 	_pulse = 0.0
@@ -683,7 +684,6 @@ func _link_up() -> void:
 	station.think(Vector3(-0.4, UP + 1.5, 4.8), 4.2)
 	_sound("link_open", 0.0, 0.7)
 	_cut(Vector3(0.35, UP + 1.45, 9.4), Vector3(1.6, UP + 2.5, -5.0), 58.0, 5.0, Vector3(0.40, UP + 1.55, 9.0), Vector3(2.8, UP + 3.2, -7.0)) # him, her arm and where it points
-	_tell([&"under_hear"])
 	await _wait(1.5)
 	create_tween().tween_property(keeper, ^"marked", 1.0, 0.5)
 	_sound("dread_sting", -8.0, 1.2)
@@ -710,7 +710,6 @@ func _link_up() -> void:
 	keeper.hunting = true
 	keeper._wait = 2.6
 	_music(-6.0, 1.06, 0.3)
-	talk.say([&"unit07_under_dog"])
 	_spot_it()
 
 
@@ -815,11 +814,6 @@ func _ask(d: Vector3, me: Vector3) -> void:
 	await _wait(3.4)
 	_his_face(me, 28.0, 7.0, 1.50, 1.30)
 	await _until_quiet()
-	# What it is going to be, said out loud, by the only one who could know.
-	_cut(me + Vector3(-0.80, 1.62, -0.65), me + Vector3(-1.05, 1.56, 1.35), 28.0, 3.0, me + Vector3(-0.86, 1.62, -0.45))
-	await _say([&"under_ray4"], RAY)
-	_his_face(me, 26.0, 12.0, 1.55, 1.34)
-	await _he_says(&"unit07_under_look", me, [BEA])
 	# The only question there is.
 	_cut(me + Vector3(0.70, 1.62, -0.45), her + Vector3(0, 1.54, 0), 27.0, 3.0, me + Vector3(0.74, 1.61, -0.35))
 	await _say([&"under_think"], MAYA)
@@ -965,7 +959,7 @@ func _say(lines: Array, _by_whom: int = -1) -> void:
 
 ## How each of them says it: [with their hands, with their face].
 const HOW: Dictionary = {&"under_who": [&"", &"fear"], &"under_stop": [&"hot", &"fear"], &"under_him": [&"", &"warm"], &"under_test": [&"tense", &"worry"], &"under_kept": [&"worried", &"fear"], &"under_trains": [&"low", &"worry"], &"under_warm": [&"low", &"worry"],
-	&"under_band": [&"hot", &"fear"], &"under_there": [&"", &"warm"], &"under_ray4": [&"tense", &"worry"], &"under_think": [&"tense", &"worry"], &"under_you": [&"no", &"worry"], &"under_none": [&"worried", &"warm"]}
+	&"under_band": [&"hot", &"fear"], &"under_there": [&"", &"warm"], &"under_think": [&"tense", &"worry"], &"under_you": [&"no", &"worry"], &"under_none": [&"worried", &"warm"]}
 var _line: StringName = &""
 var _speaker: int = -1
 

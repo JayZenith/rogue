@@ -288,8 +288,8 @@ func _land() -> void:
 	player.global_position = world.to_global(Vector3(1.9, 0.1, 15.0))
 	player.set(&"velocity", Vector3.ZERO)
 	player.reset_physics_interpolation()
-	film.finish(Vector3(0.7, 1.3, 0))
 	_sound("player_land", -4.0, 0.7)
+	_at_the_door()
 	# There is nothing to do here but walk up to it.
 	var pad: Node = player.get(&"player_input")
 	pad.call(&"clear_lock_on") # (this also forgets lock_point)
@@ -299,6 +299,63 @@ func _land() -> void:
 	pad.set(&"free_look", true)
 	_clearing = create_tween()
 	_clearing.tween_property(_white, ^"color:a", 0.0, 2.2).set_ease(Tween.EASE_IN)
+
+
+## She stays off the link, where the way in is, and she can see all of this room from there.
+const DOOR := Vector3(0.0, 0.0, 21.0)
+var nora: Node3D
+var door: Node3D
+var door_light: OmniLight3D
+var _door_t: float = 0.0
+
+func _build_door() -> void:
+	if door != null:
+		return
+	door = Node3D.new()
+	door.position = DOOR
+	world.add_child(door)
+	var m := StandardMaterial3D.new()
+	m.albedo_color = Color(0.10, 0.11, 0.12)
+	m.roughness = 0.6
+	m.metallic = 0.6
+	for p: Array in [[Vector3(0.22, 3.0, 0.5), Vector3(-1.25, 1.5, 0)], [Vector3(0.22, 3.0, 0.5), Vector3(1.25, 1.5, 0)], [Vector3(2.72, 0.24, 0.5), Vector3(0, 3.12, 0)]]:
+		var mi := MeshInstance3D.new()
+		var b := BoxMesh.new()
+		b.size = p[0]
+		mi.mesh = b
+		mi.material_override = m
+		mi.position = p[1]
+		door.add_child(mi)
+	door_light = OmniLight3D.new()
+	door_light.light_color = Color(1.0, 0.82, 0.62)
+	door_light.light_energy = 2.6
+	door_light.omni_range = 7.0
+	door_light.position = Vector3(-0.5, 2.5, 1.6)
+	door.add_child(door_light)
+	nora = (preload("res://city/city_human.gd") as Script).new()
+	door.add_child(nora)
+	nora.set(&"fine", true)
+	nora.set(&"upright", true)
+	nora.call(&"build", 5, PackedVector2Array([Vector2(0.62, 0.05)]), 1.4, 0)
+	nora.set(&"stop_at_end", true)
+	nora.call(&"face", &"none")
+	nora.position = Vector3(0.62, 0.0, 0.05)
+	nora.set(&"face_at", Vector2(0.62, -9.0))
+	nora.set(&"_yaw", PI)
+	nora.rotation.y = PI
+	nora.call(&"feel", &"tense", &"worry")
+
+
+## From behind her: how far away he already is, and everything he is walking into.
+func from_the_door(secs: float) -> void:
+	film.cut(DOOR + Vector3(-0.35, 1.72, 2.6), DOOR + Vector3(0.12, 1.30, -6.0), 44.0, secs, DOOR + Vector3(-0.30, 1.70, 2.1))
+
+
+func _at_the_door() -> void:
+	_build_door()
+	from_the_door(3.0 + _len(&"nora_door"))
+	talk.say([&"nora_door"], 1.6)
+	_door_t = 2.2 + _len(&"nora_door")
 
 
 ## One foot in front of the other, whichever way you are looking. No gun, no jump, no running.
@@ -340,7 +397,7 @@ func _begin_film() -> void:
 	# He is about to speak. It has read what he is about to say.
 	var first: float = CUT + 7.3
 	var read: float = first + _len(&"rsi_first") + 0.2
-	var said: float = read + _len(&"rsi_weights") + 0.2
+	var said: float = read + _len(&"unit07_rsi_cut") + 0.2
 	var q: float = said + maxf(9.0, _len(&"rsi_said") + 0.5)
 	var need: float = q + _len(&"unit07_rsi_ask") + 0.2
 	var want: float = need + _len(&"rsi_need") + 0.2
@@ -394,17 +451,15 @@ func _begin_film() -> void:
 			player.global_position = world.to_global(STAND)
 			player.reset_physics_interpolation()
 			film.cut(STAND + Vector3(-0.8, 1.38, -1.7), STAND + Vector3(0.05, 1.37, 0), 32.0, 5.0, STAND + Vector3(-0.6, 1.38, -1.5))],
-		[first, func() -> void: talk.say([&"rsi_first", &"rsi_weights", &"rsi_said"])],
+		[first, func() -> void: talk.say([&"rsi_first", &"unit07_rsi_cut", &"rsi_said"])],
 		[first + _len(&"rsi_first") * 0.55, func() -> void:
 			_bend(last, {&"neck": Vector3(0.05, 0.0, 0.22)}, 1.4)
 			film.cut(Vector3(-1.5, 1.5, 6.4), Vector3(0, 1.6, 4.3), 32.0, 8.0, Vector3(-1.0, 1.58, 5.9))],
-		[read + _len(&"rsi_weights") * 0.34, func() -> void:
+		[read - 0.15, func() -> void:
+			film.cut(STAND + Vector3(-0.55, 1.5, -1.25), STAND + Vector3(0.0, 1.45, 0), 28.0, 7.0, STAND + Vector3(-0.48, 1.5, -1.12))],
+		[said, func() -> void:
 			# The two of them, the same shape twice.
 			film.cut(Vector3(3.6, 1.25, 5.85), Vector3(0, 1.25, 5.85), 50.0, 7.0, Vector3(3.1, 1.25, 5.85))],
-		[read + _len(&"rsi_weights") * 0.64, func() -> void:
-			film.cut(STAND + Vector3(-0.55, 1.5, -1.25), STAND + Vector3(0.0, 1.45, 0), 28.0, 7.0, STAND + Vector3(-0.42, 1.5, -1.0))],
-		[said, func() -> void:
-			film.cut(Vector3(1.5, 1.35, 6.3), Vector3(0, 1.6, 4.3), 32.0, 8.0, Vector3(1.1, 1.5, 5.9))],
 		[said + _len(&"rsi_said") * 0.27, func() -> void:
 			# Up to what is coming on behind it, and it stays in the picture: it is still talking.
 			film.cut(Vector3(1.9, 0.35, 7.6), Vector3(0, 1.45, 4.3), 46.0, 10.0, Vector3(2.6, 0.5, 8.5), Vector3(0, 4.6, 0.0))],
@@ -840,6 +895,14 @@ func _process(delta: float) -> void:
 			_fall(delta)
 		Act.WALK:
 			var me: Vector3 = world.to_local(player.global_position)
+			if _door_t > 0.0:
+				_door_t -= delta
+				if _door_t <= 0.0 or film.skipped:
+					_door_t = 0.0
+					film.skipped = false
+					film.finish(Vector3(0.7, 1.3, 0))
+					_t = 1.6
+				return
 			if _t > 2.6 and not _said_in:
 				_said_in = true
 				talk.say([&"unit07_rsi_in"])

@@ -7,11 +7,6 @@ const Bar = preload("res://player/thin_bar.gd")
 const Comfort = preload("res://effects_shared/comfort.gd")
 const Mono = preload("res://desk/mono.ttf")
 const HIS := Color(0.42, 0.80, 1.0)
-const GATES: String = "Get them under the ground. They'll be safe there."
-const LINK: String = "Let them in. I can't do this alone."
-const ALL: String = "Ten people aren't enough. I need everyone."
-const WAIT: String = "She said I don't have to wait."
-const THANKS: String = "It thanked me. Why would it thank me?" ## this one really was him
 const HOLD: float = 1.1
 
 signal said_yes ## he did what he was thinking
@@ -87,6 +82,12 @@ func gone(secs: float = 0.6) -> void:
 func act(s: String, what: String, patience: float = 14.0, yours: bool = false) -> void:
 	think(s, 0.0)
 	_yours = yours
+	if s == "": # only what there is to do about it
+		_head.visible = false
+		_ask.anchor_top = 0.72
+		_ask.anchor_bottom = 0.72
+		_bar.anchor_top = 0.772
+		_bar.anchor_bottom = 0.772
 	_ask.text = what
 	_wait = patience
 	_hold = 0.0

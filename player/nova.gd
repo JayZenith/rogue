@@ -1,6 +1,6 @@
 extends Node3D
-## The power shot. Hold NOVA: he lifts both arms and a globe builds over his head.
-## Let go: he throws it. It then takes a few seconds to come back.
+## The power shot. Hold NOVA: it runs down both his arms and builds between his hands,
+## in front of his chest, pushing them apart. Let go: he drives it out with both of them. It then takes a few seconds to come back.
 
 const EnergyFx = preload("res://effects_shared/energy_fx.gd")
 const FxHelpers = preload("res://datacenter/fx_helpers.gd")
@@ -71,7 +71,9 @@ var k: float = 0.0 ## how built it is
 var rest: float = 0.0
 var weight: float = 0.0 ## how much of his arms this owns
 var hands: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO] ## where the arms really ended up
-var swing: float = 0.0 ## 0 overhead, 1 thrown
+var shoulders: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO]
+var elbows: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO]
+var swing: float = 0.0 ## 0 held at his chest, 1 driven out
 var _t: float = 0.0
 var _thrown: bool = false
 var _latched: bool = false
@@ -83,8 +85,6 @@ var _globe: MeshInstance3D
 var _halo: MeshInstance3D
 var _in: GPUParticles3D
 var _light: OmniLight3D
-var _ring: MeshInstance3D
-var _ring_mat: ShaderMaterial
 var _arcs: MeshInstance3D
 var _arc_t: float = 0.0
 static var _shader: Shader
@@ -127,15 +127,6 @@ func setup(p: Player, skel: Skeleton3D, hud: Node) -> void:
 	pm.scale_max = 0.085
 	Blast.tint(_in)
 	add_child(_in)
-	_ring = MeshInstance3D.new()
-	var pl := PlaneMesh.new()
-	pl.size = Vector2(4.4, 4.4)
-	_ring.mesh = pl
-	_ring_mat = EnergyFx.material(&"ground_ring", {"color": BLUE, "intensity": 0.8, "ring_width": 0.018, "fill": 0.10})
-	_ring.material_override = _ring_mat
-	_ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	_ring.top_level = true
-	add_child(_ring)
 	_arcs = MeshInstance3D.new()
 	_arcs.mesh = ImmediateMesh.new()
 	_arcs.material_override = glow_material(Color(0.55, 0.82, 1.0) * 3.0)
@@ -236,29 +227,23 @@ func _process(delta: float) -> void:
 	_globe.visible = true
 	_halo.visible = true
 	_light.visible = true
-	_ring.visible = _player.is_on_floor()
 	_arcs.visible = true
 	_globe.scale = Vector3.ONE * r * beat
 	(_globe.material_override as ShaderMaterial).set_shader_parameter(&"power", k)
 	_halo.scale = Vector3.ONE * r * 4.6
 	_light.light_energy = 1.0 + 4.5 * k + randf() * 0.5 * k
-	_ring.global_position = _player.global_position + Vector3.UP * 0.05
-	_ring_mat.set_shader_parameter(&"ring_pos", 0.92 - fposmod(Time.get_ticks_msec() * 0.0011, 0.6))
-	_ring_mat.set_shader_parameter(&"fade", k * 0.8)
 	_arc_t -= delta
 	if _arc_t <= 0.0:
 		_arc_t = 0.045
 		_draw_arcs(r)
 
 
-## Where it hangs: over his head, then out along his arms.
+## Where it hangs: between his hands, in front of his chest. Drawn in before it goes, then out as far as he reaches.
 func centre() -> Vector3:
 	var at: Transform3D = _skel.global_transform * _skel.get_bone_global_pose(_chest)
 	var fwd: Vector3 = _player.orientation.basis.z.normalized()
-	var a: float = swing * 1.35
-	var out: Vector3 = Vector3.UP * cos(a) + fwd * sin(a)
-	return at.origin + out * (0.94 + radius() * 0.75)
-
+	var reach: float = 0.36 + radius() * 0.80 + (swing * 0.55 if swing < 0.0 else swing * 0.42)
+	return at.origin + fwd * reach + Vector3.UP * (0.03 + 0.10 * maxf(swing, 0.0))
 
 ## From his chest to what the reticle is on. Things beside or behind him don't count.
 func aim() -> Vector3:
@@ -313,7 +298,7 @@ func _throw() -> void:
 
 
 func _hide_all() -> void:
-	for n: Node3D in [_globe, _halo, _light, _ring, _arcs]:
+	for n: Node3D in [_globe, _halo, _light, _arcs]:
 		if n != null:
 			n.visible = false
 	if _in != null:
@@ -330,9 +315,19 @@ func _draw_arcs(r: float) -> void:
 		return
 	im.surface_begin(Mesh.PRIMITIVE_TRIANGLES)
 	var c: Vector3 = global_position
-	for h: Vector3 in hands:
+	for i in hands.size():
+		var h: Vector3 = hands[i]
 		for n in 2:
 			_arc(im, h, c + (h - c).normalized().rotated(Vector3.UP, randf_range(-0.9, 0.9)) * r, cam, 0.007 + 0.005 * k)
+		# Down the whole arm, and more of it the longer he holds.
+		var w: float = 0.004 + 0.007 * k
+		for n in 1 + int(2.0 * k):
+			var off: Vector3 = Vector3(randf() - 0.5, randf() - 0.5, randf() - 0.5) * 0.16
+			_arc(im, shoulders[i], elbows[i] + off, cam, w * 0.8)
+			_arc(im, elbows[i] + off, h, cam, w)
+	# From one palm to the other, before there is anything between them.
+	if k < 0.45:
+		_arc(im, hands[0], hands[1], cam, 0.012 * (1.0 - k))
 	for n in int(1 + 3 * k):
 		var a := Vector3(randf() - 0.5, randf() - 0.5, randf() - 0.5).normalized()
 		var b: Vector3 = (a + Vector3(randf() - 0.5, randf() - 0.5, randf() - 0.5) * 1.6).normalized()

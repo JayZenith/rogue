@@ -1,5 +1,5 @@
 extends SkeletonModifier3D
-## Both arms up under the globe, back bent under the weight, then the throw.
+## Both hands round it in front of his chest, being pushed apart, then both arms straight out.
 ## Runs after the animation and the gun arm, so it works over any step he is taking.
 
 var _nova: Node3D
@@ -24,9 +24,9 @@ func _process_modification() -> void:
 	if w <= 0.003:
 		return
 	var swing: float = _nova.swing
-	# The model faces +Z, so leaning back is a negative turn about X.
-	var bend: float = -0.10 - 0.16 * _nova.k if swing <= 0.0 else lerpf(-0.26, 0.55, swing)
-	bend += minf(swing, 0.0) * 0.9
+	# The model faces +Z: he hunches in over it, rears back, and puts his back into it.
+	var bend: float = 0.10 + 0.20 * _nova.k if swing <= 0.0 else lerpf(0.0, 0.42, swing)
+	bend += minf(swing, 0.0) * 1.5
 	for i in _spine.size():
 		var g: Transform3D = _skel.get_bone_global_pose(_spine[i])
 		_skel.set_bone_global_pose(_spine[i], Transform3D(Basis(Vector3.RIGHT, bend * w / 3.0) * g.basis, g.origin))
@@ -34,13 +34,21 @@ func _process_modification() -> void:
 	var c: Vector3 = inv * _nova.centre()
 	var r: float = _nova.radius() / maxf(_skel.global_basis.get_scale().x, 0.01)
 	var chest: Vector3 = _skel.get_bone_global_pose(_spine[2]).origin
-	var out: Vector3 = (c - chest).normalized()
+	# It shakes him, near the top.
+	var tremble: float = 0.012 * _nova.k * _nova.k * (1.0 if swing <= 0.0 else 0.0)
 	for n in _arms.size():
 		var a: Array = _arms[n]
 		var from: Vector3 = _skel.get_bone_global_pose(a[0]).origin
 		var side: Vector3 = Vector3.RIGHT * signf(from.x - chest.x)
-		_reach(a, c + side * (r * 0.72 + 0.10) - out * (r * 0.72 + 0.06), side * 1.0 - Vector3.BACK * 0.3, w)
-		_nova.hands[n] = _skel.global_transform * (_skel.get_bone_global_pose(a[2]).origin)
+		# One a little over it and one a little under, both of them holding it in.
+		var up: Vector3 = Vector3.UP * (0.10 if n == 1 else -0.10) * (1.0 - maxf(swing, 0.0))
+		var hold: Vector3 = c + side * (r * 0.80 + 0.07) + up * (0.5 + r) - Vector3.BACK * (r * 0.25 + 0.04)
+		var push: Vector3 = c + side * (r * 0.35 + 0.05) - Vector3.BACK * (r * 0.95 + 0.05)
+		var to: Vector3 = hold.lerp(push, smoothstep(0.0, 0.6, swing)) + Vector3(randf() - 0.5, randf() - 0.5, randf() - 0.5) * tremble
+		_reach(a, to, side * 1.0 + Vector3.DOWN * 0.45 - Vector3.BACK * 0.25, w)
+		_nova.shoulders[n] = _skel.global_transform * _skel.get_bone_global_pose(a[0]).origin
+		_nova.elbows[n] = _skel.global_transform * _skel.get_bone_global_pose(a[1]).origin
+		_nova.hands[n] = _skel.global_transform * _skel.get_bone_global_pose(a[2]).origin
 	_look(w)
 
 

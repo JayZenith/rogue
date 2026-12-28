@@ -5,6 +5,8 @@ extends Control
 ## briefly shatters (fizzle) when taking damage cancels the charge. Hidden
 ## whenever the player is not charging or is dead.
 ##
+## The left arm has its own: the same ring, and outside the right one's when both are building.
+##
 ## Purely local feedback: reads the Player's server-side charge state each frame.
 ## No per-frame allocations or node churn; only redraws while visible.
 
@@ -22,6 +24,8 @@ var charge_progress: float = 0.0
 var is_full: bool = false
 var canceling: bool = false
 
+var _left: float = 0.0
+var _left_t: float = 0.0
 var _cancel_t: float = 0.0
 var _cancel_from: float = 0.5
 var _active: bool = false
@@ -92,6 +96,8 @@ func _process(delta: float) -> void:
 		_active = false
 		_hide_all()
 		return
+	var arm: Node = _player.get("left_gun")
+	_left = float(arm.get(&"ch")) if arm != null and arm.get(&"charging") == true else -1.0
 	var st_val: Variant = _player.get("charge_state")
 	var ratio_val: Variant = _player.get("charge_ratio")
 	var st: int = int(st_val) if (st_val is int or st_val is float) else 0
@@ -112,6 +118,11 @@ func _process(delta: float) -> void:
 		queue_redraw()
 		return
 	_active = false
+	if _left >= 0.0 and _cancel_t <= 0.0:
+		_t += delta
+		visible = true
+		queue_redraw()
+		return
 	if _cancel_t > 0.0:
 		_cancel_t = maxf(0.0, _cancel_t - delta)
 		if _cancel_t > 0.0:
@@ -210,13 +221,17 @@ func _draw() -> void:
 	if canceling:
 		_draw_cancel(c)
 		return
-	if not _active:
-		return
-	var p: float = clampf(charge_progress, 0.0, 1.0)
+	if _left >= 0.0:
+		_ring(c, _left, _left >= 1.0, 17.0 if _active else 0.0)
+	if _active:
+		_ring(c, clampf(charge_progress, 0.0, 1.0), is_full, 0.0)
+
+
+func _ring(c: Vector2, p: float, full: bool, out: float) -> void:
 	var col: Color = _charge_color(p)
 	# It closes in as it fills. Full, it is one clean ring and a quiet breath.
-	var breath: float = 0.5 + 0.5 * sin(_t * 5.0) if is_full else 0.0
-	var r: float = lerpf(RING_RADIUS + 9.0, RING_RADIUS - 6.0, 1.0 - pow(1.0 - p, 2.0))
+	var breath: float = 0.5 + 0.5 * sin(_t * 5.0) if full else 0.0
+	var r: float = lerpf(RING_RADIUS + 9.0, RING_RADIUS - 6.0, 1.0 - pow(1.0 - p, 2.0)) + out
 	draw_arc(c, r, 0.0, TAU, 64, Color(0.0, 0.01, 0.03, 0.42), 5.0, true)
 	draw_arc(c, r, 0.0, TAU, 64, Color(0.7, 0.85, 1.0, 0.20), 1.2, true)
 	if p > 0.001:
@@ -230,7 +245,7 @@ func _draw() -> void:
 		var on: bool = p >= float(i) / 4.0 + 0.001
 		var d := Vector2.from_angle(a)
 		draw_line(c + d * (r + 5.0), c + d * (r + (10.0 if on else 7.5)), Color(col, 0.95) if on else Color(0.7, 0.85, 1.0, 0.25), 1.8, true)
-	if is_full:
+	if full:
 		draw_arc(c, r + 5.0 + 2.0 * breath, 0.0, TAU, 64, Color(1.0, 1.0, 1.0, 0.16 + 0.12 * breath), 1.2, true)
 
 

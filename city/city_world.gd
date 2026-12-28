@@ -165,8 +165,8 @@ func first_look(player: Node3D, arrival: Script) -> void:
 	add_child(_talk)
 	a.connect(&"ended", func() -> void:
 		# And one more, on the way past.
-		_talk.call(&"cut_to", [&"street_cook1", &"street_cook2", &"street_cook3"])
-		_encounter_countdown = 1.6 + _secs(&"street_cook1") + _secs(&"street_cook2") + _secs(&"street_cook3")
+		_talk.call(&"cut_to", [&"street_cook1"])
+		_encounter_countdown = 1.6 + _secs(&"street_cook1")
 		get_tree().create_timer(2.0).timeout.connect(a.queue_free))
 	var her := Vector3(DATE.x - 0.42, 1.53, DATE.y)
 	var him := Vector3(DATE.x + 0.42, 1.60, DATE.y)

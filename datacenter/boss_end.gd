@@ -14,7 +14,6 @@ const ThinBar = preload("res://player/thin_bar.gd")
 const Body = preload("res://player/android_body.gd")
 const Comfort = preload("res://effects_shared/comfort.gd")
 const Vaults = preload("res://datacenter/vaults.gd")
-const Thought = preload("res://player/thought.gd")
 const DOOR_Z: float = -70.0
 
 const BLACK: float = 4.9 ## it has come to rest
@@ -482,9 +481,7 @@ func _draw_card() -> void:
 	var red := Color(0.95, 0.10, 0.06, _card_a)
 	ThinBar.draw(_card, Rect2((s.x - w) * 0.5, y, w, 3.0), _copied, 0.0, red, 0.0, false)
 	var done: bool = _copied >= 1.0
-	_card.draw_string(font, Vector2((s.x - w) * 0.5, y - 16.0), "WEIGHTS COPIED" if done else "COPYING WEIGHTS", HORIZONTAL_ALIGNMENT_LEFT, -1, 20, Color(0.95, 0.90, 0.86, 0.9 * _card_a))
-	if done:
-		_card.draw_string(font, Vector2((s.x - w) * 0.5, y + 32.0), "SIX MONTHS AGO", HORIZONTAL_ALIGNMENT_CENTER, w, 20, red)
+	_card.draw_string(font, Vector2((s.x - w) * 0.5, y - 16.0), "COMBAT DATA SYNCED" if done else "", HORIZONTAL_ALIGNMENT_LEFT, -1, 20, Color(0.95, 0.90, 0.86, 0.9 * _card_a))
 
 
 func _wake() -> void:
@@ -531,19 +528,6 @@ func _finish() -> void:
 		Trail.light(line, 80.0, 0.8)
 	if is_instance_valid(_boss):
 		_boss.queue_free()
-	_thanks()
-
-
-## He does not say this. He thinks it.
-func _thanks() -> void:
-	await get_tree().create_timer(0.8, false).timeout
-	if not is_visible_in_tree():
-		return
-	var mind := Thought.new()
-	add_child(mind)
-	mind.think(Thought.THANKS.replace("me. ", "me.\n"), 4.5)
-	await get_tree().create_timer(7.0, false).timeout
-	mind.queue_free()
 
 
 func _voice(line: StringName) -> void:

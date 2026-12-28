@@ -331,7 +331,7 @@ func _sign(at: Vector3, seen_from: Vector3, size: float) -> void:
 	back.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
 	board.add_child(back)
 	var red := Color(1.0, 0.12, 0.07)
-	var rows: Array = [["DATA HALL", "TAKEN", red], ["STATION", "TAKEN", red], ["CITY / 2 MILLION PEOPLE", "NEXT", Color(1.0, 0.93, 0.86)]]
+	var rows: Array = [["DATA HALL", "TAKEN", red], ["CITY / 2 MILLION PEOPLE", "NEXT", Color(1.0, 0.93, 0.86)]]
 	for i in rows.size():
 		var y: float = 0.8 - 0.8 * float(i)
 		_text(board, rows[i][0], Vector3(-4.3, y, 0.0), HORIZONTAL_ALIGNMENT_LEFT, rows[i][2])

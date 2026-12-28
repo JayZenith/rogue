@@ -67,7 +67,7 @@ var shoot_asked: float = 0.0 ## a press of either gun, so that the quickest tap 
 var left_asked: float = 0.0
 var step_asked: float = 0.0 ## seconds left of having pressed for a quick step
 var reload_asked: float = 0.0 ## the same, for loading
-var nova_pull: float = 0.0 ## room for the globe over his head
+var nova_pull: float = 0.0 ## room for the globe in front of him
 
 # Lock-on state (readable by player.gd and lock_on_reticle.gd).
 var lock_target: Node3D = null
@@ -712,7 +712,7 @@ func _update_camera_feel(delta: float) -> void:
 	_charge_dip = lerpf(_charge_dip, _charge_dip_target, 1.0 - exp(-11.0 * delta))
 	if camera_rot != null:
 		# Looking steeply up swings the arm down through the street; the rig rises to meet it.
-		camera_rot.position.y = _bob_offset - _land_dip - _charge_dip + 1.0 * smoothstep(0.40, 1.10, -camera_rot.rotation.x) - 0.35 * nova_pull - 0.12 * glide_pull
+		camera_rot.position.y = _bob_offset - _land_dip - _charge_dip + 1.0 * smoothstep(0.40, 1.10, -camera_rot.rotation.x) + 0.12 * nova_pull - 0.12 * glide_pull
 		# Let the existing aim animation supply its share of the shoulder offset.
 		var shoulder_x := minf(-0.95 - camera_camera.get_parent_node_3d().position.x, 0.0) if locked_on else 0.0
 		if shoulder_x < -0.01:
@@ -738,7 +738,7 @@ func _update_camera_feel(delta: float) -> void:
 	_fov_kick = lerpf(_fov_kick, 0.0, 1.0 - exp(-13.0 * delta))
 	_sprint_fov = lerpf(_sprint_fov, sprint_target, 1.0 - exp(-5.5 * delta))
 	if camera_camera != null:
-		camera_camera.fov = _base_fov + _fov_kick + _sprint_fov + 9.0 * nova_pull + 7.0 * glide_pull + 17.0 * _grand + 17.0 * _loom * (1.0 - _grand)
+		camera_camera.fov = _base_fov + _fov_kick + _sprint_fov + 5.0 * nova_pull + 7.0 * glide_pull + 17.0 * _grand + 17.0 * _loom * (1.0 - _grand)
 
 const ARM: float = 2.4 ## how far behind him the view is, when there is room
 const BALL: float = 0.18 ## how near anything solid may come to it

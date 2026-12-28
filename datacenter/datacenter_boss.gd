@@ -4074,8 +4074,7 @@ func _voice_on_blast() -> void:
 		return
 	if (_t - _voice_blast_last_t) < VOICE_BLAST_MIN_GAP:
 		return
-	if _speak_voice(&"boss_blast", _long(&"boss_blast")):
-		_voice_blast_last_t = _t
+	_voice_blast_last_t = _t # it has nothing to say about it
 
 
 func _voice_on_death() -> void:

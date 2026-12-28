@@ -33,7 +33,6 @@ const SFX_VOICES: int = 28
 const VOICE_DIR: String = "res://audio/voice/"
 const VOICE_FILES: Dictionary = {
 	&"intro": "unit07_intro.wav",
-	&"reminder": "unit07_reminder.wav",
 	&"activation": "unit07_activation.wav",
 }
 const VOICE_DB: float = 0.5
@@ -57,7 +56,6 @@ const SFX_DENSITY_TRIM_MAX_DB: float = -3.0
 const BOSS_VOICE_FILES: Dictionary = {
 	&"boss_spawn": "boss_spawn.wav",
 	&"boss_laser": "boss_laser.wav",
-	&"boss_blast": "boss_blast.wav",
 	&"boss_hurt": "boss_hurt.wav",
 	&"boss_rage": "boss_rage.wav",
 	&"boss_end1": "boss_end1.wav",

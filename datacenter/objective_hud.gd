@@ -157,7 +157,6 @@ func _update_reminders(delta: float) -> void:
 	if _player_cache != null and is_instance_valid(_player_cache) and _player_cache.global_position.distance_to(_core_position()) <= REMINDER_DISTANCE:
 		return # it is right in front of him
 	_play_sfx(&"objective")
-	_play_narration(&"reminder")
 
 
 func _update_objective(delta: float) -> void:
@@ -209,7 +208,7 @@ func _refresh_objective() -> void:
 		return
 	match _mode:
 		ObjMode.WARNING:
-			_objective_label.text = "WARNING // IT IS AWAKE"
+			_objective_label.text = ""
 			_objective_label.add_theme_color_override(&"font_color", Color(1.0, 0.46, 0.32))
 			_objective_accent.color = Color(1.0, 0.24, 0.14)
 			_objective_bg.color = Color(0.085, 0.024, 0.02, 0.8)
@@ -219,14 +218,14 @@ func _refresh_objective() -> void:
 			_progress_fill.modulate = Color(1.0, 1.0, 1.0, 1.0)
 			_progress_shown = 1.0
 		ObjMode.SURVIVE:
-			_objective_label.text = "OBJECTIVE // SURVIVE"
+			_objective_label.text = ""
 			_objective_label.add_theme_color_override(&"font_color", Color(1.0, 0.76, 0.38))
 			_objective_accent.color = Color(1.0, 0.58, 0.18)
 			_objective_bg.color = Color(0.03, 0.055, 0.09, 0.72)
 			_progress_track.visible = false
 			_objective_root.modulate = Color(1.0, 1.0, 1.0, 1.0)
 		_:
-			_objective_label.text = "FIND THE COPY.   TURN IT OFF"
+			_objective_label.text = "FIND THE COPY.   TURN IT OFF."
 			_objective_label.add_theme_color_override(&"font_color", Color(0.75, 0.92, 1.0))
 			_objective_accent.color = Color(0.16, 0.78, 1.0)
 			_objective_bg.color = Color(0.03, 0.055, 0.09, 0.72)
@@ -328,7 +327,7 @@ func _build_objective_ui() -> void:
 
 	_objective_label = Label.new()
 	_objective_label.name = "ObjectiveLabel"
-	_objective_label.text = "FIND THE COPY.   TURN IT OFF"
+	_objective_label.text = "FIND THE COPY.   TURN IT OFF."
 	_style_label(_objective_label, 19, Color(0.75, 0.92, 1.0), 4)
 	vbox.add_child(_objective_label)
 
