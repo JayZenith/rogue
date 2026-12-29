@@ -6,7 +6,7 @@ extends Node
 const VoiceLight = preload("res://player/voice_light.gd")
 const GAP: float = 0.22
 ## Level by speaker, matched to how loud each was recorded.
-const LEVEL: Dictionary = {"ny": 3.0, "me": 7.5, "poem": 6.5, "vo": 7.0, "swarm": 5.0, "unit07": 3.0, "fake": 1.0, "radio": 3.0, "city": 3.0, "rsi": 2.0, "keeper": 2.0, "maya": 3.0, "nora": 4.0, "under": 4.0, "gen": 2.0, "news": 1.0}
+const LEVEL: Dictionary = {"ny": 3.0, "me": 7.5, "poem": 5.0, "vo": 7.0, "swarm": 5.0, "unit07": 3.0, "fake": 1.0, "radio": 3.0, "city": 3.0, "rsi": 2.0, "keeper": 2.0, "maya": 3.0, "nora": 4.0, "under": 4.0, "gen": 2.0, "news": 1.0}
 
 ## The person at the desk is heard only in the poem. The rest is thoughts, as words
 ## on the screen. Those recordings still run, silent, so every cut keeps its time.
@@ -36,6 +36,8 @@ func say(lines: Array, wait: float = 0.0) -> void:
 		_queue.append(l)
 		# Read off the disk before its turn comes, so no frame waits for it.
 		ResourceLoader.load_threaded_request("res://audio/voice/%s.wav" % l)
+		if String(l).begins_with("poem_"):
+			ResourceLoader.load_threaded_request("res://audio/voice/%s_echo.wav" % l)
 	_wait = maxf(_wait, wait)
 
 
@@ -84,4 +86,18 @@ func _process(delta: float) -> void:
 	VoiceLight.line = current
 	VoiceLight.voice = _voice
 	_voice.play()
+	if String(current).begins_with("poem_"):
+		_ring(current)
 	Caption.tell(self, current, _voice)
+
+
+## His own voice coming back, side to side, after the poem's lines. It is by itself,
+## so the next thing does not wait for it to finish.
+func _ring(line: StringName) -> void:
+	var p := AudioStreamPlayer.new()
+	p.bus = &"Voice"
+	p.stream = ResourceLoader.load_threaded_get("res://audio/voice/%s_echo.wav" % line)
+	p.volume_db = _voice.volume_db
+	add_child(p)
+	p.finished.connect(p.queue_free)
+	p.play()
