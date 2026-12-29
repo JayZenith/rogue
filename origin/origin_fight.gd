@@ -40,7 +40,7 @@ const HUES: Array[Color] = [Color(0.80, 0.90, 1.0), Color(1.0, 0.55, 0.42), Colo
 const BACK: Array = [[4, "THE SWARM", "206"], [5, "THE WARDEN", "205"], [3, "", "90"], [2, "", "17"], [1, "", "2"]]
 ## What the distance is made of, each time. Cold while it is only the two of you.
 const MOODS: Array[Color] = [Color(0.105, 0.135, 0.190), Color(0.108, 0.054, 0.042), Color(0.105, 0.024, 0.021)]
-const TOGETHER_MOOD := Color(0.112, 0.073, 0.041)
+const TOGETHER_MOOD := Color(0.165, 0.112, 0.068)
 enum S { ONE, SWARM, WARDEN }
 const FLOCK: int = 260 ## of them, round the bright one
 ## What a landing sends out: a low wall of light. As high as you have to jump.
@@ -2943,7 +2943,7 @@ func _together() -> void:
 	_call_t = 1.2
 	_learn_t = 0.0
 	_hop_t = 2.6
-	world.call(&"lamps", 14.0, 24.0)
+	world.call(&"lamps", 22.0, 26.0)
 	# The sky has said its piece. From here on there is one thing to look at.
 	var was: float = world.get(&"twist")
 	create_tween().tween_method(func(f: float) -> void:
@@ -3333,6 +3333,7 @@ func _nothing_there(when: float) -> void:
 	var off: float = she + 0.8 + _len(&"maya_seeing") + _len(&"maya_off") + 0.7
 	_at(off, func() -> void:
 		_sound_on("link_open", -2.0, 0.55, &"SFX")
+		enc.call(&"band_off")
 		_say_note("LATENT LINK DISCONNECTED", 2.6))
 	# What was locked comes on by itself, and there is one thing on it.
 	var asks: float = off + 3.6
@@ -3420,6 +3421,7 @@ func _build_panel() -> void:
 	_panel_light = OmniLight3D.new()
 	_panel_light.light_color = Color(1.0, 0.30, 0.20)
 	_panel_light.omni_range = 2.2
+	_panel_light.light_specular = 0.0
 	_panel_light.light_energy = 0.0
 	_panel_light.position = Vector3(0, 1.35, 0.35)
 	_panel.add_child(_panel_light)

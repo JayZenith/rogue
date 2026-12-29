@@ -47,7 +47,7 @@ void fragment() {
 	float away = length((INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz - CAMERA_POSITION_WORLD);
 	float near = smoothstep(46.0, 14.0, away);
 	float front = step(0.5, -nrm.z);
-	vec3 c = vec3(0.013, 0.016, 0.021) * (0.7 + 0.5 * n) * (0.6 + 0.6 * abs(nrm.y) + 0.35 * front);
+	vec3 c = vec3(0.050, 0.060, 0.080) * (0.7 + 0.5 * n) * (0.6 + 0.6 * abs(nrm.y) + 0.35 * front);
 	float shelf = p.y * 7.6;
 	c *= mix(1.0, 0.35 + 0.65 * smoothstep(0.06, 0.16, fract(shelf)), front * near);
 	vec2 cell = vec2(floor(p.x * 22.0), floor(shelf));
@@ -55,9 +55,9 @@ void fragment() {
 	float lamp = step(max(abs(f.x - 0.5) - 0.22, abs(f.y - 0.55) - 0.09), 0.0) * step(0.62, h(cell + n * 40.0)) * step(abs(p.x), 0.40);
 	float blink = 0.55 + 0.45 * step(0.4, fract(TIME * (0.4 + 1.3 * h(cell + 3.0)) + h(cell + n)));
 	vec3 tone = mix(vec3(0.16, 0.45, 1.0), vec3(1.0, 0.09, 0.03), step(0.45, h(cell + 9.0)));
-	c += tone * lamp * front * blink * near * (0.10 + 1.7 * on);
-	c += vec3(1.0, 0.10, 0.04) * on * 0.020 * front;
-	ALBEDO = c * mix(0.35, 1.0, exp(-away * 0.010));
+	c += tone * lamp * front * blink * mix(0.35, 1.0, near) * (0.9 + 3.2 * on);
+	c += vec3(1.0, 0.10, 0.04) * on * 0.085 * front;
+	ALBEDO = c * mix(0.35, 1.0, exp(-away * 0.007));
 }"""
 
 var _light: ShaderMaterial

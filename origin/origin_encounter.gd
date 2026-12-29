@@ -355,6 +355,14 @@ func _build_door() -> void:
 			(preload("res://city/way_down.gd") as Script).call(&"wear", h, 0)
 
 
+## The light in her band goes out.
+func band_off() -> void:
+	const WayDown = preload("res://city/way_down.gd")
+	for m: MeshInstance3D in ada.find_children("*", "MeshInstance3D", true, false):
+		if m.material_override == WayDown._gear_mats[1]:
+			m.material_override = WayDown._gear_mats[0]
+
+
 ## Ada, close, with the band on.
 func at_her(secs: float) -> void:
 	var a: Vector3 = DOOR + Vector3(-0.62, 1.54, 0.05)

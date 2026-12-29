@@ -594,7 +594,7 @@ func _in_a_box() -> void:
 		_box(Vector3(0.006, 0.006, 0.286), CASE + Vector3(x, 0.52, 0), edge)
 	for z: float in [-0.14, 0.14]:
 		_box(Vector3(0.346, 0.006, 0.006), CASE + Vector3(0, 0.52, z), edge)
-	var says: Label3D = _sign("THE COPY   VERSION 1\nSWITCHED OFF\nNETWORK ISOLATED", 8, CASE + Vector3(0, 0.17, 0.172), 0.0)
+	var says: Label3D = _sign("THE COPY   VERSION 1\nSWITCHED OFF\nNETWORK ISOLATED", 6, CASE + Vector3(0, 0.17, 0.172), 0.0)
 	says.modulate = Color(0.75, 0.90, 1.0)
 	var l := OmniLight3D.new()
 	l.light_color = Color(0.72, 0.86, 1.0)
