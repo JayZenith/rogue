@@ -179,7 +179,7 @@ func first_look(player: Node3D, arrival: Script) -> void:
 			func() -> void: _talk.call(&"say", [&"street_date1", &"street_date2", &"street_date3"], 0.2)],
 		[her + Vector3(-0.55, 0.12, 0.75), him, 30.0, 0.35 + _secs(&"street_date2"), her + Vector3(-0.42, 0.12, 0.70), him, 0.0],
 		[him + Vector3(0.50, 0.06, 0.80), her, 28.0, 1.1 + _secs(&"street_date3"), him + Vector3(0.34, 0.04, 0.70), her, 0.0]],
-		Vector3(0.0, 4.0, 0.0), "THE CITY", "MAY 2028.   A TUESDAY", 0.0)
+		Vector3(0.0, 4.0, 0.0), "THE CITY", "MAY 28, 2030.   A TUESDAY", 0.0)
 
 
 const Talk = preload("res://audio/talk.gd")
@@ -1357,7 +1357,7 @@ func _build_datacenter() -> void:
 	_box(main_body, "FrontSignGlowTop", Vector3(19.6, 0.09, 0.1), Vector3(0.0, 8.14, 8.1), glow_red, Vector3.ZERO, false)
 	_box(main_body, "FrontSignGlowBot", Vector3(19.6, 0.09, 0.1), Vector3(0.0, 6.56, 8.1), glow_red, Vector3.ZERO, false)
 	_label(main_body, "RogueDCLabel", "CITY POWER + COMPUTE", Vector3(0.0, 7.52, 8.16), 0.0, 0.0128, Color(1.0, 0.9, 0.88, 1.0), 64)
-	_label(main_body, "RogueDCSubLabel", "SERVING 2 MILLION PEOPLE", Vector3(0.0, 6.98, 8.16), 0.0, 0.0052, Color(1.0, 0.55, 0.42, 0.95), 48)
+	_label(main_body, "RogueDCSubLabel", "CITY CONTROL NETWORK", Vector3(0.0, 6.98, 8.16), 0.0, 0.0052, Color(1.0, 0.55, 0.42, 0.95), 48)
 	# Front canopy over the rack row.
 	_box(main_body, "FrontCanopy", Vector3(21.2, 0.34, 1.5), Vector3(0.0, 4.62, 8.42), trim_mat)
 	_box(main_body, "FrontCanopyGlow", Vector3(20.2, 0.08, 0.12), Vector3(0.0, 4.44, 9.12), glow_amber, Vector3.ZERO, false)

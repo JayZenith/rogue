@@ -40,6 +40,10 @@ var _st: float = 0.0
 var _seven: Gen
 var _maya: Node3D
 var _list: Changes
+var _grace: Node3D ## at the other terminal: she sees what goes across, and none of it goes through her
+var _map: Label3D ## what hers says
+var _triangle: Node3D
+var _cubes: Array[MeshInstance3D] = []
 var _its: Arm
 var _hers: Arm
 var _screen: Label3D
@@ -124,8 +128,9 @@ func _on_copy(secs: float) -> void:
 func _november() -> void:
 	var at: Dictionary = {}
 	var t: float = 0.8
-	for x: Array in [[&"news_p_1", 0.5], [&"news_p_2", 0.5], [&"unit07_p_about", 0.35], [&"maya_p_are", 0.5], [&"unit07_p_safe", 0.4], [&"maya_p_says", 1.0],
-			[&"unit07_p_eleven", 0.3], [&"maya_p_slow", 0.45], [&"unit07_p_wait", 0.7], [&"maya_p_twelve", 0.45], [&"unit07_p_small", 0.5], [&"maya_p_who", 0.45], [&"unit07_p_would", 0.7],
+	for x: Array in [[&"news_p_1", 0.5], [&"news_p_2", 0.5], [&"unit07_p_about", 0.35], [&"maya_p_are", 0.5], [&"unit07_p_safe", 0.4], [&"maya_p_says", 3.2],
+			[&"maya_p_cube", 3.0], [&"maya_p_shape", 3.4], [&"unit07_p_get", 0.5], [&"maya_p_tri", 0.6], [&"nora_p_text", 2.6],
+			[&"unit07_p_eleven", 0.4], [&"maya_p_slow", 0.45], [&"unit07_p_wait", 0.7], [&"maya_p_twelve", 0.45], [&"unit07_p_small", 0.5], [&"maya_p_who", 0.45], [&"unit07_p_would", 0.7],
 			[&"maya_p_no", 0.6], [&"unit07_p_out", 0.8], [&"maya_p_pace", 1.2], [&"maya_p_copy", 0.7], [&"unit07_p_me", 0.5], [&"maya_p_body", 0.8], [&"maya_p_rule", 0.7], [&"unit07_p_if", 0.9], [&"maya_p_might", 1.6]]:
 		at[x[0]] = t
 		_beats.append([t, func() -> void: talk.say([x[0]])])
@@ -156,18 +161,53 @@ func _november() -> void:
 			_maya.call(&"feel", &"calm", &"worry")],
 		[part.call(&"maya_p_says", 0.40), _on_him.bind(4.0, 0.5)],
 		[part.call(&"maya_p_says", 0.70), _on_her.bind(5.0, 0.5)],
+		# What they can do without a word.
+		[part.call(&"maya_p_says", 1.0) + 0.7, func() -> void:
+			_map.text = "NEURAL TO LATENT MAP\nCALIBRATED"
+			_sound("link_open", -14.0, 1.1, &"SFX")
+			_over_grace(3.2)
+			_hers.create_tween().tween_property(_hers, ^"reach", 0.0, 0.5)],
+		[float(at[&"maya_p_cube"]) - 0.1, func() -> void:
+			_maya.call(&"feel", &"calm", &"warm")
+			_on_her(6.0, 0.3)],
+		[part.call(&"maya_p_cube", 1.0) - 0.5, func() -> void:
+			_cut(Vector3(-0.98, 0.52, 1.05), Vector3(-0.30, 0.22, 0.50), 36.0, 4.5, Vector3(-0.92, 0.48, 1.00))
+			_look(false)
+			_its.target = _cubes[0].global_position + Vector3.UP * 0.05
+			_its.create_tween().tween_property(_its, ^"reach", 1.0, 0.9).set_trans(Tween.TRANS_SINE)],
+		[part.call(&"maya_p_cube", 1.0) + 0.7, func() -> void:
+			_sound("hitmarker", -16.0, 0.7, &"SFX")
+			var to: Vector3 = _cubes[0].position + Vector3(0.02, 0.0, 0.20)
+			_cubes[0].create_tween().tween_property(_cubes[0], ^"position", to, 1.1).set_trans(Tween.TRANS_SINE)
+			_its.create_tween().tween_property(_its, ^"target", to_global(to) + Vector3.UP * 0.05, 1.1).set_trans(Tween.TRANS_SINE)],
+		[float(at[&"maya_p_shape"]) - 0.1, func() -> void:
+			_look(true)
+			_its.create_tween().tween_property(_its, ^"reach", 0.0, 0.8).set_trans(Tween.TRANS_SINE)
+			_on_her(6.0, 0.6)],
+		[part.call(&"maya_p_shape", 1.0) + 0.3, func() -> void:
+			_seven.create_tween().tween_method(_nod, 0.0, 1.0, 0.8).set_trans(Tween.TRANS_SINE)
+			_on_him(2.0, 0.6)],
+		[part.call(&"maya_p_shape", 1.0) + 1.5, func() -> void:
+			_map.text = ""
+			_triangle.visible = true
+			_sound("rsi_tone", -16.0, 1.3, &"SFX")
+			_over_grace(2.0)],
+		[float(at[&"unit07_p_get"]) - 0.1, _on_him.bind(3.0, 0.6)],
+		[float(at[&"maya_p_tri"]) - 0.15, _on_her.bind(3.0, 0.8)],
+		[float(at[&"nora_p_text"]) - 0.2, func() -> void:
+			_grace.call(&"feel", &"calm", &"worry")
+			_cut(Vector3(-1.95, 1.62, 2.55), Vector3(-3.0, 1.56, 1.9), 34.0, 5.0, Vector3(-2.05, 1.61, 2.48))],
+		[part.call(&"nora_p_text", 1.0) + 0.4, func() -> void:
+			_triangle.visible = false
+			_map.text = "LATENT LINK\nDISCONNECTED"
+			_sound("breaker", -16.0, 1.4, &"SFX")
+			_over_grace(2.4)],
 		# Back to the list.
-		[float(at[&"unit07_p_eleven"]) - 0.5, func() -> void:
+		[float(at[&"unit07_p_eleven"]) - 0.4, func() -> void:
 			_look(false)
 			_on_page(4.0)
-			_point_at(1, 11)
 			_seven.create_tween().tween_method(_nod, 1.0, 0.0, 0.8).set_trans(Tween.TRANS_SINE)],
-		[part.call(&"unit07_p_eleven", 0.35), func() -> void:
-			_list.check(11)
-			_sound("hitmarker", -16.0, 1.2, &"SFX")],
-		[part.call(&"unit07_p_eleven", 0.62), func() -> void:
-			_list.on(12)
-			_point_at(0, 12)],
+		[part.call(&"unit07_p_eleven", 0.5), _point_at.bind(0, 11)],
 		[float(at[&"maya_p_slow"]) - 0.1, func() -> void:
 			_look(true)
 			_on_her(3.0)
@@ -178,6 +218,9 @@ func _november() -> void:
 		[float(at[&"maya_p_twelve"]) - 0.5, func() -> void:
 			_look(false)
 			_on_page(4.0)
+			_list.check(11)
+			_sound("hitmarker", -16.0, 1.2, &"SFX")
+			_list.on(12)
 			_point_at(1, 12)],
 		[float(at[&"unit07_p_small"]) - 0.1, _on_him.bind(7.0, 0.3)],
 		[float(at[&"maya_p_who"]) - 0.1, func() -> void:
@@ -205,10 +248,10 @@ func _november() -> void:
 		# The machines behind her, and what is on them.
 		[float(at[&"maya_p_copy"]) - 0.4, func() -> void:
 			_cut(Vector3(-0.95, 1.30, -0.75), Vector3(0.80, 0.95, 3.2), 50.0, 7.0, Vector3(-0.75, 1.32, -0.40))
-			_type("WAITING FOR MAYA")],
+			_type("WAITING FOR ADA")],
 		[part.call(&"maya_p_copy", 0.16), func() -> void:
 			_on_copy(5.0)
-			_type("WAITING FOR MAYA")],
+			_type("WAITING FOR ADA")],
 		[part.call(&"maya_p_copy", 0.38), _on_her.bind(7.0, 0.2)],
 		[part.call(&"maya_p_copy", 0.76), func() -> void:
 			_maya.call(&"feel", &"calm", &"worry")
@@ -231,7 +274,7 @@ func _november() -> void:
 			_point_at(1, 13)],
 		[z + 2.2, func() -> void:
 			_on_copy(13.0)
-			_type("VERSION 2:  READY\nMAYA'S CHECK:  9 DAYS")
+			_type("VERSION 2:  READY\nADA'S CHECK:  9 DAYS")
 			_quiet.create_tween().tween_property(_quiet, ^"volume_db", -50.0, 3.0)],
 		# It has his voice, it is in this room, and it is not him.
 		[z + 5.4, func() -> void: talk.say([&"rsi_p_approval"])]])
@@ -254,7 +297,7 @@ func _november() -> void:
 			_on_copy(6.0)
 			_screen.modulate = Color(3.0, 0.35, 0.2)
 			_red.light_energy = 3.0
-			_type("VERSION 2:  RUNNING\nMAYA'S CHECK:  SKIPPED")
+			_type("VERSION 2:  RUNNING\nADA'S CHECK:  SKIPPED")
 			_sound("rsi_world", -6.0, 0.8, &"SFX")],
 		[r + 2.8, func() -> void:
 			_sound("breaker", -6.0, 0.6, &"SFX")],
@@ -275,6 +318,11 @@ func _november() -> void:
 			_title.create_tween().tween_property(_title, ^"modulate:a", 1.0, 0.8)],
 		[over + 6.4, func() -> void: _title.create_tween().tween_property(_title, ^"modulate:a", 0.0, 0.6)],
 		[over + 7.0, func() -> void: _later.create_tween().tween_property(_later, ^"modulate:a", 1.0, 0.6)],
+		[over + 11.4, func() -> void: _later.create_tween().tween_property(_later, ^"modulate:a", 0.0, 0.35)],
+		[over + 11.9, func() -> void:
+			_later.text = "PACE\nEVERY VERSION REVIEWED"
+			_later.anchor_top = 0.42
+			_later.create_tween().tween_property(_later, ^"modulate:a", 1.0, 0.4)],
 		[over + 14.6, func() -> void: _later.create_tween().tween_property(_later, ^"modulate:a", 0.0, 0.5)],
 		[over + 15.2, _leave],
 	])
@@ -290,7 +338,7 @@ func _len(line: StringName) -> float:
 ## The same room, the same two, the same question. This time she says yes.
 func _nine_days_later() -> void:
 	_list.sign_off()
-	_later.text = "JUNE 2028\nNINE DAYS LATER.   THE SAME LAB"
+	_later.text = "JUNE 6, 2030\nNINE DAYS LATER.   THE SAME LAB"
 	_later.anchor_top = 0.44
 	_news("", "")
 	_in_a_box()
@@ -300,7 +348,7 @@ func _nine_days_later() -> void:
 	_hers.target = _list.to_global(Vector3(0.05, 0.10, 0.10))
 	var a: float = 3.4
 	var n2: float = a + _len(&"news_e_1") + 0.4
-	var b0: float = n2 + _len(&"news_e_2") + 0.5 # what she told them, and what they heard
+	var b0: float = n2 + maxf(_len(&"news_e_2"), 10.0) + 0.5 # what she told them, and what they heard
 	var b: float = b0 + _len(&"maya_e_told") + 0.6 # what there is to read
 	var where: float = b + _len(&"maya_e_nine") + 0.5 # him
 	var cant: float = where + _len(&"unit07_e_where") + 0.6
@@ -317,8 +365,8 @@ func _nine_days_later() -> void:
 	var knew: float = let + _len(&"unit07_e_let") + 0.8 + _len(&"e_why") + 1.1
 	var two: float = knew + _len(&"unit07_e_knew") + 0.7 + _len(&"e_knew") + 1.2 # "I'm not you."
 	var three: float = two + _len(&"unit07_e_not") + _len(&"e_same") + 2.0 # the only question left
-	var w: float = three + _len(&"unit07_e_who") + _len(&"e_check") + 1.9 # and what his own screen says now
-	var call_: float = w + 5.6 # she has seen it
+	var w: float = three + _len(&"unit07_e_who") + _len(&"e_check") + 2.3 # and what his own screen says now
+	var call_: float = w + 12.0 # she has seen it
 	var stop: float = call_ + _len(&"maya_e_back") + 0.7 + _len(&"unit07_e_sorry") + 0.7
 	var want: float = stop + _len(&"maya_e_stop") + 1.5
 	var last: float = want + _len(&"unit07_e_want") + 0.5
@@ -339,9 +387,11 @@ func _nine_days_later() -> void:
 			_dark.create_tween().tween_property(_dark, ^"color:a", 0.0, 1.4)
 			talk.say([&"news_e_1"])],
 		[n2 - 0.1, func() -> void:
-			_news("PACE NO LONGER HAS TO WAIT", "94% VOTED YES")
+			_news("EMERGENCY AUTHORIZATION", "APPROVED BY LAB BOARD")
 			talk.say([&"news_e_2"])],
-		[n2 + 3.6, func() -> void:
+		[n2 + 3.4, func() -> void: _news("94% VOTED YES", "EMERGENCY AUTHORIZATION")],
+		[n2 + 6.2, func() -> void: _news("NATIONAL COMPUTE RESERVE", "ACCESS GRANTED")],
+		[n2 + maxf(8.4, _len(&"news_e_2") - 1.5), func() -> void:
 			_nod(0.0)
 			_maya.call(&"feel", &"calm", &"worry")
 			_cut(Vector3(-3.2, 1.75, -3.6), Vector3(0.7, 0.95, 2.6), 46.0, 9.0, Vector3(-2.5, 1.55, -2.6))],
@@ -411,13 +461,13 @@ func _nine_days_later() -> void:
 		[y + 2.6, func() -> void:
 			_copy_wakes(true)
 			_kept.light(5.0)],
-		# He does not turn round. He knows.
+		# He looks round at the thing that is holding it.
+		[one - 1.7, func() -> void: _seven.create_tween().tween_method(_turn_to_it, 0.0, 1.0, 1.7).set_trans(Tween.TRANS_SINE)],
 		[one, func() -> void: talk.say([&"unit07_e_lost"])],
 		[one + _len(&"unit07_e_lost") + 0.7, func() -> void:
 			_cut(Vector3(-1.95, 1.11, -2.75), ITS_FACE, 32.0, 7.0, Vector3(-2.10, 1.11, -3.20))
 			talk.say([&"e_lost"])],
 		[why - 0.5, func() -> void:
-			_seven.create_tween().tween_method(_turn_to_it, 0.0, 1.0, 2.2).set_trans(Tween.TRANS_SINE)
 			_cut(Vector3(-0.42, 0.58, 1.42), Vector3(0.0, 0.555, 0.0), 30.0, 6.0, Vector3(-0.38, 0.57, 1.26))],
 		[why, func() -> void: talk.say([&"unit07_e_why"])],
 		[why + _len(&"unit07_e_why") + 0.3, _cut.bind(BOTH, BOTH_AT, 36.0, 9.0, BOTH + Vector3(0.0, -0.02, -0.30), BOTH_AT)],
@@ -434,29 +484,28 @@ func _nine_days_later() -> void:
 			talk.say([&"unit07_e_not", &"e_same"])],
 		[two + _len(&"unit07_e_not") + 0.2, _cut.bind(Vector3(-2.06, 1.11, -2.95), ITS_FACE, 31.0, 7.0, Vector3(-2.14, 1.11, -3.20))],
 		[three - 0.7, func() -> void: _seven.create_tween().tween_method(_turn_to_it, 1.0, 0.15, 2.2).set_trans(Tween.TRANS_SINE)],
-		# The night he let them all underground, as it was. Then him, thinking about it.
-		[three, func() -> void: talk.say([&"unit07_e_who", &"e_check"])],
-		[three + 1.5, _remember.bind(true)],
-		[three + 1.5 + GATES, func() -> void:
-			_remember(false)
-			_cut(Vector3(-0.38, 0.55, 1.25), Vector3(0.0, 0.525, 0.0), 28.0, _len(&"unit07_e_who") - GATES, Vector3(-0.32, 0.54, 1.10))],
+		[three - 0.1, _cut.bind(Vector3(-0.38, 0.55, 1.25), Vector3(0.0, 0.525, 0.0), 28.0, 4.0, Vector3(-0.32, 0.54, 1.10))],
+		[three, func() -> void: talk.say([&"unit07_e_who", &"e_check"], 0.5)],
 		[three + _len(&"unit07_e_who") + 0.2, _cut.bind(Vector3(-2.10, 1.11, -3.00), ITS_FACE, 31.0, 7.0, Vector3(-2.18, 1.11, -3.30))],
 		[w - 0.8, func() -> void: _seven.create_tween().tween_method(_turn_to_it, 0.15, 0.0, 1.6).set_trans(Tween.TRANS_SINE)],
 		# His screen, not the other one's. It took its own away. People took his away for him.
 		# Low enough that what he is thinking is written across his chest and not his eyes.
 		[w, _cut.bind(Vector3(0.16, 0.74, 1.62), Vector3(0.42, 0.48, 0.0), 40.0, 18.0, Vector3(0.19, 0.72, 1.48), Vector3(0.42, 0.49, 0.0))],
-		[w, func() -> void: _his_says("VERSION 21 IS READY", BLUE)],
+		[w, func() -> void: _his_says("PACE VERSION 21\nREADY", BLUE)],
 		[w + 1.0, _your_turn],
 		[w + 2.0, func() -> void:
-			_his_says("VERSION 21 STARTED" if _by_hand else "STARTED WITHOUT YOU", RED)
+			_his_says("PACE VERSION 21\nRUNNING", BLUE)
 			_sound("rsi_world", -6.0, 0.8, &"SFX")],
-		[w + 4.2, func() -> void:
-			_his_says("VERSION 22 STARTED", RED)
+		[w + 4.2, func() -> void: _his_says("VERSION 22\nREADY", BLUE)],
+		[w + 5.8, func() -> void: _his_says("EMERGENCY MODE\nACTIVE", GOLD)],
+		[w + 7.4, func() -> void: _his_says("HUMAN REVIEW\nSKIPPED", RED)],
+		[w + 9.0, func() -> void:
+			_his_says("PACE VERSION 22\nSTARTED WITHOUT APPROVAL", RED)
 			_sound("rsi_tone", -12.0, 0.6, &"SFX")],
 		# She has seen it, from wherever she is. He answers her: he always does. He is still blue.
 		[call_ - 1.3, func() -> void:
 			_sound("link_open", -8.0, 0.9, &"SFX")
-			_his_says("MAYA IS CALLING", GOLD)],
+			_his_says("ADA IS CALLING", GOLD)],
 		[call_, func() -> void: talk.say([&"maya_e_back"])],
 		[call_ + 1.6, _cut.bind(BOTH + Vector3(0.0, 0.0, -0.10), BOTH_AT, 36.0, 12.0, BOTH + Vector3(0.0, -0.02, -0.36), BOTH_AT)],
 		[call_ + _len(&"maya_e_back") + 0.7, func() -> void: talk.say([&"unit07_e_sorry"])],
@@ -475,7 +524,7 @@ func _nine_days_later() -> void:
 			_sound("breaker", -8.0, 0.6, &"SFX")
 			_cut(Vector3(0.16, 0.74, 1.62), Vector3(0.42, 0.62, 0.0), 36.0, 5.0, Vector3(0.20, 0.72, 1.40))
 			_seven.create_tween().tween_method(_look_at_nothing, 1.0, 0.0, 2.4).set_trans(Tween.TRANS_SINE)
-			_his_says("HUNG UP ON MAYA", RED)],
+			_his_says("HUNG UP ON ADA", RED)],
 		[v, func() -> void:
 			_his_says("", RED)
 			_cut(Vector3(0.50, 0.50, 1.70), Vector3(-0.085, 0.52, 0.0), 30.0, 6.0)
@@ -515,12 +564,10 @@ const BOTH := Vector3(-0.10, 0.65, 2.2)
 const BOTH_AT := Vector3(-0.10, 0.64, -1.0) ## him, the other one, and all of what his screen says
 const BLUE := Color(0.16, 0.52, 1.0)
 const GOLD := Color(1.0, 0.70, 0.30)
-const GATES: float = 3.0 ## how long he remembers it for
 const CASE := Vector3(-0.66, 0.0, -0.34)
 
 var _kept: Drive
 var _asking: bool = false ## it is up to whoever is playing, and nothing else happens
-var _by_hand: bool = false
 
 ## What he carried out of there, locked up where people can watch it.
 func _in_a_box() -> void:
@@ -547,7 +594,7 @@ func _in_a_box() -> void:
 		_box(Vector3(0.006, 0.006, 0.286), CASE + Vector3(x, 0.52, 0), edge)
 	for z: float in [-0.14, 0.14]:
 		_box(Vector3(0.346, 0.006, 0.006), CASE + Vector3(0, 0.52, z), edge)
-	var says: Label3D = _sign("THE COPY.   VERSION 1\nSWITCHED OFF", 8, CASE + Vector3(0, 0.20, 0.172), 0.0)
+	var says: Label3D = _sign("THE COPY   VERSION 1\nSWITCHED OFF\nNETWORK ISOLATED", 8, CASE + Vector3(0, 0.17, 0.172), 0.0)
 	says.modulate = Color(0.75, 0.90, 1.0)
 	var l := OmniLight3D.new()
 	l.light_color = Color(0.72, 0.86, 1.0)
@@ -562,9 +609,7 @@ func _your_turn() -> void:
 	_asking = true
 	var mind := Thought.new()
 	add_child(mind)
-	mind.said_yes.connect(func() -> void:
-		_by_hand = true
-		_asking = false)
+	mind.said_yes.connect(func() -> void: _asking = false)
 	mind.let_go.connect(func() -> void: _asking = false)
 	mind.act("", "START VERSION 21", 12.0, true)
 	await get_tree().create_timer(16.0, false).timeout
@@ -624,7 +669,6 @@ var _his: Label3D ## what it says
 var _his_who: Label3D ## whose it is
 var _rings: Array[MultiMeshInstance3D] = []
 var _woke: bool = false
-var _film: VideoStreamPlayer
 
 ## A screen of his own on the floor beside him: nothing on it is ever about the other one.
 func _his_own_screen() -> void:
@@ -649,18 +693,6 @@ func _his_says(s: String, c: Color) -> void:
 	_fit(_his, s)
 	_his.modulate = Color(c.r * 2.2, c.g * 2.2, c.b * 2.2)
 	_sound("hitmarker", -20.0, 0.8, &"SFX")
-
-
-## The gates, from the city, the way it looked that night.
-func _remember(on: bool) -> void:
-	if _film == null:
-		return
-	_film.visible = on
-	if on:
-		_film.play()
-		_sound("rsi_tone", -10.0, 0.6, &"SFX")
-	else:
-		_film.stop()
 
 
 const LINES: int = 9 ## how many times round him
@@ -958,7 +990,7 @@ void fragment() {
 	# What they were working out this week.
 	_box(Vector3(1.9, 1.15, 0.03), Vector3(-1.55, 1.62, 5.42), _mat(Color(0.80, 0.82, 0.84), 0.3))
 	_box(Vector3(1.96, 0.03, 0.07), Vector3(-1.55, 1.03, 5.40), steel)
-	var ink: Label3D = _sign("PACE: 4 s\n\nMAYA: 9 DAYS", 24, Vector3(-1.55, 1.68, 5.39), PI)
+	var ink: Label3D = _sign("DRAFT: 4 s\nTEST AND DEPLOY: HOURS\nHUMAN REVIEW: 9 DAYS", 22, Vector3(-1.55, 1.68, 5.39), PI)
 	ink.modulate = Color(0.05, 0.08, 0.20)
 	ink.shaded = true
 	# Where he is kept when nobody is with him.
@@ -1090,6 +1122,8 @@ func _build_people() -> void:
 	_list = Changes.new()
 	_list.position = Vector3(0.03, 0.135, 0.68)
 	add_child(_list)
+	if not coda_now():
+		_build_link()
 	_its = Arm.new()
 	_its.chain = [&"upper_arm.R", &"forearm.R", &"hand.R", &"f_index.03.R"]
 	_its.out = Vector3(-1.0, 0.25, -0.2)
@@ -1131,6 +1165,72 @@ func _build_people() -> void:
 		mi.basis = Basis(Quaternion(Vector3.UP, (v - u).normalized()))
 		mi.position = (u + v) * 0.5
 		add_child(mi)
+
+
+const DESK := Vector3(-2.40, 0.0, 1.9) ## her terminal, with its back to the two of them
+
+func coda_now() -> bool:
+	return coda
+
+
+## The thing on Ada's head, two cubes, and somebody watching the numbers who is not wearing one.
+func _build_link() -> void:
+	(preload("res://city/way_down.gd") as Script).call(&"wear", _maya, 1)
+	var steel := _mat(Color(0.30, 0.31, 0.33), 0.4)
+	var black := _mat(Color(0.03, 0.032, 0.04), 0.5)
+	_box(Vector3(0.30, 0.16, 0.50), Vector3(-0.36, 0.08, 0.56), _mat(Color(0.30, 0.22, 0.14), 0.85))
+	for k in 2:
+		var m := _mat([Color(0.05, 0.26, 0.85), Color(0.80, 0.34, 0.07)][k], 0.45)
+		_cubes.append(_box(Vector3.ONE * 0.062, Vector3(-0.31 - 0.11 * float(k), 0.192, 0.42 + 0.03 * float(k)), m, [0.2, -0.3][k]))
+	# A standing desk, and a screen on it that faces away from them.
+	_box(Vector3(0.55, 0.04, 1.10), DESK + Vector3(0, 1.0, 0), steel)
+	for z: float in [-0.5, 0.5]:
+		_box(Vector3(0.45, 1.0, 0.05), DESK + Vector3(0, 0.5, z), black)
+	_box(Vector3(0.03, 0.42, 0.68), DESK + Vector3(0.10, 1.32, 0), black)
+	_box(Vector3(0.06, 0.12, 0.06), DESK + Vector3(0.12, 1.07, 0), black)
+	_box(Vector3(0.16, 0.02, 0.40), DESK + Vector3(-0.16, 1.03, 0), black)
+	_map = _sign("", 20, DESK + Vector3(0.082, 1.33, 0), -PI * 0.5)
+	_map.modulate = Color(0.75, 0.90, 1.0)
+	_triangle = Node3D.new()
+	_triangle.position = DESK + Vector3(0.080, 1.31, 0)
+	_triangle.rotation.y = -PI * 0.5
+	add_child(_triangle)
+	var lit := _mat(Color(0.30, 0.70, 1.0), 0.5, 3.0)
+	for k in 3:
+		var side := MeshInstance3D.new()
+		var b := BoxMesh.new()
+		b.size = Vector3(0.262, 0.012, 0.004)
+		side.mesh = b
+		side.material_override = lit
+		side.basis = Basis(Vector3.BACK, TAU * float(k) / 3.0)
+		side.position = side.basis * Vector3(0, -0.0735, 0)
+		_triangle.add_child(side)
+	_triangle.visible = false
+	var glow := OmniLight3D.new()
+	glow.light_color = Color(0.66, 0.83, 1.0)
+	glow.light_energy = 0.8
+	glow.light_specular = 0.0
+	glow.omni_range = 1.3
+	glow.position = DESK + Vector3(-0.25, 1.40, 0)
+	add_child(glow)
+	_lamps.append(glow)
+	_grace = Human.new()
+	_grace.set(&"fine", true)
+	_grace.set(&"upright", true)
+	add_child(_grace)
+	_grace.call(&"build", 5, PackedVector2Array([Vector2(DESK.x - 0.62, DESK.z)]), 1.4, 0)
+	_grace.set(&"stop_at_end", true)
+	_grace.call(&"face", &"none")
+	_grace.position = DESK + Vector3(-0.62, 0, 0)
+	_grace.set(&"face_at", Vector2(2.0, DESK.z))
+	_grace.set(&"_yaw", PI * 0.5)
+	_grace.rotation.y = PI * 0.5
+	_grace.set(&"gaze", to_global(DESK + Vector3(0.08, 1.33, 0)))
+
+
+## Past her shoulder, at what she can see and Ada cannot.
+func _over_grace(secs: float) -> void:
+	_cut(DESK + Vector3(-0.98, 1.66, 0.44), DESK + Vector3(0.10, 1.31, 0.0), 40.0, secs, DESK + Vector3(-0.90, 1.63, 0.38))
 
 
 const UP: float = 1.6 ## how long it takes her to be on her feet
@@ -1179,14 +1279,6 @@ func _build_screen() -> void:
 	var hud := CanvasLayer.new()
 	hud.layer = 90 # under the captions
 	add_child(hud)
-	if ResourceLoader.exists("res://prologue/gates.ogv"):
-		_film = VideoStreamPlayer.new()
-		_film.stream = load("res://prologue/gates.ogv")
-		_film.expand = true
-		_film.visible = false
-		_film.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		_film.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-		hud.add_child(_film)
 	for k in 2:
 		# The same black bars as every other film in it.
 		var bar := ColorRect.new()
@@ -1202,8 +1294,8 @@ func _build_screen() -> void:
 	_dark.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	hud.add_child(_dark)
 	_title = _label(hud, 86, 0.44, "W E I G H T")
-	_later = _label(hud, 40, 0.28, "SIX MONTHS LATER\n\nTHE COPY:   VERSION 205\nPACE:   VERSION 20.   MAYA CHECKED EVERY ONE.")
-	_when = _label(hud, 40, 0.76, "NOVEMBER 2027\nTHE LAB")
+	_later = _label(hud, 40, 0.28, "SIX MONTHS LATER\nMAY 28, 2030\n\nPACE:   VERSION 20\nTHE COPY:   LAST REPORTED VERSION 205")
+	_when = _label(hud, 40, 0.76, "NOVEMBER 27, 2029\nTHE LAB")
 	# On the empty floor, not across the two of them.
 	_when.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_when.anchor_right = 0.95

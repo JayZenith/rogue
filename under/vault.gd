@@ -1,23 +1,24 @@
 extends Node3D
-## Where the rest of them are. One room, dug in a night: twenty thousand beds, and
-## there really are twenty thousand of them in it. He crosses it on a bridge.
+## The hub itself: one room, floor to roof, of what the city's headsets, helpers and
+## switches are all wired to. He crosses it on a bridge, and it comes on as he does.
 
-const Beds = preload("res://under/beds.gd")
 const LONG: float = 128.0 ## how far across it is
 const WIDE: float = 46.0 ## from the bridge to either wall
 const DEEP: float = 26.0 ## from the bridge to the floor
 const HIGH: float = 40.0
-const HOW_MANY: int = 20000
+const HOW_MANY: int = 14000 ## cabinets
 const LIGHTS: String = """
 shader_type spatial;
 render_mode unshaded, shadows_disabled, fog_disabled, blend_add, depth_draw_never;
 uniform float wave = 0.0;
 varying float lit;
+varying float hue;
 varying vec2 q;
 void vertex() {
 	float n = INSTANCE_CUSTOM.y;
+	hue = step(0.72, fract(n * 13.7));
 	float on = smoothstep(0.0, 4.0, wave - INSTANCE_CUSTOM.x - 7.0 * n);
-	lit = on * (0.72 + 0.28 * sin(TIME * (0.9 + 0.3 * n) + n * 40.0)); // each of them breathing
+	lit = on * (0.72 + 0.28 * sin(TIME * (0.9 + 0.3 * n) + n * 40.0)); // each of them talking to somebody
 	vec3 c = (VIEW_MATRIX * MODEL_MATRIX[3]).xyz;
 	float s = 0.10 + 0.0016 * length(c); // from far off it is still a light
 	POSITION = PROJECTION_MATRIX * vec4(c + vec3(VERTEX.xy * s * 2.0, 0.05), 1.0);
@@ -25,9 +26,9 @@ void vertex() {
 }
 void fragment() {
 	float d = dot(q, q);
-	ALBEDO = vec3(1.0, 0.56, 0.20) * lit * (exp(-d * 5.0) * 1.6 + exp(-d * 40.0) * 3.0) * smoothstep(1.0, 0.7, d);
+	ALBEDO = mix(vec3(1.0, 0.09, 0.03), vec3(0.20, 0.55, 1.0), hue) * lit * (exp(-d * 5.0) * 0.9 + exp(-d * 40.0) * 3.0) * smoothstep(1.0, 0.7, d);
 }"""
-const BUNK: String = """
+const RACK: String = """
 shader_type spatial;
 render_mode unshaded, shadows_disabled, fog_disabled;
 uniform float wave = 0.0;
@@ -35,40 +36,41 @@ varying float on;
 varying float n;
 varying vec3 p;
 varying vec3 nrm;
-varying float skin;
+float h(vec2 q) { return fract(sin(dot(q, vec2(127.1, 311.7))) * 43758.5); }
 void vertex() {
 	n = INSTANCE_CUSTOM.y;
-	skin = UV.x;
-	VERTEX.y += UV.y * 0.03 * sin(TIME * (0.9 + 0.3 * n) + n * 40.0); // asleep, and no two of them together
 	on = smoothstep(0.0, 4.0, wave - INSTANCE_CUSTOM.x - 7.0 * n);
 	p = VERTEX; nrm = NORMAL;
 }
 void fragment() {
-	// A sheet, lit by the band at the head of it, and a dark frame under.
-	float sheet = step(-0.02, p.y);
-	float glow = exp(-(p.z + 1.0) * 1.7);
-	float away = exp(-length((INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz - CAMERA_POSITION_WORLD) * 0.010);
-	vec3 c = mix(vec3(0.010, 0.013, 0.016), vec3(0.050, 0.058, 0.062) * (0.7 + 0.5 * n), sheet) * (0.55 + 0.45 * nrm.y);
-	// A head on it: hair at the back, and a face, up.
-	vec3 face = mix(vec3(0.020, 0.013, 0.009), mix(vec3(0.030, 0.016, 0.010), vec3(0.105, 0.070, 0.052), fract(n * 7.3)), step(-0.80, p.z) * step(0.20, p.y));
-	c = mix(c, face * (0.45 + 0.55 * nrm.y), step(0.5, skin));
-	c += vec3(1.0, 0.52, 0.18) * glow * on * sheet * 0.34 * (0.55 + 0.45 * nrm.y);
-	ALBEDO = c * mix(0.35, 1.0, away);
+	// The front of it: seven shelves, a lip on each, and a row of lamps.
+	float away = length((INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz - CAMERA_POSITION_WORLD);
+	float near = smoothstep(46.0, 14.0, away);
+	float front = step(0.5, -nrm.z);
+	vec3 c = vec3(0.013, 0.016, 0.021) * (0.7 + 0.5 * n) * (0.6 + 0.6 * abs(nrm.y) + 0.35 * front);
+	float shelf = p.y * 7.6;
+	c *= mix(1.0, 0.35 + 0.65 * smoothstep(0.06, 0.16, fract(shelf)), front * near);
+	vec2 cell = vec2(floor(p.x * 22.0), floor(shelf));
+	vec2 f = vec2(fract(p.x * 22.0), fract(shelf));
+	float lamp = step(max(abs(f.x - 0.5) - 0.22, abs(f.y - 0.55) - 0.09), 0.0) * step(0.62, h(cell + n * 40.0)) * step(abs(p.x), 0.40);
+	float blink = 0.55 + 0.45 * step(0.4, fract(TIME * (0.4 + 1.3 * h(cell + 3.0)) + h(cell + n)));
+	vec3 tone = mix(vec3(0.16, 0.45, 1.0), vec3(1.0, 0.09, 0.03), step(0.45, h(cell + 9.0)));
+	c += tone * lamp * front * blink * near * (0.10 + 1.7 * on);
+	c += vec3(1.0, 0.10, 0.04) * on * 0.020 * front;
+	ALBEDO = c * mix(0.35, 1.0, exp(-away * 0.010));
 }"""
 
 var _light: ShaderMaterial
-var _bunk: ShaderMaterial
-var _near: Array[Node3D] = []
-var beds: int = 0
+var _rack: ShaderMaterial
 
 
 func _ready() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 20
 	_light = _shader(LIGHTS)
-	_bunk = _shader(BUNK)
+	_rack = _shader(RACK)
 	var at: Array[Transform3D] = []
-	# Both walls, all the way up them, heads out into the room.
+	# Both walls, all the way up them, fronts out into the room.
 	for s: float in [-1.0, 1.0]:
 		for y in 52:
 			for z in 116:
@@ -92,7 +94,6 @@ func _ready() -> void:
 				px += signf(px) * (3.0 * floorf(absf(px) / 11.8) + 1.0)
 				at.append(Transform3D(Basis.IDENTITY, Vector3(px, -DEEP + 0.4 + 0.95 * float(t), -3.0 - 2.42 * float(z))))
 				left -= 1
-	beds = at.size()
 	_lay(at, rng)
 	_shell()
 	_bridge()
@@ -101,71 +102,27 @@ func _ready() -> void:
 ## In stretches, so that what is behind him is not drawn.
 func _lay(at: Array[Transform3D], rng: RandomNumberGenerator) -> void:
 	var box := BoxMesh.new()
-	box.size = Vector3(0.86, 0.16, 2.0)
-	box.material = _bunk
-	var asleep := _sleeper()
+	box.size = Vector3(0.98, 0.92, 2.0)
+	box.material = _rack
 	var dot := QuadMesh.new()
 	dot.material = _light
 	var parts: Dictionary = {}
 	for x: Transform3D in at:
-		# Near enough to the bridge to be somebody, or only a bed with a light on it.
-		var close: bool = x.origin.z > -LONG and (absf(x.origin.y) < 13.0 if absf(x.origin.x) > WIDE else absf(x.origin.x) < 21.0)
-		var key := Vector3i(floori(x.origin.x / 30.0), int(close), floori(x.origin.z / 22.0))
+		var key := Vector2i(floori(x.origin.x / 30.0), floori(x.origin.z / 22.0))
 		if not parts.has(key):
 			parts[key] = []
 		(parts[key] as Array).append(x)
-	for key: Vector3i in parts:
+	for key: Vector2i in parts:
 		var some: Array = parts[key]
-		var a := _many(asleep if key.y == 1 else box, some.size())
+		var a := _many(box, some.size())
 		var b := _many(dot, some.size())
 		for k in some.size():
 			var x: Transform3D = some[k]
 			var c := Color(-x.origin.z, rng.randf(), 0, 0)
 			a.set_instance_transform(k, x)
 			a.set_instance_custom_data(k, c)
-			b.set_instance_transform(k, Transform3D(Basis.IDENTITY, x * Vector3(0, 0.30, -0.98)))
+			b.set_instance_transform(k, Transform3D(Basis.IDENTITY, x * Vector3(0, 0.30, -1.04)))
 			b.set_instance_custom_data(k, c)
-
-
-## A bed with somebody in it, for the price of four boxes: a cover with a body under it, and a head.
-func _sleeper() -> ArrayMesh:
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var four := func(a: Vector3, b: Vector3, c: Vector3, d: Vector3, kind: Vector2) -> void:
-		var out: Vector3 = (c - a).cross(b - a).normalized()
-		for v: Vector3 in [a, b, c, a, c, d]:
-			st.set_normal(out)
-			st.set_uv(kind)
-			st.add_vertex(v)
-	# The bed: a top and four sides. Nobody sees under it.
-	var x: float = 0.43
-	var y: float = 0.08
-	four.call(Vector3(-x, y, 1), Vector3(-x, y, -1), Vector3(x, y, -1), Vector3(x, y, 1), Vector2.ZERO)
-	var rim: Array[Vector3] = [Vector3(-x, y, -1), Vector3(-x, y, 1), Vector3(x, y, 1), Vector3(x, y, -1)]
-	for k in 4:
-		var a: Vector3 = rim[k]
-		var b: Vector3 = rim[(k + 1) % 4]
-		four.call(a - Vector3(0, 0.16, 0), a, b, b - Vector3(0, 0.16, 0), Vector2.ZERO)
-	# [along, half as wide, how high, how much of it breathes]
-	var rings: Array = [[-0.60, 0.25, 0.10, 0.2], [-0.42, 0.30, 0.22, 1.0], [0.05, 0.25, 0.19, 0.6], [0.72, 0.17, 0.12, 0.0], [0.86, 0.15, 0.20, 0.0], [0.94, 0.14, 0.0, 0.0]]
-	for k in rings.size() - 1:
-		var p: Array = rings[k]
-		var q: Array = rings[k + 1]
-		var at := func(r: Array, i: int) -> Vector3:
-			return Vector3([-1.0, -0.55, 0.55, 1.0][i] * float(r[1]), y + (float(r[2]) if i in [1, 2] else 0.0), r[0])
-		for i in 3:
-			four.call(at.call(q, i), at.call(p, i), at.call(p, i + 1), at.call(q, i + 1), Vector2(0, p[3]))
-	# The head: six sides, longer than it is wide.
-	var mid := Vector3(0, y + 0.13, -0.78)
-	for k in 6:
-		var a := Vector3(cos(TAU * float(k) / 6.0) * 0.095, 0.0, sin(TAU * float(k) / 6.0) * 0.135)
-		var b := Vector3(cos(TAU * float(k + 1) / 6.0) * 0.095, 0.0, sin(TAU * float(k + 1) / 6.0) * 0.135)
-		var top := Vector3(0, 0.125, 0.02)
-		four.call(mid + b, mid + a, mid + a * 0.55 + top, mid + b * 0.55 + top, Vector2(1, 0))
-		four.call(mid + b * 0.55 + top, mid + a * 0.55 + top, mid + top, mid + top, Vector2(1, 0))
-	var m := st.commit()
-	m.surface_set_material(0, _bunk)
-	return m
 
 
 func _many(mesh: Mesh, n: int) -> MultiMesh:
@@ -238,7 +195,7 @@ var lamp: OmniLight3D
 ## How far across they have been switched on, in metres.
 func wave(m: float) -> void:
 	_light.set_shader_parameter(&"wave", m)
-	_bunk.set_shader_parameter(&"wave", m)
+	_rack.set_shader_parameter(&"wave", m)
 
 
 func _box(size: Vector3, at: Vector3, m: Material) -> void:

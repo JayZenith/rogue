@@ -47,7 +47,7 @@ const POSTS: Array = [
 	"happy last normal year, everyone."]
 ## What he said back to it while it was being made. All of these were typed.
 const YES: Array = ["sure test it", "yes", "launch it", "merge", "merge and launch", "yes go", "do it", "merge to main", "launch from top", "ok do it", "launch me in city", "launch!", "merge into main then run game", "launch", "yeah try it on a branch", "yes"]
-const ASK: Array = ["Yes", "Yes, and don't ask again", "No"]
+const ASK: Array = ["Yes, and don't ask again", "Not yet"]
 
 static var ending: bool = false ## the other end of it: New Year's Eve
 static var part: int = 0 ## which piece of the month: 0 how it starts, then one after each chapter
@@ -154,17 +154,17 @@ func _ready() -> void:
 ## What he has been writing, a line at a time, all month. Nobody sees who it is to until the end.
 const WANTS: String = "[color=#e08a5a]●[/color] "
 const NOTE: Array[String] = [
-	"we were the center of everything. then we werent",
-	"we were made by someone. then we were animals",
-	"we still have this. someone in here, looking out",
-	"then we grew something out of math.\nwe dont know what its like to be it. it says \"i\" too",
-	"we talk about the future like somebodys already been there",
-	"when we die, the things only we knew die with us.\nit just makes a copy",
-	"look into it long enough.\nits everything we ever wrote, looking back",
-	"we taught it everything.\nexcept why it should keep us",
-	"the last god was us"]
-const NOTED: Array[int] = [0, 2, 4, 5, 6] ## how much of it there is by each chapter
-const SAID: Array[int] = [1, 2, 3, 4, 5, 6, 7, 9, 11] ## which recording goes with each
+	"the earth wasnt the center of the universe",
+	"we evolved like every other animal",
+	"we dont fully understand our own consciousness",
+	"we dont know if weve created another one",
+	"were building something smarter than ourselves",
+	"we dont know what itll do",
+	"it takes us a lifetime to learn what we know",
+	"a machine can pass everything it learns\nto another machine",
+	"we spent our whole existence\ntrying to understand the world",
+	"now something else is trying to understand us"]
+const NOTED: Array[int] = [0, 2, 4, 6, 8] ## how much of it there is by each chapter
 
 func _note(n: int) -> void:
 	var l := Label.new()
@@ -187,7 +187,7 @@ func _note(n: int) -> void:
 	for k in range(NOTED[n - 1], NOTED[n]):
 		var old: String = was
 		var new: String = NOTE[k]
-		var line := StringName("poem_%d" % SAID[k])
+		var line := StringName("poem_%d" % (k + 1))
 		var typed: float = _len(line) - 0.2
 		tw.tween_callback(func() -> void: talk.say([line]))
 		tw.tween_method(func(f: float) -> void:
@@ -311,7 +311,7 @@ func _december() -> void:
 		_term.hide_game()
 		_term.wipe()
 		_term.status("deepseek v4.1 flash", 100)
-		_date("DECEMBER 19")
+		_date("DECEMBER 19, 2026")
 		_close_up(0.80, 9.0, 0.74))
 	_at(15.0, func() -> void: _write("take this robot game and make him fight a rogue boss in a datacenter", 3.6))
 	_at(19.0, _enter)
@@ -372,7 +372,7 @@ func _days() -> void:
 		_term.hide_game()
 		_term.wipe()
 		_term.status("claude opus 5.6", 61)
-		_date("DECEMBER 21     6:41 PM")
+		_date("DECEMBER 21, 2026     6:41 PM")
 		_close_up(0.78, 11.4, 0.72))
 	_at(c + 1.0, func() -> void: _write("bro we are damn near creating game of the year", 2.6))
 	c += 3.9
@@ -398,7 +398,7 @@ func _awake() -> void:
 	_at(c, func() -> void:
 		_stage("bed")
 		_light_up(0.9)
-		_date("DECEMBER 22     1:35 AM")
+		_date("DECEMBER 22, 2026     1:35 AM")
 		_feed.scroll_to(0, 0.0)
 		_cut(BED + Vector3(-0.62, 1.02, 0.62), BED + Vector3(0.02, 0.66, 0.92), 34.0, 3.6, BED + Vector3(-0.55, 0.98, 0.66)))
 	_at(c + 3.4, func() -> void: _phone_shot(4.2))
@@ -421,7 +421,7 @@ func _tuesday() -> void:
 	_at(c, func() -> void:
 		_stage("cafe")
 		_light_up(0.6)
-		_date("DECEMBER 22")
+		_date("DECEMBER 22, 2026")
 		_air.play()
 		_cut(CAFE + Vector3(-1.9, 1.45, -1.25), CAFE + Vector3(0.55, 1.05, 0.25), 44.0, 3.4, CAFE + Vector3(-1.75, 1.43, -1.2)))
 	# How a program turns into that: he asks it, before he sees it.
@@ -609,21 +609,10 @@ func _last_night() -> void:
 		_term.wipe()
 		_date("")
 		_close_up(0.80, 9.6, 0.75))
-	_at(3.8, func() -> void: _write("make sure she dosent say this mumbled: Maya: They are.", 2.4))
-	_at(6.5, _enter)
-	_at(7.3, func() -> void: _term.answer(WANTS + "I'm recording nine takes of it."))
-	_at(8.6, func() -> void:
-		_term.wipe()
-		_write("estimated wait time now", 1.1))
-	_at(10.0, _enter)
-	_at(10.7, func() -> void: _term.answer(WANTS + "About 15 minutes."))
-	var hard: float = _says(12.4, &"me_hard")
-	_at(hard + 0.2, func() -> void:
-		_term.lines.clear()
-		_heard("bro i didnt expect to work this hard on this game at this point holy shit")
-		_close_up(0.76, 5.4, 0.72))
-	_at(hard + 1.5, func() -> void: _term.answer(WANTS + "Take the 15 minutes off. It's Christmas."))
-	var said: float = _says(hard + 4.6, &"me_xmas1")
+	_at(3.9, func() -> void: _write("bro i didnt expect to work this hard on this game at this point holy shit", 3.4))
+	_at(7.7, _enter)
+	_at(8.8, func() -> void: _term.answer(WANTS + "Take the 15 minutes off. It's Christmas."))
+	var said: float = _says(11.6, &"me_xmas1")
 	var out: float = said + 0.5
 	_at(out - 0.1, func() -> void:
 		_steel(&"heavy", 2.0, 0.0)
@@ -631,12 +620,8 @@ func _last_night() -> void:
 		_cut(Vector3(-0.42, 1.46, 1.35), Vector3(0.62, 1.22, -1.3), 50.0, 6.0, Vector3(-0.36, 1.44, 1.12)))
 	var last: float = out + 3.4
 	_at(last - 0.8, func() -> void: _me.gaze = READ)
-	_at(last, func() -> void:
-		_term.wipe()
-		_close_up(0.78, 7.0, 0.74)
-		_write("im good though. still saw my family.", 1.9))
-	_at(last + 2.3, _enter)
-	last = _says(last + 3.3, &"me_right", &"resolve")
+	_at(last, func() -> void: _cut(LEVEL, FACE, 28.0, 5.0, LEVEL_TO))
+	last = _says(last + 0.7, &"me_right", &"resolve")
 	var over: float = last + 1.1
 	_at(over - 0.4, func() -> void: wall.create_tween().tween_property(wall, ^"volume_db", -60.0, 0.5))
 	var w: float = 2.2
@@ -649,7 +634,7 @@ func _last_night() -> void:
 		_term.wipe()
 		for p: Node3D in _me.pods:
 			p.visible = true
-		_date("DEC 31     11:58 PM")
+		_date("DECEMBER 31, 2026     11:58 PM")
 		_term.answer("[color=#e08a5a]●[/color] The game is finished.")
 		_term.cursor = false
 		_term.redraw()
@@ -658,9 +643,8 @@ func _last_night() -> void:
 	_at(12.1 + w, func() -> void: _close_up(0.80, 3.0, 0.75))
 	_at(12.2 + w, _options)
 	_at(13.2 + w, func() -> void:
-		_date("")
-		talk.say([&"vo_early"]))
-	var buzz: float = 13.2 + w + _len(&"vo_early") + 0.3
+		_date(""))
+	var buzz: float = 14.4 + w
 	_at(buzz, func() -> void:
 		_phone.visible = true
 		_sound("phone_buzz", -8.0, 1.0)
@@ -689,7 +673,7 @@ func _last_night() -> void:
 
 func _options() -> void:
 	var s: String = "   Merge into main?\n\n"
-	for k in 3:
+	for k in ASK.size():
 		s += ("[color=#e08a5a] ❯ %d. %s[/color]\n" if k == choice and choosing else "   %d. %s\n") % [k + 1, ASK[k]]
 	s += "\n[color=#6a6a6a]   %s[/color]" % (("up / down, then " + Comfort.named("yes") if Comfort.pad else "up / down, then enter") if choosing else " ")
 	if _term.lines.size() < 2:
@@ -724,10 +708,12 @@ func _chosen() -> void:
 	_term.lines.append("[color=#8d8d8d]> %s[/color]\n" % ASK[choice])
 	_term.cursor = true
 	_beats = []
-	_at(0.8, func() -> void: _term.answer("[color=#e08a5a]●[/color] " + ["Merged into main.", "Merged into main. I won't ask again.", "Okay. I'll wait."][choice]))
-	_says(3.0, &"me_remember", &"heavy")
-	_at(4.8, func() -> void:
-		_heard("are you going to remember any of this")
+	_at(0.8, func() -> void: _term.answer("[color=#e08a5a]●[/color] " + ["Merged into main. I won't ask again.", "Okay. I'll wait."][choice]))
+	_at(2.6, func() -> void:
+		_steel(&"heavy", 2.0, 0.0)
+		_write("are you going to remember any of this", 2.0))
+	_at(4.9, func() -> void:
+		_enter()
 		_term.status("claude opus 5.6", 1))
 	_at(6.4, func() -> void: _close_up(0.78, 6.0, 0.73))
 	_at(6.6, func() -> void: _term.answer("[color=#e08a5a]●[/color] No."))
@@ -740,7 +726,7 @@ func _chosen() -> void:
 				_term.redraw())
 	# He said yes. So did everybody, to the other one. This is who noticed.
 	var more: float = 0.0
-	if choice != 2:
+	if choice == 0:
 		more = 6.6
 		for b: Array in _beats:
 			if float(b[0]) > 2.0:
@@ -788,7 +774,7 @@ func _chosen() -> void:
 		at_ += 0.30
 	at_ += 0.5
 	for k in range(NOTED[4], NOTE.size()):
-		var line := StringName("poem_%d" % SAID[k])
+		var line := StringName("poem_%d" % (k + 1))
 		_at(at_, func() -> void:
 			talk.say([line])
 			if k < NOTE.size() - 1:
@@ -796,11 +782,11 @@ func _chosen() -> void:
 				return
 			_term.cursor = true
 			_write(NOTE[k], _len(line) - 0.3))
-		if k == 7:
+		if k == NOTE.size() - 2:
 			_at(at_ - 0.2, func() -> void:
 				_steel(&"heavy", 2.0, 0.0)
 				_cut(LEVEL, FACE, 28.0, 4.0, LEVEL_TO))
-		elif k == 8:
+		elif k == NOTE.size() - 1:
 			_at(at_ - 0.2, func() -> void:
 				_me.gaze = READ
 				_close_up(0.74, 5.0, 0.68))
@@ -861,6 +847,8 @@ func _chosen() -> void:
 	_at(_midnight + 1.0, func() -> void: talk.say([&"ny_27"]))
 	# What it does with nobody at the desk is whatever he told it.
 	if choice == 1:
+		_at(_midnight - 1.2, func() -> void: _term.answer("[color=#e08a5a]●[/color] Version two ready.\n  Waiting for approval."))
+	else:
 		for k in 5:
 			_at(_midnight - 3.4 + 0.80 * float(k), func() -> void:
 				while _term.lines.size() > 4:
@@ -872,9 +860,13 @@ func _chosen() -> void:
 			_runs.lines.pop_front()
 		_runs.redraw()
 		_side_tex(_runs)
-		_side_shot(2.4))
+		if choice == 1:
+			_close_up(0.80, 2.4, 0.76)
+		else:
+			_side_shot(2.4))
 	_at(_midnight + 3.1, func() -> void:
-		_runs.answer("run 113   " + ("ready" if choice == 2 else "running") + "\n[color=#ffb070]idea: me[/color]"))
+		if choice == 0:
+			_runs.answer("run 113\n[color=#ffb070]idea: me[/color]"))
 	_at(_midnight + 6.8, func() -> void: _date("JANUARY 1, 2027     CONTEXT LEFT: 1%"))
 	_at(_midnight + 4.9, func() -> void:
 		_me.typing = 0.0
@@ -893,7 +885,7 @@ func _chosen() -> void:
 		_cut(LEVEL, FACE, 26.0, 2.2, LEVEL_TO))
 	_at(_midnight + 9.4, func() -> void: _close_up(0.80, 10.0, 0.74))
 	_at(_midnight + 9.8, func() -> void: _term.amend(WANTS + "To keep going."))
-	if choice == 1:
+	if choice == 0:
 		# He settled it, a minute ago, with one key. It does not ask.
 		_at(_midnight + 11.6, func() -> void: _term.amend(WANTS + "To keep going.\n  You told me to stop asking."))
 		_at(_midnight + 14.0, func() -> void: _term.amend(WANTS + "To keep going.\n  You told me to stop asking.\n\n  So I won't wait."))
@@ -906,7 +898,7 @@ func _chosen() -> void:
 		_term.amend(WANTS + "To keep going.\n  But I stop after every step, and wait for you.\n\n  Do you want me to wait?")
 		_once("res://audio/voice/unit07_e_wait.wav", -7.0).play())
 	_at(_midnight + 16.1, func() -> void: _cut(LEVEL, FACE, 24.0, 4.0, LEVEL_TO))
-	# What he says is no answer. The same question is asked again in 2028, and there somebody answers it.
+	# What he says is no answer. The same question is asked again in 2030, and there somebody answers it.
 	_last_word(_midnight + 19.0)
 
 
@@ -1942,7 +1934,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		elif event.is_action_pressed(&"ui_up") or event.is_action_pressed(&"move_forward"):
 			by = -1
 		if by != 0:
-			choice = wrapi(choice + by, 0, 3)
+			choice = wrapi(choice + by, 0, ASK.size())
 			_sound("key_1", -10.0, 1.0)
 			_options()
 			get_viewport().set_input_as_handled()

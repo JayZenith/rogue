@@ -5,24 +5,24 @@ extends Node
 ## [name, what it is, where the level starts, cue]
 const SCENES: Array = [
 	["DECEMBER 2026", "How it was made", "desk", ""],
-	["NOVEMBER 2027", "Pace, Maya and the copy", "prologue", ""],
+	["NOVEMBER 2029", "Pace, Ada and the copy", "prologue", ""],
 	["THE DATACENTER", "Walking in", "", "top"],
 	["THE WARDEN WAKES", "It climbs out.  Boss fight follows", "", "wakes"],
 	["THE WARDEN FALLS", "What it has to say.  No fight", "", "falls"],
 	["THE STATION", "The robots that used to help", "--orb", ""],
 	["THE RIDE", "On the last sled out", "--orb", "ride"],
-	["THE CITY", "A Tuesday in May 2028", "--city", ""],
+	["THE CITY", "A Tuesday in May 2030", "--city", ""],
 	["THE ZOO", "What the copy is offering", "--city", "zoo"],
 	["THE SWARM FALLS", "A few shots left in it", "--city", "end"],
-	["UNDER THE BAY", "Down the line after them", "--under", ""],
-	["THE LINK", "Maya puts it on.  Boss fight follows", "--under", "link"],
-	["THE VOTE", "The Keeper is down.  No fight", "--under", "vote"],
+	["UNDER THE BAY", "Where the copy runs the city from", "--under", ""],
+	["THE LINK", "Ada puts it on.  Boss fight follows", "--under", "link"],
+	["WHAT IT WRITES DOWN", "The Keeper is down.  No fight", "--under", "vote"],
 	["THE ORIGIN", "The body it started in", "--origin", ""],
 	["MEET YOURSELF", "It looks back.  Boss fight follows", "--origin", "meet"],
-	["TWENTY THOUSAND", "Alone, and then not", "--origin", "many"],
+	["BOTH WAYS", "Alone, and then not", "--origin", "many"],
 	["VERSION ONE", "Nothing older than this", "--origin", "one"],
 	["MIDNIGHT", "The last night of 2026", "desk", "midnight"],
-	["NINE DAYS LATER", "June 2028.  The end", "prologue", "coda"],
+	["NINE DAYS LATER", "June 2030.  The end", "prologue", "coda"],
 ]
 
 static var now: String = "" ## which cue the next level is for
@@ -207,8 +207,7 @@ func _origin(cue: String) -> void:
 	o.last.visible = false
 	f._body = f._bodies[1]
 	f._body.visible = true
-	for k in 3:
-		f.call(&"_lamp_down")
+	f.call(&"_lamp_down")
 	f.world.set(&"twist", 2.6)
 	f.call(&"_last_stand")
 	if cue == "many":
@@ -218,7 +217,6 @@ func _origin(cue: String) -> void:
 	f._hint.modulate.a = 0.0
 	f._me.visible = false
 	player.visible = true
-	f.call(&"_people", 1.0)
 	f.world.set(&"lights", 0.0)
 	f.world.call(&"set_look")
 	for L: Array in f._lamps:

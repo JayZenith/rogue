@@ -301,9 +301,11 @@ func _land() -> void:
 	_clearing.tween_property(_white, ^"color:a", 0.0, 2.2).set_ease(Tween.EASE_IN)
 
 
-## She stays off the link, where the way in is, and she can see all of this room from there.
+## Grace stays off the link, where the way in is, and she can see all of this room from
+## there. Ada is beside her, wearing the other half of it.
 const DOOR := Vector3(0.0, 0.0, 21.0)
 var nora: Node3D
+var ada: Node3D
 var door: Node3D
 var door_light: OmniLight3D
 var _door_t: float = 0.0
@@ -332,23 +334,36 @@ func _build_door() -> void:
 	door_light.omni_range = 7.0
 	door_light.position = Vector3(-0.5, 2.5, 1.6)
 	door.add_child(door_light)
-	nora = (preload("res://city/city_human.gd") as Script).new()
-	door.add_child(nora)
-	nora.set(&"fine", true)
-	nora.set(&"upright", true)
-	nora.call(&"build", 5, PackedVector2Array([Vector2(0.62, 0.05)]), 1.4, 0)
-	nora.set(&"stop_at_end", true)
-	nora.call(&"face", &"none")
-	nora.position = Vector3(0.62, 0.0, 0.05)
-	nora.set(&"face_at", Vector2(0.62, -9.0))
-	nora.set(&"_yaw", PI)
-	nora.rotation.y = PI
-	nora.call(&"feel", &"tense", &"worry")
+	for k in 2:
+		var x: float = [0.62, -0.62][k]
+		var h: Node3D = (preload("res://city/city_human.gd") as Script).new()
+		door.add_child(h)
+		h.set(&"fine", true)
+		h.set(&"upright", true)
+		h.call(&"build", [5, 1][k], PackedVector2Array([Vector2(x, 0.05)]), 1.4, 0)
+		h.set(&"stop_at_end", true)
+		h.call(&"face", [&"none", &"maya"][k])
+		h.position = Vector3(x, 0.0, 0.05)
+		h.set(&"face_at", Vector2(x, -9.0))
+		h.set(&"_yaw", PI)
+		h.rotation.y = PI
+		h.call(&"feel", &"tense", &"worry")
+		if k == 0:
+			nora = h
+		else:
+			ada = h
+			(preload("res://city/way_down.gd") as Script).call(&"wear", h, 0)
+
+
+## Ada, close, with the band on.
+func at_her(secs: float) -> void:
+	var a: Vector3 = DOOR + Vector3(-0.62, 1.54, 0.05)
+	film.cut(a + Vector3(0.42, 0.04, -1.30), a, 28.0, secs, a + Vector3(0.36, 0.04, -1.12))
 
 
 ## From behind her: how far away he already is, and everything he is walking into.
 func from_the_door(secs: float) -> void:
-	film.cut(DOOR + Vector3(-0.35, 1.72, 2.6), DOOR + Vector3(0.12, 1.30, -6.0), 44.0, secs, DOOR + Vector3(-0.30, 1.70, 2.1))
+	film.cut(DOOR + Vector3(0.0, 1.74, 2.9), DOOR + Vector3(0.0, 1.30, -6.0), 44.0, secs, DOOR + Vector3(0.0, 1.72, 2.4))
 
 
 func _at_the_door() -> void:

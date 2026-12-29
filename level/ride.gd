@@ -1,7 +1,7 @@
 extends Node3D
 ## The last sled out of the station. The others have gone on ahead, one of them
 ## to a cradle. Half a minute in a tunnel with nothing to shoot, and
-## Maya on the radio. Then daylight.
+## Ada on the radio. Then daylight.
 ## The tunnel is what moves; the sled stays where it is.
 
 signal arrived()
@@ -256,7 +256,8 @@ func go(player: Node3D, we: WorldEnvironment) -> void:
 	var fake: float = answer + _len(&"unit07_orb_city") + 0.8
 	var asks: float = fake + _len(&"radio_city2") + 0.6
 	_shut = asks - 0.8
-	_day = asks + _len(&"unit07_ride_face") + 2.9
+	var hers: float = asks + _len(&"unit07_ride_face") + 0.6
+	_day = hers + _len(&"radio_nora") + 2.4
 	var again: float = 11.6
 	while again < _day - 1.0:
 		get_tree().create_timer(again, false).timeout.connect(func() -> void:
@@ -274,8 +275,12 @@ func go(player: Node3D, we: WorldEnvironment) -> void:
 			_film.cut(Vector3(-0.62, 1.95, 0.75), Vector3(0.15, 1.80, -12.0), 46.0, 0.55 * (asks - fake) + 0.4, Vector3(-0.5, 1.92, 0.35))
 			_talk.say([&"radio_city2"], 0.4)],
 		# Him, being told that there are two of him.
-		[fake + 0.55 * (asks - fake), func() -> void: _film.cut(Vector3(0.55, 1.75, -3.05), Vector3(0.0, 1.86, -1.1), 34.0, 6.0, Vector3(0.48, 1.82, -2.85))],
+		[fake + 0.55 * (asks - fake), func() -> void: _film.cut(Vector3(0.55, 1.75, -3.05), Vector3(0.0, 1.86, -1.1), 34.0, hers - fake, Vector3(0.48, 1.82, -2.85))],
 		[asks, func() -> void: _talk.say([&"unit07_ride_face"], 0.1)],
+		# And somebody up there who has got somewhere.
+		[hers, func() -> void:
+			_film.cut(Vector3(2.5, 1.55, -0.2), Vector3(-0.2, 1.62, -1.5), 40.0, _day - hers, Vector3(2.35, 1.62, -0.9), Vector3(-0.2, 1.66, -1.7))
+			_talk.say([&"radio_nora"])],
 		[_day - 2.7, func() -> void:
 			_end.visible = true
 			_film.cut(Vector3(0.75, 2.25, 3.1), Vector3(0.0, 1.75, -14.0), 58.0, 3.2, Vector3(0.35, 2.1, 1.5))],

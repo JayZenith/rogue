@@ -103,7 +103,7 @@ func setup(p_player: Node3D) -> void:
 	player = p_player
 	boss = Rival.new()
 	boss.name = "CityBoss"
-	boss.title = "THE KEEPER"
+	boss.title = "THE KEEPER   VERSION 206"
 	boss.health = 45
 	boss.max_health = 45
 	add_child(boss)

@@ -695,6 +695,17 @@ func run_out() -> void:
 	hold({}, 0.2)
 
 
+## Off this street by the nearest side street, and out of it.
+func away() -> void:
+	run_out()
+	if state != STATE_FLEE:
+		return
+	var s: float = signf(position.x) if absf(position.x) > 0.3 else (1.0 if human_index % 2 else -1.0)
+	_flee_points = PackedVector2Array([Vector2(s * 14.0, 20.5), Vector2(s * 26.0, 17.2), Vector2(s * 52.0, 17.2)])
+	if position.z > 27.0:
+		_flee_points.insert(0, Vector2(s * 10.5, 27.0))
+
+
 static func _way(from: Vector2, to: Vector2) -> PackedVector2Array:
 	var pts := PackedVector2Array()
 	if from.y < -2.5 and absf(from.x) < 14.5 or to.y < -2.5 and from.y > -2.5:

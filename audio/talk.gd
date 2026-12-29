@@ -8,6 +8,10 @@ const GAP: float = 0.22
 ## Level by speaker, matched to how loud each was recorded.
 const LEVEL: Dictionary = {"ny": 3.0, "me": 5.5, "poem": 4.5, "vo": 5.0, "swarm": 5.0, "unit07": 3.0, "fake": 1.0, "radio": 3.0, "city": 3.0, "rsi": 2.0, "keeper": 2.0, "maya": 3.0, "nora": 4.0, "under": 4.0, "gen": 2.0, "news": 1.0}
 
+## True makes the person at the desk only words on the screen. The recording still
+## runs, silent, so every cut keeps its time.
+const SILENT_ME: bool = false
+
 var _queue: Array[StringName] = []
 var _voice: AudioStreamPlayer
 var _wait: float = 0.0
@@ -46,6 +50,10 @@ func cut_to(lines: Array) -> void:
 	say(lines)
 
 
+static func unheard(line: StringName) -> bool:
+	return SILENT_ME and String(line).get_slice("_", 0) in ["me", "vo", "poem"]
+
+
 func busy() -> bool:
 	return _voice.playing or not _queue.is_empty()
 
@@ -62,8 +70,8 @@ func _process(delta: float) -> void:
 		return
 	var ga: Node = get_node_or_null(^"/root/GameAudio")
 	if ga != null:
-		ga.call(&"hold_floor", _voice.playing)
-	if _voice.playing:
+		ga.call(&"hold_floor", _voice.playing and not unheard(current))
+	if _voice.playing or _queue.is_empty(): # it can end between one line of this and the next
 		return
 	_wait -= delta
 	if _wait > 0.0 or (ga != null and (ga.call(&"is_narration_playing") or ga.call(&"is_boss_voice_playing"))):
@@ -71,6 +79,8 @@ func _process(delta: float) -> void:
 	current = _queue.pop_front()
 	_voice.stream = ResourceLoader.load_threaded_get("res://audio/voice/%s.wav" % current)
 	_voice.volume_db = LEVEL.get(String(current).get_slice("_", 0), 0.0)
+	if unheard(current):
+		_voice.volume_db = -80.0
 	VoiceLight.line = current
 	VoiceLight.voice = _voice
 	_voice.play()

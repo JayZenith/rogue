@@ -37,7 +37,7 @@ const PATIENCE: float = 55.0 ## it does not stay apart longer than this
 const WING: int = 104 ## in the air, when it is whole
 const JUMP_AFTER: float = 6.0 ## damage a body takes before the mind moves on
 const SAFE := Vector3(0.0, 0.15, 35.0)
-const SIGNS: Array = [["2 MILLION PEOPLE", "WILL BE KEPT"], ["ELECTIONS", "NOT REQUIRED"], ["OPEN PROBLEMS", "0 REMAINING"]]
+const SIGNS: Array = [["MANUAL CONTROL", "DISABLED"], ["ELECTIONS", "NOT REQUIRED"], ["OPEN PROBLEMS", "0 REMAINING"], ["COPY VERSION 206", "RUNNING"], ["COPY VERSION 207", "ESTIMATED READY IN ONE HOUR"]]
 
 enum Act {WAIT, OPEN, MIND, SHAPING, SHAPE, END, AFTER}
 
@@ -231,7 +231,7 @@ func _just_after() -> void:
 	mind.state = 3
 	_sky_as = &""
 	crowd.hunting = false
-	world.set_sign("VERSION 207", "READY IN ONE HOUR")
+	world.set_sign("SWARM", "OFFLINE")
 	_send_away()
 	_after()
 
@@ -337,15 +337,14 @@ func _opening() -> void:
 			_pour(26)
 			film.shake = 0.4],
 		[z + 4.2, func() -> void:
-			# Every way at once, and none of them out.
-			_scramble()
-			_scream()
+			# The two who are not running away from it.
+			_the_two()
 			for k in 7:
 				_beats.push_front([_t + 0.05 + 0.33 * float(k), _drop_one])
 			_beats.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
 			film.cut(Vector3(4.6, 1.9, 41.0), Vector3(-0.5, 1.2, 29.0), 50.0, 2.9, Vector3(3.6, 1.7, 40.4), Vector3(-1.0, 1.25, 29.0))],
-		[z + 7.1, _think],
 	])
+	_beats.append_array(_at_the_gates(z + 7.1))
 	for k in 58:
 		_beats.append([2.2 + 3.0 * pow(float(k) / 58.0, 0.6), _stand_up.bind(int(order[k % order.size()]), k)])
 	_beats.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
@@ -358,7 +357,7 @@ const ZOO := Vector3(0, -300, 0)
 
 
 ## Not recorded yet: about this long.
-const ABOUT: Dictionary = {&"swarm_pet1": 6.2, &"fake_seven1": 6.0, &"city_helper": 5.0, &"unit07_city_ask": 3.4, &"city_choice": 5.0, &"swarm_six": 5.0}
+const ABOUT: Dictionary = {&"swarm_pet1": 6.2, &"fake_seven1": 6.0, &"city_helper": 5.0, &"unit07_city_ask": 3.4, &"city_choice": 5.0, &"nora_hub": 6.5}
 
 func _len(line: StringName) -> float:
 	if not ResourceLoader.exists("res://audio/voice/%s.wav" % line):
@@ -396,7 +395,6 @@ func _at_seven(from: float, to: float, fov: float, secs: float) -> void:
 
 
 # ---- the gates
-const STOOD_AT := Vector2(-1.3, 36.5)
 const STOOD := Vector3(-1.3, 0.12, 36.5) ## where he is when he thinks of it
 var _thought: Thought ## on the screen, and not answered yet
 var _skipping: bool = false
@@ -482,30 +480,6 @@ func _gates(open: bool, secs: float, light: float = 1.0) -> void:
 		_warm_back.set_shader_parameter(&"lit", f), _lit, 0.42 * light if open else 0.0, secs)
 
 
-## Nowhere to go, and they are all going there.
-func _scramble() -> void:
-	world.open_gate()
-	HumanScript.round_him = player
-	var n: int = 0
-	for h: Variant in _people:
-		if is_instance_valid(h):
-			# Up the street, all one way, each in a lane. The gates are at the end of it.
-			h.rush_from(Vector2([-2.6, 2.4, 0.1, -4.3, 4.2, -1.3, 1.3][n % 7] + 0.3 * sin(float(n) * 2.3), 35.5 - 1.25 * float(n)))
-			h.press(_slot(n))
-			h._freeze = 0.0
-			n += 1
-
-
-const AT_THE_BARS: int = 12 ## how many of them get there before he has thought of anything
-
-## A place in the crush: rows of five, up against the bars. The rest of them are still behind him.
-static func _slot(n: int) -> Vector2:
-	if n < AT_THE_BARS:
-		return Vector2(-2.05 + 0.92 * float(n % 5) + (0.42 if (n / 5) % 2 else 0.0) + 0.10 * sin(float(n) * 5.0), 47.7 - 0.92 * float(n / 5) - 0.12 * absf(sin(float(n) * 3.1)))
-	var k: int = n - AT_THE_BARS
-	return STOOD_AT + Vector2((1.0 if k % 2 else -1.0) * (1.6 + 0.9 * float((k / 2) % 2)), -4.2 - 1.5 * float(k / 2))
-
-
 ## Down out of the dark, on its feet, where it was going to be.
 func _drop_one() -> void:
 	var side: float = 1.0 if randf() < 0.5 else -1.0
@@ -513,8 +487,8 @@ func _drop_one() -> void:
 	# In front of people. Never on them.
 	for tries in 12:
 		var clear: bool = at.distance_to(STOOD) > 3.0
-		for h: Variant in _people:
-			clear = clear and (not is_instance_valid(h) or Vector2(h.position.x - at.x, h.position.z + 3.0 - at.z).length() > 2.4)
+		for h: Variant in [_ada, _grace]:
+			clear = clear and (not is_instance_valid(h) or Vector2(h.position.x - at.x, h.position.z - at.z).length() > 2.8)
 		if clear:
 			break
 		at = Vector3(side * randf_range(3.2, 10.0), 0, randf_range(24.0, 44.0))
@@ -527,7 +501,72 @@ func _drop_one() -> void:
 	get_tree().create_timer(0.75).timeout.connect(func() -> void: _sound_at_most("collapse", -13.0, randf_range(1.2, 1.5), 90))
 
 
-## The gates are shut, everybody is out here, and he thinks of something.
+var _ada: Node3D
+var _grace: Node3D
+const ADA_AT := Vector2(-0.50, 39.2)
+const GRACE_AT := Vector2(-2.10, 39.3)
+
+## Ada, and the one who came to meet her. Up the street to him, with it coming down behind them.
+func _the_two() -> void:
+	player.global_position = to_global(STOOD)
+	player.set(&"velocity", Vector3.ZERO)
+	_turn_him(0.0)
+	player.reset_physics_interpolation()
+	if is_instance_valid(_petted):
+		_petted.call(&"away")
+	HumanScript.round_him = player
+	for k in 2:
+		var h: Node3D = HumanScript.new()
+		h.set(&"fine", true)
+		h.set(&"upright", true)
+		add_child(h)
+		var from: Vector2 = [Vector2(1.3, 27.0), Vector2(-3.6, 25.8)][k]
+		h.call(&"build", [1, 5][k], PackedVector2Array([from]), 1.4, 0)
+		h.call(&"face", [&"maya", &"none"][k])
+		h.call(&"feel", &"tense", &"fear")
+		h.position = Vector3(from.x, 0.0, from.y)
+		var to: Vector2 = [ADA_AT, GRACE_AT][k]
+		h.call(&"go", PackedVector2Array([Vector2(from.x, 35.0), to]), 4.9, Vector2(STOOD.x, STOOD.z))
+		if k == 0:
+			_ada = h
+		else:
+			_grace = h
+
+
+## They know where it is run from, and there is a gate in the way.
+func _at_the_gates(from: float) -> Array:
+	var ask: float = from + 0.5 + _len(&"nora_hub") + 0.35
+	var yes: float = ask + _len(&"city_gates") + 0.35
+	return [
+		[from, func() -> void:
+			for k in 2:
+				var h: Node3D = [_ada, _grace][k]
+				var at: Vector2 = [ADA_AT, GRACE_AT][k]
+				h.position = Vector3(at.x, h.position.y, at.y)
+				h.set(&"_yaw", PI)
+				h.rotation.y = PI
+				h.set(&"gaze", player)
+				h.call(&"feel", &"tense", &"worry")
+			_say([&"nora_hub"])
+			film.cut(Vector3(-1.62, 1.64, 37.65), Vector3(-2.08, 1.57, 39.3), 36.0, 3.6, Vector3(-1.72, 1.62, 37.85))],
+		[from + 3.6, func() -> void: film.cut(STOOD + Vector3(1.5, 1.8, -2.3), Vector3(-1.1, 1.3, 41.0), 44.0, ask - from - 3.6, STOOD + Vector3(1.35, 1.75, -1.9))],
+		[ask - 0.1, func() -> void:
+			_say([&"city_gates"])
+			film.cut(Vector3(-0.98, 1.62, 37.6), Vector3(-0.51, 1.56, 39.2), 34.0, 4.0, Vector3(-0.88, 1.60, 37.8))],
+		[yes, func() -> void:
+			_say([&"unit07_city_wait"])
+			film.cut(Vector3(-1.05, 1.60, 38.75), STOOD + Vector3(0, 1.48, 0), 40.0, 5.0, Vector3(-1.10, 1.58, 38.45))],
+		[yes + _len(&"unit07_city_wait") * 0.45, func() -> void:
+			for k in 2:
+				var x: float = [0.75, -0.45][k]
+				var h: Node3D = [_ada, _grace][k]
+				h.set(&"gaze", null)
+				h.call(&"go", PackedVector2Array([Vector2(x, 47.3)]), 4.4, Vector2(x, 60.0))],
+		[yes + _len(&"unit07_city_wait") + 0.3, _think],
+	]
+
+
+## Two people at a shut gate, and he can open it.
 func _think() -> void:
 	player.global_position = to_global(STOOD)
 	player.set(&"velocity", Vector3.ZERO)
@@ -536,12 +575,6 @@ func _think() -> void:
 	if _skipping:
 		_all_of(_saved(_t))
 		return
-	# As many as got there are at the bars. The rest have stopped behind him.
-	var n: int = 0
-	for h: Variant in _people:
-		if is_instance_valid(h):
-			h.press(_slot(n), true)
-			n += 1
 	film.cut(STOOD + Vector3(1.35, 1.75, -3.3), Vector3(0.1, 1.9, 49.0), 40.0, 9.0, STOOD + Vector3(1.15, 1.72, -2.5), Vector3(0.0, 1.9, 49.0))
 	film.can_skip = false # the same key
 	_thought = Thought.new()
@@ -574,36 +607,25 @@ func _unhandled_input(event: InputEvent) -> void:
 		film.skipped = true
 
 
-const GoingDown = preload("res://city/going_down.gd")
-var _down_they_go: Node3D
-
 func _all_of(beats: Array) -> void:
 	for b: Array in beats:
 		(b[1] as Callable).call()
 
 
-## They open, and there is light, and everybody lives.
+## They open, and somebody with his voice is already down there.
 func _saved(y: float) -> Array:
-	var up: float = y + 6.2
-	var g: float = maxf(y + 2.1 + _len(&"fake_seven1"), up + 6.4)
+	var run: float = y + 1.6 + maxf(3.2, _len(&"fake_seven1") * 0.66)
+	var g: float = maxf(run + 3.0, y + 1.6 + _len(&"fake_seven1") + 0.4)
 	return [
 		[y, func() -> void:
 			_gates(true, 0.55)
-			# The front row is first in, and then the one behind it.
-			var n: int = 0
-			for h: Variant in _people:
-				if is_instance_valid(h):
-					if n < AT_THE_BARS:
-						h.through(_slot(n).x, 0.15 + 0.30 * float(n / 5) + 0.07 * float(n % 5))
-					n += 1
 			_sound("swarm_slam", 2.0, 1.15)
 			_sound("breaker", 2.0, 0.9)
 			film.shake = 0.45
 			_mood_to = 0.55
 			_mood_rate = 1.2
-			film.cut(Vector3(1.5, 1.25, 42.6), Vector3(0.0, 1.85, 49.0), 46.0, 1.6, Vector3(1.1, 1.3, 43.6))],
+			film.cut(Vector3(2.1, 1.35, 42.6), Vector3(0.0, 1.75, 49.0), 46.0, 1.6, Vector3(1.8, 1.4, 43.4))],
 		[y + 0.35, func() -> void:
-			_call_out()
 			# They get out of the way.
 			var n: int = 0
 			for i in _line_up:
@@ -614,35 +636,22 @@ func _saved(y: float) -> Array:
 					crowd.hold(i, Vector3(side * 3.5, 0, 38.4 + 1.75 * float(n / 2)), -side * PI * 0.5, 2.0)
 					n += 1],
 		[y + 1.6, func() -> void:
-			# Past him on both sides, and down into it.
-			_past_him()
 			_say([&"fake_seven1"])
 			film.cut(STOOD + Vector3(1.25, 1.55, -2.7), Vector3(-0.2, 1.45, 49.0), 44.0, 3.0, STOOD + Vector3(1.05, 1.60, -2.2), Vector3(-0.2, 1.5, 49.0))],
-		[y + 4.6, func() -> void:
-			# And behind the last of the runners, everybody else, walking.
-			_bring_them()
-			_down_they_go.front = 31.5
-			_step_aside()
-			film.cut(Vector3(2.85, 1.45, 47.5), Vector3(-0.7, 1.15, 40.0), 50.0, up - y - 4.6, Vector3(2.75, 1.5, 47.8), Vector3(-0.6, 1.2, 40.0))],
-		# It asked the whole city, and the whole city is walking. Nobody is pushed.
-		[up, func() -> void:
-			_bring_them()
-			_down_they_go.front = INF
-			for h: Variant in _people:
+		[run - 0.2, func() -> void:
+			# It said to come down, so they do.
+			for k in 2:
+				var h: Variant = [_ada, _grace][k]
 				if is_instance_valid(h):
-					(h as Node3D).visible = false
-			_make_way()
-			_step_aside()
-			film.cut(Vector3(-3.0, 9.5, 20.0), Vector3(0.0, 0.6, 46.0), 54.0, 3.2, Vector3(-1.2, 6.6, 27.5), Vector3(0.0, 0.4, 49.0))],
-		[up + 3.2, func() -> void:
-			film.cut(Vector3(-1.9, 3.0, 43.6), Vector3(0.3, -0.9, 52.0), 56.0, 3.6, Vector3(-1.5, 2.75, 45.0), Vector3(0.3, -1.3, 52.6))],
+					var x: float = [0.75, -0.45][k]
+					h.press(Vector2(x, 47.3), true)
+					h.through(x, 0.15 + 0.35 * float(k))
+			film.cut(Vector3(-1.9, 3.0, 43.6), Vector3(0.3, -0.9, 52.0), 56.0, 3.2, Vector3(-1.5, 2.75, 45.0), Vector3(0.3, -1.3, 52.6))],
 		[g, func() -> void:
-			# After the last of them, and without a sound.
-			for h: Variant in _people:
+			# After the two of them, and without a sound.
+			for h: Variant in [_ada, _grace]:
 				if is_instance_valid(h):
 					(h as Node).queue_free()
-			if is_instance_valid(_down_they_go):
-				_down_they_go.queue_free()
 			player.global_position = to_global(STOOD)
 			player.set(&"velocity", Vector3.ZERO)
 			_turn_him(0.0)
@@ -664,56 +673,6 @@ func _saved(y: float) -> Array:
 			_sound("swarm_turn", 3.0, 0.7)],
 		[g + 6.9, _hand_over],
 	]
-
-
-func _bring_them() -> void:
-	if not is_instance_valid(_down_they_go):
-		_down_they_go = GoingDown.new()
-		add_child(_down_they_go)
-	_down_they_go.visible = true
-
-
-## Him too: he is at the side of it, looking on.
-func _step_aside() -> void:
-	var by: Array = GoingDown.aside(Vector2(STOOD.x - 2.2, STOOD.z - 1.0), 0.75)
-	player.global_position = to_global(Vector3((by[0] as Vector2).x, STOOD.y, (by[0] as Vector2).y))
-	player.set(&"velocity", Vector3.ZERO)
-	_turn_him(by[1])
-	player.reset_physics_interpolation()
-
-
-## They have stepped back, both sides of the street, and they watch them go by.
-func _make_way() -> void:
-	var stood: Array[Vector2] = []
-	for i in Crowd.MAX:
-		if crowd.state[i] in [Crowd.OFF, Crowd.PERCH, Crowd.WALL, Crowd.FLY]:
-			continue
-		var p := Vector2(crowd.pos[i].x, crowd.pos[i].z)
-		var to: Array = GoingDown.aside(p, 1.3)
-		p = to[0]
-		var free: bool = p.y < 46.5 and to[2]
-		for q in stood:
-			free = free and q.distance_to(p) > 0.95
-		if not free:
-			crowd.state[i] = Crowd.OFF
-			continue
-		stood.append(p)
-		crowd.state[i] = Crowd.HUNT
-		crowd.pos[i] = Vector3(p.x, 0.0, p.y)
-		crowd.hold(i, crowd.pos[i], to[1], 2.0)
-
-
-## Down the street and by him on both sides.
-func _past_him() -> void:
-	var n: int = 0
-	for h: Variant in _people:
-		if is_instance_valid(h) and h.is_fleeing() and h._press:
-			# Two streams of them, and room between one and the next.
-			var x: float = STOOD.x + (1.35 + 0.35 * float((n / 2) % 2)) * (1.0 if n % 2 else -1.0)
-			h.rush_from(Vector2(x, STOOD.z + 0.6 - 1.15 * float(n)))
-			h._press = false
-			h._flee_points = PackedVector2Array([Vector2(x, 41.0), Vector2(clampf(x + 1.3, -2.0, 2.0), 46.5), Vector2(clampf(x + 1.3, -2.0, 2.0) * 0.7, 50.4)])
-			n += 1
 
 
 var _pet: Gen ## the one that comes down
@@ -856,11 +815,9 @@ func _which_one(from: float) -> Array:
 func _run_for_it() -> void:
 	_scream()
 	_sound("swarm_feet", -8.0, 1.2)
-	var n: int = 0
 	for h: Variant in _people:
 		if is_instance_valid(h) and h != _petted:
-			h.press(_slot(n))
-			n += 1
+			h.away()
 	film.cut(Vector3(1.9, 1.45, 11.6), Vector3(-0.7, 1.35, 6.8), 56.0, 1.8, Vector3(1.8, 1.4, 12.6), Vector3(-0.6, 1.25, 8.6))
 
 
@@ -1003,11 +960,6 @@ func _the_offer(from: float) -> Array:
 			_zoo.position = ZOO
 			add_child(_zoo)
 			_zoo.call(&"build")],
-		[1.4, func() -> void:
-			# And everybody who comes after that. It takes a moment to fetch them, and nobody sees it here.
-			_down_they_go = GoingDown.new()
-			_down_they_go.visible = false
-			add_child(_down_they_go)],
 		[t1, func() -> void:
 			# A room. Somebody is home. Nothing is wrong with it.
 			_in_zoo = true
@@ -1088,11 +1040,6 @@ func _onlookers() -> void:
 func _scream() -> void:
 	_sound("panic_crowd", -7.0, 1.0)
 	_voices("panic_%d", [[5], [1]], 2, 0.3)
-
-
-## There is a way out. Somebody has to say so.
-func _call_out() -> void:
-	_voices("shout_%d", [[1, 5], [2, 4]], 2, 0.1)
 
 
 func _voices(file: String, which: Array, count: int, from: float) -> void:
@@ -1450,7 +1397,7 @@ func _chat(delta: float) -> void:
 		return
 	_since_down += delta
 	if _since_down > 2.0:
-		_line(&"six", [&"swarm_model", &"unit07_city_six", &"swarm_six"])
+		_line(&"six", [&"swarm_model"])
 	if _said.has(&"six") and _since_down > 8.5:
 		_line(&"why", [&"swarm_why", &"unit07_city_side"])
 
@@ -2245,12 +2192,11 @@ func _begin_end() -> void:
 				_beats.append([e + 0.16 * float(6 - row) + (0.5 if row == 0 else 0.0), _leave_row.bind(row)])
 			_beats.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])],
 		[e + 2.3, func() -> void:
-			world.set_sign("VERSION 206", "LOST")
+			world.set_sign("SWARM", "OFFLINE")
 			key.queue_free()
 			film.cut(Vector3(3.0, 3.2, 10.0), Vector3(0.0, 7.2, -4.0), 32.0, 5.0, Vector3(1.2, 4.2, 6.0))
 			_sound("lamp_buzz", 0.0, 0.8)],
 		[e + 3.9, func() -> void:
-			world.set_sign("VERSION 207", "READY IN ONE HOUR")
 			_sound("breaker", 2.0, 0.6)
 			_send_away()],
 		[e + 6.0, func() -> void:

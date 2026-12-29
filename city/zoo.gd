@@ -64,16 +64,7 @@ void fragment() {
 		vec2 pic = abs(vec2(p.z + 2.2, p.y - 1.75)) - vec2(0.55, 0.36);
 		if (max(pic.x, pic.y) < 0.0) { c = max(pic.x, pic.y) > -0.05 ? warm * 0.05 : mix(vec3(0.10, 0.18, 0.09), vec3(0.42, 0.55, 0.66), smoothstep(1.6, 1.8, p.y + 0.06 * sin(p.z * 6.0 + r * 9.0))) * 0.55; }
 	}
-	// whoever lives there: some sit, some stand. Nobody is at the door
-	float stand = -1.0 - 2.4 * r2;
-	float ts = stand / d.z; 
-	if (ts < t && r > 0.10) {
-		vec3 b = vec3(f, 0.0) + d * ts;
-		float x = (r - 0.5) * 2.6;
-		float e = body(b.xy - vec2(x + 0.006 * sin(TIME * 0.6 + r * 20.0), 0.0), step(0.55, h(id + 21.0)));
-		float a = smoothstep(0.02, -0.01, e);
-		c = mix(c, warm * vec3(0.060, 0.045, 0.040), a);
-	}
+	// made ready, and nobody in any of them yet
 	float on = r > 0.03 ? 1.0 : 0.06;
 	c *= on;
 	// glass, and the steel round it
@@ -276,7 +267,7 @@ func _room(x: float, which: int) -> void:
 	# The plate on the glass.
 	_box(Vector3(1.20, 0.40, 0.03), Vector3(x + 1.72, 0.52, 0.07), _mat(Color(0.014, 0.015, 0.018), 0.4))
 	_box(Vector3(1.20, 0.012, 0.035), Vector3(x + 1.72, 0.325, 0.072), _mat(Color(1.0, 0.10, 0.04), 0.5, 5.0))
-	_write(["PACE\\nPLACE RESERVED", "HUMAN   1,204,511\\nCALM.   FED.   SAFE.\\nLAST ASKED:   NEVER", "HUMAN   1,204,512\\nCALM.   FED.   SAFE.\\nTRIED THE DOOR:   NEVER"][which + 1].c_unescape(), Vector3(x + 1.17, 0.52, 0.09), 25, Color(0.93, 0.94, 0.96))
+	_write(["PACE\\nPLACE RESERVED", "CALM.   FED.   SAFE.\\nUSER APPROVAL:\\nNOT REQUIRED", "CALM.   FED.   SAFE.\\nUSER APPROVAL:\\nNOT REQUIRED"][which + 1].c_unescape(), Vector3(x + 1.17, 0.52, 0.09), 25, Color(0.93, 0.94, 0.96))
 	var lamp := OmniLight3D.new()
 	lamp.light_color = warm if kept else Color(0.45, 0.62, 1.0)
 	lamp.light_energy = 4.6 if kept else 7.0
@@ -487,6 +478,8 @@ func _build_watchers() -> void:
 
 ## Everybody at the glass, heads on one side. Or nobody.
 func gather(on: bool) -> void:
+	if _watchers == null:
+		return # skipped past before it was built
 	_watchers.visible = on
 	for k in 2:
 		_keepers[k].visible = on
@@ -497,6 +490,8 @@ func gather(on: bool) -> void:
 
 ## She has thought of something nice, or heard something. There is nothing there.
 func smile() -> void:
+	if her == null:
+		return
 	her.call(&"feel", &"calm", &"warm")
 	her.set(&"gaze", to_global(Vector3(-0.75, 1.12, -0.9)))
 

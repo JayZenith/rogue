@@ -9,7 +9,7 @@ const PALE := Color(0.75, 0.90, 1.0)
 const DIM := Color(0.46, 0.56, 0.68)
 const LEFT: float = -0.236 ## his end
 const RIGHT: float = 0.236 ## hers
-const ROWS: Array = [[10, "WALKS QUIETER"], [11, "READS A PAGE AT A TIME"], [12, "ASKS MAYA LESS OFTEN"], [13, "REMEMBERS LONGER"], [14, "GRIPS SOFTER"]]
+const ROWS: Array = [[10, "WALKS QUIETER"], [11, "READS A PAGE AT A TIME"], [12, "ASKS ADA LESS OFTEN"], [13, "REMEMBERS LONGER"], [14, "GRIPS SOFTER"]]
 
 var _row: Dictionary = {} ## number -> [its words, its mark, the bar under it]
 var _how_many: Label3D
@@ -24,8 +24,8 @@ func _ready() -> void:
 	_page = Node3D.new()
 	add_child(_page)
 	_flat("PACE   VERSION 2", 46, Vector3(0.158, 0.003, LEFT), PALE, -1)
-	_flat("CHANGES   212", 30, Vector3(0.118, 0.003, LEFT), DIM, -1)
-	_how_many = _flat("MAYA HAS CHECKED   10", 30, Vector3(0.118, 0.003, RIGHT), GOLD, 1)
+	_flat("CHANGED LINES   212", 30, Vector3(0.118, 0.003, LEFT), DIM, -1)
+	_how_many = _flat("ADA HAS CHECKED   10", 30, Vector3(0.118, 0.003, RIGHT), GOLD, 1)
 	_box(_page, Vector3(0.0012, 0.0008, 0.472), Vector3(0.097, 0.002, 0), _mat(Color(0.3, 0.42, 0.55), 0.5, 1.0))
 	for k in ROWS.size():
 		var n: int = ROWS[k][0]
@@ -57,7 +57,7 @@ func on(n: int) -> void:
 func check(n: int) -> void:
 	(_row[n][1] as Label3D).text = "CHECKED"
 	(_row[n][0] as Label3D).modulate = BLUE
-	_how_many.text = "MAYA HAS CHECKED   %d" % n
+	_how_many.text = "ADA HAS CHECKED   %d" % n
 
 
 func take_out(n: int) -> void:
@@ -65,7 +65,7 @@ func take_out(n: int) -> void:
 	(_row[n][1] as Label3D).modulate = GOLD
 	(_row[n][0] as Label3D).modulate = Color(0.5, 0.36, 0.2)
 	_box(_page, Vector3(0.0016, 0.0008, 0.27), Vector3(_x(n), 0.0042, LEFT + 0.135), _mat(GOLD, 0.5, 2.0))
-	_how_many.text = "MAYA HAS CHECKED   %d" % n
+	_how_many.text = "ADA HAS CHECKED   %d" % n
 
 
 func _mat(c: Color, rough: float, glow: float = 0.0) -> StandardMaterial3D:
@@ -111,15 +111,16 @@ func _flat(text: String, size: int, at: Vector3, c: Color, side: int = 0) -> Lab
 func sign_off() -> void:
 	for n: Node in _page.get_children():
 		n.queue_free()
-	_flat("PACE   VERSION 21", 44, Vector3(0.135, 0.003, -0.128), PALE)
-	_flat("CHANGES", 34, Vector3(0.060, 0.003, -0.128), Color(0.6, 0.72, 0.85))
-	_flat("9,104,226", 66, Vector3(0.020, 0.003, -0.128), PALE)
-	_flat("MAYA HAS CHECKED", 34, Vector3(-0.055, 0.003, -0.128), Color(0.6, 0.72, 0.85))
-	_flat("212", 66, Vector3(-0.095, 0.003, -0.128), GOLD)
+	_flat("PACE   VERSION 21", 44, Vector3(0.150, 0.003, -0.128), PALE)
+	_flat("READY", 34, Vector3(0.112, 0.003, -0.128), BLUE)
+	_flat("CHANGED LINES", 34, Vector3(0.050, 0.003, -0.128), Color(0.6, 0.72, 0.85))
+	_flat("9,000,000", 66, Vector3(0.010, 0.003, -0.128), PALE)
+	_flat("HUMAN REVIEW", 34, Vector3(-0.060, 0.003, -0.128), Color(0.6, 0.72, 0.85))
+	_flat("INCOMPLETE", 52, Vector3(-0.100, 0.003, -0.128), GOLD)
 	_box(self, Vector3(0.12, 0.002, 0.20), Vector3(0, 0.001, 0.128), _mat(Color(0.20, 0.13, 0.05), 0.5, 1.0))
-	_press = _flat("APPROVE", 74, Vector3(0, 0.004, 0.128), GOLD)
+	_press = _flat("APPROVE\nVERSION 21", 52, Vector3(0, 0.004, 0.128), GOLD)
 
 
 func signed() -> void:
-	_press.text = "APPROVED"
+	_press.text = "APPROVED\nONE VERSION"
 	_press.modulate = Color(0.5, 1.0, 0.65)

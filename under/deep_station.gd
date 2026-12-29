@@ -1,13 +1,13 @@
 extends Node3D
 ## Line four, under the bay. A running tunnel with a hand of water in it, then
-## a station nobody has used for years: a train that never left, two hundred
-## people, and a flood door. -Z is the way in. The platform is 1.05 up.
+## a station nobody has used for years, and what was built in it since: the relays
+## every headset and helper in the city talks to, and a flood door. -Z is the way in. The platform is 1.05 up.
 
 const Room = preload("res://effects_shared/room.gd")
 const Real = preload("res://city/city_real.gd")
 const ThinBar = preload("res://player/thin_bar.gd")
 const Look = preload("res://effects_shared/look.gd")
-const Beds = preload("res://under/beds.gd")
+const Relays = preload("res://under/relays.gd")
 const UP: float = 1.05
 const GOLD := Color(1.0, 0.56, 0.17)
 const DOOR := Vector3(3.2, UP, -38.0)
@@ -352,8 +352,8 @@ func build() -> void:
 	_sign("4   BAY", Vector3(-5.15, 3.52, 3.84), 0.0, 0.0034, Color(1.0, 0.62, 0.2))
 	# ---- signs
 	for z: float in [2.0, -16.0, -31.0]:
-		_box(Vector3(0.05, 0.42, 2.7), Vector3(9.0, 3.55, z), _mat(Color(0.02, 0.05, 0.10), 0.2, 0.3))
-		_sign("UNDER THE BAY", Vector3(8.96, 3.55, z), -PI * 0.5, 0.0042, Color(0.85, 0.9, 0.95))
+		_box(Vector3(0.05, 0.80, 2.9), Vector3(9.0, 3.55, z), _mat(Color(0.02, 0.05, 0.10), 0.2, 0.3))
+		_sign("UNDER THE BAY\nCITY CONTROL HUB", Vector3(8.96, 3.55, z), -PI * 0.5, 0.0042, Color(0.85, 0.9, 0.95))
 	_sign("FLOOD DOOR   KEEP CLEAR", DOOR + Vector3(-0.1, 4.35, 0.46), 0.0, 0.0034, Color(0.9, 0.62, 0.2))
 	# ---- lamps, all of them out
 	for b in BANKS.size():
@@ -373,13 +373,13 @@ func build() -> void:
 		var m := _glow(Color(0.45, 0.85, 1.0), 0.0)
 		_box(Vector3(0.10, 0.16, 0.26), Vector3(-7.62, 2.6, z), m)
 		_way.append([m, _lamp(Vector3(-7.0, 2.6, z), Color(0.45, 0.80, 1.0), 0.0, 9.5), false])
-	# Everybody else. Both sides of the running tunnel, and on into the station.
-	var beds := Beds.new()
-	add_child(beds)
+	# The hub. Both sides of the running tunnel, and on into the station.
+	var relays := Relays.new()
+	add_child(relays)
 	for x: float in [-7.0, -3.0]:
-		beds.racks(x, 90.0, 20.0)
+		relays.racks(x, 90.0, 20.0)
 		_solid(Vector3(0.86, 2.4, 70.0), Vector3(x, 1.2, 55.0))
-	beds.racks(8.52, -12.4, -35.4, UP)
+	relays.racks(8.52, -12.4, -35.4, UP)
 	_solid(Vector3(0.86, 2.4, 23.0), Vector3(8.52, UP + 1.2, -23.9))
 	_box(Vector3(0.5, 0.10, 0.10), DOOR + Vector3(0, 4.02, 0.50), _glow(Color(1.0, 0.08, 0.03), 4.0))
 	_red = _lamp(DOOR + Vector3(0, 3.6, 1.2), Color(1.0, 0.12, 0.05), 1.3, 7.0)
@@ -433,59 +433,46 @@ func _air() -> Environment:
 	return e
 
 
-## Hers, from when she was six: squares, wool, and washed too often.
-const HERS: String = """
-shader_type spatial;
-varying vec3 lp;
-void vertex() { lp = VERTEX; }
-void fragment() {
-	vec2 g = lp.xz / 0.115;
-	float k = mod(floor(g.x) * 2.0 + floor(g.y) * 3.0, 5.0);
-	vec3 c = k < 1.0 ? vec3(0.55, 0.12, 0.10) : k < 2.0 ? vec3(0.62, 0.45, 0.14) : k < 3.0 ? vec3(0.12, 0.28, 0.42) : k < 4.0 ? vec3(0.55, 0.50, 0.42) : vec3(0.16, 0.34, 0.20);
-	vec2 e = abs(fract(g) - 0.5);
-	c = mix(c, vec3(0.62, 0.58, 0.50), smoothstep(0.44, 0.48, max(e.x, e.y)));
-	ALBEDO = c * (0.82 + 0.18 * sin(lp.x * 900.0) * sin(lp.z * 900.0));
-	ROUGHNESS = 1.0; SPECULAR = 0.1;
-}"""
-
-## Boxes, blankets, and a few lanterns to sit round.
+## What it is run with: desks along the wall, and rings round every column that talk to every headset up there.
 func _build_camp() -> void:
-	const M: String = "res://city/real/models/"
-	for s: Array in [["trashbag", Vector3(8.2, UP, 4.6), 0.0], ["trashbag", Vector3(7.7, UP, 5.2), 1.7], ["metal_trash_can", Vector3(8.3, UP, 7.2), 0.0],
-			["utility_box_02", Vector3(8.6, UP, -11.0), -PI * 0.5]]:
-		var dir: String = M + s[0]
-		for f in DirAccess.get_files_at(dir):
-			var n: String = f.trim_suffix(".import").trim_suffix(".remap")
-			if n.get_extension() in ["gltf", "glb"]:
-				var p := (load(dir + "/" + n) as PackedScene).instantiate() as Node3D
-				p.position = s[1]
-				p.rotation.y = s[2]
-				add_child(p)
-				break
-	# Somebody has been looking after them. Every blanket the same, every case
-	# the same, and the same distance between them.
-	var cloth := _mat(Color(0.40, 0.42, 0.42), 0.0, 1.0)
-	var fold := _mat(Color(0.52, 0.54, 0.54), 0.0, 1.0)
-	for k in 12:
-		var at := Vector3(5.4 + 1.5 * float(k % 2), UP + 0.03, -9.0 - 2.4 * float(k / 2))
-		_box(Vector3(0.80, 0.06, 1.8), at, cloth)
-		_box(Vector3(0.62, 0.09, 0.36), at + Vector3(0, 0.07, -0.62), fold)
-		if k == 0:
-			# One of them has something old on it.
-			_box(Vector3(0.70, 0.05, 0.62), at + Vector3(0.02, 0.055, 0.30), _shader(HERS), Vector3(0, 0.12, 0))
-		# The ones who got up left these behind.
-		var hoop := TorusMesh.new()
-		hoop.inner_radius = 0.086
-		hoop.outer_radius = 0.094
-		hoop.ring_segments = 6
-		_put(hoop, at + Vector3(0.0, 0.125, -0.62), _glow(GOLD, 1.5)).scale = Vector3(0.95, 2.4, 1.2)
-	var pack := _shader(CASE)
-	pack.set_shader_parameter(&"half_size", Vector3(0.31, 0.17, 0.27))
-	var tape := _glow(Color(1.0, 0.12, 0.05), 0.9)
-	for k in 24:
-		var at := Vector3(8.45, UP + 0.18 + 0.38 * float(k / 8), -6.2 + 0.62 * float(k % 8) + 0.0)
-		_box(Vector3(0.62, 0.34, 0.54), at, pack)
-		_box(Vector3(0.01, 0.03, 0.30), at + Vector3(-0.315, 0.05, 0), tape)
+	const M: String = "res://city/real/models/utility_box_02"
+	for f in DirAccess.get_files_at(M):
+		var n: String = f.trim_suffix(".import").trim_suffix(".remap")
+		if n.get_extension() in ["gltf", "glb"]:
+			var p := (load(M + "/" + n) as PackedScene).instantiate() as Node3D
+			p.position = Vector3(8.6, UP, -11.0)
+			p.rotation.y = -PI * 0.5
+			add_child(p)
+			break
+	var black := _mat(Color(0.035, 0.037, 0.043), 0.5, 0.45)
+	var steel := _mat(Color(0.20, 0.21, 0.225), 0.7, 0.4)
+	var live := _glow(Color(1.0, 0.10, 0.04), 2.6)
+	var cool := _glow(Color(0.25, 0.62, 1.0), 2.2)
+	for k in 4:
+		var z: float = -8.8 + 2.3 * float(k)
+		_box(Vector3(0.75, 0.05, 1.9), Vector3(8.55, UP + 0.92, z), steel)
+		_box(Vector3(0.60, 0.90, 1.7), Vector3(8.65, UP + 0.45, z), black)
+		_box(Vector3(0.28, 0.02, 0.62), Vector3(8.35, UP + 0.955, z), black)
+		for s: float in [-0.46, 0.46]:
+			_box(Vector3(0.04, 0.52, 0.84), Vector3(8.86, UP + 1.42, z + s), black)
+			# One line of writing after another, and the last of them red.
+			for i in 6:
+				_box(Vector3(0.006, 0.018, 0.16 + 0.09 * float((i * 3 + k) % 5)), Vector3(8.836, UP + 1.60 - 0.065 * float(i), z + s - 0.10), live if i == 5 else cool)
+	_solid(Vector3(0.95, 1.8, 9.2), Vector3(8.65, UP + 0.9, -5.35))
+	for k in 7:
+		var z: float = 8.0 - 6.0 * float(k)
+		for i in 3:
+			var ring := TorusMesh.new()
+			ring.inner_radius = 0.47
+			ring.outer_radius = 0.56
+			ring.rings = 36
+			ring.ring_segments = 8
+			_put(ring, Vector3(1.3, UP + 2.75 + 0.24 * float(i), z), live if i == 1 else steel)
+	# And all of it is wired to what is behind the door.
+	for k in 4:
+		_box(Vector3(0.09, 0.09, 48.0), Vector3(7.55 - 0.14 * float(k), 5.95, -13.0), black)
+	for k in 8:
+		_box(Vector3(0.70, 0.05, 0.08), Vector3(7.34, 5.88, 9.0 - 6.0 * float(k)), steel)
 	# One hung on the first column, so there are faces.
 	_box(Vector3(0.05, 0.05, 0.42), Vector3(1.3, UP + 2.35, 7.5), _mat(Color(0.05, 0.05, 0.05), 0.5, 0.5))
 	_box(Vector3(0.14, 0.24, 0.14), Vector3(1.3, UP + 2.16, 7.34), _glow(Color(1.0, 0.66, 0.32), 3.4))

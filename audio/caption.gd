@@ -3,9 +3,9 @@ extends CanvasLayer
 ## name in that voice's own colour, gone when the voice is.
 
 const INK: Dictionary = {
-	"PACE": Color(0.42, 0.80, 1.0), "MAYA": Color(1.0, 0.80, 0.46), "RAY": Color(1.0, 0.72, 0.40), "BEA": Color(1.0, 0.76, 0.52), "NORA": Color(0.95, 0.78, 0.62),
+	"PACE": Color(0.42, 0.80, 1.0), "ADA": Color(1.0, 0.80, 0.46), "ALAN": Color(1.0, 0.72, 0.40), "GRACE": Color(0.95, 0.78, 0.62),
 	"NEWS": Color(0.72, 0.76, 0.80), "ME": Color(0.93, 0.90, 0.84), "THE COPY": Color(1.0, 0.30, 0.34),
-	"PACE (YOU)": Color(0.42, 0.80, 1.0), "THE VOICE ON THE SPEAKERS": Color(1.0, 0.42, 0.34), "MAYA'S VOICE": Color(1.0, 0.80, 0.46),
+	"PACE (YOU)": Color(0.42, 0.80, 1.0), "THE VOICE ON THE SPEAKERS": Color(1.0, 0.42, 0.34), "ADA'S VOICE": Color(1.0, 0.80, 0.46),
 	"THE HELPER, IN PACE'S VOICE": Color(0.42, 0.80, 1.0), "PACE'S VOICE, ON THE SPEAKERS": Color(0.42, 0.80, 1.0), "OUTSIDE": Color(1.0, 0.86, 0.62)}
 
 static var _one: CanvasLayer
@@ -66,6 +66,7 @@ func _say(line: StringName, voice: AudioStreamPlayer) -> void:
 	_voice = voice
 	var who: String = _lines[String(line)][0]
 	_name.text = who
+	_name.visible = who != "ME" # a thought needs no name on it
 	_name.add_theme_color_override(&"font_color", INK.get(who, Color.WHITE))
 	# A breath in the line is a new caption, so nobody reads ahead of the voice.
 	var all: float = 0.0

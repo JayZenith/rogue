@@ -6,8 +6,8 @@ extends Control
 const ThinBar = preload("res://player/thin_bar.gd")
 const BOSS_NAME: StringName = &"GiantRobot"
 const CITY_BOSS_NAME: StringName = &"CityBoss"
-const TITLE_GIANT_ROBOT: String = "THE WARDEN"
-const TITLE_CITY_BOSS: String = "THE SWARM"
+const TITLE_GIANT_ROBOT: String = "THE WARDEN   VERSION 205"
+const TITLE_CITY_BOSS: String = "THE SWARM   VERSION 206"
 const FIND_INTERVAL: float = 0.25
 const BAR_WIDTH: float = 900.0
 const BAR_HEIGHT: float = 14.0
