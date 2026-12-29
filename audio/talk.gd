@@ -8,9 +8,9 @@ const GAP: float = 0.22
 ## Level by speaker, matched to how loud each was recorded.
 const LEVEL: Dictionary = {"ny": 3.0, "me": 7.5, "poem": 6.5, "vo": 7.0, "swarm": 5.0, "unit07": 3.0, "fake": 1.0, "radio": 3.0, "city": 3.0, "rsi": 2.0, "keeper": 2.0, "maya": 3.0, "nora": 4.0, "under": 4.0, "gen": 2.0, "news": 1.0}
 
-## True makes the person at the desk only words on the screen. The recording still
-## runs, silent, so every cut keeps its time.
-const SILENT_ME: bool = false
+## The person at the desk is heard only in the poem. The rest is thoughts, as words
+## on the screen. Those recordings still run, silent, so every cut keeps its time.
+const SILENT: Array[String] = ["me", "vo"]
 
 var _queue: Array[StringName] = []
 var _voice: AudioStreamPlayer
@@ -51,7 +51,7 @@ func cut_to(lines: Array) -> void:
 
 
 static func unheard(line: StringName) -> bool:
-	return SILENT_ME and String(line).get_slice("_", 0) in ["me", "vo", "poem"]
+	return String(line).get_slice("_", 0) in SILENT
 
 
 func busy() -> bool:
